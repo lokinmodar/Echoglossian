@@ -140,8 +140,10 @@ public partial class Echoglossian : IDalamudPlugin
   private ActionItemTooltipPersistenceWriter? actionItemTooltipPersistenceWriter;
 
   private GameWindowPersistenceWriter? gameWindowPersistenceWriter;
+  private StringArrayDataPersistenceWriter? stringArrayDataPersistenceWriter;
 
   private Task? gameWindowPreloadTask;
+  private Task? stringArrayDataPreloadTask;
   private TranslationFailurePersistenceWriter? translationFailurePersistenceWriter;
   private LlmCapabilityObservationWriter? capabilityObservationWriter;
   private Task? persistenceCompletionTask;
@@ -283,6 +285,7 @@ public partial class Echoglossian : IDalamudPlugin
       this.referenceTextPersistenceWriter = new ReferenceTextPersistenceWriter(this.persistenceCoordinator);
       this.actionItemTooltipPersistenceWriter = new ActionItemTooltipPersistenceWriter(this.persistenceCoordinator);
       this.gameWindowPersistenceWriter = new GameWindowPersistenceWriter(this.persistenceCoordinator);
+      this.stringArrayDataPersistenceWriter = new StringArrayDataPersistenceWriter(this.persistenceCoordinator);
       this.translationFailurePersistenceWriter = new TranslationFailurePersistenceWriter(this.persistenceCoordinator);
       TranslationFailurePersistenceRuntime.Register(this.translationFailurePersistenceWriter);
       this.questPlatePersistenceWriter = new QuestPlatePersistenceWriter(
@@ -446,8 +449,8 @@ public partial class Echoglossian : IDalamudPlugin
 
     DbFirstGameWindowAddonHandler.ClearSessionCaches();
     this.gameWindowPreloadTask = this.gameWindowPersistenceWriter?.PreloadAsync();
+    this.stringArrayDataPreloadTask = this.stringArrayDataPersistenceWriter?.PreloadAsync();
     NamePlateCacheManager.Preload(ConfigDirectory);
-    StringArrayDataCacheManager.Preload(ConfigDirectory);
     TranslationFailureCacheManager.Preload(ConfigDirectory);
     LlmCapabilityCacheManager.Initialize(ConfigDirectory);
     ActionTooltipCacheManager.Preload(ConfigDirectory);
@@ -607,6 +610,7 @@ public partial class Echoglossian : IDalamudPlugin
     this.referenceTextPersistenceWriter?.DisablePublication();
     this.actionItemTooltipPersistenceWriter?.DisablePublication();
     this.gameWindowPersistenceWriter?.DisablePublication();
+    this.stringArrayDataPersistenceWriter?.DisablePublication();
     if (this.translationFailurePersistenceWriter is not null)
     {
       TranslationFailurePersistenceRuntime.Unregister(this.translationFailurePersistenceWriter);

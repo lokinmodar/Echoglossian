@@ -210,6 +210,49 @@ public class PluginStartupSmokeTests
         (await completion).Status.Should().Be(PersistenceCompletionStatus.Rejected);
     }
 
+    /// <summary>
+    ///     Verifies the hosted plugin owns and retires the DB-6 writer before
+    ///     disposal completes.
+    /// </summary>
+    [Fact]
+    public async Task Dispose_cancels_string_array_writer_and_rejects_new_writes()
+    {
+        using var started = await new TestBoot().StartPluginAsync();
+        var writer = (StringArrayDataPersistenceWriter)typeof(
+                global::Echoglossian.Echoglossian)
+            .GetField(
+                "stringArrayDataPersistenceWriter",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(started.Plugin)!;
+        writer.Should().NotBeNull();
+        writer.ShutdownToken.IsCancellationRequested.Should().BeFalse();
+
+        started.Dispose();
+
+        writer.ShutdownToken.IsCancellationRequested.Should().BeTrue();
+        var row = new StringArrayDatas(
+            "Character",
+            0,
+            null,
+            null,
+            "en",
+            null,
+            "pt",
+            null,
+            null,
+            0,
+            "7.3",
+            DateTime.UtcNow,
+            DateTime.UtcNow)
+        {
+            ContextKey = "Character:Profile",
+            SourceContentHash = "hosted-lifetime-probe",
+        };
+        writer.TryPersist(row, out var completion).Should()
+            .Be(PersistenceAdmissionStatus.RejectedShutdown);
+        (await completion).Status.Should().Be(PersistenceCompletionStatus.Rejected);
+    }
+
     [Fact]
     public async Task Dispose_marks_expected_shutdown_stages()
     {

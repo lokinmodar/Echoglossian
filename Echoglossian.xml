@@ -1371,60 +1371,80 @@
         </member>
         <member name="T:Echoglossian.Cache.StringArrayDataCacheManager">
             <summary>
-                Manages an in-memory cache of canonical <see cref="T:Echoglossian.EFCoreSqlite.Models.StringArrayDatas" />
-                rows so DB-first string-array runtimes do not need to query SQLite on
-                every lifecycle event.
+                Manages the committed in-memory projection of canonical
+                <see cref="T:Echoglossian.EFCoreSqlite.Models.StringArrayDatas" /> rows.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Cache.StringArrayDataCacheManager.IsPreloaded">
+            <summary>
+                Gets a value indicating whether startup preload completed for the
+                current cache generation.
             </summary>
         </member>
         <member name="P:Echoglossian.Cache.StringArrayDataCacheManager.Revision">
             <summary>
                 Gets the monotonically increasing revision of the canonical cache.
-                Runtime-local lookup snapshots must rebuild when this changes.
             </summary>
         </member>
-        <member name="M:Echoglossian.Cache.StringArrayDataCacheManager.Preload(System.String)">
+        <member name="P:Echoglossian.Cache.StringArrayDataCacheManager.Generation">
+            <summary>Gets the active cache generation.</summary>
+        </member>
+        <member name="M:Echoglossian.Cache.StringArrayDataCacheManager.PublishPreloaded(System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.StringArrayDatas},System.Int64)">
             <summary>
-                Loads all canonical <see cref="T:Echoglossian.EFCoreSqlite.Models.StringArrayDatas" /> rows into memory.
+                Publishes startup rows without replacing newer committed values.
             </summary>
-            <param name="configDir">The plugin configuration directory.</param>
+            <param name="rows">The committed startup projection.</param>
+            <param name="expectedGeneration">The generation captured before the read.</param>
+        </member>
+        <member name="M:Echoglossian.Cache.StringArrayDataCacheManager.Update(Echoglossian.EFCoreSqlite.Models.StringArrayDatas,System.Int64)">
+            <summary>
+                Publishes one committed row only while its originating cache
+                generation remains active.
+            </summary>
+            <param name="newRecord">The row to cache.</param>
+            <param name="expectedGeneration">The generation captured before persistence.</param>
         </member>
         <member name="M:Echoglossian.Cache.StringArrayDataCacheManager.Update(Echoglossian.EFCoreSqlite.Models.StringArrayDatas)">
-            <summary>
-                Updates or inserts one cached canonical row.
-            </summary>
+            <summary>Updates or inserts one committed canonical row.</summary>
             <param name="newRecord">The row to cache.</param>
         </member>
         <member name="M:Echoglossian.Cache.StringArrayDataCacheManager.TryFindCanonicalMatch(System.String,System.String,Echoglossian.TranslationReuseScope,System.String,System.String)">
-            <summary>
-                Attempts to resolve one canonical row from the in-memory cache.
-            </summary>
+            <summary>Attempts to resolve one exact canonical row.</summary>
             <param name="type">The logical payload type.</param>
             <param name="contextKey">The semantic surface context.</param>
             <param name="scope">The required translation reuse scope.</param>
-            <param name="gameVersion">The game version.</param>
-            <param name="sourceContentHash">The stable source payload hash.</param>
+            <param name="gameVersion">The requested game version.</param>
+            <param name="sourceContentHash">The stable source hash.</param>
             <returns>The matching cached row, or <see langword="null" />.</returns>
         </member>
         <member name="M:Echoglossian.Cache.StringArrayDataCacheManager.GetCandidates(System.String,System.String,Echoglossian.TranslationReuseScope,System.String,System.Boolean)">
             <summary>
-                Returns cached candidates for one canonical lookup scope so runtimes
-                can recover original payloads from already-translated live UI.
+                Returns cached candidates for original-payload recovery.
             </summary>
             <param name="type">The logical payload type.</param>
             <param name="contextKey">The semantic surface context.</param>
             <param name="scope">The required translation reuse scope.</param>
-            <param name="gameVersion">The game version.</param>
+            <param name="gameVersion">The requested game version.</param>
             <param name="includeHistoricalVersions">
-                When set, returns source-compatible rows from every stored game
-                version so callers can reuse translations only after independently
-                matching unchanged canonical source text.
+                Whether source-compatible historical versions may be returned.
             </param>
             <returns>The matching cached rows.</returns>
         </member>
         <member name="M:Echoglossian.Cache.StringArrayDataCacheManager.Clear">
-            <summary>
-                Clears the in-memory cache.
-            </summary>
+            <summary>Clears the current cache generation.</summary>
+        </member>
+        <member name="M:Echoglossian.Cache.StringArrayDataCacheManager.UpdateUnsafe(Echoglossian.EFCoreSqlite.Models.StringArrayDatas)">
+            <summary>Updates one row while the caller owns the cache lock.</summary>
+            <param name="newRecord">The committed row.</param>
+        </member>
+        <member name="M:Echoglossian.Cache.StringArrayDataCacheManager.IndexUnsafe(Echoglossian.EFCoreSqlite.Models.StringArrayDatas)">
+            <summary>Indexes one row while the caller owns the cache lock.</summary>
+            <param name="row">The row to index.</param>
+        </member>
+        <member name="M:Echoglossian.Cache.StringArrayDataCacheManager.FindExistingUnsafe(Echoglossian.EFCoreSqlite.Models.StringArrayDatas)">
+            <summary>Finds one row with the same canonical cache identity.</summary>
+            <param name="record">The identity to match.</param>
+            <returns>The matching row, or <see langword="null" />.</returns>
         </member>
         <member name="T:Echoglossian.Cache.TooltipTextCacheManager">
             <summary>
@@ -3025,6 +3045,10 @@
                 uses the coordinator-backed ReferenceTextPersistenceWriter instead.
             </summary>
             <summary>
+                Routes structured StringArrayData reads and writes through the
+                process-lifetime persistence coordinator.
+            </summary>
+            <summary>
                 Represents the Echoglossian plugin, which provides translation services and
                 UI enhancements for Dalamud-based applications. This class integrates
                 various plugin services and manages translation operations for different UI
@@ -3066,6 +3090,10 @@
                 ItemDetail addons, including trait-aware ActionDetail handling.
             </summary>
             <summary>
+                Hosts debug-only automatic addon-probe watches that start on login for
+                selected addons with early hidden-state value.
+            </summary>
+            <summary>
                 Provides DB-first background prefetch for canonical ItemDetail
                 payloads.
             </summary>
@@ -3075,6 +3103,11 @@
             </summary>
             <summary>
                 Handles bootstrap and teardown for the NamePlateGui translation runtime.
+            </summary>
+            <summary>
+                Handles the quest probe command used to inspect the complete quest data
+                shape from Lumina, the live quest progress resolver, and the current
+                QuestPlate database rows.
             </summary>
             <summary>
                 Handles bootstrap and teardown of the quest-toast runtime that hangs off
@@ -3092,6 +3125,9 @@
             <summary>
                 Handles bootstrap and teardown for the alternate callback-owned
                 ToastGui route that owns supported normal and error toasts.
+            </summary>
+            <summary>
+            Handles the temporary tooltip-registration diagnostic command.
             </summary>
             <summary>
                 Provides DB-first background prefetch for canonical trait payloads.
@@ -3974,6 +4010,21 @@
             <param name="setSelector">Selects the matching DbSet.</param>
             <returns>A status message describing the result.</returns>
         </member>
+        <member name="P:Echoglossian.Echoglossian.StringArrayDataWriter">
+            <summary>Gets the active process-lifetime persistence adapter.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FindStringArrayDataAsync(Echoglossian.EFCoreSqlite.Models.StringArrayDatas,Echoglossian.TranslationReuseScope)">
+            <summary>Resolves one canonical row without blocking a callback thread.</summary>
+            <param name="probe">The captured lookup identity.</param>
+            <param name="scope">The captured reuse policy.</param>
+            <returns>The committed row, or <see langword="null" />.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.PersistStringArrayDataAsync(Echoglossian.EFCoreSqlite.Models.StringArrayDatas,System.Func{System.Action,System.Boolean})">
+            <summary>Persists one completed canonical row asynchronously.</summary>
+            <param name="row">The captured row.</param>
+            <param name="admitIfCurrent">The optional atomic ownership guard.</param>
+            <returns>Whether persistence committed or was unchanged.</returns>
+        </member>
         <member name="F:Echoglossian.Echoglossian.SlashCommand">
             <summary>
             The command used to invoke the plugin config UI.
@@ -4017,6 +4068,11 @@
         <member name="F:Echoglossian.Echoglossian.translatorMetricsWindow">
             <summary>
             Holds the translator debugger and metrics window instance.
+            </summary>
+        </member>
+        <member name="F:Echoglossian.Echoglossian.addonProbeWatch">
+            <summary>
+            Holds the currently active addon structure probe watch, if any.
             </summary>
         </member>
         <member name="F:Echoglossian.Echoglossian.Sanitizer">
@@ -4237,6 +4293,11 @@
         <member name="F:Echoglossian.Echoglossian.NumericLikePattern">
             <summary>
                 Regex used to help filtering out numeric-like strings.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ListCultureInfos">
+            <summary>
+                Lists all available culture information and writes it to a file.
             </summary>
         </member>
         <member name="M:Echoglossian.Echoglossian.MovePathUp(System.String,System.Int32)">
@@ -6330,6 +6391,109 @@
             <param name="cancellationToken">The handler-owned cancellation token.</param>
             <returns>The resolved hints for the current dialogue request.</returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.TickAddonProbeInfrastructure">
+            <summary>
+                Ticks manual and automatic addon-probe watches, including the
+                debug-only login bootstrap for the default watch set.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.GetActiveAddonProbeWatchCount">
+            <summary>
+                Gets how many addon-probe watches are currently active across manual
+                and managed watch sets.
+            </summary>
+            <returns>The active probe-watch count.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.StopAllAddonProbeWatches(System.Boolean)">
+            <summary>
+                Stops every active addon-probe watch known to the plugin.
+            </summary>
+            <param name="suppressAutoUntilLogout">
+                Whether the current login session should suppress the default
+                automatic watch set after the stop completes.
+            </param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TickManualAddonProbeWatch">
+            <summary>
+                Ticks the currently active manual addon-probe watch, if any.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TickManagedAddonProbeWatches">
+            <summary>
+                Ticks every managed addon-probe watch and prunes the disposed ones.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TickAutoAddonProbeWatches">
+            <summary>
+                Starts the default automatic addon-probe watch set when the player
+                logs in, then resets the gate on logout.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.StartDefaultAutoAddonProbeWatches">
+            <summary>
+                Starts the default automatic watch set used to capture early
+                structural state for pooled dialogue addons.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.StartManagedAddonProbeWatch(System.String,System.Int32,System.TimeSpan,System.String)">
+            <summary>
+                Starts one managed addon-probe watch and tracks it for later stop or
+                pruning.
+            </summary>
+            <param name="addonName">The addon name to watch.</param>
+            <param name="index">The addon instance index.</param>
+            <param name="duration">How long the watch should stay alive.</param>
+            <param name="reason">The debug log reason attached to the startup.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.StopManualAddonProbeWatch">
+            <summary>
+                Stops the current manual addon-probe watch, if any.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.StopManagedAddonProbeWatches">
+            <summary>
+                Stops every managed automatic addon-probe watch.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.OnEgloAddonProbeCommand(System.String,System.String)">
+            <summary>
+            Dumps a recursive probe of the requested addon to the log so we can
+            inspect its live node tree, component roots, and likely overlay anchors.
+            </summary>
+            <param name="command">Command name.</param>
+            <param name="args">Command arguments.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ParseAddonProbeArguments(System.String)">
+            <summary>
+            Parses the addon probe command arguments into an addon name, optional index,
+            and optional watch duration.
+            </summary>
+            <param name="args">The raw command arguments.</param>
+            <returns>The addon name, index, and duration to probe.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryParseAddonProbeDuration(System.String,System.TimeSpan@)">
+            <summary>
+            Parses one addon-probe duration token such as "90s" or "15m".
+            </summary>
+            <param name="token">The raw duration token.</param>
+            <param name="duration">Receives the parsed duration.</param>
+            <returns><see langword="true"/> when the token parsed successfully.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.LooksLikeAddonProbeDuration(System.String)">
+            <summary>
+            Determines whether a token looks like an addon-probe duration even when the
+            value is outside the accepted range.
+            </summary>
+            <param name="token">The token to inspect.</param>
+            <returns><see langword="true"/> when the token resembles a duration.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FormatAddonProbeDuration(System.TimeSpan)">
+            <summary>
+            Formats one addon-probe watch duration for chat feedback.
+            </summary>
+            <param name="duration">The duration to format.</param>
+            <returns>The human-readable duration string.</returns>
+        </member>
         <member name="M:Echoglossian.Echoglossian.ParseUi">
             <summary>
                 Parses the UI elements from the Addon sheet in the game data.
@@ -6774,6 +6938,102 @@
             </summary>
             <param name="questPlate">The managed QuestPlate lookup payload.</param>
             <returns>A committed cloned projection when present; otherwise null.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.OnEgloQuestProbeCommand(System.String,System.String)">
+            <summary>
+                Handles the quest probe command.
+            </summary>
+            <param name="command">Command name.</param>
+            <param name="args">Command arguments.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryResolveQuestProbeTarget(System.String,System.String@,System.String@,Lumina.Excel.Sheets.Quest@)">
+            <summary>
+                Tries to resolve the quest probe target from either a quest id or a
+                quest name.
+            </summary>
+            <param name="input">The command argument.</param>
+            <param name="questIdText">The resolved quest id as text.</param>
+            <param name="questName">The resolved quest name.</param>
+            <param name="questRow">The resolved Lumina quest row.</param>
+            <returns>True when the quest could be resolved.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.LogQuestProbe(System.String,System.String,Lumina.Excel.Sheets.Quest)">
+            <summary>
+                Logs the quest data structure for inspection.
+            </summary>
+            <param name="questIdText">The quest id as text.</param>
+            <param name="questName">The quest name.</param>
+            <param name="questRow">The resolved Lumina quest row.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.LogQuestRow(Lumina.Excel.Sheets.Quest)">
+            <summary>
+                Logs the raw Lumina quest row properties.
+            </summary>
+            <param name="questRow">The Lumina quest row.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.LogQuestTextSheet(Lumina.Excel.Sheets.Quest)">
+            <summary>
+                Logs all rows from the quest text sheet, not just the live todo
+                entries, so we can inspect the full structure of the quest sheet.
+            </summary>
+            <param name="questRow">The Lumina quest row.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.LogQuestPlateRows(System.String,System.String)">
+            <summary>
+                Logs the QuestPlate rows currently stored for the quest.
+            </summary>
+            <param name="questIdText">The quest id text.</param>
+            <param name="questName">The quest name.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.LogQuestProgressSnapshot(Echoglossian.QuestProgressSnapshot)">
+            <summary>
+                Logs the resolved live quest progression snapshot.
+            </summary>
+            <param name="questProgressSnapshot">The resolved quest progress snapshot.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.GetQuestName(Lumina.Excel.Sheets.Quest)">
+            <summary>
+                Resolves a human-readable quest name from a quest row.
+            </summary>
+            <param name="questRow">The quest row.</param>
+            <returns>The resolved quest name, if available.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.EvaluateQuestProbeText(Lumina.Text.ReadOnly.ReadOnlySeString)">
+            <summary>
+                Converts quest text to a readable string for probe output.
+            </summary>
+            <param name="text">The quest text.</param>
+            <returns>The evaluated text string.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FormatProbeValue(System.Object)">
+            <summary>
+                Formats a probe value for log output.
+            </summary>
+            <param name="value">The value to format.</param>
+            <returns>A human-readable value string.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.BuildQuestTextSheetName(Lumina.Excel.Sheets.Quest)">
+            <summary>
+                Builds the raw quest sheet name used by the game files.
+            </summary>
+            <param name="questRow">The resolved Lumina quest row.</param>
+            <returns>The quest text sheet name, if it can be derived.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.GetQuestRowIdText(Lumina.Excel.Sheets.Quest)">
+            <summary>
+                Resolves the quest row id as text through reflection so the probe
+                stays compatible with generated sheet shapes.
+            </summary>
+            <param name="questRow">The Lumina quest row.</param>
+            <returns>The quest row id as text, or an empty string if unavailable.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.GetQuestSheetIdText(Lumina.Excel.Sheets.Quest)">
+            <summary>
+                Resolves the quest sheet identifier used to mount the quest text
+                sheet path.
+            </summary>
+            <param name="questRow">The Lumina quest row.</param>
+            <returns>The quest sheet identifier as text, or an empty string if unavailable.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.CreateQuestToastRuntime">
             <summary>
@@ -7816,6 +8076,14 @@
                 normal and error-toast callbacks.
             </summary>
         </member>
+        <member name="M:Echoglossian.Echoglossian.OnEgloTooltipRegisterLoggingCommand(System.String,System.String)">
+            <summary>
+            Starts or stops temporary logging for hover-tooltip registrations and
+            hover-hit transitions.
+            </summary>
+            <param name="command">Command name.</param>
+            <param name="args">Command arguments.</param>
+        </member>
         <member name="M:Echoglossian.Echoglossian.TickTraitDetailPrefetch">
             <summary>
                 Ticks the trait prefetch runtime so current class/job traits are translated
@@ -8709,6 +8977,70 @@
             <param name="language">The source or target language value.</param>
             <returns>The stable language identity segment.</returns>
         </member>
+        <member name="T:Echoglossian.DBHelpers.StringArrayDataPersistenceWriter">
+            <summary>
+                Adapts canonical StringArrayData persistence to the shared bounded
+                coordinator.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.StringArrayDataPersistenceWriter.#ctor(Echoglossian.Persistence.IPersistenceCoordinator)">
+            <summary>
+                Initializes a new instance of the
+                <see cref="T:Echoglossian.DBHelpers.StringArrayDataPersistenceWriter" /> class.
+            </summary>
+            <param name="coordinator">The shared persistence coordinator.</param>
+        </member>
+        <member name="P:Echoglossian.DBHelpers.StringArrayDataPersistenceWriter.ShutdownToken">
+            <summary>Gets cancellation for the current plugin lifetime.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.StringArrayDataPersistenceWriter.DisablePublication">
+            <summary>Prevents late publication and cancels owned work.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.StringArrayDataPersistenceWriter.BuildIdentity(Echoglossian.EFCoreSqlite.Models.StringArrayDatas,Echoglossian.TranslationReuseScope)">
+            <summary>
+                Builds one collision-safe canonical operation identity.
+            </summary>
+            <param name="row">The captured row identity.</param>
+            <param name="scope">The captured reuse policy.</param>
+            <returns>The serialized operation identity.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.StringArrayDataPersistenceWriter.PreloadAsync">
+            <summary>
+                Retries startup preload off the game thread until committed rows
+                are available or shutdown begins.
+            </summary>
+            <returns>The asynchronous preload operation.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.StringArrayDataPersistenceWriter.TryLoadAll(System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{System.Collections.Generic.List{Echoglossian.EFCoreSqlite.Models.StringArrayDatas}}}@,Echoglossian.Persistence.PersistencePriority)">
+            <summary>Loads the committed startup projection asynchronously.</summary>
+            <param name="completion">The terminal read completion.</param>
+            <param name="priority">The originating priority lane.</param>
+            <returns>The bounded admission status.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.StringArrayDataPersistenceWriter.TryFind(Echoglossian.EFCoreSqlite.Models.StringArrayDatas,Echoglossian.TranslationReuseScope,System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{Echoglossian.EFCoreSqlite.Models.StringArrayDatas}}@,Echoglossian.Persistence.PersistencePriority)">
+            <summary>
+                Resolves a canonical row from cache or schedules one nonblocking
+                database read.
+            </summary>
+            <param name="probe">The captured lookup identity.</param>
+            <param name="scope">The captured reuse policy.</param>
+            <param name="completion">The terminal read completion.</param>
+            <param name="priority">The originating priority lane.</param>
+            <returns>The bounded admission status.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.StringArrayDataPersistenceWriter.TryPersist(Echoglossian.EFCoreSqlite.Models.StringArrayDatas,System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceWriteResult}@,Echoglossian.Persistence.PersistencePriority)">
+            <summary>
+                Schedules one canonical upsert and publishes it only after commit.
+            </summary>
+            <param name="row">The caller-owned row.</param>
+            <param name="completion">The terminal write completion.</param>
+            <param name="priority">The originating priority lane.</param>
+            <returns>The bounded admission status.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.StringArrayDataPersistenceWriter.Publish(System.Action)">
+            <summary>Serializes cache publication with runtime shutdown.</summary>
+            <param name="publish">The managed cache update.</param>
+        </member>
         <member name="T:Echoglossian.DBHelpers.TranslationFailurePersistenceHelper">
             <summary>
                 Persists exact translation failures so the same request can be skipped
@@ -9183,7 +9515,7 @@
             <param name="translatedPayload">The translated canonical payload, if available.</param>
             <returns>The canonical DB row.</returns>
         </member>
-        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.InsertStringArrayData(System.String,Echoglossian.EFCoreSqlite.Models.StringArrayDatas)">
+        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.InsertStringArrayDataAsync(System.String,Echoglossian.EFCoreSqlite.Models.StringArrayDatas,System.Threading.CancellationToken)">
             <summary>
                 Inserts or updates a <see cref="T:Echoglossian.EFCoreSqlite.Models.StringArrayDatas" /> row using the
                 canonical lookup scope when available, and a legacy formatted-raw-data
@@ -9191,18 +9523,29 @@
             </summary>
             <param name="configDirectory">The plugin config directory containing the SQLite database.</param>
             <param name="stringArrayData">The string-array payload to persist.</param>
+            <param name="cancellationToken">The cancellation token.</param>
             <returns>A status message describing the result.</returns>
         </member>
-        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.FindStringArrayData(System.String,Echoglossian.EFCoreSqlite.Models.StringArrayDatas)">
+        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.UpsertAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.StringArrayDatas,System.Threading.CancellationToken)">
+            <summary>
+                Merges one canonical row into a coordinator-owned database context.
+            </summary>
+            <param name="context">The coordinator-owned context.</param>
+            <param name="stringArrayData">The caller-owned row to snapshot.</param>
+            <param name="cancellationToken">The worker cancellation token.</param>
+            <returns>The tracked row and whether persistence changed it.</returns>
+        </member>
+        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.FindStringArrayDataAsync(System.String,Echoglossian.EFCoreSqlite.Models.StringArrayDatas,System.Threading.CancellationToken)">
             <summary>
                 Finds a <see cref="T:Echoglossian.EFCoreSqlite.Models.StringArrayDatas" /> row using the same canonical
                 lookup contract used by persistence.
             </summary>
             <param name="configDirectory">The plugin config directory containing the SQLite database.</param>
             <param name="probe">The probe payload that defines the lookup scope.</param>
+            <param name="cancellationToken">The cancellation token.</param>
             <returns>The matching row, or <see langword="null" /> when not found.</returns>
         </member>
-        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.FindStringArrayData(System.String,Echoglossian.EFCoreSqlite.Models.StringArrayDatas,Echoglossian.TranslationReuseScope)">
+        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.FindStringArrayDataAsync(System.String,Echoglossian.EFCoreSqlite.Models.StringArrayDatas,Echoglossian.TranslationReuseScope,System.Threading.CancellationToken)">
             <summary>
                 Finds a <see cref="T:Echoglossian.EFCoreSqlite.Models.StringArrayDatas" /> row using an explicit
                 translation reuse scope.
@@ -9210,9 +9553,21 @@
             <param name="configDirectory">The plugin config directory containing the SQLite database.</param>
             <param name="probe">The probe payload that defines content and version identity.</param>
             <param name="scope">The source, target, and engine reuse policy.</param>
+            <param name="cancellationToken">The cancellation token.</param>
             <returns>The matching row, or <see langword="null" /> when not found.</returns>
         </member>
-        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.BuildReuseLookupQuery(System.Linq.IQueryable{Echoglossian.EFCoreSqlite.Models.StringArrayDatas},Echoglossian.EFCoreSqlite.Models.StringArrayDatas,Echoglossian.TranslationReuseScope)">
+        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.FindAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.StringArrayDatas,Echoglossian.TranslationReuseScope,System.Threading.CancellationToken)">
+            <summary>
+                Resolves one policy-compatible row through a coordinator-owned
+                context.
+            </summary>
+            <param name="context">The coordinator-owned context.</param>
+            <param name="probe">The canonical lookup identity.</param>
+            <param name="scope">The captured reuse policy.</param>
+            <param name="cancellationToken">The worker cancellation token.</param>
+            <returns>The matching detached row, or <see langword="null" />.</returns>
+        </member>
+        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.BuildReuseLookupCandidatesQuery(System.Linq.IQueryable{Echoglossian.EFCoreSqlite.Models.StringArrayDatas},Echoglossian.EFCoreSqlite.Models.StringArrayDatas)">
             <summary>
                 Builds a policy-aware lookup query for one row.
             </summary>
@@ -9229,13 +9584,38 @@
             <param name="row">The row to validate.</param>
             <returns>True when the row has a safe persistence identity.</returns>
         </member>
-        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.BuildLookupQuery(System.Linq.IQueryable{Echoglossian.EFCoreSqlite.Models.StringArrayDatas},Echoglossian.EFCoreSqlite.Models.StringArrayDatas)">
+        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.BuildLookupCandidatesQuery(System.Linq.IQueryable{Echoglossian.EFCoreSqlite.Models.StringArrayDatas},Echoglossian.EFCoreSqlite.Models.StringArrayDatas)">
             <summary>
                 Builds the lookup query for one row.
             </summary>
             <param name="rows">The source query.</param>
             <param name="row">The row that defines the lookup scope.</param>
             <returns>The lookup query.</returns>
+        </member>
+        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.FindExactAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.StringArrayDatas,System.Threading.CancellationToken)">
+            <summary>
+                Resolves one exact row for legacy standalone callers.
+            </summary>
+            <param name="context">The database context.</param>
+            <param name="probe">The lookup identity.</param>
+            <param name="cancellationToken">The cancellation token.</param>
+            <returns>The matching row, or <see langword="null" />.</returns>
+        </member>
+        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.LookupLanguagesMatch(Echoglossian.EFCoreSqlite.Models.StringArrayDatas,Echoglossian.EFCoreSqlite.Models.StringArrayDatas)">
+            <summary>
+                Compares the language portion of the persisted lookup identity.
+            </summary>
+            <param name="stored">The stored row.</param>
+            <param name="requested">The requested row.</param>
+            <returns>Whether the language identity matches.</returns>
+        </member>
+        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.LookupIdentityMatches(Echoglossian.EFCoreSqlite.Models.StringArrayDatas,Echoglossian.EFCoreSqlite.Models.StringArrayDatas)">
+            <summary>
+                Matches one tracked or pending row against the stored identity.
+            </summary>
+            <param name="stored">The tracked row.</param>
+            <param name="requested">The requested row.</param>
+            <returns>Whether the rows share one persistence identity.</returns>
         </member>
         <member name="M:Echoglossian.StringArrayDataPersistenceHelper.LegacySourceLanguagesMatch(System.String,System.String)">
             <summary>
@@ -9260,6 +9640,22 @@
             </summary>
             <param name="target">The row already stored in the database.</param>
             <param name="source">The newer payload.</param>
+        </member>
+        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.Clone(Echoglossian.EFCoreSqlite.Models.StringArrayDatas)">
+            <summary>
+                Copies persisted values so queued work and cache publication do not
+                share tracked entities.
+            </summary>
+            <param name="row">The row to copy.</param>
+            <returns>The detached copy.</returns>
+        </member>
+        <member name="M:Echoglossian.StringArrayDataPersistenceHelper.PersistedValuesEqual(Echoglossian.EFCoreSqlite.Models.StringArrayDatas,Echoglossian.EFCoreSqlite.Models.StringArrayDatas)">
+            <summary>
+                Compares the values updated by <see cref="M:Echoglossian.StringArrayDataPersistenceHelper.MergeValues(Echoglossian.EFCoreSqlite.Models.StringArrayDatas,Echoglossian.EFCoreSqlite.Models.StringArrayDatas)" />.
+            </summary>
+            <param name="left">The original values.</param>
+            <param name="right">The merged values.</param>
+            <returns>Whether persistence would be unchanged.</returns>
         </member>
         <member name="M:Echoglossian.StringArrayDataPersistenceHelper.FirstNonEmpty(System.String,System.String)">
             <summary>
@@ -17481,7 +17877,7 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.TryFindStructuredPayload(Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload@)">
             <summary>
                 Tries to find a matching canonical <c>StringArrayDatas</c> row in
-                cache or DB and resolve its translated payload.
+                the committed cache and resolve its translated payload.
             </summary>
             <param name="sourceLanguage">The operation-captured source identity.</param>
             <param name="originalPayload">The canonical original payload.</param>
@@ -17893,14 +18289,14 @@
                 completed successfully; otherwise <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.TranslateAndPersistStructuredPayloadAsync(Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstSourceOperation,Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ResolveOrPersistStructuredPayloadAsync(Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstSourceOperation,Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload)">
             <summary>
-                Translates and persists one structured payload while keeping the
-                provider and persistence source identities separate.
+                Resolves or translates and persists one structured payload while
+                keeping provider and persistence source identities separate.
             </summary>
             <param name="sourceLanguage">The operation-captured source identity.</param>
             <param name="originalPayload">The canonical original payload.</param>
-            <returns>The persisted row, or no value when translation is incomplete.</returns>
+            <returns>Whether a committed complete translation is available.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.QueueTranslationIfNeeded(Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.String,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstSourceOperation,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload)">
             <summary>
@@ -21591,7 +21987,7 @@
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.TryFindTranslatedPayload(Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload@,Echoglossian.NativeUI.Helpers.DbFirstStructuredStringArrayProjection@)">
             <summary>
-                Resolves a translated payload from in-memory cache or SQLite.
+                Resolves a translated payload from the committed in-memory cache.
             </summary>
             <param name="sourceLanguage">The operation-captured source language.</param>
             <param name="scope">The captured translation reuse scope.</param>
@@ -21610,14 +22006,24 @@
             <param name="originalPayload">The original structured payload.</param>
             <param name="payloadKey">The stable in-flight key.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.TranslateAndPersistPayloadAsync(Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ObserveTranslationAsync(Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload,System.String)">
             <summary>
-                Translates and persists one structured map string-array payload.
+                Observes one asynchronous lookup or translation operation.
             </summary>
             <param name="sourceLanguage">The operation-captured source language.</param>
             <param name="scope">The captured translation reuse scope.</param>
             <param name="originalPayload">The original structured payload.</param>
-            <returns>The persisted row snapshot, or <see langword="null" />.</returns>
+            <param name="payloadKey">The stable in-flight key.</param>
+            <returns>The asynchronous observation operation.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ResolveOrPersistPayloadAsync(Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload)">
+            <summary>
+                Resolves or translates and persists one structured map payload.
+            </summary>
+            <param name="sourceLanguage">The operation-captured source language.</param>
+            <param name="scope">The captured translation reuse scope.</param>
+            <param name="originalPayload">The original structured payload.</param>
+            <returns>Whether a complete committed translation is available.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ResolveOriginalPayload(Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceLiveArray)">
             <summary>
@@ -29034,6 +29440,46 @@
             <param name="addonLifecycle">The add-on lifecycle instance from which logging event listeners will be removed. Cannot be null.</param>
             <param name="addonName">The name of the add-on whose logging event listeners are to be removed. Cannot be null or empty.</param>
             <param name="events">Optional lifecycle event set to unlog. Defaults to the full event set.</param>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.AddonProbeAutoWatchPolicy">
+            <summary>
+                Encapsulates the login-session gating rules for debug-only automatic
+                addon-probe watches.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AddonProbeAutoWatchPolicy.ShouldStartForCurrentLogin(System.Boolean,System.Boolean,System.Boolean,System.Int32)">
+            <summary>
+                Determines whether the current login session should start the default
+                automatic addon-probe watch set.
+            </summary>
+            <param name="isLoggedIn">Whether the client is currently logged in.</param>
+            <param name="hasStartedForCurrentLogin">
+                Whether the current login session already started its automatic probe
+                set.
+            </param>
+            <param name="isSuppressedUntilLogout">
+                Whether the user explicitly suppressed the automatic probe set until
+                the next logout.
+            </param>
+            <param name="activeManagedWatchCount">
+                How many managed automatic probe watches are currently alive.
+            </param>
+            <returns>
+                <see langword="true" /> when the automatic probe set should start.
+            </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AddonProbeAutoWatchPolicy.ShouldResetForLogout(System.Boolean,System.Boolean)">
+            <summary>
+                Determines whether the automatic login-session gate should reset
+                because the player logged out.
+            </summary>
+            <param name="wasLoggedIn">
+                Whether the client was logged in on the previous tick.
+            </param>
+            <param name="isLoggedIn">Whether the client is logged in now.</param>
+            <returns>
+                <see langword="true" /> when the automatic probe gate should reset.
+            </returns>
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.AddonStructureProbe">
             <summary>
@@ -36682,7 +37128,7 @@
                 Draws the full Overlay tab with vertical sub-tabs.
             </summary>
         </member>
-        <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.DrawToastTypePage(Echoglossian.Config,System.String,System.Boolean@,Echoglossian.JournalTranslationDisplayMode@,System.Single@,System.Single@,System.Numerics.Vector2@,System.Numerics.Vector3@,System.Single@,System.Int64@)">
+        <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.GetToastGuiRouteStateText(Echoglossian.NativeUI.AddonHandlers.Toasts.ToastGuiRouteState)">
             <summary>
                 Maps one effective toast route state to the localized UI label used
                 in the toast general page.
@@ -45408,6 +45854,109 @@
             <param name="maxDistance">The distance at which the overlay becomes hidden.</param>
             <param name="minScale">The minimum scale reached at the maximum distance.</param>
             <returns>The resolved distance-aware presentation state.</returns>
+        </member>
+        <member name="T:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics">
+            <summary>
+            Emits temporary, deduplicated diagnostics for texture-backed overlay render
+            passes while complex-script overlay regressions are under investigation.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.LogTextureUnavailable(Echoglossian.Config,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlaySurfaceId,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayRenderRequest,Echoglossian.UIOverlays.TextPresentation.TextLayoutRequest,Echoglossian.UIOverlays.TextPresentation.TextureRenderAttemptOutcome,System.ValueTuple{System.Int32,System.Int64,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32})">
+            <summary>
+            Logs one texture-backed overlay render pass that did not reach a drawn
+            state because the backing texture was unavailable.
+            </summary>
+            <param name="configuration">The active plugin configuration.</param>
+            <param name="surfaceId">The overlay surface identifier.</param>
+            <param name="request">The active overlay render request.</param>
+            <param name="textRequest">The resolved text-layout request.</param>
+            <param name="outcome">The texture-render decision.</param>
+            <param name="stats">The current RTL texture backend stats.</param>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.LogTextureDrawn(Echoglossian.Config,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlaySurfaceId,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayRenderRequest,Echoglossian.UIOverlays.TextPresentation.TextLayoutRequest,System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2)">
+            <summary>
+            Logs one successful texture-backed overlay draw.
+            </summary>
+            <param name="configuration">The active plugin configuration.</param>
+            <param name="surfaceId">The overlay surface identifier.</param>
+            <param name="request">The active overlay render request.</param>
+            <param name="textRequest">The resolved text-layout request.</param>
+            <param name="renderedPosition">The actual rendered window position.</param>
+            <param name="renderedSize">The actual rendered window size.</param>
+            <param name="bodySize">The measured body-text size.</param>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.ShouldLog(Echoglossian.Config)">
+            <summary>
+            Determines whether texture-overlay diagnostics should run for the current
+            language mode.
+            </summary>
+            <param name="configuration">The active plugin configuration.</param>
+            <returns><see langword="true" /> when diagnostics should log.</returns>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.ShouldEmit(System.String,System.String)">
+            <summary>
+            Determines whether a deduplicated diagnostic line should be emitted.
+            </summary>
+            <param name="key">The stable diagnostic event key.</param>
+            <param name="signature">The event-state signature.</param>
+            <returns><see langword="true" /> when the line should be emitted.</returns>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.BuildPreviewKey(System.String)">
+            <summary>
+            Builds the preview key used for deduplication.
+            </summary>
+            <param name="text">The source text.</param>
+            <returns>The stable preview key.</returns>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.BuildPreview(System.String)">
+            <summary>
+            Builds a short preview for diagnostic log lines.
+            </summary>
+            <param name="text">The source text.</param>
+            <returns>The shortened preview text.</returns>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.RoundVector(System.Numerics.Vector2,System.Single)">
+            <summary>
+            Rounds a vector to a coarse step size for deduplication.
+            </summary>
+            <param name="value">The source vector.</param>
+            <param name="step">The coarse rounding step.</param>
+            <returns>The rounded vector.</returns>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.RoundToStep(System.Single,System.Single)">
+            <summary>
+            Rounds a scalar to the requested step size.
+            </summary>
+            <param name="value">The source value.</param>
+            <param name="step">The rounding step.</param>
+            <returns>The rounded scalar.</returns>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.FormatVector(System.Numerics.Vector2)">
+            <summary>
+            Formats a vector for diagnostic log output.
+            </summary>
+            <param name="value">The vector value.</param>
+            <returns>The formatted vector.</returns>
+        </member>
+        <member name="T:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.EmissionState">
+            <summary>
+            Captures the last emitted signature and time for one diagnostic key.
+            </summary>
+            <param name="Signature">The emitted diagnostic-state signature.</param>
+            <param name="EmittedAtUtc">The time the signature was emitted.</param>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.EmissionState.#ctor(System.String,System.DateTime)">
+            <summary>
+            Captures the last emitted signature and time for one diagnostic key.
+            </summary>
+            <param name="Signature">The emitted diagnostic-state signature.</param>
+            <param name="EmittedAtUtc">The time the signature was emitted.</param>
+        </member>
+        <member name="P:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.EmissionState.Signature">
+            <summary>The emitted diagnostic-state signature.</summary>
+        </member>
+        <member name="P:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.EmissionState.EmittedAtUtc">
+            <summary>The time the signature was emitted.</summary>
         </member>
         <member name="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.RenderScale">
             <summary>

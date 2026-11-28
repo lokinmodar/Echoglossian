@@ -107,20 +107,6 @@
       "evidence": ".Result [occurrence 4]"
     },
     {
-      "id": "blocking-wait|NativeUI/AddonHandlers/Quest/MapSurfaceStringArrayHandler.cs|.Result [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-6",
-      "path": "NativeUI/AddonHandlers/Quest/MapSurfaceStringArrayHandler.cs",
-      "evidence": ".Result [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|NativeUI/AddonHandlers/Quest/MapSurfaceStringArrayHandler.cs|.Result [occurrence 2]",
-      "category": "blocking-wait",
-      "stage": "DB-6",
-      "path": "NativeUI/AddonHandlers/Quest/MapSurfaceStringArrayHandler.cs",
-      "evidence": ".Result [occurrence 2]"
-    },
-    {
       "id": "blocking-wait|NativeUI/AddonHandlers/Toasts/ToastGuiSupportedToastRuntime.cs|.Wait( [occurrence 1]",
       "category": "blocking-wait",
       "stage": "DB-7",
@@ -342,13 +328,6 @@
       "category": "direct-db-context",
       "stage": "DB-2",
       "path": "Cache/ReferenceTextCacheStore.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|Cache/StringArrayDataCacheManager.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-6",
-      "path": "Cache/StringArrayDataCacheManager.cs",
       "evidence": "new EchoglossianDbContext( [occurrence 1]"
     },
     {
@@ -730,27 +709,6 @@
       "evidence": "new EchoglossianDbContext( [occurrence 2]"
     },
     {
-      "id": "direct-db-context|DBHelpers/StringArrayDataPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-6",
-      "path": "DBHelpers/StringArrayDataPersistenceHelper.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/StringArrayDataPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 2]",
-      "category": "direct-db-context",
-      "stage": "DB-6",
-      "path": "DBHelpers/StringArrayDataPersistenceHelper.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 2]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/StringArrayDataPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 3]",
-      "category": "direct-db-context",
-      "stage": "DB-6",
-      "path": "DBHelpers/StringArrayDataPersistenceHelper.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 3]"
-    },
-    {
       "id": "direct-db-context|DBHelpers/TraitPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 1]",
       "category": "direct-db-context",
       "stage": "DB-4",
@@ -849,41 +807,6 @@
       "evidence": "ReferenceTextPersistenceHelper.InsertReferenceText( [occurrence 1]"
     },
     {
-      "id": "persistence-helper-call|NativeUI/AddonHandlers/Common/DbFirstGameWindowAddonHandler.cs|StringArrayDataPersistenceHelper.FindStringArrayData( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-6",
-      "path": "NativeUI/AddonHandlers/Common/DbFirstGameWindowAddonHandler.cs",
-      "evidence": "StringArrayDataPersistenceHelper.FindStringArrayData( [occurrence 1]"
-    },
-    {
-      "id": "persistence-helper-call|NativeUI/AddonHandlers/Common/DbFirstGameWindowAddonHandler.Translation.cs|StringArrayDataPersistenceHelper.InsertStringArrayData( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-6",
-      "path": "NativeUI/AddonHandlers/Common/DbFirstGameWindowAddonHandler.Translation.cs",
-      "evidence": "StringArrayDataPersistenceHelper.InsertStringArrayData( [occurrence 1]"
-    },
-    {
-      "id": "persistence-helper-call|NativeUI/AddonHandlers/Quest/MapSurfaceStringArrayHandler.cs|StringArrayDataPersistenceHelper.FindStringArrayData( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-6",
-      "path": "NativeUI/AddonHandlers/Quest/MapSurfaceStringArrayHandler.cs",
-      "evidence": "StringArrayDataPersistenceHelper.FindStringArrayData( [occurrence 1]"
-    },
-    {
-      "id": "persistence-helper-call|NativeUI/AddonHandlers/Quest/MapSurfaceStringArrayHandler.cs|StringArrayDataPersistenceHelper.InsertStringArrayData( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-6",
-      "path": "NativeUI/AddonHandlers/Quest/MapSurfaceStringArrayHandler.cs",
-      "evidence": "StringArrayDataPersistenceHelper.InsertStringArrayData( [occurrence 1]"
-    },
-    {
-      "id": "persistence-helper-call|NativeUI/Helpers/DbFirstStructuredStringArrayHelper.cs|StringArrayDataPersistenceHelper.InsertStringArrayData( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-6",
-      "path": "NativeUI/Helpers/DbFirstStructuredStringArrayHelper.cs",
-      "evidence": "StringArrayDataPersistenceHelper.InsertStringArrayData( [occurrence 1]"
-    },
-    {
       "id": "persistence-helper-call|Translators/Capabilities/LlmCapabilityPolicyService.cs|LlmCapabilityPersistenceHelper.UpsertRules( [occurrence 1]",
       "category": "persistence-helper-call",
       "stage": "DB-7",
@@ -958,13 +881,6 @@
       "category": "sync-ef-query",
       "stage": "DB-2",
       "path": "Cache/ReferenceTextCacheStore.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|Cache/StringArrayDataCacheManager.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-6",
-      "path": "Cache/StringArrayDataCacheManager.cs",
       "evidence": "ToList( [occurrence 1]"
     },
     {
@@ -1199,27 +1115,6 @@
       "evidence": "FirstOrDefault( [occurrence 2]"
     },
     {
-      "id": "sync-ef-query|DBHelpers/StringArrayDataPersistenceHelper.cs|FirstOrDefault( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-6",
-      "path": "DBHelpers/StringArrayDataPersistenceHelper.cs",
-      "evidence": "FirstOrDefault( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/StringArrayDataPersistenceHelper.cs|FirstOrDefault( [occurrence 2]",
-      "category": "sync-ef-query",
-      "stage": "DB-6",
-      "path": "DBHelpers/StringArrayDataPersistenceHelper.cs",
-      "evidence": "FirstOrDefault( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/StringArrayDataPersistenceHelper.cs|FirstOrDefault( [occurrence 3]",
-      "category": "sync-ef-query",
-      "stage": "DB-6",
-      "path": "DBHelpers/StringArrayDataPersistenceHelper.cs",
-      "evidence": "FirstOrDefault( [occurrence 3]"
-    },
-    {
       "id": "sync-ef-query|DBHelpers/TraitPersistenceHelper.cs|ToList( [occurrence 1]",
       "category": "sync-ef-query",
       "stage": "DB-4",
@@ -1378,20 +1273,6 @@
       "category": "sync-ef-save",
       "stage": "DB-2",
       "path": "DBHelpers/ReferenceTextPersistenceHelper.cs",
-      "evidence": "SaveChanges( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/StringArrayDataPersistenceHelper.cs|SaveChanges( [occurrence 1]",
-      "category": "sync-ef-save",
-      "stage": "DB-6",
-      "path": "DBHelpers/StringArrayDataPersistenceHelper.cs",
-      "evidence": "SaveChanges( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/StringArrayDataPersistenceHelper.cs|SaveChanges( [occurrence 2]",
-      "category": "sync-ef-save",
-      "stage": "DB-6",
-      "path": "DBHelpers/StringArrayDataPersistenceHelper.cs",
       "evidence": "SaveChanges( [occurrence 2]"
     },
     {

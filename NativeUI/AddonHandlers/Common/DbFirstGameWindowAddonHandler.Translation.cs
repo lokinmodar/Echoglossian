@@ -204,13 +204,13 @@ public abstract partial class DbFirstGameWindowAddonHandler
     }
 
     /// <summary>
-    ///     Translates and persists one structured payload while keeping the
-    ///     provider and persistence source identities separate.
+    ///     Resolves or translates and persists one structured payload while
+    ///     keeping provider and persistence source identities separate.
     /// </summary>
     /// <param name="sourceLanguage">The operation-captured source identity.</param>
     /// <param name="originalPayload">The canonical original payload.</param>
-    /// <returns>The persisted row, or no value when translation is incomplete.</returns>
-    private async Task<StringArrayDatas?> TranslateAndPersistStructuredPayloadAsync(
+    /// <returns>Whether a committed complete translation is available.</returns>
+    private async Task<bool> ResolveOrPersistStructuredPayloadAsync(
         TranslationReuseScope scope,
         DbFirstSourceOperation sourceOperation,
         SourceClientLanguage sourceLanguage,
@@ -218,7 +218,41 @@ public abstract partial class DbFirstGameWindowAddonHandler
     {
         if (!scope.TranslationEngine.HasValue)
         {
-            return null;
+            return false;
+        }
+
+        var probe = StringArrayDataPersistenceHelper.CreateCanonicalRow(
+            originalPayload.Type,
+            scope.SourceLanguageCode,
+            scope.TargetLanguageCode,
+            scope.TranslationEngine.GetValueOrDefault(),
+            GetGameVersion(),
+            originalPayload);
+        var stored = await Echoglossian.FindStringArrayDataAsync(probe, scope)
+            .ConfigureAwait(false);
+        if (stored != null &&
+            MatchesPersistedSourceIdentity(
+                stored.OriginalLang,
+                sourceLanguage) &&
+            StringArrayStructuredPayloadResolver.TryResolvePayloads(
+                stored,
+                out _,
+                out var storedTranslatedPayload) &&
+            storedTranslatedPayload != null &&
+            DbFirstStructuredStringArrayHelper.TryProjectTranslatedPayload(
+                originalPayload,
+                storedTranslatedPayload,
+                out _))
+        {
+            return true;
+        }
+
+        if (!this.retryGate.TryRunIfCurrent(
+                sourceOperation,
+                static () => { },
+                clearRetry: false))
+        {
+            return false;
         }
 
         var translatorResolution = this.translationService
@@ -237,7 +271,7 @@ public abstract partial class DbFirstGameWindowAddonHandler
                 translatedPayload,
                 out _))
         {
-            return null;
+            return false;
         }
 
         var row = StringArrayDataPersistenceHelper.CreateCanonicalRow(
@@ -248,16 +282,13 @@ public abstract partial class DbFirstGameWindowAddonHandler
             GetGameVersion(),
             originalPayload,
             translatedPayload);
-        return this.retryGate.TryRunIfCurrent(
-            sourceOperation,
-            () =>
-            {
-                _ = StringArrayDataPersistenceHelper.InsertStringArrayData(
-                    ConfigDirectory,
-                    row);
-            })
-            ? row
-            : null;
+        return await Echoglossian.PersistStringArrayDataAsync(
+                row,
+                action => this.retryGate.TryRunIfCurrent(
+                    sourceOperation,
+                    action,
+                    clearRetry: false))
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -281,7 +312,7 @@ public abstract partial class DbFirstGameWindowAddonHandler
         }
 
         var structuredTask = originalStructuredPayload != null
-            ? this.TranslateAndPersistStructuredPayloadAsync(
+            ? this.ResolveOrPersistStructuredPayloadAsync(
                 scope,
                 sourceOperation,
                 sourceLanguage,
@@ -301,12 +332,7 @@ public abstract partial class DbFirstGameWindowAddonHandler
                 bool succeeded;
                 if (structuredTask != null)
                 {
-                    var row = await structuredTask.ConfigureAwait(false);
-                    succeeded = row != null;
-                    if (row != null)
-                    {
-                        StringArrayDataCacheManager.Update(row);
-                    }
+                    succeeded = await structuredTask.ConfigureAwait(false);
                 }
                 else
                 {

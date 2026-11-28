@@ -360,9 +360,19 @@ public static class DbFirstStructuredStringArrayHelper
             originalPayload,
             translatedPayload);
 
-        StringArrayDataPersistenceHelper.InsertStringArrayData(
-            configDirectory,
-            row);
+        var persistenceStatus = await StringArrayDataPersistenceHelper
+            .InsertStringArrayDataAsync(configDirectory, row)
+            .ConfigureAwait(false);
+        if (persistenceStatus.StartsWith(
+                "Error inserting StringArrayData:",
+                StringComparison.Ordinal) ||
+            string.Equals(
+                persistenceStatus,
+                "Invalid data.",
+                StringComparison.Ordinal))
+        {
+            return null;
+        }
 
         return row;
     }
