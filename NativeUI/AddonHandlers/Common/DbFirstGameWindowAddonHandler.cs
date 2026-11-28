@@ -1162,7 +1162,10 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             this.RestoreOriginalPayloadIfNeeded();
         }
 
-        if (this.stringArrayDataType == null && !GameWindowCacheManager.IsPreloaded)
+        if ((this.stringArrayDataType == null &&
+             !GameWindowCacheManager.IsPreloaded) ||
+            (this.stringArrayDataType != null &&
+             !StringArrayDataCacheManager.IsPreloaded))
         {
             // Original recovery must see the committed startup projection before admitting translations.
             this.retryGate.TrySetRetry(sourceOperation, DateTime.UtcNow + RetryInterval);
@@ -1835,7 +1838,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
 
     /// <summary>
     ///     Tries to find a matching canonical <c>StringArrayDatas</c> row in
-    ///     cache or DB and resolve its translated payload.
+    ///     the committed cache and resolve its translated payload.
     /// </summary>
     /// <param name="sourceLanguage">The operation-captured source identity.</param>
     /// <param name="originalPayload">The canonical original payload.</param>
@@ -1859,33 +1862,6 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         if (!MatchesPersistedSourceIdentity(row?.OriginalLang, sourceLanguage))
         {
             row = null;
-        }
-
-        if (row == null)
-        {
-            var probe = StringArrayDataPersistenceHelper.CreateCanonicalRow(
-                originalPayload.Type,
-                sourceLanguage.PersistenceCode,
-                scope.TargetLanguageCode,
-                scope.TranslationEngine.GetValueOrDefault(),
-                gameVersion,
-                originalPayload);
-
-            row = StringArrayDataPersistenceHelper.FindStringArrayData(
-                ConfigDirectory,
-                probe,
-                scope);
-            if (row != null &&
-                MatchesPersistedSourceIdentity(
-                    row.OriginalLang,
-                    sourceLanguage))
-            {
-                StringArrayDataCacheManager.Update(row);
-            }
-            else
-            {
-                row = null;
-            }
         }
 
         if (row == null ||

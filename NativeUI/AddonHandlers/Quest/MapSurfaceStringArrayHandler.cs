@@ -174,6 +174,12 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
       return;
     }
 
+    if (!StringArrayDataCacheManager.IsPreloaded)
+    {
+      this.ArmPreDrawRefreshWindow();
+      return;
+    }
+
     var payloadSignature = this.BuildLiveStringArrayPayloadSignature(addon);
     if (isPreDraw && this.ShouldSkipStablePreDrawPayload(payloadSignature))
     {
@@ -533,7 +539,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   }
 
   /// <summary>
-  ///     Resolves a translated payload from in-memory cache or SQLite.
+  ///     Resolves a translated payload from the committed in-memory cache.
   /// </summary>
   /// <param name="sourceLanguage">The operation-captured source language.</param>
   /// <param name="scope">The captured translation reuse scope.</param>
@@ -559,31 +565,6 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
     if (!MatchesSourceLanguage(row?.OriginalLang, sourceLanguage))
     {
       row = null;
-    }
-
-    if (row == null)
-    {
-      var probe = StringArrayDataPersistenceHelper.CreateCanonicalRow(
-          originalPayload.Type,
-          sourceLanguage.PersistenceCode,
-          scope.TargetLanguageCode,
-          scope.TranslationEngine.GetValueOrDefault(),
-          gameVersion,
-          originalPayload);
-
-      row = StringArrayDataPersistenceHelper.FindStringArrayData(
-          ConfigDirectory,
-          probe,
-          scope);
-      if (row != null &&
-          MatchesSourceLanguage(row.OriginalLang, sourceLanguage))
-      {
-        StringArrayDataCacheManager.Update(row);
-      }
-      else
-      {
-        row = null;
-      }
     }
 
     if (row == null ||
@@ -625,48 +606,93 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
       return;
     }
 
-    _ = Task.Run(() => this.TranslateAndPersistPayloadAsync(
-            sourceLanguage,
-            scope,
-            originalPayload))
-        .ContinueWith(
-            task =>
-            {
-              InFlightPayloads.TryRemove(payloadKey, out _);
-              if (task.Status == TaskStatus.RanToCompletion &&
-                  task.Result != null)
-              {
-                StringArrayDataCacheManager.Update(task.Result);
-                ClearFailedPayloadRetry(payloadKey);
-                this.ArmPreDrawRefreshWindow();
-                return;
-              }
-
-              if (task.Exception != null)
-              {
-                PluginRuntimeLog.Error(
-                    $"[{this.addonName}] Map surface translation failed: {task.Exception}");
-              }
-
-              MarkFailedPayloadRetry(payloadKey);
-              this.ArmPreDrawRefreshWindow();
-            },
-            TaskScheduler.Default);
+    _ = this.ObserveTranslationAsync(
+        sourceLanguage,
+        scope,
+        originalPayload,
+        payloadKey);
   }
 
   /// <summary>
-  ///     Translates and persists one structured map string-array payload.
+  ///     Observes one asynchronous lookup or translation operation.
   /// </summary>
   /// <param name="sourceLanguage">The operation-captured source language.</param>
   /// <param name="scope">The captured translation reuse scope.</param>
   /// <param name="originalPayload">The original structured payload.</param>
-  /// <returns>The persisted row snapshot, or <see langword="null" />.</returns>
-  private async Task<StringArrayDatas?> TranslateAndPersistPayloadAsync(
+  /// <param name="payloadKey">The stable in-flight key.</param>
+  /// <returns>The asynchronous observation operation.</returns>
+  private async Task ObserveTranslationAsync(
+      SourceClientLanguage sourceLanguage,
+      TranslationReuseScope scope,
+      StringArrayStructuredPayload originalPayload,
+      string payloadKey)
+  {
+    try
+    {
+      var succeeded = await this.ResolveOrPersistPayloadAsync(
+              sourceLanguage,
+              scope,
+              originalPayload)
+          .ConfigureAwait(false);
+      if (succeeded)
+      {
+        ClearFailedPayloadRetry(payloadKey);
+      }
+      else
+      {
+        MarkFailedPayloadRetry(payloadKey);
+      }
+    }
+    catch (Exception exception)
+    {
+      PluginRuntimeLog.Error(
+          $"[{this.addonName}] Map surface translation failed: {exception}");
+      MarkFailedPayloadRetry(payloadKey);
+    }
+    finally
+    {
+      InFlightPayloads.TryRemove(payloadKey, out _);
+      this.ArmPreDrawRefreshWindow();
+    }
+  }
+
+  /// <summary>
+  ///     Resolves or translates and persists one structured map payload.
+  /// </summary>
+  /// <param name="sourceLanguage">The operation-captured source language.</param>
+  /// <param name="scope">The captured translation reuse scope.</param>
+  /// <param name="originalPayload">The original structured payload.</param>
+  /// <returns>Whether a complete committed translation is available.</returns>
+  private async Task<bool> ResolveOrPersistPayloadAsync(
       SourceClientLanguage sourceLanguage,
       TranslationReuseScope scope,
       StringArrayStructuredPayload originalPayload)
   {
     var engineId = scope.TranslationEngine.GetValueOrDefault();
+    var probe = StringArrayDataPersistenceHelper.CreateCanonicalRow(
+        originalPayload.Type,
+        scope.SourceLanguageCode,
+        scope.TargetLanguageCode,
+        engineId,
+        GetGameVersion(),
+        originalPayload);
+    var stored = await Echoglossian.FindStringArrayDataAsync(probe, scope)
+        .ConfigureAwait(false);
+    if (stored != null &&
+        MatchesSourceLanguage(stored.OriginalLang, sourceLanguage) &&
+        StringArrayStructuredPayloadResolver.TryResolvePayloads(
+            stored,
+            out _,
+            out var storedTranslatedPayload) &&
+        storedTranslatedPayload != null &&
+        DbFirstStructuredStringArrayHelper.TryProjectTranslatedPayload(
+            originalPayload,
+            storedTranslatedPayload,
+            out _))
+    {
+      return true;
+    }
+
     var translatorResolution = this.TranslationService.CaptureTranslatorResolution(
         engineId,
         TranslationSurfaceGroup.Default);
@@ -684,7 +710,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
             translatedPayload,
             out _))
     {
-      return null;
+      return false;
     }
 
     var row = StringArrayDataPersistenceHelper.CreateCanonicalRow(
@@ -695,10 +721,8 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
         GetGameVersion(),
         originalPayload,
         translatedPayload);
-    _ = StringArrayDataPersistenceHelper.InsertStringArrayData(
-        ConfigDirectory,
-        row);
-    return row;
+    return await Echoglossian.PersistStringArrayDataAsync(row)
+        .ConfigureAwait(false);
   }
 
   /// <summary>
