@@ -356,6 +356,8 @@ public static class ReferenceTextPersistenceHelper
     {
         return row != null &&
                row.ReferenceId > 0 &&
+               (row is not MapText mapText ||
+                Enum.IsDefined(mapText.SourceKind)) &&
                !string.IsNullOrWhiteSpace(row.OriginalLang) &&
                !string.IsNullOrWhiteSpace(row.TranslationLang) &&
                !string.IsNullOrWhiteSpace(row.SourceContentHash);

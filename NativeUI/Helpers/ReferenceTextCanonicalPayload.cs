@@ -9,8 +9,8 @@ using System.Text;
 namespace Echoglossian.NativeUI.Helpers;
 
 /// <summary>
-///     Represents one canonical reference-text payload resolved from action-
-///     adjacent Excel sheets.
+///     Represents one canonical reference-text payload resolved from an Excel
+///     sheet.
 /// </summary>
 public sealed class ReferenceTextCanonicalPayload
 {
@@ -18,6 +18,12 @@ public sealed class ReferenceTextCanonicalPayload
     ///     Gets or sets the payload schema version.
     /// </summary>
     public int SchemaVersion { get; set; } = 1;
+
+    /// <summary>
+    ///     Gets or sets the optional source-sheet family discriminator.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string? ReferenceKind { get; set; }
 
     /// <summary>
     ///     Gets or sets the stable sheet-row identifier.
@@ -104,6 +110,11 @@ public sealed class ReferenceTextCanonicalPayload
             .Append(this.Name)
             .Append('|')
             .Append(this.Description ?? string.Empty);
+
+        if (!string.IsNullOrWhiteSpace(this.ReferenceKind))
+        {
+            builder.Append('|').Append(this.ReferenceKind);
+        }
 
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString()));
         return Convert.ToHexString(bytes);

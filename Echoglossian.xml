@@ -940,6 +940,11 @@
                 Gets the specific MainCommand sheet cache.
             </summary>
         </member>
+        <member name="P:Echoglossian.Cache.ReferenceTextCacheRegistry.MapTexts">
+            <summary>
+                Gets the canonical map-domain sheet-text cache.
+            </summary>
+        </member>
         <member name="P:Echoglossian.Cache.ReferenceTextCacheRegistry.EurekaMagiaActionTexts">
             <summary>
                 Gets the specific EurekaMagiaAction cache.
@@ -9701,6 +9706,434 @@
             <param name="row">The candidate row.</param>
             <returns>Whether any translated field is present.</returns>
         </member>
+        <member name="T:Echoglossian.DBManagerUI.MapTextPersistenceHelper">
+            <summary>
+                Builds canonical map-domain rows for shared reference-text persistence.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.MapTextPersistenceHelper.CreateCanonicalRow(Echoglossian.EFCoreSqlite.Models.MapTextSourceKind,System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload)">
+            <summary>
+                Creates one canonical map-domain row with a typed sheet identity.
+            </summary>
+            <param name="sourceKind">The canonical source-sheet family.</param>
+            <param name="originalLang">The canonical source language.</param>
+            <param name="translationLang">The requested target language.</param>
+            <param name="translationEngine">The translation-engine identifier.</param>
+            <param name="gameVersion">The captured game version.</param>
+            <param name="originalPayload">The canonical original payload.</param>
+            <param name="translatedPayload">The translated payload, when complete.</param>
+            <returns>The canonical map-domain persistence row.</returns>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Components.DbTableView">
+            <summary>
+            Tabular view with multi-select and reliable double-click to open editor.
+            Long text cells are wrapped (with optional tooltip for very long content).
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.DbTableView.#ctor(System.Func{System.Collections.Generic.IReadOnlyList{Microsoft.EntityFrameworkCore.Metadata.IProperty}},System.Func{System.Collections.Generic.IList{System.Object}},System.Func{System.Collections.Generic.HashSet{System.Int32}},System.Action{System.Object})">
+            <summary>
+            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.DbTableView"/> class.
+            </summary>
+            <param name="getScalarProps">Accessor for current scalar properties.</param>
+            <param name="getRows">Accessor for current page rows.</param>
+            <param name="getSelection">Accessor for current selection hash set.</param>
+            <param name="onRowDoubleClick">Callback when a row is double-clicked.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.DbTableView.Draw">
+            <summary>
+            Draws the table and handles selection and double-click.
+            </summary>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Components.DbToolbar">
+            <summary>
+            Toolbar with paging, export, and delete controls.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.DbToolbar.#ctor(System.Action,System.Action,System.Action,System.Action{System.Int32},System.Action,System.Action,System.Action)">
+            <summary>
+            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.DbToolbar"/> class.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.DbToolbar.Draw(System.String,System.Int32,System.Int32)">
+            <summary>
+            Draws the toolbar.
+            </summary>
+            <param name="title">Table title.</param>
+            <param name="page">Current page.</param>
+            <param name="pageSize">Current page size.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.DbToolbar.CalculateToolbarButtonWidth(System.String)">
+            <summary>
+            Calculates the width required to render a toolbar button with the current
+            font and style.
+            </summary>
+            <param name="label">The button label.</param>
+            <returns>The required ImGui-space width for the button.</returns>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Components.EditModal">
+            <summary>
+            Modal dialog for editing a single entity instance.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.#ctor(System.Func{System.Collections.Generic.IReadOnlyList{Microsoft.EntityFrameworkCore.Metadata.IProperty}},System.Func{System.Collections.Generic.HashSet{System.String}},System.Action{System.Object},System.Action{System.Object})">
+            <summary>
+            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.EditModal"/> class.
+            </summary>
+            <param name="getScalarProps">Accessor for scalar properties.</param>
+            <param name="getPkNames">Accessor for PK names.</param>
+            <param name="onSave">Callback on save.</param>
+            <param name="onDelete">Callback on delete.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.Open(System.Object)">
+            <summary>
+            Opens the modal for an entity.
+            </summary>
+            <param name="entity">Entity instance.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.Close">
+            <summary>
+            Closes the modal and clears state.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.Draw">
+            <summary>
+            Draw the modal if open.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.ApplyEdits(System.Object)">
+            <summary>
+            Applies edited values (skips PK/date/Original* fields).
+            </summary>
+            <param name="target">Entity instance to update.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.DrawEditorForValue(System.Type,System.String,System.Object)">
+            <summary>
+            Draws editors for supported types. Strings are multiline with wrapping.
+            </summary>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Components.InspectionCell">
+            <summary>
+            Represents a single display-ready inspection cell.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.InspectionCell.#ctor(System.String,System.String)">
+            <summary>
+            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.InspectionCell"/> class.
+            </summary>
+            <param name="text">Inline text shown in the table cell.</param>
+            <param name="tooltipText">Optional full text shown on hover.</param>
+        </member>
+        <member name="P:Echoglossian.DBManagerUI.Components.InspectionCell.Text">
+            <summary>
+            Gets the inline text shown in the table cell.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.DBManagerUI.Components.InspectionCell.TooltipText">
+            <summary>
+            Gets the optional full text shown on hover.
+            </summary>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Components.InspectionCellFormatter">
+            <summary>
+            Formats raw values into display-ready inspection cells.
+            </summary>
+        </member>
+        <member name="F:Echoglossian.DBManagerUI.Components.InspectionCellFormatter.DefaultInlineTextLimit">
+            <summary>
+            The default inline text limit before overflow is moved to a tooltip.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.InspectionCellFormatter.Format(System.Object,System.Int32)">
+            <summary>
+            Formats a raw value into an inspection cell.
+            </summary>
+            <param name="value">The raw value to format.</param>
+            <param name="inlineTextLimit">The maximum inline text length.</param>
+            <returns>A display-ready cell.</returns>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Components.InspectionColumnDefinition">
+            <summary>
+            Represents one display column in a reusable inspection table.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.InspectionColumnDefinition.#ctor(System.String,Dalamud.Bindings.ImGui.ImGuiTableColumnFlags,System.Single)">
+            <summary>
+            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.InspectionColumnDefinition"/> class.
+            </summary>
+            <param name="header">Column header label.</param>
+            <param name="flags">ImGui column sizing flags.</param>
+            <param name="initialWidth">Initial column width.</param>
+        </member>
+        <member name="P:Echoglossian.DBManagerUI.Components.InspectionColumnDefinition.Header">
+            <summary>
+            Gets the column header label.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.DBManagerUI.Components.InspectionColumnDefinition.Flags">
+            <summary>
+            Gets the ImGui sizing flags for the column.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.DBManagerUI.Components.InspectionColumnDefinition.InitialWidth">
+            <summary>
+            Gets the initial width for the column.
+            </summary>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Components.InspectionRow">
+            <summary>
+            Represents a single row in a reusable inspection table.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.InspectionRow.#ctor(System.Collections.Generic.IReadOnlyList{Echoglossian.DBManagerUI.Components.InspectionCell},System.Object)">
+            <summary>
+            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.InspectionRow"/> class.
+            </summary>
+            <param name="cells">Display-ready cells for the row.</param>
+            <param name="payload">Optional context payload associated with the row.</param>
+        </member>
+        <member name="P:Echoglossian.DBManagerUI.Components.InspectionRow.Cells">
+            <summary>
+            Gets the display-ready cells for the row.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.DBManagerUI.Components.InspectionRow.Payload">
+            <summary>
+            Gets the optional row payload for callbacks.
+            </summary>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Components.InspectionTableView">
+            <summary>
+            Renders a reusable wrapped-text inspection table with optional selection
+            and double-click callbacks.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.InspectionTableView.#ctor(System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.DBManagerUI.Components.InspectionColumnDefinition}},System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.DBManagerUI.Components.InspectionRow}},System.String,System.String,System.String,System.Func{System.Collections.Generic.HashSet{System.Int32}},System.Action{Echoglossian.DBManagerUI.Components.InspectionRow})">
+            <summary>
+            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.InspectionTableView"/> class.
+            </summary>
+            <param name="tableId">Stable ImGui table identifier.</param>
+            <param name="getColumns">Accessor for current column definitions.</param>
+            <param name="getRows">Accessor for current rows.</param>
+            <param name="noRecordsLoadedMessage">Message shown when rows are unavailable.</param>
+            <param name="noRecordsFoundMessage">Message shown when the table is empty.</param>
+            <param name="noColumnsMessage">Message shown when no columns are available.</param>
+            <param name="getSelection">Optional selection state accessor.</param>
+            <param name="onRowDoubleClick">Optional double-click callback.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.InspectionTableView.Draw">
+            <summary>
+            Draws the inspection table.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.InspectionTableView.DrawSelectionCell(System.Collections.Generic.HashSet{System.Int32},System.Int32)">
+            <summary>
+            Draws the optional selection checkbox cell for a row.
+            </summary>
+            <param name="selection">Selection state store.</param>
+            <param name="rowIndex">The row index.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.InspectionTableView.DrawDataCell(System.Int32,System.Int32,Echoglossian.DBManagerUI.Components.InspectionRow)">
+            <summary>
+            Draws a single wrapped-text data cell.
+            </summary>
+            <param name="rowIndex">The row index.</param>
+            <param name="columnIndex">The zero-based data column index.</param>
+            <param name="row">The row being rendered.</param>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Components.Ui.TextInputHelpers">
+            <summary>
+            Helper methods for wrapped, multiline ImGui text inputs.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Components.Ui.TextInputHelpers.DrawMultilineTextInput(System.String,System.String@,System.Int32,System.Int32,Dalamud.Bindings.ImGui.ImGuiInputTextFlags)">
+            <summary>
+            Draws a wrapped, multiline text box that auto-sizes by content within a min/max line clamp.
+            Inspired by Wordsmith's approach, but simplified &amp; adapted for this project.
+            </summary>
+            <param name="id">ImGui ID (must be unique in scope).</param>
+            <param name="text">Text reference to edit.</param>
+            <param name="minLines">Minimum visible lines.</param>
+            <param name="maxLines">Maximum visible lines (prevents runaway size).</param>
+            <param name="flags">ImGui input flags.</param>
+            <returns>True if value changed.</returns>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.DbEditorWindow">
+            <summary>
+            Main DB editor window orchestrating components.
+            </summary>
+        </member>
+        <member name="F:Echoglossian.DBManagerUI.DbEditorWindow.IsOpen">
+            <summary>
+            Controls whether the window is open and visible.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.DBManagerUI.DbEditorWindow.LastWindowBounds">
+            <summary>
+            Gets the bounds captured during the most recent successful draw.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.#ctor(Echoglossian.EFCoreSqlite.EchoglossianDbContext)">
+            <summary>
+            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.DbEditorWindow"/> class.
+            </summary>
+            <param name="dbContext">EF Core DbContext.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.#ctor(Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Action{Dalamud.Interface.ImGuiNotification.Notification})">
+            <summary>
+            Initializes a host-adapted instance of the <see cref="T:Echoglossian.DBManagerUI.DbEditorWindow"/> class.
+            </summary>
+            <param name="dbContext">EF Core DbContext.</param>
+            <param name="addNotification">The host notification callback.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.Dispose">
+            <summary>
+            Disposes the editor-owned database context.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.Draw">
+            <summary>
+            Draws the window and its components.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.CaptureWindowBounds">
+            <summary>
+            Captures the current DB manager window bounds for screenshot cropping.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.OpenAndSelectTable(System.String)">
+            <summary>
+            Opens the DB manager window and selects the requested table when it exists.
+            </summary>
+            <param name="tableName">The table name to select.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.InitializeTableNames">
+            <summary>
+            Initializes the entity (table) name list.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.LoadRows">
+            <summary>
+            Loads current page rows and entity metadata.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.OpenEditor(System.Object)">
+            <summary>
+            Opens the edit modal for a given entity.
+            </summary>
+            <param name="entity">Entity instance.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.OnSaveEdit(System.Object)">
+            <summary>
+            Save handler for the edit modal.
+            </summary>
+            <param name="updatedEntity">Entity with updated values already set by the modal.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.OnDeleteEdit(System.Object)">
+            <summary>
+            Delete handler for the edit modal.
+            </summary>
+            <param name="entity">Entity to delete.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.BatchDeleteSelected">
+            <summary>
+            Deletes selected items in the current page.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.ExportCsv(System.Boolean)">
+            <summary>
+            Exports CSV (selected or page) to clipboard.
+            </summary>
+            <param name="selectedOnly">True for selected, false for page.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.DrawMenuBar">
+            <summary>
+            Draws menu bar (Help).
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.SafeFormat(System.String,System.Object[])">
+            <summary>
+            Formats a resource string safely; falls back to raw text on error.
+            </summary>
+            <param name="format">Resource format string.</param>
+            <param name="args">Arguments.</param>
+            <returns>Formatted string, or the original format on error.</returns>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Services.CsvExporter">
+            <summary>
+            Builds CSV text from rows and known properties.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Services.CsvExporter.BuildCsv(System.Collections.Generic.IList{System.Object},System.Collections.Generic.IReadOnlyList{Microsoft.EntityFrameworkCore.Metadata.IProperty})">
+            <summary>
+            Builds CSV string for the given rows and properties.
+            </summary>
+            <param name="rows">Row objects.</param>
+            <param name="props">Properties to include.</param>
+            <returns>CSV text.</returns>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Services.DbMetadataCache">
+            <summary>
+            Caches scalar properties and PK names for the currently selected entity type.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.DBManagerUI.Services.DbMetadataCache.CurrentScalarProps">
+            <summary>
+            Gets the cached scalar properties.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.DBManagerUI.Services.DbMetadataCache.CurrentPkNames">
+            <summary>
+            Gets the cached primary key property names.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Services.DbMetadataCache.Clear">
+            <summary>
+            Clears the cache.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Services.DbMetadataCache.Cache(Microsoft.EntityFrameworkCore.Metadata.IEntityType)">
+            <summary>
+            Cache metadata for the given entity type.
+            </summary>
+            <param name="entityType">EF runtime entity type.</param>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Services.DbSetAccessor">
+            <summary>
+            Provides reflection-based access to DbContext.Set&lt;TEntity&gt;().
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Services.DbSetAccessor.GetDbSet(Microsoft.EntityFrameworkCore.DbContext,System.Type)">
+            <summary>
+            Returns a non-generic DbSet via reflection for the given entity CLR type.
+            </summary>
+            <param name="db">DbContext instance.</param>
+            <param name="entityClrType">Entity CLR type.</param>
+            <returns>DbSet instance as object.</returns>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Services.DbTableNameMatcher">
+            <summary>
+            Resolves DB manager table names from caller-supplied requests.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Services.DbTableNameMatcher.Match(System.Collections.Generic.IReadOnlyList{System.String},System.String)">
+            <summary>
+            Finds the exact matching table name from the available DB manager tables.
+            </summary>
+            <param name="tables">The available table names.</param>
+            <param name="requestedTable">The requested table name.</param>
+            <returns>
+            The matched table name, or <see langword="null"/> when no exact match exists.
+            </returns>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Services.PropertyEditorRegistry">
+            <summary>Draws editors for property values by type.</summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.Services.PropertyEditorRegistry.Draw(System.Reflection.PropertyInfo,System.Object@)">
+            <summary>Draws an editor for the given property; returns true if value changed.</summary>
+        </member>
+        <member name="T:Echoglossian.DBManagerUI.Services.IPropertyEditor">
+            <summary>Editor contract.</summary>
+        </member>
         <member name="T:Echoglossian.ReferenceTextPersistenceHelper">
             <summary>
                 Persists canonical reference-text rows using the shared DB-first lookup
@@ -10123,416 +10556,6 @@
             <param name="row">The candidate row.</param>
             <returns>Whether any translated field is present.</returns>
         </member>
-        <member name="T:Echoglossian.DBManagerUI.Components.DbTableView">
-            <summary>
-            Tabular view with multi-select and reliable double-click to open editor.
-            Long text cells are wrapped (with optional tooltip for very long content).
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.DbTableView.#ctor(System.Func{System.Collections.Generic.IReadOnlyList{Microsoft.EntityFrameworkCore.Metadata.IProperty}},System.Func{System.Collections.Generic.IList{System.Object}},System.Func{System.Collections.Generic.HashSet{System.Int32}},System.Action{System.Object})">
-            <summary>
-            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.DbTableView"/> class.
-            </summary>
-            <param name="getScalarProps">Accessor for current scalar properties.</param>
-            <param name="getRows">Accessor for current page rows.</param>
-            <param name="getSelection">Accessor for current selection hash set.</param>
-            <param name="onRowDoubleClick">Callback when a row is double-clicked.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.DbTableView.Draw">
-            <summary>
-            Draws the table and handles selection and double-click.
-            </summary>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Components.DbToolbar">
-            <summary>
-            Toolbar with paging, export, and delete controls.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.DbToolbar.#ctor(System.Action,System.Action,System.Action,System.Action{System.Int32},System.Action,System.Action,System.Action)">
-            <summary>
-            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.DbToolbar"/> class.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.DbToolbar.Draw(System.String,System.Int32,System.Int32)">
-            <summary>
-            Draws the toolbar.
-            </summary>
-            <param name="title">Table title.</param>
-            <param name="page">Current page.</param>
-            <param name="pageSize">Current page size.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.DbToolbar.CalculateToolbarButtonWidth(System.String)">
-            <summary>
-            Calculates the width required to render a toolbar button with the current
-            font and style.
-            </summary>
-            <param name="label">The button label.</param>
-            <returns>The required ImGui-space width for the button.</returns>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Components.EditModal">
-            <summary>
-            Modal dialog for editing a single entity instance.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.#ctor(System.Func{System.Collections.Generic.IReadOnlyList{Microsoft.EntityFrameworkCore.Metadata.IProperty}},System.Func{System.Collections.Generic.HashSet{System.String}},System.Action{System.Object},System.Action{System.Object})">
-            <summary>
-            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.EditModal"/> class.
-            </summary>
-            <param name="getScalarProps">Accessor for scalar properties.</param>
-            <param name="getPkNames">Accessor for PK names.</param>
-            <param name="onSave">Callback on save.</param>
-            <param name="onDelete">Callback on delete.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.Open(System.Object)">
-            <summary>
-            Opens the modal for an entity.
-            </summary>
-            <param name="entity">Entity instance.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.Close">
-            <summary>
-            Closes the modal and clears state.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.Draw">
-            <summary>
-            Draw the modal if open.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.ApplyEdits(System.Object)">
-            <summary>
-            Applies edited values (skips PK/date/Original* fields).
-            </summary>
-            <param name="target">Entity instance to update.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.DrawEditorForValue(System.Type,System.String,System.Object)">
-            <summary>
-            Draws editors for supported types. Strings are multiline with wrapping.
-            </summary>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Components.InspectionCell">
-            <summary>
-            Represents a single display-ready inspection cell.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.InspectionCell.#ctor(System.String,System.String)">
-            <summary>
-            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.InspectionCell"/> class.
-            </summary>
-            <param name="text">Inline text shown in the table cell.</param>
-            <param name="tooltipText">Optional full text shown on hover.</param>
-        </member>
-        <member name="P:Echoglossian.DBManagerUI.Components.InspectionCell.Text">
-            <summary>
-            Gets the inline text shown in the table cell.
-            </summary>
-        </member>
-        <member name="P:Echoglossian.DBManagerUI.Components.InspectionCell.TooltipText">
-            <summary>
-            Gets the optional full text shown on hover.
-            </summary>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Components.InspectionCellFormatter">
-            <summary>
-            Formats raw values into display-ready inspection cells.
-            </summary>
-        </member>
-        <member name="F:Echoglossian.DBManagerUI.Components.InspectionCellFormatter.DefaultInlineTextLimit">
-            <summary>
-            The default inline text limit before overflow is moved to a tooltip.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.InspectionCellFormatter.Format(System.Object,System.Int32)">
-            <summary>
-            Formats a raw value into an inspection cell.
-            </summary>
-            <param name="value">The raw value to format.</param>
-            <param name="inlineTextLimit">The maximum inline text length.</param>
-            <returns>A display-ready cell.</returns>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Components.InspectionColumnDefinition">
-            <summary>
-            Represents one display column in a reusable inspection table.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.InspectionColumnDefinition.#ctor(System.String,Dalamud.Bindings.ImGui.ImGuiTableColumnFlags,System.Single)">
-            <summary>
-            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.InspectionColumnDefinition"/> class.
-            </summary>
-            <param name="header">Column header label.</param>
-            <param name="flags">ImGui column sizing flags.</param>
-            <param name="initialWidth">Initial column width.</param>
-        </member>
-        <member name="P:Echoglossian.DBManagerUI.Components.InspectionColumnDefinition.Header">
-            <summary>
-            Gets the column header label.
-            </summary>
-        </member>
-        <member name="P:Echoglossian.DBManagerUI.Components.InspectionColumnDefinition.Flags">
-            <summary>
-            Gets the ImGui sizing flags for the column.
-            </summary>
-        </member>
-        <member name="P:Echoglossian.DBManagerUI.Components.InspectionColumnDefinition.InitialWidth">
-            <summary>
-            Gets the initial width for the column.
-            </summary>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Components.InspectionRow">
-            <summary>
-            Represents a single row in a reusable inspection table.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.InspectionRow.#ctor(System.Collections.Generic.IReadOnlyList{Echoglossian.DBManagerUI.Components.InspectionCell},System.Object)">
-            <summary>
-            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.InspectionRow"/> class.
-            </summary>
-            <param name="cells">Display-ready cells for the row.</param>
-            <param name="payload">Optional context payload associated with the row.</param>
-        </member>
-        <member name="P:Echoglossian.DBManagerUI.Components.InspectionRow.Cells">
-            <summary>
-            Gets the display-ready cells for the row.
-            </summary>
-        </member>
-        <member name="P:Echoglossian.DBManagerUI.Components.InspectionRow.Payload">
-            <summary>
-            Gets the optional row payload for callbacks.
-            </summary>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Components.InspectionTableView">
-            <summary>
-            Renders a reusable wrapped-text inspection table with optional selection
-            and double-click callbacks.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.InspectionTableView.#ctor(System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.DBManagerUI.Components.InspectionColumnDefinition}},System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.DBManagerUI.Components.InspectionRow}},System.String,System.String,System.String,System.Func{System.Collections.Generic.HashSet{System.Int32}},System.Action{Echoglossian.DBManagerUI.Components.InspectionRow})">
-            <summary>
-            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.InspectionTableView"/> class.
-            </summary>
-            <param name="tableId">Stable ImGui table identifier.</param>
-            <param name="getColumns">Accessor for current column definitions.</param>
-            <param name="getRows">Accessor for current rows.</param>
-            <param name="noRecordsLoadedMessage">Message shown when rows are unavailable.</param>
-            <param name="noRecordsFoundMessage">Message shown when the table is empty.</param>
-            <param name="noColumnsMessage">Message shown when no columns are available.</param>
-            <param name="getSelection">Optional selection state accessor.</param>
-            <param name="onRowDoubleClick">Optional double-click callback.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.InspectionTableView.Draw">
-            <summary>
-            Draws the inspection table.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.InspectionTableView.DrawSelectionCell(System.Collections.Generic.HashSet{System.Int32},System.Int32)">
-            <summary>
-            Draws the optional selection checkbox cell for a row.
-            </summary>
-            <param name="selection">Selection state store.</param>
-            <param name="rowIndex">The row index.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.InspectionTableView.DrawDataCell(System.Int32,System.Int32,Echoglossian.DBManagerUI.Components.InspectionRow)">
-            <summary>
-            Draws a single wrapped-text data cell.
-            </summary>
-            <param name="rowIndex">The row index.</param>
-            <param name="columnIndex">The zero-based data column index.</param>
-            <param name="row">The row being rendered.</param>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Components.Ui.TextInputHelpers">
-            <summary>
-            Helper methods for wrapped, multiline ImGui text inputs.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.Ui.TextInputHelpers.DrawMultilineTextInput(System.String,System.String@,System.Int32,System.Int32,Dalamud.Bindings.ImGui.ImGuiInputTextFlags)">
-            <summary>
-            Draws a wrapped, multiline text box that auto-sizes by content within a min/max line clamp.
-            Inspired by Wordsmith's approach, but simplified &amp; adapted for this project.
-            </summary>
-            <param name="id">ImGui ID (must be unique in scope).</param>
-            <param name="text">Text reference to edit.</param>
-            <param name="minLines">Minimum visible lines.</param>
-            <param name="maxLines">Maximum visible lines (prevents runaway size).</param>
-            <param name="flags">ImGui input flags.</param>
-            <returns>True if value changed.</returns>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.DbEditorWindow">
-            <summary>
-            Main DB editor window orchestrating components.
-            </summary>
-        </member>
-        <member name="F:Echoglossian.DBManagerUI.DbEditorWindow.IsOpen">
-            <summary>
-            Controls whether the window is open and visible.
-            </summary>
-        </member>
-        <member name="P:Echoglossian.DBManagerUI.DbEditorWindow.LastWindowBounds">
-            <summary>
-            Gets the bounds captured during the most recent successful draw.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.#ctor(Echoglossian.EFCoreSqlite.EchoglossianDbContext)">
-            <summary>
-            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.DbEditorWindow"/> class.
-            </summary>
-            <param name="dbContext">EF Core DbContext.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.#ctor(Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Action{Dalamud.Interface.ImGuiNotification.Notification})">
-            <summary>
-            Initializes a host-adapted instance of the <see cref="T:Echoglossian.DBManagerUI.DbEditorWindow"/> class.
-            </summary>
-            <param name="dbContext">EF Core DbContext.</param>
-            <param name="addNotification">The host notification callback.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.Dispose">
-            <summary>
-            Disposes the editor-owned database context.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.Draw">
-            <summary>
-            Draws the window and its components.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.CaptureWindowBounds">
-            <summary>
-            Captures the current DB manager window bounds for screenshot cropping.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.OpenAndSelectTable(System.String)">
-            <summary>
-            Opens the DB manager window and selects the requested table when it exists.
-            </summary>
-            <param name="tableName">The table name to select.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.InitializeTableNames">
-            <summary>
-            Initializes the entity (table) name list.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.LoadRows">
-            <summary>
-            Loads current page rows and entity metadata.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.OpenEditor(System.Object)">
-            <summary>
-            Opens the edit modal for a given entity.
-            </summary>
-            <param name="entity">Entity instance.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.OnSaveEdit(System.Object)">
-            <summary>
-            Save handler for the edit modal.
-            </summary>
-            <param name="updatedEntity">Entity with updated values already set by the modal.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.OnDeleteEdit(System.Object)">
-            <summary>
-            Delete handler for the edit modal.
-            </summary>
-            <param name="entity">Entity to delete.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.BatchDeleteSelected">
-            <summary>
-            Deletes selected items in the current page.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.ExportCsv(System.Boolean)">
-            <summary>
-            Exports CSV (selected or page) to clipboard.
-            </summary>
-            <param name="selectedOnly">True for selected, false for page.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.DrawMenuBar">
-            <summary>
-            Draws menu bar (Help).
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.SafeFormat(System.String,System.Object[])">
-            <summary>
-            Formats a resource string safely; falls back to raw text on error.
-            </summary>
-            <param name="format">Resource format string.</param>
-            <param name="args">Arguments.</param>
-            <returns>Formatted string, or the original format on error.</returns>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Services.CsvExporter">
-            <summary>
-            Builds CSV text from rows and known properties.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Services.CsvExporter.BuildCsv(System.Collections.Generic.IList{System.Object},System.Collections.Generic.IReadOnlyList{Microsoft.EntityFrameworkCore.Metadata.IProperty})">
-            <summary>
-            Builds CSV string for the given rows and properties.
-            </summary>
-            <param name="rows">Row objects.</param>
-            <param name="props">Properties to include.</param>
-            <returns>CSV text.</returns>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Services.DbMetadataCache">
-            <summary>
-            Caches scalar properties and PK names for the currently selected entity type.
-            </summary>
-        </member>
-        <member name="P:Echoglossian.DBManagerUI.Services.DbMetadataCache.CurrentScalarProps">
-            <summary>
-            Gets the cached scalar properties.
-            </summary>
-        </member>
-        <member name="P:Echoglossian.DBManagerUI.Services.DbMetadataCache.CurrentPkNames">
-            <summary>
-            Gets the cached primary key property names.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Services.DbMetadataCache.Clear">
-            <summary>
-            Clears the cache.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Services.DbMetadataCache.Cache(Microsoft.EntityFrameworkCore.Metadata.IEntityType)">
-            <summary>
-            Cache metadata for the given entity type.
-            </summary>
-            <param name="entityType">EF runtime entity type.</param>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Services.DbSetAccessor">
-            <summary>
-            Provides reflection-based access to DbContext.Set&lt;TEntity&gt;().
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Services.DbSetAccessor.GetDbSet(Microsoft.EntityFrameworkCore.DbContext,System.Type)">
-            <summary>
-            Returns a non-generic DbSet via reflection for the given entity CLR type.
-            </summary>
-            <param name="db">DbContext instance.</param>
-            <param name="entityClrType">Entity CLR type.</param>
-            <returns>DbSet instance as object.</returns>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Services.DbTableNameMatcher">
-            <summary>
-            Resolves DB manager table names from caller-supplied requests.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Services.DbTableNameMatcher.Match(System.Collections.Generic.IReadOnlyList{System.String},System.String)">
-            <summary>
-            Finds the exact matching table name from the available DB manager tables.
-            </summary>
-            <param name="tables">The available table names.</param>
-            <param name="requestedTable">The requested table name.</param>
-            <returns>
-            The matched table name, or <see langword="null"/> when no exact match exists.
-            </returns>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Services.PropertyEditorRegistry">
-            <summary>Draws editors for property values by type.</summary>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.Services.PropertyEditorRegistry.Draw(System.Reflection.PropertyInfo,System.Object@)">
-            <summary>Draws an editor for the given property; returns true if value changed.</summary>
-        </member>
-        <member name="T:Echoglossian.DBManagerUI.Services.IPropertyEditor">
-            <summary>Editor contract.</summary>
-        </member>
         <member name="T:Echoglossian.EFCoreSqlite.EchoglossianDbContext">
             <summary>
                 Gets or sets the translated string array records.   Represents the database context for Echoglossian translations.
@@ -10657,6 +10680,11 @@
         <member name="P:Echoglossian.EFCoreSqlite.EchoglossianDbContext.MainCommandTexts">
             <summary>
                 Gets or sets the canonical MainCommand sheet text rows.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.EFCoreSqlite.EchoglossianDbContext.MapTexts">
+            <summary>
+                Gets or sets canonical map-domain sheet text rows.
             </summary>
         </member>
         <member name="P:Echoglossian.EFCoreSqlite.EchoglossianDbContext.EurekaMagiaActionTexts">
@@ -11104,6 +11132,18 @@
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddLlmCapabilityMatrix.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="T:Echoglossian.EFCoreSqlite.Migrations.AddMapTexts">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddMapTexts.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddMapTexts.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddMapTexts.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
             <inheritdoc />
         </member>
         <member name="T:Echoglossian.EFCoreSqlite.Models.ActionTooltip">
@@ -12684,6 +12724,34 @@
         <member name="M:Echoglossian.EFCoreSqlite.Models.MainCommandText.ToString">
             <inheritdoc />
         </member>
+        <member name="T:Echoglossian.EFCoreSqlite.Models.MapText">
+            <summary>
+                Represents one canonical map-domain text resolved from a game sheet.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.EFCoreSqlite.Models.MapText.SourceKind">
+            <summary>
+                Gets or sets the canonical source-sheet family.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Models.MapText.ToString">
+            <inheritdoc />
+        </member>
+        <member name="T:Echoglossian.EFCoreSqlite.Models.MapTextSourceKind">
+            <summary>
+                Identifies the canonical game sheet that owns one map-domain text row.
+            </summary>
+        </member>
+        <member name="F:Echoglossian.EFCoreSqlite.Models.MapTextSourceKind.PlaceName">
+            <summary>
+                The source is a <c>PlaceName</c> sheet row.
+            </summary>
+        </member>
+        <member name="F:Echoglossian.EFCoreSqlite.Models.MapTextSourceKind.Weather">
+            <summary>
+                The source is a <c>Weather</c> sheet row.
+            </summary>
+        </member>
         <member name="T:Echoglossian.EFCoreSqlite.Models.MiniTalkMessage">
             <summary>
                 Adapter to enable <see cref="T:Echoglossian.EFCoreSqlite.Models.MiniTalkMessage" /> to be handled via
@@ -12869,8 +12937,8 @@
         </member>
         <member name="T:Echoglossian.EFCoreSqlite.Models.ReferenceTextRowBase">
             <summary>
-                Provides the shared canonical persisted fields for action-adjacent
-                Excel-sheet reference-text rows.
+                Provides the shared canonical persisted fields for Excel-sheet
+                reference-text rows.
             </summary>
         </member>
         <member name="P:Echoglossian.EFCoreSqlite.Models.ReferenceTextRowBase.Id">
@@ -33201,13 +33269,18 @@
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload">
             <summary>
-                Represents one canonical reference-text payload resolved from action-
-                adjacent Excel sheets.
+                Represents one canonical reference-text payload resolved from an Excel
+                sheet.
             </summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.SchemaVersion">
             <summary>
                 Gets or sets the payload schema version.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.ReferenceKind">
+            <summary>
+                Gets or sets the optional source-sheet family discriminator.
             </summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.ReferenceId">

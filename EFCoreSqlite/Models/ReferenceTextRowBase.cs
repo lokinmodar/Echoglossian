@@ -6,8 +6,8 @@
 namespace Echoglossian.EFCoreSqlite.Models;
 
 /// <summary>
-///     Provides the shared canonical persisted fields for action-adjacent
-///     Excel-sheet reference-text rows.
+///     Provides the shared canonical persisted fields for Excel-sheet
+///     reference-text rows.
 /// </summary>
 public abstract class ReferenceTextRowBase
 {

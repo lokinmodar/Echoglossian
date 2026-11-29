@@ -115,6 +115,12 @@ public static class ReferenceTextCacheRegistry
         new("MainCommandCacheManager");
 
     /// <summary>
+    ///     Gets the canonical map-domain sheet-text cache.
+    /// </summary>
+    public static ReferenceTextCacheStore<MapText> MapTexts { get; } =
+        new("MapTextCacheManager");
+
+    /// <summary>
     ///     Gets the specific EurekaMagiaAction cache.
     /// </summary>
     public static ReferenceTextCacheStore<EurekaMagiaActionText> EurekaMagiaActionTexts { get; } =
@@ -193,6 +199,7 @@ public static class ReferenceTextCacheRegistry
         PvPActionTexts.Clear();
         MountActionTexts.Clear();
         MainCommandTexts.Clear();
+        MapTexts.Clear();
         EurekaMagiaActionTexts.Clear();
         DeepDungeonItemTexts.Clear();
     }

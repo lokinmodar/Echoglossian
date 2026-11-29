@@ -171,6 +171,11 @@ public class EchoglossianDbContext : DbContext
   public DbSet<MainCommandText> MainCommandTexts { get; set; }
 
   /// <summary>
+  ///     Gets or sets canonical map-domain sheet text rows.
+  /// </summary>
+  public DbSet<MapText> MapTexts { get; set; }
+
+  /// <summary>
   ///     Gets or sets the canonical EurekaMagiaAction text rows.
   /// </summary>
   public DbSet<EurekaMagiaActionText> EurekaMagiaActionTexts { get; set; }
@@ -520,6 +525,22 @@ public class EchoglossianDbContext : DbContext
         modelBuilder,
         "maincommandtexts",
         "IX_maincommandtexts_lookup");
+    modelBuilder.Entity<MapText>().ToTable(
+        "maptexts",
+        table => table.HasCheckConstraint(
+            "CK_maptexts_SourceKind",
+            "\"SourceKind\" IN (1, 2)"));
+    modelBuilder.Entity<MapText>()
+        .HasIndex(t => new
+        {
+          t.ReferenceId,
+          t.SourceKind,
+          t.TranslationLang,
+          t.TranslationEngine,
+          t.GameVersion,
+          t.SourceContentHash
+        })
+        .HasDatabaseName("IX_maptexts_lookup");
     ConfigureReferenceTextEntity<EurekaMagiaActionText>(
         modelBuilder,
         "eurekamagiaactiontexts",
