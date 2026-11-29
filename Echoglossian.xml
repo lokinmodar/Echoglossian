@@ -22258,15 +22258,18 @@
                 Processes the visible map-family string-array payloads.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ProcessLiveArray(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceLiveArray,Echoglossian.SourceClientLanguage)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ProcessLiveArray(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceLiveArray,Echoglossian.SourceClientLanguage,System.Collections.Generic.HashSet{System.IntPtr})">
             <summary>
                 Resolves, applies, or queues one captured map string-array payload.
             </summary>
             <param name="addon">The visible addon.</param>
             <param name="liveArray">The captured live string-array payload.</param>
             <param name="sourceLanguage">The operation-captured source language.</param>
+            <param name="retainedTextNodeKeys">
+                Text nodes written by any live array in the current processing pass.
+            </param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ApplyMapSurfacePresentation(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceLiveArray,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload,Echoglossian.NativeUI.Helpers.DbFirstStructuredStringArrayProjection)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ApplyMapSurfacePresentation(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceLiveArray,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload,Echoglossian.NativeUI.Helpers.DbFirstStructuredStringArrayProjection,System.Collections.Generic.HashSet{System.IntPtr})">
             <summary>
                 Applies the selected display mode to one map string-array payload.
             </summary>
@@ -22275,6 +22278,9 @@
             <param name="originalPayload">The original structured payload.</param>
             <param name="translatedPayload">The translated structured payload.</param>
             <param name="projection">The translated live-slot projection.</param>
+            <param name="retainedTextNodeKeys">
+                Text nodes written by any live array in the current processing pass.
+            </param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ApplyTranslatedStringArrayValues(Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceLiveArray,Echoglossian.NativeUI.Helpers.StringArrayStructuredPayload,Echoglossian.NativeUI.Helpers.DbFirstStructuredStringArrayProjection)">
             <summary>
@@ -22487,6 +22493,24 @@
                 Optional text nodes written by the current pass that should not be
                 restored.
             </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ShouldRestoreTextNodeMutation(System.Collections.Generic.IReadOnlySet{System.IntPtr},System.IntPtr,System.IntPtr)">
+            <summary>
+                Determines whether a plugin-owned text-node mutation can be restored
+                without undoing output retained by the current processing pass.
+            </summary>
+            <param name="retainedTextNodeKeys">
+                Optional text nodes written by the current processing pass.
+            </param>
+            <param name="recordedTextNodeKey">
+                The text-node address recorded when the mutation was applied.
+            </param>
+            <param name="resolvedTextNodeKey">
+                The currently resolved text-node address containing the mutation.
+            </param>
+            <returns>
+                <c>true</c> when neither the recorded nor resolved node is retained.
+            </returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ReadTextNodeText(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
             <summary>
