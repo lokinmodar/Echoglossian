@@ -485,41 +485,6 @@
       "evidence": "new EchoglossianDbContext( [occurrence 24]"
     },
     {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 25]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 25]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 26]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 26]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 27]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 27]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 28]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 28]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 29]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 29]"
-    },
-    {
       "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 3]",
       "category": "direct-db-context",
       "stage": "DB-7",
@@ -527,116 +492,11 @@
       "evidence": "new EchoglossianDbContext( [occurrence 3]"
     },
     {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 30]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 30]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 31]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 31]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 32]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 32]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 33]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 33]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 34]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 34]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 35]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 35]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 36]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 36]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 37]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 37]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 38]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 38]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 39]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 39]"
-    },
-    {
       "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 4]",
       "category": "direct-db-context",
       "stage": "DB-7",
       "path": "DBHelpers/DbOperations.cs",
       "evidence": "new EchoglossianDbContext( [occurrence 4]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 40]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 40]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 41]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 41]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 42]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 42]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 43]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 43]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 44]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 44]"
     },
     {
       "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 5]",
@@ -926,69 +786,6 @@
       "evidence": "FirstOrDefault( [occurrence 1]"
     },
     {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|FirstOrDefault( [occurrence 10]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "FirstOrDefault( [occurrence 10]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|FirstOrDefault( [occurrence 11]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "FirstOrDefault( [occurrence 11]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|FirstOrDefault( [occurrence 12]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "FirstOrDefault( [occurrence 12]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|FirstOrDefault( [occurrence 13]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "FirstOrDefault( [occurrence 13]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|FirstOrDefault( [occurrence 14]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "FirstOrDefault( [occurrence 14]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|FirstOrDefault( [occurrence 15]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "FirstOrDefault( [occurrence 15]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|FirstOrDefault( [occurrence 16]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "FirstOrDefault( [occurrence 16]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|FirstOrDefault( [occurrence 17]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "FirstOrDefault( [occurrence 17]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|FirstOrDefault( [occurrence 18]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "FirstOrDefault( [occurrence 18]"
-    },
-    {
       "id": "sync-ef-query|DBHelpers/DbOperations.cs|FirstOrDefault( [occurrence 2]",
       "category": "sync-ef-query",
       "stage": "DB-7",
@@ -1036,13 +833,6 @@
       "stage": "DB-7",
       "path": "DBHelpers/DbOperations.cs",
       "evidence": "FirstOrDefault( [occurrence 8]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|FirstOrDefault( [occurrence 9]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "FirstOrDefault( [occurrence 9]"
     },
     {
       "id": "sync-ef-query|DBHelpers/DbOperations.cs|ToList( [occurrence 1]",
@@ -1225,20 +1015,6 @@
       "stage": "DB-7",
       "path": "DBHelpers/DbOperations.cs",
       "evidence": "SaveChanges( [occurrence 7]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/DbOperations.cs|SaveChanges( [occurrence 8]",
-      "category": "sync-ef-save",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "SaveChanges( [occurrence 8]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/DbOperations.cs|SaveChanges( [occurrence 9]",
-      "category": "sync-ef-save",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "SaveChanges( [occurrence 9]"
     },
     {
       "id": "sync-ef-save|DBHelpers/ItemTooltipPersistenceHelper.cs|SaveChanges( [occurrence 1]",
