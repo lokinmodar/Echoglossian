@@ -61,6 +61,14 @@ For inspection, validation, repo analysis, log parsing, repo-wide search, auditi
 - Do not add heavy tooling for a trivial one-off task.
 - For PowerShell prefer a broad reusable command prefix for the session instead of narrow one-off approval prompts. Keep that prefix scoped to safe repo work such as build, test, search, and inspection commands.
 
+### Agent instruction and context tooling
+
+- Load every applicable `AGENTS.md`, selected `SKILL.md`, and required referenced instruction file completely and in that order before acting on it. Do not replace instruction loading with summaries, search indexes, embeddings, or context-mode retrieval.
+- When an instruction file is larger than 16 KiB or a full read is blocked, read it sequentially in pages of at most 200 lines until EOF. Preserve file order and do not skip pages.
+- Reserve context-mode for large data such as logs, builds, tests, JSON/CSV, broad searches, and web pages. For those data, call the installed `ctx_*` tools directly and return only the needed result. Do not use context-mode as a substitute for reading instructions.
+- Before compaction, save the active task, decisions, changed files, validation state, and open issues through the available context state mechanism. After compaction or resume, restore that state before repeating work.
+- Treat hooks as independent policies. Correctness must not depend on their physical or execution order, and a hook must not assume another hook already transformed the event.
+
 When runtime behavior depends on Dalamud services, plugin startup, plugin-window hosting, font/ImGui behavior, or integration that pure unit tests cannot cover:
 
 - Use `Echoglossian.Mock` and/or the DalaMock-backed harness when necessary and feasible.
@@ -148,6 +156,10 @@ Be especially careful with dense or frequently repainted windows such as `Journa
 - Do not omit braces.
 - Follow normal C# conventions.
 - Use code blocks for proposed code changes.
+- Never use U+2014, the Unicode em dash, in any documentation. This ban is
+  absolute and covers Markdown, XML documentation, code comments, release
+  notes, changelogs, pull request and issue text, examples, generated
+  documentation, user-facing help, and all other documentary content.
 - Commit `Echoglossian.xml` when it changes as part of a validated code change.
 
 ## References
