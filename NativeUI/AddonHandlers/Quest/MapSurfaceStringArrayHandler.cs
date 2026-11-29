@@ -205,9 +205,19 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
       this.lastStablePreDrawProcessUtc = DateTime.UtcNow;
     }
 
+    HashSet<nint> retainedTextNodeKeys = [];
     foreach (var liveArray in liveArrays)
     {
-      this.ProcessLiveArray(addon, liveArray, sourceLanguage);
+      this.ProcessLiveArray(
+          addon,
+          liveArray,
+          sourceLanguage,
+          retainedTextNodeKeys);
+    }
+
+    if (this.WritesNativeTranslation)
+    {
+      this.RestoreTextNodeMutationsIfNeeded(retainedTextNodeKeys);
     }
   }
 
@@ -217,10 +227,14 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   /// <param name="addon">The visible addon.</param>
   /// <param name="liveArray">The captured live string-array payload.</param>
   /// <param name="sourceLanguage">The operation-captured source language.</param>
+  /// <param name="retainedTextNodeKeys">
+  ///     Text nodes written by any live array in the current processing pass.
+  /// </param>
   private unsafe void ProcessLiveArray(
       AtkUnitBase* addon,
       MapSurfaceLiveArray liveArray,
-      SourceClientLanguage sourceLanguage)
+      SourceClientLanguage sourceLanguage,
+      HashSet<nint> retainedTextNodeKeys)
   {
     var originalPayload = this.ResolveOriginalPayload(liveArray);
     if (!MapSurfaceStringArraySchema.IsMapSurfacePayload(originalPayload))
@@ -242,12 +256,11 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
           liveArray,
           originalPayload,
           translatedPayload,
-          projection);
+          projection,
+          retainedTextNodeKeys);
       ClearFailedPayloadRetry(payloadKey);
       return;
     }
-
-    this.RestoreTextNodeMutationsIfNeeded();
 
     if (TryGetFailedPayloadRetryUtc(payloadKey, out _))
     {
@@ -269,12 +282,16 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   /// <param name="originalPayload">The original structured payload.</param>
   /// <param name="translatedPayload">The translated structured payload.</param>
   /// <param name="projection">The translated live-slot projection.</param>
+  /// <param name="retainedTextNodeKeys">
+  ///     Text nodes written by any live array in the current processing pass.
+  /// </param>
   private unsafe void ApplyMapSurfacePresentation(
       AtkUnitBase* addon,
       MapSurfaceLiveArray liveArray,
       StringArrayStructuredPayload originalPayload,
       StringArrayStructuredPayload translatedPayload,
-      DbFirstStructuredStringArrayProjection projection)
+      DbFirstStructuredStringArrayProjection projection,
+      HashSet<nint> retainedTextNodeKeys)
   {
     SortedDictionary<int, string> appliedTranslatedTexts = [];
     if (this.WritesNativeTranslation)
@@ -288,7 +305,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
           originalPayload,
           translatedPayload,
           projection);
-      this.RestoreTextNodeMutationsIfNeeded(appliedTextNodeKeys);
+      retainedTextNodeKeys.UnionWith(appliedTextNodeKeys);
       this.runtimeStates[liveArray.ArrayIndex] = new MapSurfaceRuntimeState(
           liveArray.ArrayIndex,
           originalPayload,
@@ -1243,18 +1260,49 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
               out var textNode))
       {
         var textNodeAddress = (nint)textNode;
-        var currentText = ReadTextNodeText(textNode);
-        NativeMutationOwnership.TryRestore(
-            currentText,
-            mutation.AppliedText,
-            mutation.OriginalText,
-            restoredText =>
-                ((AtkTextNode*)textNodeAddress)->NodeText.SetString(
-                    restoredText));
+        if (ShouldRestoreTextNodeMutation(
+                retainedTextNodeKeys,
+                mutation.TextNodeKey,
+                textNodeAddress))
+        {
+          var currentText = ReadTextNodeText(textNode);
+          NativeMutationOwnership.TryRestore(
+              currentText,
+              mutation.AppliedText,
+              mutation.OriginalText,
+              restoredText =>
+                  ((AtkTextNode*)textNodeAddress)->NodeText.SetString(
+                      restoredText));
+        }
       }
 
       this.mapSurfaceTextNodeMutations.Remove(mutation.TextNodeKey);
     }
+  }
+
+  /// <summary>
+  ///     Determines whether a plugin-owned text-node mutation can be restored
+  ///     without undoing output retained by the current processing pass.
+  /// </summary>
+  /// <param name="retainedTextNodeKeys">
+  ///     Optional text nodes written by the current processing pass.
+  /// </param>
+  /// <param name="recordedTextNodeKey">
+  ///     The text-node address recorded when the mutation was applied.
+  /// </param>
+  /// <param name="resolvedTextNodeKey">
+  ///     The currently resolved text-node address containing the mutation.
+  /// </param>
+  /// <returns>
+  ///     <c>true</c> when neither the recorded nor resolved node is retained.
+  /// </returns>
+  internal static bool ShouldRestoreTextNodeMutation(
+      IReadOnlySet<nint>? retainedTextNodeKeys,
+      nint recordedTextNodeKey,
+      nint resolvedTextNodeKey)
+  {
+    return retainedTextNodeKeys?.Contains(recordedTextNodeKey) != true &&
+           retainedTextNodeKeys?.Contains(resolvedTextNodeKey) != true;
   }
 
   private TranslationReuseScope CreateReuseScope(

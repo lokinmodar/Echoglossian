@@ -5,6 +5,8 @@
 
 using System.IO;
 
+using Echoglossian.NativeUI.AddonHandlers.Quest;
+
 using Xunit;
 
 namespace Echoglossian.Tests;
@@ -57,6 +59,86 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
 
         Assert.Contains("BuildUniqueTranslatedTextLookup", source);
         Assert.Contains("originalTextByTranslatedText", source);
+    }
+
+    /// <summary>
+    ///     Ensures all live arrays contribute to one retention set before
+    ///     obsolete map text-node mutations are restored.
+    /// </summary>
+    [Fact]
+    public void MapSurface_restores_text_nodes_once_after_processing_live_arrays()
+    {
+        var source = ReadMapSurfaceHandlerSource();
+        var loopIndex = source.IndexOf(
+            "foreach (var liveArray in liveArrays)",
+            StringComparison.Ordinal);
+        var cleanupIndex = source.IndexOf(
+            "this.RestoreTextNodeMutationsIfNeeded(retainedTextNodeKeys);",
+            loopIndex,
+            StringComparison.Ordinal);
+
+        Assert.True(loopIndex >= 0);
+        Assert.True(cleanupIndex > loopIndex);
+        Assert.Contains("retainedTextNodeKeys.UnionWith(appliedTextNodeKeys)", source);
+    }
+
+    /// <summary>
+    ///     Ensures a retained recorded node is not restored.
+    /// </summary>
+    [Fact]
+    public void MapSurface_does_not_restore_retained_recorded_node()
+    {
+        IReadOnlySet<nint> retainedTextNodeKeys = new HashSet<nint>
+        {
+            (nint)0x10,
+        };
+
+        var shouldRestore = MapSurfaceStringArrayHandler
+            .ShouldRestoreTextNodeMutation(
+                retainedTextNodeKeys,
+                (nint)0x10,
+                (nint)0x20);
+
+        Assert.False(shouldRestore);
+    }
+
+    /// <summary>
+    ///     Ensures a recreated node retained by the current pass is not
+    ///     restored through its obsolete recorded address.
+    /// </summary>
+    [Fact]
+    public void MapSurface_does_not_restore_retained_recreated_node()
+    {
+        IReadOnlySet<nint> retainedTextNodeKeys = new HashSet<nint>
+        {
+            (nint)0x20,
+        };
+
+        var shouldRestore = MapSurfaceStringArrayHandler
+            .ShouldRestoreTextNodeMutation(
+                retainedTextNodeKeys,
+                (nint)0x10,
+                (nint)0x20);
+
+        Assert.False(shouldRestore);
+    }
+
+    /// <summary>
+    ///     Ensures an obsolete mutation can be restored when neither address
+    ///     belongs to the current pass.
+    /// </summary>
+    [Fact]
+    public void MapSurface_restores_unretained_node()
+    {
+        IReadOnlySet<nint> retainedTextNodeKeys = new HashSet<nint>();
+
+        var shouldRestore = MapSurfaceStringArrayHandler
+            .ShouldRestoreTextNodeMutation(
+                retainedTextNodeKeys,
+                (nint)0x10,
+                (nint)0x20);
+
+        Assert.True(shouldRestore);
     }
 
     /// <summary>
