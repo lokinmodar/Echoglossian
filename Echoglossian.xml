@@ -22488,13 +22488,16 @@
             <param name="textNode">The map text node.</param>
             <returns>The readable text, or an empty string.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ResolveOriginalVisibleTextNodeText(System.IntPtr,System.String)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ResolveOriginalVisibleTextNodeText(System.IntPtr,System.String,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
             <summary>
                 Resolves the source-facing text for a native text node that may
                 currently contain a plugin-owned translated value.
             </summary>
             <param name="textNodeAddress">The native text-node address.</param>
             <param name="currentText">The currently visible native text.</param>
+            <param name="originalTextByTranslatedText">
+                Unique plugin-applied translations mapped to their source text.
+            </param>
             <returns>The original visible text for capture and matching.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.BuildVisibleTextTranslation(System.String,System.String,System.String)">
@@ -23442,6 +23445,18 @@
                 captured original text or switch to the currently visible text.
             </summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonOriginalTextHelper.BuildUniqueTranslatedTextLookup(System.Collections.Generic.IEnumerable{System.ValueTuple{System.String,System.String}})">
+            <summary>
+                Builds an exact translated-to-original lookup while excluding
+                unchanged and ambiguous translated values.
+            </summary>
+            <param name="previousTexts">
+                Previously applied original and translated display-text pairs.
+            </param>
+            <returns>
+                Unique translated display texts mapped to their original source text.
+            </returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonOriginalTextHelper.ResolveOriginalVisibleText(System.String,System.String,System.String)">
             <summary>
                 Resolves the original text for a visible quest-addon row while
@@ -23455,6 +23470,20 @@
             </param>
             <returns>
                 The original source text that should back the current visible row.
+            </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonOriginalTextHelper.ResolveOriginalVisibleText(System.String,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+            <summary>
+                Resolves original text after a native row has been recreated or moved
+                and its stable identity is no longer available.
+            </summary>
+            <param name="visibleText">The text currently visible in the addon.</param>
+            <param name="originalTextByTranslatedText">
+                Unique exact translated display texts mapped to their source text.
+            </param>
+            <returns>
+                The recovered original source text, or the visible text when the
+                previous plugin-owned translation cannot be identified uniquely.
             </returns>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.QuestPopupIdentity">
