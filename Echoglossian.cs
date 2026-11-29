@@ -138,6 +138,7 @@ public partial class Echoglossian : IDalamudPlugin
   private QuestPlatePersistenceWriter? questPlatePersistenceWriter;
   private ReferenceTextPersistenceWriter? referenceTextPersistenceWriter;
   private ActionItemTooltipPersistenceWriter? actionItemTooltipPersistenceWriter;
+  private DialoguePersistenceWriter? dialoguePersistenceWriter;
 
   private GameWindowPersistenceWriter? gameWindowPersistenceWriter;
   private StringArrayDataPersistenceWriter? stringArrayDataPersistenceWriter;
@@ -284,6 +285,7 @@ public partial class Echoglossian : IDalamudPlugin
       this.capabilityObservationWriter = new LlmCapabilityObservationWriter(this.persistenceCoordinator);
       this.referenceTextPersistenceWriter = new ReferenceTextPersistenceWriter(this.persistenceCoordinator);
       this.actionItemTooltipPersistenceWriter = new ActionItemTooltipPersistenceWriter(this.persistenceCoordinator);
+      this.dialoguePersistenceWriter = new DialoguePersistenceWriter(this.persistenceCoordinator);
       this.gameWindowPersistenceWriter = new GameWindowPersistenceWriter(this.persistenceCoordinator);
       this.stringArrayDataPersistenceWriter = new StringArrayDataPersistenceWriter(this.persistenceCoordinator);
       this.translationFailurePersistenceWriter = new TranslationFailurePersistenceWriter(this.persistenceCoordinator);
@@ -609,6 +611,7 @@ public partial class Echoglossian : IDalamudPlugin
     }
     this.referenceTextPersistenceWriter?.DisablePublication();
     this.actionItemTooltipPersistenceWriter?.DisablePublication();
+    this.dialoguePersistenceWriter?.DisablePublication();
     this.gameWindowPersistenceWriter?.DisablePublication();
     this.stringArrayDataPersistenceWriter?.DisablePublication();
     if (this.translationFailurePersistenceWriter is not null)
