@@ -102,6 +102,97 @@ public sealed class DialoguePersistenceWriterTests
     Assert.Equal(0, counter.Updates);
   }
 
+  /// <summary>
+  ///     A committed upsert refreshes both strict and engine-compatible cache
+  ///     projections for the same dialogue identity.
+  /// </summary>
+  /// <param name="cachedRequiresMatchingEngine">
+  ///     Whether the projection populated before the upsert is engine-strict.
+  /// </param>
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task UpsertRefreshesAlternateEngineScopeCache(
+      bool cachedRequiresMatchingEngine)
+  {
+    await using var harness = await Harness.CreateAsync();
+    await harness.SeedAsync(Row());
+    var cachedScope = Scope with
+    {
+      RequireMatchingEngine = cachedRequiresMatchingEngine,
+    };
+    var upsertScope = Scope with
+    {
+      RequireMatchingEngine = !cachedRequiresMatchingEngine,
+    };
+    var cached = await harness.Writer.FindAsync(
+        Lookup(),
+        cachedScope,
+        CancellationToken.None);
+    Assert.Equal("translated", cached!.TranslatedTalkMessage);
+
+    var result = await harness.Writer.PersistAsync(
+        Row("updated translation"),
+        upsertScope,
+        upsert: true,
+        CancellationToken.None);
+
+    Assert.Equal(PersistenceCompletionStatus.Succeeded, result.Status);
+    Assert.Equal(
+        "updated translation",
+        harness.Writer.TryFindCached(Lookup(), cachedScope)!.TranslatedTalkMessage);
+  }
+
+  /// <summary>
+  ///     Cancellation after admission reaches the scheduled transaction so it
+  ///     rolls back without publishing or committing caller-cancelled data.
+  /// </summary>
+  [Fact]
+  public async Task CallerCancellationRollsBackScheduledWrite()
+  {
+    var gate = new CommitGate();
+    await using var harness = await Harness.CreateAsync(gate);
+    gate.Enabled = true;
+    using var cancellation = new CancellationTokenSource();
+    var completion = harness.Writer.PersistAsync(
+        Row(),
+        Scope,
+        upsert: false,
+        cancellation.Token);
+
+    await gate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    cancellation.Cancel();
+
+    Assert.Equal(
+        PersistenceCompletionStatus.Cancelled,
+        (await completion).Status);
+    harness.Coordinator.StopAccepting();
+    await harness.Coordinator.CompleteAsync();
+    Assert.Empty(await harness.StoredAsync());
+    Assert.Null(harness.Writer.TryFindCached(Lookup(), Scope));
+  }
+
+  /// <summary>
+  ///     A token cancelled before admission cannot enqueue or replace a write.
+  /// </summary>
+  [Fact]
+  public async Task PreCancelledWriteIsNotAdmitted()
+  {
+    await using var harness = await Harness.CreateAsync();
+    using var cancellation = new CancellationTokenSource();
+    cancellation.Cancel();
+
+    await Assert.ThrowsAnyAsync<OperationCanceledException>(
+        async () => await harness.Writer.PersistAsync(
+            Row(),
+            Scope,
+            upsert: false,
+            cancellation.Token));
+
+    Assert.Empty(await harness.StoredAsync());
+    Assert.Null(harness.Writer.TryFindCached(Lookup(), Scope));
+  }
+
   /// <summary>Runtime retirement drains an accepted write without publishing late cache state.</summary>
   [Fact]
   public async Task ShutdownDrainDoesNotPublishLateCacheState()
@@ -145,13 +236,13 @@ public sealed class DialoguePersistenceWriterTests
       null,
       null);
 
-  private static TalkMessage Row() => new(
+  private static TalkMessage Row(string translatedText = "translated") => new(
       "Alphinaud",
       "original",
       "en",
       "en",
       "Alphinaud",
-      "translated",
+      translatedText,
       "pt",
       0,
       null,

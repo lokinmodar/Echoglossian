@@ -207,7 +207,10 @@ internal sealed class DialoguePersistenceWriter
             ? await Echoglossian.UpsertTalkMessageAsync(context, snapshot, token).ConfigureAwait(false)
             : Echoglossian.InsertTalkMessage(context, snapshot),
         Echoglossian.CloneTalkMessage,
-        cancellationToken);
+        cancellationToken,
+        alternateCacheKey: BuildTalkKey(
+            snapshot,
+            BuildAlternateLookupScope(scope)));
   }
 
   /// <summary>Persists one BattleTalk row through the serialized writer.</summary>
@@ -230,7 +233,10 @@ internal sealed class DialoguePersistenceWriter
             ? await Echoglossian.UpsertBattleTalkMessageAsync(context, snapshot, token).ConfigureAwait(false)
             : Echoglossian.InsertBattleTalkMessage(context, snapshot),
         Echoglossian.CloneBattleTalkMessage,
-        cancellationToken);
+        cancellationToken,
+        alternateCacheKey: BuildBattleTalkKey(
+            snapshot,
+            BuildAlternateLookupScope(scope)));
   }
 
   /// <summary>Persists one TalkSubtitle row through the serialized writer.</summary>
@@ -249,7 +255,10 @@ internal sealed class DialoguePersistenceWriter
         (context, _) => Task.FromResult<(TalkSubtitleMessage? Row, bool Changed)>(
             Echoglossian.InsertTalkSubtitleMessage(context, snapshot)),
         Echoglossian.CloneTalkSubtitleMessage,
-        cancellationToken);
+        cancellationToken,
+        alternateCacheKey: BuildTalkSubtitleKey(
+            snapshot,
+            BuildAlternateLookupScope(scope)));
   }
 
   /// <summary>Persists one MiniTalk row through the serialized writer.</summary>
@@ -268,7 +277,10 @@ internal sealed class DialoguePersistenceWriter
         (context, _) => Task.FromResult<(MiniTalkMessage? Row, bool Changed)>(
             Echoglossian.InsertMiniTalkMessage(context, snapshot)),
         Echoglossian.CloneMiniTalkMessage,
-        cancellationToken);
+        cancellationToken,
+        alternateCacheKey: BuildMiniTalkKey(
+            snapshot,
+            BuildAlternateLookupScope(scope)));
   }
 
   /// <summary>Persists one SelectString row through the serialized writer.</summary>
@@ -287,7 +299,10 @@ internal sealed class DialoguePersistenceWriter
         (context, _) => Task.FromResult<(SelectString? Row, bool Changed)>(
             Echoglossian.InsertSelectString(context, snapshot)),
         Echoglossian.CloneSelectString,
-        cancellationToken);
+        cancellationToken,
+        alternateCacheKey: BuildSelectStringKey(
+            snapshot,
+            BuildAlternateLookupScope(scope)));
   }
 
   /// <summary>Persists one generic selection-dialog row through the serialized writer.</summary>
@@ -313,7 +328,10 @@ internal sealed class DialoguePersistenceWriter
           return (Row: (SelectionDialogText?)result.Row, result.Changed);
         },
         Echoglossian.CloneSelectionDialogText,
-        cancellationToken);
+        cancellationToken,
+        alternateCacheKey: BuildSelectionDialogKey(
+            snapshot,
+            BuildAlternateLookupScope(scope)));
   }
 
   /// <summary>Persists one metadata batch through the serialized background writer.</summary>
@@ -431,6 +449,20 @@ internal sealed class DialoguePersistenceWriter
     Engine = scope.RequireMatchingEngine ? scope.TranslationEngine?.ToString() ?? "<none>" : "*",
   };
 
+  /// <summary>
+  ///     Builds the complementary strict or engine-compatible lookup scope.
+  /// </summary>
+  /// <param name="scope">The persistence operation's captured reuse scope.</param>
+  /// <returns>The complementary cache lookup scope.</returns>
+  private static TranslationReuseScope BuildAlternateLookupScope(
+      TranslationReuseScope scope)
+  {
+    return scope with
+    {
+      RequireMatchingEngine = !scope.RequireMatchingEngine,
+    };
+  }
+
   private static PersistenceWorkKey BuildKey(string domain, object identity) =>
       new(domain, JsonConvert.SerializeObject(identity));
 
@@ -512,11 +544,14 @@ internal sealed class DialoguePersistenceWriter
       Func<T, T> clone,
       CancellationToken cancellationToken,
       PersistencePriority priority = PersistencePriority.Interactive,
-      Action? publishAfterCommit = null)
+      Action? publishAfterCommit = null,
+      PersistenceWorkKey? alternateCacheKey = null)
       where T : class
   {
+    cancellationToken.ThrowIfCancellationRequested();
     while (true)
     {
+      cancellationToken.ThrowIfCancellationRequested();
       long capturedGeneration;
       lock (this.publicationGate)
       {
@@ -544,10 +579,21 @@ internal sealed class DialoguePersistenceWriter
                 if (persisted != null)
                 {
                   this.Publish(capturedGeneration, key, clone(persisted));
+                   if (alternateCacheKey is { } alternateKey &&
+                       alternateKey != key)
+                   {
+                     this.Publish(
+                         capturedGeneration,
+                         alternateKey,
+                         clone(persisted));
+                   }
                 }
 
                 publishAfterCommit?.Invoke();
-              }),
+              })
+              {
+                CancellationToken = cancellationToken,
+              },
           out var completion);
 
       if (admission == PersistenceAdmissionStatus.RejectedCapacity)
