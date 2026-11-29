@@ -303,7 +303,15 @@ internal sealed class DialoguePersistenceWriter
     var snapshot = Echoglossian.CloneSelectionDialogText(row);
     return this.PersistAsync(
         BuildSelectionDialogKey(snapshot, scope),
-        (context, token) => Echoglossian.UpsertSelectionDialogTextAsync(context, snapshot, token),
+        async (context, token) =>
+        {
+          var result = await Echoglossian.UpsertSelectionDialogTextAsync(
+                  context,
+                  snapshot,
+                  token)
+              .ConfigureAwait(false);
+          return (Row: (SelectionDialogText?)result.Row, result.Changed);
+        },
         Echoglossian.CloneSelectionDialogText,
         cancellationToken);
   }

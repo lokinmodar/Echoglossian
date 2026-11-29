@@ -474,8 +474,7 @@ public partial class Echoglossian
           row.SourceTextHash,
           row.DerivationVersion,
         })
-        .Select(group => group.MaxBy(row => row.UpdatedAtUtc)!)
-        .ToList();
+        .Select(group => group.MaxBy(row => row.UpdatedAtUtc)!);
     foreach (var row in rowsByLogicalKey)
     {
       await context.Database.ExecuteSqlInterpolatedAsync(

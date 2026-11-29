@@ -28,6 +28,8 @@ public sealed class TalkSubtitleHandler :
   private readonly Config config;
   private readonly Dictionary<AddonEvent, List<LocalAddonHandlerDelegate>> eventHandlers = new();
   private readonly Func<TalkSubtitleMessage, TalkSubtitleMessage?> findTalkSubtitleMessage;
+  private readonly Func<TalkSubtitleMessage, CancellationToken, Task<TalkSubtitleMessage?>>
+      findTalkSubtitleMessageAsync;
   private readonly Func<TalkSubtitleMessage, CancellationToken, Task<string>> insertTalkSubtitleMessageAsync;
   private readonly Func<string, string> normalizeReplacementText;
   private readonly SourcePublicationLifecycle sourceLifecycle = new();
@@ -102,10 +104,45 @@ public sealed class TalkSubtitleHandler :
       Action<string, string, string> updateOverlay,
       Action clearOverlay,
       Func<string, string> normalizeReplacementText)
+    : this(
+        config,
+        translationService,
+        findTalkSubtitleMessage,
+        (message, _) => Task.FromResult(findTalkSubtitleMessage(message)),
+        insertTalkSubtitleMessageAsync,
+        updateOverlay,
+        clearOverlay,
+        normalizeReplacementText)
+  {
+  }
+
+  /// <summary>
+  ///     Initializes a TalkSubtitle handler with cache-only callback lookup and
+  ///     coordinator-owned asynchronous database lookup.
+  /// </summary>
+  /// <param name="config">The active plugin configuration.</param>
+  /// <param name="translationService">The shared translation service.</param>
+  /// <param name="findCachedTalkSubtitleMessage">The callback-safe cache lookup.</param>
+  /// <param name="findTalkSubtitleMessageAsync">The bounded asynchronous database lookup.</param>
+  /// <param name="insertTalkSubtitleMessageAsync">The cancellation-aware persistence delegate.</param>
+  /// <param name="updateOverlay">The overlay publication callback.</param>
+  /// <param name="clearOverlay">The overlay clear callback.</param>
+  /// <param name="normalizeReplacementText">The native replacement normalizer.</param>
+  internal TalkSubtitleHandler(
+      Config config,
+      TranslationService translationService,
+      Func<TalkSubtitleMessage, TalkSubtitleMessage?> findCachedTalkSubtitleMessage,
+      Func<TalkSubtitleMessage, CancellationToken, Task<TalkSubtitleMessage?>>
+          findTalkSubtitleMessageAsync,
+      Func<TalkSubtitleMessage, CancellationToken, Task<string>> insertTalkSubtitleMessageAsync,
+      Action<string, string, string> updateOverlay,
+      Action clearOverlay,
+      Func<string, string> normalizeReplacementText)
   {
     this.config = config;
     this.translationService = translationService;
-    this.findTalkSubtitleMessage = findTalkSubtitleMessage;
+    this.findTalkSubtitleMessage = findCachedTalkSubtitleMessage;
+    this.findTalkSubtitleMessageAsync = findTalkSubtitleMessageAsync;
     this.insertTalkSubtitleMessageAsync = insertTalkSubtitleMessageAsync;
     this.updateOverlay = updateOverlay;
     this.clearOverlay = clearOverlay;
@@ -667,6 +704,57 @@ public sealed class TalkSubtitleHandler :
   {
     var operationScope = sourceOperation.Scope ??
                          this.CreateDialogueReuseScope(sourceLanguage);
+    TalkSubtitleMessage? stored;
+    try
+    {
+      stored = await this.findTalkSubtitleMessageAsync(
+          this.BuildLookupMessage(originalText, sourceLanguage),
+          sourceOperation.CancellationToken).ConfigureAwait(false);
+    }
+    catch (OperationCanceledException)
+        when (sourceOperation.CancellationToken.IsCancellationRequested)
+    {
+      return;
+    }
+    if (stored != null &&
+        string.Equals(
+            stored.OriginalTalkSubtitleMessage,
+            originalText,
+            StringComparison.Ordinal) &&
+        !string.IsNullOrWhiteSpace(stored.TranslatedTalkSubtitleMessage))
+    {
+      var storedText = stored.TranslatedTalkSubtitleMessage!;
+      var storedReplacement = this.NormalizeForReplacement(storedText);
+      this.sourceLifecycle.TryPublish(
+          sourceOperation,
+          () =>
+          {
+            lock (this.stateGate)
+            {
+              if (requestId != this.activeRequestId ||
+                  !NativeRuntimeSourceScope.MatchesSource(
+                      this.currentSourceLanguageCode,
+                      sourceLanguage))
+              {
+                return;
+              }
+
+              this.currentTranslatedText = storedText;
+              this.currentReplacementText = storedReplacement;
+              this.translationInFlight = false;
+            }
+
+            this.RecordDiagnosticsSnapshot(
+                VisibleStorySurfaceProvenanceKind.DbReuse,
+                originalText,
+                storedText,
+                effectiveTranslationEngineId:
+                    operationScope.TranslationEngine.GetValueOrDefault());
+            this.PublishOverlay(originalText, storedText);
+          });
+      return;
+    }
+
     var translatorResolution = this.translationService
         .CaptureTranslatorResolution(
             operationScope.TranslationEngine.GetValueOrDefault(),

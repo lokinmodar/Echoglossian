@@ -63,6 +63,8 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
   private readonly Config config;
   private readonly Dictionary<AddonEvent, List<LocalAddonHandlerDelegate>> eventHandlers = new();
   private readonly Func<MiniTalkMessage, MiniTalkMessage?> findMiniTalkMessage;
+  private readonly Func<MiniTalkMessage, CancellationToken, Task<MiniTalkMessage?>>
+      findMiniTalkMessageAsync;
   private readonly Func<MiniTalkMessage, CancellationToken, Task<string>> insertMiniTalkMessageAsync;
   private readonly Func<string, string> normalizeReplacementText;
   private readonly SourcePublicationLifecycle sourceLifecycle = new();
@@ -168,10 +170,51 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
       SyncMiniTalkBubbleOverlayBoundsDelegate updateOverlayBounds,
       ResolveMiniTalkBubbleNodesDelegate resolveMiniTalkBubbleTextNodes,
       Func<string, string> normalizeReplacementText)
+    : this(
+        config,
+        translationService,
+        findMiniTalkMessage,
+        (message, _) => Task.FromResult(findMiniTalkMessage(message)),
+        insertMiniTalkMessageAsync,
+        updateOverlay,
+        clearOverlay,
+        updateOverlayBounds,
+        resolveMiniTalkBubbleTextNodes,
+        normalizeReplacementText)
+  {
+  }
+
+  /// <summary>
+  ///     Initializes a MiniTalk handler with cache-only callback lookup and a
+  ///     coordinator-owned asynchronous database lookup.
+  /// </summary>
+  /// <param name="config">The active plugin configuration.</param>
+  /// <param name="translationService">The shared translation service.</param>
+  /// <param name="findCachedMiniTalkMessage">The callback-safe cache lookup.</param>
+  /// <param name="findMiniTalkMessageAsync">The bounded asynchronous database lookup.</param>
+  /// <param name="insertMiniTalkMessageAsync">The cancellation-aware persistence delegate.</param>
+  /// <param name="updateOverlay">The overlay publication callback.</param>
+  /// <param name="clearOverlay">The overlay clear callback.</param>
+  /// <param name="updateOverlayBounds">The overlay-bounds synchronization callback.</param>
+  /// <param name="resolveMiniTalkBubbleTextNodes">The native bubble resolver.</param>
+  /// <param name="normalizeReplacementText">The native replacement normalizer.</param>
+  internal unsafe MiniTalkHandler(
+      Config config,
+      TranslationService translationService,
+      Func<MiniTalkMessage, MiniTalkMessage?> findCachedMiniTalkMessage,
+      Func<MiniTalkMessage, CancellationToken, Task<MiniTalkMessage?>>
+          findMiniTalkMessageAsync,
+      Func<MiniTalkMessage, CancellationToken, Task<string>> insertMiniTalkMessageAsync,
+      UpdateMiniTalkBubbleOverlayDelegate updateOverlay,
+      ClearMiniTalkBubbleOverlayDelegate clearOverlay,
+      SyncMiniTalkBubbleOverlayBoundsDelegate updateOverlayBounds,
+      ResolveMiniTalkBubbleNodesDelegate resolveMiniTalkBubbleTextNodes,
+      Func<string, string> normalizeReplacementText)
   {
     this.config = config;
     this.translationService = translationService;
-    this.findMiniTalkMessage = findMiniTalkMessage;
+    this.findMiniTalkMessage = findCachedMiniTalkMessage;
+    this.findMiniTalkMessageAsync = findMiniTalkMessageAsync;
     this.insertMiniTalkMessageAsync = insertMiniTalkMessageAsync;
     this.updateOverlay = updateOverlay;
     this.clearOverlay = clearOverlay;
@@ -716,6 +759,48 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
   {
     var operationScope = sourceOperation.Scope ??
                          this.CreateDialogueReuseScope(sourceLanguage);
+    MiniTalkMessage? stored;
+    try
+    {
+      stored = await this.findMiniTalkMessageAsync(
+          this.BuildLookupMessage(originalText, sourceLanguage),
+          sourceOperation.CancellationToken).ConfigureAwait(false);
+    }
+    catch (OperationCanceledException)
+        when (sourceOperation.CancellationToken.IsCancellationRequested)
+    {
+      return;
+    }
+
+    if (this.IsStoredTranslationUsable(stored, originalText))
+    {
+      var storedText = stored!.TranslatedMiniTalkMessage!;
+      var storedReplacement = this.NormalizeForReplacement(storedText);
+      this.sourceLifecycle.TryPublish(
+          sourceOperation,
+          () =>
+          {
+            lock (this.stateGate)
+            {
+              if (!this.TryGetBubbleState(bubbleKey, out var state) ||
+                  requestId != state.ActiveRequestId ||
+                  !NativeRuntimeSourceScope.MatchesSource(
+                      state.CurrentSourceLanguageCode,
+                      sourceLanguage))
+              {
+                return;
+              }
+
+              state.CurrentTranslatedText = storedText;
+              state.CurrentReplacementText = storedReplacement;
+              state.TranslationInFlight = false;
+            }
+
+            this.PublishOverlay(bubbleKey, originalText, storedText);
+          });
+      return;
+    }
+
     var translatorResolution = this.translationService
         .CaptureTranslatorResolution(
             operationScope.TranslationEngine.GetValueOrDefault(),

@@ -1565,9 +1565,11 @@ public partial class Echoglossian
   /// <param name="selectionDialogText">
   ///     The generic selection-dialog row to save.
   /// </param>
+  /// <param name="cancellationToken">The operation cancellation token.</param>
   /// <returns>A status message describing the persistence result.</returns>
   public async Task<string> InsertSelectionDialogTextData(
-      SelectionDialogText selectionDialogText)
+      SelectionDialogText selectionDialogText,
+      CancellationToken cancellationToken)
   {
     if (this.dialoguePersistenceWriter == null ||
         !ShouldSaveToDB(selectionDialogText.TranslatedTextsAsText) ||
@@ -1583,7 +1585,7 @@ public partial class Echoglossian
     var result = await this.dialoguePersistenceWriter.PersistAsync(
         selectionDialogText,
         scope,
-        CancellationToken.None).ConfigureAwait(false);
+        cancellationToken).ConfigureAwait(false);
     PublishDialogueClipboardAfterCommit(selectionDialogText, result);
     return FormatDialoguePersistenceResult(result, "SelectionDialogTexts");
   }

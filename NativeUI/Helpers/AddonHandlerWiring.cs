@@ -187,6 +187,7 @@ public partial class Echoglossian
                   this.configuration,
                   TranslationService,
                   this.FindAndReturnTalkSubtitleMessage,
+                  this.FindAndReturnTalkSubtitleMessageAsync,
                   (talkSubtitleMessage, cancellationToken) =>
                       InsertTalkSubtitleDataAsync(
                           talkSubtitleMessage,
@@ -213,6 +214,7 @@ public partial class Echoglossian
                   this.configuration,
                   TranslationService,
                   this.FindAndReturnMiniTalkMessage,
+                  this.FindAndReturnMiniTalkMessageAsync,
                   (miniTalkMessage, cancellationToken) =>
                       InsertMiniTalkData(miniTalkMessage, cancellationToken),
                   (bubbleKey, translatedName, translatedText, originalName) =>
@@ -244,8 +246,11 @@ public partial class Echoglossian
                   this.configuration,
                   TranslationService,
                   this.FindAndReturnCutSceneSelectStringMessage,
-                  selectString => Task.Run(
-                      () => InsertCutSceneSelectStringData(selectString)),
+                  this.FindAndReturnCutSceneSelectStringMessageAsync,
+                  (selectString, cancellationToken) =>
+                      InsertCutSceneSelectStringData(
+                          selectString,
+                          cancellationToken),
                   (translatedQuestion, translatedOptions, originalQuestion) =>
                       this.UpdateOverlayContent(
                           this.cutSceneSelectStringOverlay,
@@ -273,8 +278,11 @@ public partial class Echoglossian
                   TranslationService,
                   this.hoverTooltipManager,
                   this.FindSelectionDialogText,
-                  selectionDialogText => this.InsertSelectionDialogTextData(
-                      selectionDialogText),
+                  this.FindSelectionDialogTextAsync,
+                  (selectionDialogText, cancellationToken) =>
+                      this.InsertSelectionDialogTextData(
+                          selectionDialogText,
+                          cancellationToken),
                   text => this.RemoveDiacritics(
                       text,
                       this.SpecialCharsSupportedByGameFont))));
@@ -289,8 +297,11 @@ public partial class Echoglossian
                   TranslationService,
                   this.hoverTooltipManager,
                   this.FindSelectionDialogText,
-                  selectionDialogText => this.InsertSelectionDialogTextData(
-                      selectionDialogText),
+                  this.FindSelectionDialogTextAsync,
+                  (selectionDialogText, cancellationToken) =>
+                      this.InsertSelectionDialogTextData(
+                          selectionDialogText,
+                          cancellationToken),
                   text => this.RemoveDiacritics(
                       text,
                       this.SpecialCharsSupportedByGameFont))));
@@ -305,11 +316,17 @@ public partial class Echoglossian
                   TranslationService,
                   this.hoverTooltipManager,
                   this.FindAndReturnCutSceneSelectStringMessage,
-                  selectString => Task.Run(
-                      () => InsertCutSceneSelectStringData(selectString)),
+                  this.FindAndReturnCutSceneSelectStringMessageAsync,
+                  (selectString, cancellationToken) =>
+                      InsertCutSceneSelectStringData(
+                          selectString,
+                          cancellationToken),
                   this.FindSelectionDialogText,
-                  selectionDialogText => this.InsertSelectionDialogTextData(
-                      selectionDialogText),
+                  this.FindSelectionDialogTextAsync,
+                  (selectionDialogText, cancellationToken) =>
+                      this.InsertSelectionDialogTextData(
+                          selectionDialogText,
+                          cancellationToken),
                   text => this.RemoveDiacritics(
                       text,
                       this.SpecialCharsSupportedByGameFont))));
@@ -324,8 +341,11 @@ public partial class Echoglossian
                   TranslationService,
                   this.hoverTooltipManager,
                   this.FindSelectionDialogText,
-                  selectionDialogText => this.InsertSelectionDialogTextData(
-                      selectionDialogText),
+                  this.FindSelectionDialogTextAsync,
+                  (selectionDialogText, cancellationToken) =>
+                      this.InsertSelectionDialogTextData(
+                          selectionDialogText,
+                          cancellationToken),
                   text => this.RemoveDiacritics(
                       text,
                       this.SpecialCharsSupportedByGameFont))));
