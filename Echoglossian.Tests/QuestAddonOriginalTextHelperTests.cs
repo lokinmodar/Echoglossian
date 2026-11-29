@@ -16,6 +16,65 @@ namespace Echoglossian.Tests;
 public class QuestAddonOriginalTextHelperTests
 {
     /// <summary>
+    ///     Ensures a translated value can recover its original after the
+    ///     native row is recreated at a different address.
+    /// </summary>
+    [Fact]
+    public void ResolveOriginalVisibleText_RecreatedRow_UsesUniqueTranslation()
+    {
+        var lookup = QuestAddonOriginalTextHelper
+            .BuildUniqueTranslatedTextLookup(
+            [
+                ("The Citia Swamps", "Os Pântanos de Citia"),
+                ("The Source", "A Fonte"),
+            ]);
+
+        var resolved = QuestAddonOriginalTextHelper.ResolveOriginalVisibleText(
+            "Os Pântanos de Citia",
+            lookup);
+
+        Assert.Equal("The Citia Swamps", resolved);
+    }
+
+    /// <summary>
+    ///     Ensures an ambiguous translated value is never guessed after native
+    ///     row identity changes.
+    /// </summary>
+    [Fact]
+    public void BuildUniqueTranslatedTextLookup_AmbiguousTranslation_IsExcluded()
+    {
+        var lookup = QuestAddonOriginalTextHelper
+            .BuildUniqueTranslatedTextLookup(
+            [
+                ("The Source", "A Fonte"),
+                ("The Origin", "A Fonte"),
+            ]);
+
+        var resolved = QuestAddonOriginalTextHelper.ResolveOriginalVisibleText(
+            "A Fonte",
+            lookup);
+
+        Assert.Equal("A Fonte", resolved);
+        Assert.DoesNotContain("A Fonte", lookup);
+    }
+
+    /// <summary>
+    ///     Ensures values unchanged by translation are not treated as proof of
+    ///     a plugin-owned native mutation.
+    /// </summary>
+    [Fact]
+    public void BuildUniqueTranslatedTextLookup_UnchangedText_IsExcluded()
+    {
+        var lookup = QuestAddonOriginalTextHelper
+            .BuildUniqueTranslatedTextLookup(
+            [
+                ("Lakeland", "Lakeland"),
+            ]);
+
+        Assert.Empty(lookup);
+    }
+
+    /// <summary>
     ///     Ensures a row that still shows the previous original text keeps the
     ///     same source identity.
     /// </summary>

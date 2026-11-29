@@ -47,6 +47,19 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
     }
 
     /// <summary>
+    ///     Ensures recreated map text nodes recover exact plugin-owned output
+    ///     before that output can be captured and persisted as source text.
+    /// </summary>
+    [Fact]
+    public void MapSurface_recovers_original_text_after_text_node_recreation()
+    {
+        var source = ReadMapSurfaceHandlerSource();
+
+        Assert.Contains("BuildUniqueTranslatedTextLookup", source);
+        Assert.Contains("originalTextByTranslatedText", source);
+    }
+
+    /// <summary>
     ///     Ensures map hover tooltips are anchored to matching text nodes when
     ///     possible and only fall back to the whole addon when no node can be
     ///     matched.

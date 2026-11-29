@@ -929,6 +929,12 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
     var textNodes = new SortedDictionary<string, string?>(
         StringComparer.Ordinal);
     var seenTexts = new HashSet<string>(StringComparer.Ordinal);
+    var originalTextByTranslatedText = QuestAddonOriginalTextHelper
+        .BuildUniqueTranslatedTextLookup(
+            this.mapSurfaceTextNodeMutations.Values.Select(
+                mutation => (
+                    mutation.OriginalText,
+                    mutation.AppliedText)));
     foreach (var textNodeAddress in AddonTextNodeResolvers.ResolveReadableTextNodes(addon))
     {
       var textNode = (AtkTextNode*)textNodeAddress;
@@ -939,7 +945,8 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
 
       var visibleText = this.ResolveOriginalVisibleTextNodeText(
           textNodeAddress,
-          ReadTextNodeText(textNode));
+          ReadTextNodeText(textNode),
+          originalTextByTranslatedText);
       var normalizedText = MapSurfaceStringArraySchema
           .NormalizeVisibleMapText(visibleText);
       if (!MapSurfaceStringArraySchema.ShouldTranslateMapText(normalizedText) ||
@@ -1395,23 +1402,36 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   /// </summary>
   /// <param name="textNodeAddress">The native text-node address.</param>
   /// <param name="currentText">The currently visible native text.</param>
+  /// <param name="originalTextByTranslatedText">
+  ///     Unique plugin-applied translations mapped to their source text.
+  /// </param>
   /// <returns>The original visible text for capture and matching.</returns>
   private string ResolveOriginalVisibleTextNodeText(
       nint textNodeAddress,
-      string currentText)
+      string currentText,
+      IReadOnlyDictionary<string, string> originalTextByTranslatedText)
   {
     if (this.mapSurfaceTextNodeMutations.TryGetValue(
             textNodeAddress,
-            out var mutation) &&
-        string.Equals(
-            currentText,
-            mutation.AppliedText,
-            StringComparison.Ordinal))
+            out var mutation))
     {
-      return mutation.OriginalText;
+      var resolvedText = QuestAddonOriginalTextHelper
+          .ResolveOriginalVisibleText(
+              currentText,
+              mutation.OriginalText,
+              mutation.AppliedText);
+      if (!string.Equals(
+              resolvedText,
+              currentText,
+              StringComparison.Ordinal))
+      {
+        return resolvedText;
+      }
     }
 
-    return currentText;
+    return QuestAddonOriginalTextHelper.ResolveOriginalVisibleText(
+        currentText,
+        originalTextByTranslatedText);
   }
 
   /// <summary>
