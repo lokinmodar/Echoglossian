@@ -9041,6 +9041,13 @@
             <param name="scope">The captured reuse scope.</param>
             <returns>The stable work key.</returns>
         </member>
+        <member name="M:Echoglossian.DBHelpers.DialoguePersistenceWriter.BuildAlternateLookupScope(Echoglossian.TranslationReuseScope)">
+            <summary>
+                Builds the complementary strict or engine-compatible lookup scope.
+            </summary>
+            <param name="scope">The persistence operation's captured reuse scope.</param>
+            <returns>The complementary cache lookup scope.</returns>
+        </member>
         <member name="T:Echoglossian.DBHelpers.GameWindowPersistenceWriter">
             <summary>Adapts managed GameWindow persistence to the shared bounded coordinator.</summary>
         </member>
