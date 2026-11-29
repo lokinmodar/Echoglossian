@@ -1,0 +1,255 @@
+<!--
+Copyright (c) lokinmodar. All rights reserved.
+Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
+-->
+
+# Map sheet-first translation flow
+
+## Goal
+
+Make game sheets the canonical source for map text. `AreaMap` and `_NaviMap`
+must become cache-only presentation consumers. Neither addon callback may call a
+translation provider, query the database, or persist text captured from the
+visible UI.
+
+This flow replaces the current viewport-shaped `StringArrayData` identity for
+map surfaces. Panning, zooming, node recreation, and partial repaint must not
+create new canonical rows or translation requests.
+
+## Invariants
+
+- The canonical original text always comes from the active client-language
+  game sheets.
+- `AreaMap` and `_NaviMap` consume the same persisted entity and cache.
+- The database remains the source of truth for completed translations.
+- Cache publication occurs only after a successful database commit.
+- Prefetch uses the existing bounded persistence coordinator and queued
+  translation broker.
+- No second provider queue, persistence queue, or map-only translation
+  pipeline is introduced.
+- Native UI callbacks only resolve a stable map context and apply committed
+  cache values.
+- An unmatched or ambiguous visible value remains game-owned and unchanged.
+- Overlay-only mode never mutates native nodes, `AtkValue` values, or
+  `StringArrayData` slots.
+- Native and swap modes restore only exact plugin-owned mutations.
+- Generation, cancellation, and shutdown gates prevent stale cache
+  publication.
+
+## Canonical sheet graph
+
+Only sheets with translatable source fields produce `MapText` rows. Relation
+sheets build the catalog used to scope and resolve those rows.
+
+### Translatable sources
+
+- `PlaceName`
+  - `Name`
+  - `NameNoArticle` and `NamePrepositional` remain available for matching when
+    the native surface uses those forms. They must not be guessed from a live
+    node.
+- `Weather`
+  - `Name`
+  - `Description`
+
+### Relation and context sources
+
+- `Map`
+  - `PlaceNameRegion`
+  - `PlaceName`
+  - `PlaceNameSub`
+  - `TerritoryType`
+- `TerritoryType`
+  - `PlaceNameRegion`
+  - `PlaceNameZone`
+  - `PlaceName`
+  - `Map`
+  - `Aetheryte`
+  - `WeatherRate`
+- `MapMarker`
+  - `PlaceNameSubtext`
+  - `DataType` and `DataKey`
+  - `DataType` 1 or 2 resolves `Map`
+  - `DataType` 3 resolves `Aetheryte`
+  - `DataType` 4 resolves `PlaceName`
+- `MapSymbol`
+  - `PlaceName`
+- `Aetheryte`
+  - `PlaceName`
+  - `AethernetName`
+  - `Territory`
+  - `Map`
+- `WeatherRate`
+  - up to eight `Weather` references and their rates
+
+`MapCondition`, `MapExclusive`, `MapMarkerRegion`, `MapReplace`, and `MapType`
+may constrain availability or layout, but do not define canonical translated
+text in the first implementation.
+
+## Persisted entity
+
+Add one map-domain entity and table:
+
+```text
+MapText
+  Id
+  SourceKind                 PlaceName or Weather
+  ReferenceId               source sheet RowId
+  OriginalName
+  OriginalDescription
+  OriginalLang
+  TranslatedName
+  TranslatedDescription
+  TranslationLang
+  TranslationEngine
+  GameVersion
+  SourceContentHash
+  CanonicalPayloadAsText
+  CreatedDate
+  UpdatedDate
+  RowVersion
+```
+
+The canonical identity is:
+
+```text
+SourceKind + ReferenceId + OriginalLang + TranslationLang
+  + TranslationEngine policy + GameVersion + SourceContentHash
+```
+
+`SourceKind` is required because `PlaceName` and `Weather` RowIds occupy
+independent namespaces. It uses explicit stable numeric values and is included
+in every database, cache, coordinator, and in-flight identity.
+
+`MapText` is one row per translatable sheet value, not one row per viewport and
+not one duplicated payload per `Map.RowId`. The map-to-text relationship is
+rebuilt from the installed game sheets and held in a read-only catalog. This
+keeps the database normalized and allows `AreaMap` and `_NaviMap` to reuse the
+same committed translation.
+
+Existing `stringarraydatas` map rows remain historical compatible data. The
+migration does not rewrite or delete them. Map callbacks stop consulting them
+after the sheet-first consumer is enabled.
+
+## Canonical payload
+
+`MapTextCanonicalPayload` has a stable JSON shape containing:
+
+- schema version
+- source kind
+- reference RowId
+- canonical name
+- canonical description, when present
+- translated name and description, when complete
+
+The source hash includes only the source kind, RowId, and canonical original
+fields. It never includes visible node addresses, viewport contents, selected
+markers, native array ordinals, or translated output.
+
+## Prefetch and persistence
+
+The existing reference-text runtime owns bounded sheet prefetch. It gains map
+registrations that:
+
+1. walk the relation sheets to collect stable `PlaceName` and `Weather` IDs
+2. materialize canonical payloads from `PlaceName` and `Weather`
+3. load exact and reusable rows through the shared persistence coordinator
+4. translate missing fields through the shared queued translation broker
+5. persist through a map-aware writer using the same coordinator
+6. publish detached `MapText` rows only after commit
+
+Background batches use the existing per-tick admission budget. Visible map
+consumers may request higher-priority prefetch for known missing identities,
+but the callback itself only records the requested IDs in bounded in-memory
+state. Provider and database work still starts outside the addon callback.
+
+Prior-version promotion is allowed only when the source kind, RowId, original
+language, and source-content hash match. A game-version change alone does not
+force retranslation of unchanged sheet text.
+
+## Read-only map catalog
+
+`MapSheetCatalog` is rebuilt for the active client language and game version.
+It contains:
+
+- `Map.RowId` to `TerritoryType.RowId`
+- `Map.RowId` to related `MapTextIdentity` values
+- `TerritoryType.RowId` to related `MapTextIdentity` values
+- marker `DataType` and `DataKey` resolution rules
+- canonical normalized text to one or more typed identities
+
+The catalog stores identities and canonical sheet text only. It does not store
+translations, provider state, database rows, or native pointers.
+
+The cache joins catalog identities to committed `MapText` rows for the current
+translation scope. A visible string may be applied only when:
+
+- it matches a canonical original form for the active map context, or
+- it matches a committed translated form for that same identity, and
+- all matching identities resolve to the same original and translated pair
+
+Ambiguous matches are left unchanged.
+
+## Consumer context
+
+### `AreaMap`
+
+Use `AgentMap.SelectedMapId` as the primary map identity because the user can
+browse a map other than the current territory. Fall back to a proven map row
+from the current addon payload or `ClientState.MapId` only when the selected ID
+is unavailable.
+
+### `_NaviMap` and MiniMap
+
+Use `AgentMap.CurrentMapId` or `ClientState.MapId`. MiniMap must not follow
+`SelectedMapId` while a different full map is open.
+
+Both consumers resolve the same `MapTextIdentity` values and read the same
+cache. They differ only in context selection, native value discovery, and
+presentation ownership.
+
+## Presentation
+
+At each relevant lifecycle pass:
+
+1. resolve the consumer map context
+2. compare map identity, translation scope, and map-cache revision with the
+   last applied state
+3. index the current readable native text values
+4. resolve exact catalog-backed translation pairs
+5. apply native, overlay, or swap presentation
+6. retain exact mutation ownership for guarded restoration
+
+No missing value triggers provider or database work in this path. A cache
+revision change schedules a bounded reapply without frame-by-frame retries.
+
+## Mappy reference patterns
+
+The following Mappy patterns inform context resolution, but Mappy is not a
+canonical translation source:
+
+- `AgentMap.SelectedMapId` for the browsed full map
+- `AgentMap.CurrentMapId` for current-territory-only markers
+- `AgentMap.OpenMapByMapId` for stable map identity
+- `MapMarker` `DataType` and `DataKey` resolution
+- `Map`, `MapMarker`, and `Aetheryte` sheet joins used by its map selector
+
+Reference: <https://github.com/harbingerftw/Mappy>
+
+## Migration and rollout
+
+1. Add `MapText`, its additive migration, canonical payload, cache, and
+   persistence tests.
+2. Add sheet ID collection and canonical payload tests for every relation
+   family above.
+3. Add bounded prefetch and post-commit publication using the shared runtime.
+4. Convert `AreaMap` to cache-only `MapText` application.
+5. Convert `_NaviMap` to the same cache-only application.
+6. Disable live map translation and persistence through `StringArrayDatas`.
+7. Validate migration compatibility, build, unit tests, Mock/DalaMock startup,
+   the synchronous database audit, and repeated in-game map transitions.
+
+The in-game gate must verify repeated open and close cycles, selected-map
+changes, panning, zooming, adjacent-area transitions, aetheryte labels, marker
+subtext, region and subarea labels, and MiniMap weather. Provider logs must show
+no calls originating from either map addon callback.
