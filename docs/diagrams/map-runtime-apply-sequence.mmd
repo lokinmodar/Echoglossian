@@ -1,0 +1,36 @@
+%% Generated from: docs/map-sheet-first-flow.md
+%% Diagram: Cache-only map presentation
+%% Note: AreaMap and MiniMap share data but resolve different map identities.
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#4f46e5', 'primaryTextColor': '#ffffff', 'primaryBorderColor': '#3730a3', 'lineColor': '#94a3b8', 'secondaryColor': '#10b981', 'tertiaryColor': '#f59e0b', 'background': '#ffffff', 'mainBkg': '#f8fafc', 'nodeBorder': '#cbd5e1', 'clusterBkg': '#f1f5f9', 'clusterBorder': '#e2e8f0', 'titleColor': '#1e293b', 'edgeLabelBackground': '#ffffff', 'textColor': '#334155', 'actorBkg': '#4f46e5', 'actorBorder': '#3730a3', 'actorTextColor': '#ffffff', 'actorLineColor': '#94a3b8', 'signalColor': '#475569', 'signalTextColor': '#334155', 'labelBoxBkgColor': '#eef2ff', 'labelBoxBorderColor': '#c7d2fe', 'labelTextColor': '#334155', 'loopTextColor': '#334155', 'noteBkgColor': '#fef3c7', 'noteBorderColor': '#f59e0b', 'noteTextColor': '#334155'}}}%%
+sequenceDiagram
+    participant lifecycle as Addon lifecycle
+    participant context as Map context resolver
+    participant agent as AgentMap and ClientState
+    participant catalog as MapSheetCatalog
+    participant cache as MapText cache
+    participant surface as Native map surface
+
+    lifecycle->>context: Process visible map consumer
+
+    alt Consumer is AreaMap
+        context->>agent: Read SelectedMapId
+        agent-->>context: Browsed map identity
+    else Consumer is MiniMap or _NaviMap
+        context->>agent: Read CurrentMapId or ClientState.MapId
+        agent-->>context: Current territory map identity
+    end
+
+    context->>catalog: Resolve identities for active map context
+    catalog-->>context: Typed PlaceName and Weather identities
+    context->>cache: Resolve committed translation pairs
+
+    alt Match is complete and unambiguous
+        cache-->>lifecycle: Original and translated pair
+        lifecycle->>surface: Apply native, overlay, or swap mode
+        surface-->>lifecycle: Record exact mutation ownership
+    else Missing, incomplete, or ambiguous
+        cache-->>lifecycle: No applicable pair
+        lifecycle->>surface: Leave game-owned text unchanged
+    end
+
+    Note over lifecycle,surface: No provider, database query, or persistence call is allowed here.

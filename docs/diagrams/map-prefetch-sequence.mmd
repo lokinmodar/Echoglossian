@@ -1,0 +1,42 @@
+%% Generated from: docs/map-sheet-first-flow.md
+%% Diagram: Bounded map text prefetch and persistence
+%% Note: Failure cooldown and generation disposal are summarized in notes.
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#4f46e5', 'primaryTextColor': '#ffffff', 'primaryBorderColor': '#3730a3', 'lineColor': '#94a3b8', 'secondaryColor': '#10b981', 'tertiaryColor': '#f59e0b', 'background': '#ffffff', 'mainBkg': '#f8fafc', 'nodeBorder': '#cbd5e1', 'clusterBkg': '#f1f5f9', 'clusterBorder': '#e2e8f0', 'titleColor': '#1e293b', 'edgeLabelBackground': '#ffffff', 'textColor': '#334155', 'actorBkg': '#4f46e5', 'actorBorder': '#3730a3', 'actorTextColor': '#ffffff', 'actorLineColor': '#94a3b8', 'signalColor': '#475569', 'signalTextColor': '#334155', 'labelBoxBkgColor': '#eef2ff', 'labelBoxBorderColor': '#c7d2fe', 'labelTextColor': '#334155', 'loopTextColor': '#334155', 'noteBkgColor': '#fef3c7', 'noteBorderColor': '#f59e0b', 'noteTextColor': '#334155'}}}%%
+sequenceDiagram
+    participant framework as Framework tick
+    participant prefetch as ReferenceTextPrefetchRuntime
+    participant sheets as Game sheets
+    participant cache as MapText cache
+    participant coordinator as Persistence coordinator
+    participant database as SQLite maptexts
+    participant broker as Translation broker
+    participant provider as Translation provider
+
+    framework->>prefetch: Admit bounded background work
+    prefetch->>sheets: Collect typed IDs and canonical fields
+    sheets-->>prefetch: SourceKind, RowId, name, description
+    prefetch->>cache: Find exact committed row
+
+    alt Complete cache row exists
+        cache-->>prefetch: Reuse translation
+    else Cache miss
+        prefetch->>coordinator: Schedule asynchronous DB-first lookup
+        coordinator->>database: Read exact or reusable row
+        database-->>coordinator: Stored row or miss
+
+        alt Reusable DB row exists
+            coordinator->>cache: Publish detached row
+        else Translation is missing
+            prefetch->>broker: Queue missing canonical fields
+            broker->>provider: Translate captured sheet originals
+            provider-->>broker: Return translated fields
+            broker-->>prefetch: Complete captured operation
+            prefetch->>coordinator: Schedule maptexts upsert
+            coordinator->>database: Commit canonical row
+            database-->>coordinator: Confirm committed row
+            coordinator->>cache: Publish only after commit
+        end
+    end
+
+    Note over prefetch,cache: Generation cancellation blocks stale publication.
+    Note over framework,provider: Addon callbacks do not participate in this sequence.

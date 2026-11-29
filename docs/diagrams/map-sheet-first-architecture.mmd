@@ -1,0 +1,41 @@
+%% Generated from: docs/map-sheet-first-flow.md
+%% Diagram: Map sheet-first architecture
+%% Note: Detailed native node discovery is omitted for clarity.
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#4f46e5', 'primaryTextColor': '#ffffff', 'primaryBorderColor': '#3730a3', 'lineColor': '#94a3b8', 'secondaryColor': '#10b981', 'tertiaryColor': '#f59e0b', 'background': '#ffffff', 'mainBkg': '#f8fafc', 'nodeBorder': '#cbd5e1', 'clusterBkg': '#f1f5f9', 'clusterBorder': '#e2e8f0', 'titleColor': '#1e293b', 'edgeLabelBackground': '#ffffff', 'textColor': '#334155'}}}%%
+flowchart TD
+    subgraph gameData[Game data]
+        direction LR
+        relationSheets[Map relation sheets]
+        textSheets[PlaceName and Weather]
+    end
+
+    catalog[MapSheetCatalog]
+    prefetch[ReferenceTextPrefetchRuntime]
+    broker[Queued translation broker]
+    coordinator[Persistence coordinator]
+    database[(maptexts)]
+    cache[(MapText cache)]
+    resolver[Map presentation resolver]
+    areaMap[AreaMap]
+    miniMap[MiniMap and _NaviMap]
+
+    relationSheets -->|Builds stable identities| catalog
+    textSheets -->|Materializes originals| prefetch
+    catalog -->|Supplies scoped row IDs| prefetch
+    prefetch <-->|Translates missing fields| broker
+    prefetch -->|Schedules bounded writes| coordinator
+    coordinator -->|Commits transaction| database
+    coordinator -->|Publishes after commit| cache
+    catalog -->|Scopes visible identities| resolver
+    cache -->|Supplies committed rows| resolver
+    resolver -->|Applies presentation| areaMap
+    resolver -->|Applies presentation| miniMap
+
+    classDef source fill:#f59e0b,stroke:#d97706,color:#ffffff
+    classDef service fill:#4f46e5,stroke:#3730a3,color:#ffffff
+    classDef store fill:#10b981,stroke:#047857,color:#ffffff
+    classDef consumer fill:#eef2ff,stroke:#6366f1,color:#334155
+    class relationSheets,textSheets source
+    class catalog,prefetch,broker,coordinator,resolver service
+    class database,cache store
+    class areaMap,miniMap consumer

@@ -36,6 +36,67 @@ create new canonical rows or translation requests.
 - Generation, cancellation, and shutdown gates prevent stale cache
   publication.
 
+## Architecture diagrams
+
+The rendered diagrams provide a quick operational view. Each diagram links to
+its editable Mermaid source.
+
+### End-to-end architecture
+
+![Map sheet-first architecture](diagrams/map-sheet-first-architecture.svg)
+
+[Mermaid architecture source](diagrams/map-sheet-first-architecture.mmd).
+
+The relation sheets build a stable catalog. `PlaceName` and `Weather` provide
+the canonical original fields. Translation and persistence run through the
+existing bounded infrastructure. Both map consumers read the same committed
+cache.
+
+### Background prefetch and persistence
+
+![Map text prefetch sequence](diagrams/map-prefetch-sequence.svg)
+
+[Edit the Mermaid prefetch source](diagrams/map-prefetch-sequence.mmd).
+
+This sequence makes the DB-first rule explicit. A provider call happens only
+after cache and database lookup miss. Cache publication happens only after the
+database confirms the commit.
+
+### Cache-only runtime application
+
+![Map runtime application sequence](diagrams/map-runtime-apply-sequence.svg)
+
+[Edit the Mermaid runtime source](diagrams/map-runtime-apply-sequence.mmd).
+
+This sequence is the callback contract. `AreaMap` resolves the browsed map.
+MiniMap resolves the current territory map. Neither callback can access the
+database or a provider.
+
+### Canonical identity
+
+![MapText canonical identity](diagrams/map-text-identity.svg)
+
+[Edit the Mermaid identity source](diagrams/map-text-identity.mmd).
+
+The identity includes the source sheet family. Visible UI state never enters
+the source hash or persistent key.
+
+## Ownership map
+
+| Stage | Owner | Allowed work | Forbidden work |
+| --- | --- | --- | --- |
+| Sheet collection | `ReferenceTextPrefetchRuntime` and `MapSheetCatalog` builder | Read typed sheets and collect stable IDs | Read visible addon text as canonical source |
+| Translation | Shared queued translation broker | Translate captured sheet fields | Translate inside an addon callback |
+| Persistence | Shared persistence coordinator | DB-first lookup, promotion, and transactional upsert | Synchronous DB access from Framework or UI callbacks |
+| Cache publication | `ReferenceTextCacheRegistry.MapTexts` | Publish detached rows after commit | Publish speculative or uncommitted translations |
+| Full-map context | `AreaMap` consumer | Resolve `AgentMap.SelectedMapId` | Assume the current territory is the browsed map |
+| MiniMap context | `_NaviMap` consumer | Resolve `CurrentMapId` or `ClientState.MapId` | Follow `SelectedMapId` from the full map |
+| Presentation | Shared map presentation resolver | Apply complete, unique cached pairs | Persist, translate, or guess unmatched live text |
+| Shutdown | Existing generation and coordinator owners | Cancel work, drain accepted writes, and block stale publication | Let disposed generations repopulate caches |
+
+For diagnosis, database checks, and the in-game gate, use the
+[map sheet-first runbook](map-sheet-first-runbook.md).
+
 ## Canonical sheet graph
 
 Only sheets with translatable source fields produce `MapText` rows. Relation
@@ -155,7 +216,7 @@ registrations that:
 2. materialize canonical payloads from `PlaceName` and `Weather`
 3. load exact and reusable rows through the shared persistence coordinator
 4. translate missing fields through the shared queued translation broker
-5. persist through a map-aware writer using the same coordinator
+5. persist through the shared reference-text writer using the same coordinator
 6. publish detached `MapText` rows only after commit
 
 Background batches use the existing per-tick admission budget. Visible map

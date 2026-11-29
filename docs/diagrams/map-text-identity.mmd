@@ -1,0 +1,39 @@
+%% Generated from: docs/map-sheet-first-flow.md
+%% Diagram: MapText canonical identity and presentation match
+%% Note: stringarraydatas remains historical and is not read by the new flow.
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#4f46e5', 'primaryTextColor': '#ffffff', 'primaryBorderColor': '#3730a3', 'lineColor': '#94a3b8', 'secondaryColor': '#10b981', 'tertiaryColor': '#f59e0b', 'background': '#ffffff', 'mainBkg': '#f8fafc', 'nodeBorder': '#cbd5e1', 'clusterBkg': '#f1f5f9', 'clusterBorder': '#e2e8f0', 'titleColor': '#1e293b', 'edgeLabelBackground': '#ffffff', 'textColor': '#334155'}}}%%
+flowchart TD
+    sheetIdentity[Sheet identity<br/>SourceKind and RowId]
+    canonicalText[Canonical original fields<br/>Name and Description]
+    sourceHash[SourceContentHash]
+    reuseScope[Reuse scope<br/>source, target, engine, version]
+    lookupIdentity[Canonical lookup identity]
+    mapTexts[(maptexts row)]
+    catalog[MapSheetCatalog context]
+    visibleText[Visible native text]
+    uniqueMatch{Unique committed match?}
+    apply[Apply configured presentation]
+    untouched[Leave game text untouched]
+    legacy[(stringarraydatas history)]
+
+    sheetIdentity --> sourceHash
+    canonicalText --> sourceHash
+    sheetIdentity --> lookupIdentity
+    sourceHash --> lookupIdentity
+    reuseScope --> lookupIdentity
+    lookupIdentity --> mapTexts
+    catalog --> uniqueMatch
+    mapTexts --> uniqueMatch
+    visibleText --> uniqueMatch
+    uniqueMatch -->|Yes| apply
+    uniqueMatch -->|No| untouched
+    legacy -. No runtime read .-> untouched
+
+    classDef identity fill:#4f46e5,stroke:#3730a3,color:#ffffff
+    classDef store fill:#10b981,stroke:#047857,color:#ffffff
+    classDef warning fill:#f59e0b,stroke:#d97706,color:#ffffff
+    classDef surface fill:#f8fafc,stroke:#94a3b8,color:#334155
+    class sheetIdentity,canonicalText,sourceHash,reuseScope,lookupIdentity,catalog identity
+    class mapTexts store
+    class uniqueMatch,legacy warning
+    class visibleText,apply,untouched surface
