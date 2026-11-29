@@ -7,17 +7,40 @@ This changelog is curated from two sources:
 
 It is intentionally high-signal rather than a verbatim dump of every commit.
 
-## Submitted Release `v4.2601.1031.2017`
+## Submitted Release `v4.2601.1128.2348`
 
-This release submits the first production tranche of the asynchronous
+This package submits the DB-5 and DB-6 persistence work merged through
+[PR #292](https://github.com/lokinmodar/Echoglossian/pull/292) and
+[PR #297](https://github.com/lokinmodar/Echoglossian/pull/297). It advances
+the asynchronous persistence plan in issue #258 through structured game-window
+and string-array data without closing the remaining DB-7 work.
+
+Highlights:
+
+- moves game-window preload, cache-miss reads, writes, batching, and shutdown
+  drain through the shared bounded asynchronous persistence coordinator while
+  preserving DB-first reuse and existing lookup semantics
+- moves structured `StringArrayData` preload, cache-miss reads, writes, and
+  cache publication off addon callbacks, with generation guards preventing
+  retired-session completions from changing the current cache or UI
+- reduces the synchronous database hot-path audit from 224 findings in the
+  previous published baseline to 189, with zero remaining findings in DB-5 or
+  DB-6
+- stabilizes reused native Tooltip geometry, including the Journal reward and
+  HUD Gil tooltips, so translated short/long/short transitions do not retain
+  stale width or height
+
+## Published Release `v4.2601.1031.2017`
+
+This release published the first production tranche of the asynchronous
 persistence work tracked by `#258`, through DB-4 and its UI-A companion. It
 moves the highest-impact reference-text, quest, ToDo, action, item, and trait
 database flows away from Dalamud callbacks and adds one coordinated global
 translation control surface.
 
-The release was requested after human in-game validation of the DB-4 + UI-A
-build on 2026-10-31. Publication in the official Dalamud feed remains pending
-until the corresponding `DalamudPluginsD17` pull request is accepted.
+Published in `DalamudPluginsD17` via
+[PR #9547](https://github.com/goatcorp/DalamudPluginsD17/pull/9547) on
+2026-11-01 after human in-game validation of the DB-4 + UI-A build.
 
 Highlights:
 
@@ -430,6 +453,7 @@ repository workflow.
 | 2026-08-08 | [PR #9163](https://github.com/goatcorp/DalamudPluginsD17/pull/9163) `v4.2601.0807.1730` | MiniTalk recycled-bubble height stabilization follow-up |
 | 2026-08-09 | [PR #9177](https://github.com/goatcorp/DalamudPluginsD17/pull/9177) `v4.2601.0809.0046` | plugin UI culture application, locale-specific resource loading, and localization guardrails |
 | 2026-08-10 | [PR #9183](https://github.com/goatcorp/DalamudPluginsD17/pull/9183) `v4.2601.0809.2000` | BattleTalk and MiniTalk stale native-layout stabilization plus dialogue-family label corrections |
+| 2026-11-01 | [PR #9547](https://github.com/goatcorp/DalamudPluginsD17/pull/9547) `v4.2601.1031.2017` | DB-1 through DB-4 and UI-A asynchronous persistence rollout plus the global translation toggle |
 
 ## Pre-Official History
 
