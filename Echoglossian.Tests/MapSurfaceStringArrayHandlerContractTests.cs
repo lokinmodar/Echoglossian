@@ -12,169 +12,158 @@ using Xunit;
 namespace Echoglossian.Tests;
 
 /// <summary>
-///     Verifies map StringArrayData handler contracts that keep translated map
-///     labels visible and safely restorable.
+///     Verifies the cache-only native map consumer boundary.
 /// </summary>
 public sealed class MapSurfaceStringArrayHandlerContractTests
 {
     /// <summary>
-    ///     Ensures map labels translated from StringArrayData are also applied
-    ///     to matching visible text nodes, because AreaMap probes expose both
-    ///     the backing array and readable label nodes.
+    ///     Ensures addon lifecycle callbacks consume only the immutable sheet
+    ///     catalog and committed shared MapText cache.
     /// </summary>
     [Fact]
-    public void MapSurface_applies_translated_payload_to_visible_text_nodes()
+    public void MapSurface_UsesOnlyCatalogAndCommittedMapCache()
     {
         var source = ReadMapSurfaceHandlerSource();
 
-        Assert.Contains("CaptureVisibleMapTextNodes", source);
-        Assert.Contains("ApplyTranslatedTextNodeValues", source);
-        Assert.Contains("projection.TextNodes", source);
-        Assert.Contains("FindReadableTextNodeAddressesByText", source);
-        Assert.Contains("textNode->NodeText.SetString", source);
-        Assert.Contains("mapSurfaceTextNodeMutations", source);
+        Assert.Contains("MapSheetCatalogRegistry.TryGet", source);
+        Assert.Contains("ReferenceTextCacheRegistry.MapTexts.Revision", source);
+        Assert.Contains("MapTextPresentationLookup.Build", source);
+        Assert.DoesNotContain("StringArrayDataCacheManager", source);
+        Assert.DoesNotContain("FindStringArrayData", source);
+        Assert.DoesNotContain("PersistStringArrayData", source);
+        Assert.DoesNotContain("TranslatePayloadAsync", source);
+        Assert.DoesNotContain("QueueTranslation", source);
+        Assert.DoesNotContain("GetExcelSheet", source);
+        Assert.DoesNotContain("DManager", source);
     }
 
     /// <summary>
-    ///     Ensures map text-node restoration only writes back when the visible
-    ///     native field still contains the plugin-owned translated value.
+    ///     Ensures full map and MiniMap resolve intentionally different AgentMap
+    ///     identities while sharing the same catalog/cache consumer.
     /// </summary>
     [Fact]
-    public void MapSurface_restores_only_owned_text_node_mutations()
+    public void MapSurface_UsesSelectedMapForAreaMapAndCurrentMapForMiniMap()
     {
         var source = ReadMapSurfaceHandlerSource();
 
-        Assert.Contains("RestoreTextNodeMutationsIfNeeded", source);
-        Assert.Contains("NativeMutationOwnership.TryRestore", source);
-    }
-
-    /// <summary>
-    ///     Ensures recreated map text nodes recover exact plugin-owned output
-    ///     before that output can be captured and persisted as source text.
-    /// </summary>
-    [Fact]
-    public void MapSurface_recovers_original_text_after_text_node_recreation()
-    {
-        var source = ReadMapSurfaceHandlerSource();
-
-        Assert.Contains("BuildUniqueTranslatedTextLookup", source);
-        Assert.Contains("originalTextByTranslatedText", source);
-    }
-
-    /// <summary>
-    ///     Ensures all live arrays contribute to one retention set before
-    ///     obsolete map text-node mutations are restored.
-    /// </summary>
-    [Fact]
-    public void MapSurface_restores_text_nodes_once_after_processing_live_arrays()
-    {
-        var source = ReadMapSurfaceHandlerSource();
-        var loopIndex = source.IndexOf(
-            "foreach (var liveArray in liveArrays)",
-            StringComparison.Ordinal);
-        var cleanupIndex = source.IndexOf(
-            "this.RestoreTextNodeMutationsIfNeeded(retainedTextNodeKeys);",
-            loopIndex,
-            StringComparison.Ordinal);
-
-        Assert.True(loopIndex >= 0);
-        Assert.True(cleanupIndex > loopIndex);
-        Assert.Contains("retainedTextNodeKeys.UnionWith(appliedTextNodeKeys)", source);
-    }
-
-    /// <summary>
-    ///     Ensures a retained recorded node is not restored.
-    /// </summary>
-    [Fact]
-    public void MapSurface_does_not_restore_retained_recorded_node()
-    {
-        IReadOnlySet<nint> retainedTextNodeKeys = new HashSet<nint>
-        {
-            (nint)0x10,
-        };
-
-        var shouldRestore = MapSurfaceStringArrayHandler
-            .ShouldRestoreTextNodeMutation(
-                retainedTextNodeKeys,
-                (nint)0x10,
-                (nint)0x20);
-
-        Assert.False(shouldRestore);
-    }
-
-    /// <summary>
-    ///     Ensures a recreated node retained by the current pass is not
-    ///     restored through its obsolete recorded address.
-    /// </summary>
-    [Fact]
-    public void MapSurface_does_not_restore_retained_recreated_node()
-    {
-        IReadOnlySet<nint> retainedTextNodeKeys = new HashSet<nint>
-        {
-            (nint)0x20,
-        };
-
-        var shouldRestore = MapSurfaceStringArrayHandler
-            .ShouldRestoreTextNodeMutation(
-                retainedTextNodeKeys,
-                (nint)0x10,
-                (nint)0x20);
-
-        Assert.False(shouldRestore);
-    }
-
-    /// <summary>
-    ///     Ensures an obsolete mutation can be restored when neither address
-    ///     belongs to the current pass.
-    /// </summary>
-    [Fact]
-    public void MapSurface_restores_unretained_node()
-    {
-        IReadOnlySet<nint> retainedTextNodeKeys = new HashSet<nint>();
-
-        var shouldRestore = MapSurfaceStringArrayHandler
-            .ShouldRestoreTextNodeMutation(
-                retainedTextNodeKeys,
-                (nint)0x10,
-                (nint)0x20);
-
-        Assert.True(shouldRestore);
-    }
-
-    /// <summary>
-    ///     Ensures map hover tooltips are anchored to matching text nodes when
-    ///     possible and only fall back to the whole addon when no node can be
-    ///     matched.
-    /// </summary>
-    [Fact]
-    public void MapSurface_prefers_text_node_tooltips_over_addon_tooltip()
-    {
-        var source = ReadMapSurfaceHandlerSource();
-
-        Assert.Contains("RegisterTextNodeHoverTooltips", source);
-        Assert.Contains("RegisterAggregateHoverTooltip", source);
-        Assert.Contains("this.ShouldAllowAggregateHoverTooltip", source);
-    }
-
-    /// <summary>
-    ///     Ensures dense map addons are not fully rescanned on every PreDraw
-    ///     after the payload has already been captured.
-    /// </summary>
-    [Fact]
-    public void MapSurface_uses_predraw_short_circuit_for_stable_payloads()
-    {
-        var source = ReadMapSurfaceHandlerSource();
-
-        Assert.Contains("lastProcessedPayloadSignature", source);
-        Assert.Contains("ShouldSkipStablePreDrawPayload", source);
-        Assert.Contains("ArmPreDrawRefreshWindow", source);
-        Assert.Contains("AgentMap.Instance()", source);
+        Assert.Contains("agentMap->SelectedMapId", source);
         Assert.Contains("agentMap->CurrentMapId", source);
-        Assert.Contains("agentMap->CurrentTerritoryId", source);
+        Assert.Contains("isAreaMap && selectedMapId != 0", source);
+        Assert.Contains("ClientStateInterface.TerritoryType", source);
     }
 
     /// <summary>
-    ///     Reads the map StringArrayData handler source.
+    ///     Ensures browsing a remote full map does not change the MiniMap
+    ///     context while AreaMap follows the selected map.
+    /// </summary>
+    [Fact]
+    public void ResolveMapContextIds_SeparatesAreaMapAndMiniMap()
+    {
+        var areaMap = MapSurfaceStringArrayHandler.ResolveMapContextIds(
+            "AreaMap",
+            selectedMapId: 200,
+            currentMapId: 100,
+            clientMapId: 90,
+            territoryId: 10);
+        var miniMap = MapSurfaceStringArrayHandler.ResolveMapContextIds(
+            "_NaviMap",
+            selectedMapId: 200,
+            currentMapId: 100,
+            clientMapId: 90,
+            territoryId: 10);
+
+        Assert.Equal((200U, 0U), areaMap);
+        Assert.Equal((100U, 10U), miniMap);
+    }
+
+    /// <summary>
+    ///     Ensures both consumers fall back to ClientState.MapId only when the
+    ///     corresponding AgentMap identity is unavailable.
+    /// </summary>
+    [Fact]
+    public void ResolveMapContextIds_UsesClientMapFallback()
+    {
+        Assert.Equal(
+            (90U, 0U),
+            MapSurfaceStringArrayHandler.ResolveMapContextIds(
+                "AreaMap",
+                selectedMapId: 0,
+                currentMapId: 0,
+                clientMapId: 90,
+                territoryId: 10));
+        Assert.Equal(
+            (90U, 10U),
+            MapSurfaceStringArrayHandler.ResolveMapContextIds(
+                "_NaviMap",
+                selectedMapId: 200,
+                currentMapId: 0,
+                clientMapId: 90,
+                territoryId: 10));
+    }
+
+    /// <summary>
+    ///     Ensures native mutation is gated by display mode while hover-only
+    ///     presentation remains available without native writes.
+    /// </summary>
+    [Fact]
+    public void MapSurface_OverlayOnlyPathDoesNotMutateNativeState()
+    {
+        var source = ReadMapSurfaceHandlerSource();
+
+        Assert.Contains("if (!this.WritesNativeTranslation)", source);
+        Assert.Contains("this.RestoreOwnedMutations();", source);
+        Assert.Contains("if (this.UsesHoverTooltips)", source);
+        Assert.Contains("textNode->NodeText.SetString", source);
+    }
+
+    /// <summary>
+    ///     Ensures every restoration remains guarded by the exact value the
+    ///     plugin previously applied.
+    /// </summary>
+    [Fact]
+    public void MapSurface_RestoresOnlyExactOwnedMutations()
+    {
+        var source = ReadMapSurfaceHandlerSource();
+
+        Assert.Contains("MapSurfaceArrayMutation", source);
+        Assert.Contains("MapSurfaceTextNodeMutation", source);
+        Assert.Contains("NativeMutationOwnership.TryRestore", source);
+        Assert.Contains("mutation.AppliedText", source);
+        Assert.Contains("mutation.OriginalText", source);
+    }
+
+    /// <summary>
+    ///     Ensures native text-node recreation can move existing ownership
+    ///     without recapturing translated output as a canonical source.
+    /// </summary>
+    [Fact]
+    public void MapSurface_MovesOwnedMutationAcrossRecreatedTextNode()
+    {
+        var source = ReadMapSurfaceHandlerSource();
+
+        Assert.Contains("TryRetainOrMoveTextNodeMutation", source);
+        Assert.Contains("TextNodeAddress = textNodeAddress", source);
+        Assert.DoesNotContain("CaptureVisibleMapTextNodes", source);
+    }
+
+    /// <summary>
+    ///     Ensures dense native scans are bounded and a map-cache revision
+    ///     change invalidates the previous presentation lookup immediately.
+    /// </summary>
+    [Fact]
+    public void MapSurface_BoundsPredrawAndTracksMapCacheRevision()
+    {
+        var source = ReadMapSurfaceHandlerSource();
+
+        Assert.Contains("ShouldSkipStablePreDraw", source);
+        Assert.Contains("StablePreDrawRescanInterval", source);
+        Assert.Contains("ArmPreDrawRefreshWindow", source);
+        Assert.Contains("cacheRevision", source);
+        Assert.Contains("presentationLookupSignature", source);
+    }
+
+    /// <summary>
+    ///     Reads the map handler source.
     /// </summary>
     /// <returns>The handler source text.</returns>
     private static string ReadMapSurfaceHandlerSource()
