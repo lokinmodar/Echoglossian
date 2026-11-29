@@ -38,6 +38,10 @@ public class QuestDialogueMetadataPersistenceTests
                 await context.Database.MigrateAsync();
             }
 
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             await Task.WhenAll(
                 Enumerable.Range(0, 16)
                     .Select(index => Task.Run(() =>
@@ -93,6 +97,10 @@ public class QuestDialogueMetadataPersistenceTests
                     CreateRow(derivationVersion: "v2", speakerHint: "Speaker v2"));
                 await context.SaveChangesAsync();
             }
+
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
 
             var lookup = CreateLookup();
             var match = await plugin.FindQuestDialogueMetadataAsync(
@@ -183,6 +191,10 @@ public class QuestDialogueMetadataPersistenceTests
                 await context.Database.MigrateAsync();
             }
 
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             var olderObservedAtUtc = DateTime.UnixEpoch.AddMinutes(1);
             var newerObservedAtUtc = DateTime.UnixEpoch.AddMinutes(2);
             await plugin.UpsertQuestDialogueMetadataBatchAsync(
@@ -230,6 +242,10 @@ public class QuestDialogueMetadataPersistenceTests
                 await context.Database.MigrateAsync();
             }
 
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             var olderObservedAtUtc = DateTime.UnixEpoch.AddMinutes(1);
             var newerObservedAtUtc = DateTime.UnixEpoch.AddMinutes(2);
             await plugin.UpsertQuestDialogueMetadataBatchAsync(
@@ -272,6 +288,10 @@ public class QuestDialogueMetadataPersistenceTests
             {
                 await context.Database.MigrateAsync();
             }
+
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
 
             var createdAtUtc = DateTime.UnixEpoch.AddMinutes(1);
             await plugin.UpsertQuestDialogueMetadataBatchAsync(

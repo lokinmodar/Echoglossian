@@ -611,7 +611,7 @@ public class DbOperationsTests
     ///     select-string table.
     /// </summary>
     [Fact]
-    public void FindSelectionDialogText_ReusesGenericSelectOkRow()
+    public async Task FindSelectionDialogTextAsync_ReusesGenericSelectOkRow()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -665,6 +665,10 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             var lookup = CreateSelectionDialogText(
                 selectionDialogType,
                 "SelectOk",
@@ -676,14 +680,17 @@ public class DbOperationsTests
                 "test-version",
                 timestamp);
             var findMethod = typeof(PluginEntry).GetMethod(
-                "FindSelectionDialogText",
+                "FindSelectionDialogTextAsync",
                 BindingFlags.Instance | BindingFlags.Public,
                 binder: null,
-                [selectionDialogType],
+                [selectionDialogType, typeof(CancellationToken)],
                 modifiers: null);
 
             Assert.NotNull(findMethod);
-            var result = findMethod!.Invoke(plugin, [lookup]);
+            var lookupTask = Assert.IsAssignableFrom<Task>(
+                findMethod!.Invoke(plugin, [lookup, CancellationToken.None]));
+            await lookupTask.ConfigureAwait(false);
+            var result = lookupTask.GetType().GetProperty("Result")?.GetValue(lookupTask);
 
             Assert.NotNull(result);
             Assert.Equal(
@@ -839,16 +846,16 @@ public class DbOperationsTests
     [InlineData("MiniTalk")]
     [InlineData("TextGimmickHint")]
     [InlineData("SelectString")]
-    public void LegacyRetrieval_DifferentStoredSourceLanguage_SkipsWrongRow(
+    public async Task LegacyRetrieval_DifferentStoredSourceLanguage_SkipsWrongRow(
         string retrieval)
     {
-        var result = RunLegacyRetrieval(
+        var result = await RunLegacyRetrievalAsync(
             retrieval,
             translateAlreadyTranslatedTexts: false,
             preferredSourceLanguage: "en",
             preferredEngine: 4,
             eligibleSourceLanguage: "ja",
-            eligibleEngine: 4);
+            eligibleEngine: 4).ConfigureAwait(false);
 
         Assert.Equal("ja", result.SourceLanguage);
         Assert.Equal(4, result.TranslationEngine);
@@ -872,37 +879,37 @@ public class DbOperationsTests
     [InlineData("MiniTalk")]
     [InlineData("TextGimmickHint")]
     [InlineData("SelectString")]
-    public void LegacyRetrieval_RetranslationEnabled_UsesRequestedEffectiveEngine(
+    public async Task LegacyRetrieval_RetranslationEnabled_UsesRequestedEffectiveEngine(
         string retrieval)
     {
-        var result = RunLegacyRetrieval(
+        var result = await RunLegacyRetrievalAsync(
             retrieval,
             translateAlreadyTranslatedTexts: true,
             preferredSourceLanguage: "ja",
             preferredEngine: 4,
             eligibleSourceLanguage: "ja",
-            eligibleEngine: 7);
+            eligibleEngine: 7).ConfigureAwait(false);
 
         Assert.Equal("ja", result.SourceLanguage);
         Assert.Equal(7, result.TranslationEngine);
     }
 
     /// <summary>
-    ///     Ensures asynchronous dialogue lookup selects the same persisted row
-    ///     as the existing synchronous lookup.
+    ///     Ensures asynchronous dialogue lookup selects the expected persisted
+    ///     row and publishes it to the callback-safe cache.
     /// </summary>
     /// <param name="retrieval">The dialogue retrieval path to invoke.</param>
     /// <returns>A task representing the asynchronous test.</returns>
     [Theory]
     [InlineData("Talk")]
     [InlineData("BattleTalk")]
-    public async Task DialogueLookupAsync_MatchesSynchronousLookupSelection(
+    public async Task DialogueLookupAsync_PublishesSelectedRowToCallbackCache(
         string retrieval)
     {
         var result = await this.RunDialogueLookupParityAsync(retrieval);
 
-        Assert.Equal(("Japanese", 7, result.ExpectedUpdatedDate), result.Sync);
-        Assert.Equal(result.Sync, result.Async);
+        Assert.Equal(("Japanese", 7, result.ExpectedUpdatedDate), result.Async);
+        Assert.Equal(result.Async, result.Cached);
     }
 
     /// <summary>
@@ -927,8 +934,8 @@ public class DbOperationsTests
     /// <param name="retrieval">The dialogue retrieval path to invoke.</param>
     /// <returns>The synchronous and asynchronous lookup scopes.</returns>
     private async Task<(
-        (string? SourceLanguage, int? TranslationEngine, DateTime? UpdatedDate) Sync,
         (string? SourceLanguage, int? TranslationEngine, DateTime? UpdatedDate) Async,
+        (string? SourceLanguage, int? TranslationEngine, DateTime? UpdatedDate) Cached,
         DateTime ExpectedUpdatedDate)> RunDialogueLookupParityAsync(
         string retrieval)
     {
@@ -971,21 +978,27 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             return retrieval switch
             {
                 "Talk" => (
+                    GetLookupScope(await plugin.FindAndReturnTalkMessageAsync(
+                            CreateTalkMessage("ja", 7, expectedUpdatedDate),
+                            CancellationToken.None)
+                        .ConfigureAwait(false)),
                     GetLookupScope(plugin.FindAndReturnTalkMessage(
                         CreateTalkMessage("ja", 7, expectedUpdatedDate))),
-                    GetLookupScope(await plugin.FindAndReturnTalkMessageAsync(
-                        CreateTalkMessage("ja", 7, expectedUpdatedDate),
-                        CancellationToken.None).ConfigureAwait(false)),
                     expectedUpdatedDate),
                 "BattleTalk" => (
+                    GetLookupScope(await plugin.FindAndReturnBattleTalkMessageAsync(
+                            CreateBattleTalkMessage("ja", 7, expectedUpdatedDate),
+                            CancellationToken.None)
+                        .ConfigureAwait(false)),
                     GetLookupScope(plugin.FindAndReturnBattleTalkMessage(
                         CreateBattleTalkMessage("ja", 7, expectedUpdatedDate))),
-                    GetLookupScope(await plugin.FindAndReturnBattleTalkMessageAsync(
-                        CreateBattleTalkMessage("ja", 7, expectedUpdatedDate),
-                        CancellationToken.None).ConfigureAwait(false)),
                     expectedUpdatedDate),
                 _ => throw new ArgumentOutOfRangeException(
                     nameof(retrieval),
@@ -1036,6 +1049,10 @@ public class DbOperationsTests
             {
                 context.Database.Migrate();
             }
+
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
 
             using var cancellationTokenSource = new CancellationTokenSource();
             cancellationTokenSource.Cancel();
@@ -1162,6 +1179,16 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
+            var plugin = CreateFormattingPlugin(new Config
+            {
+                Lang = 28,
+                ChosenTransEngine = 14,
+                TranslateAlreadyTranslatedTexts = true,
+            });
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             await PluginEntry.UpsertTalkDataAsync(new TalkMessage(
                 senderName: "Krile",
                 originalTalkMessage: "The plan remains unchanged.",
@@ -1279,6 +1306,16 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
+            var plugin = CreateFormattingPlugin(new Config
+            {
+                Lang = 28,
+                ChosenTransEngine = 14,
+                TranslateAlreadyTranslatedTexts = true,
+            });
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             await PluginEntry.UpsertBattleTalkDataAsync(new BattleTalkMessage(
                 senderName: "Alphinaud",
                 originalBattleTalkMessage: "Hold the line!",
@@ -1338,6 +1375,16 @@ public class DbOperationsTests
                     CreateBattleTalkMessage("en", 14, DateTime.Now));
                 context.SaveChanges();
             }
+
+            var plugin = CreateFormattingPlugin(new Config
+            {
+                Lang = 28,
+                ChosenTransEngine = 14,
+                TranslateAlreadyTranslatedTexts = true,
+            });
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
 
             await PluginEntry.UpsertTalkDataAsync(
                 CreateTalkMessage("de", 14, DateTime.Now));
@@ -1476,6 +1523,10 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             await PluginEntry.UpsertTalkDataAsync(
                 CreateTalkMessage(canonicalSource, 14, DateTime.Now));
             await PluginEntry.UpsertBattleTalkDataAsync(
@@ -1522,6 +1573,10 @@ public class DbOperationsTests
             {
                 context.Database.Migrate();
             }
+
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
 
             var sources = new[]
             {
@@ -1649,8 +1704,8 @@ public class DbOperationsTests
     ///     The engine on the row eligible for the active scope.
     /// </param>
     /// <returns>The source identity and engine on the selected row.</returns>
-    private static (string? SourceLanguage, int? TranslationEngine)
-        RunLegacyRetrieval(
+    private static async Task<(string? SourceLanguage, int? TranslationEngine)>
+        RunLegacyRetrievalAsync(
             string retrieval,
             bool translateAlreadyTranslatedTexts,
             string preferredSourceLanguage,
@@ -1693,6 +1748,9 @@ public class DbOperationsTests
             PluginEntry.DManager = null!;
             PluginEntry.LangDict = CreateTargetLanguages();
             activeInstanceField.SetValue(null, plugin);
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
 
             using (var context = new EchoglossianDbContext(configDir))
             {
@@ -1715,7 +1773,9 @@ public class DbOperationsTests
                     newer);
                 context.SaveChanges();
 
-                var rejectedResult = InvokeLegacyRetrieval(plugin, retrieval);
+                var rejectedResult = await InvokeLegacyRetrievalAsync(
+                    plugin,
+                    retrieval).ConfigureAwait(false);
                 Assert.Null(rejectedResult.SourceLanguage);
                 Assert.Null(rejectedResult.TranslationEngine);
 
@@ -1729,7 +1789,8 @@ public class DbOperationsTests
             }
 
             ReloadLegacyToastCache(plugin, retrieval);
-            return InvokeLegacyRetrieval(plugin, retrieval);
+            return await InvokeLegacyRetrievalAsync(plugin, retrieval)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -1840,45 +1901,65 @@ public class DbOperationsTests
     /// <param name="plugin">The configured plugin instance.</param>
     /// <param name="retrieval">The retrieval path to invoke.</param>
     /// <returns>The selected row's source identity and engine.</returns>
-    private static (string? SourceLanguage, int? TranslationEngine)
-        InvokeLegacyRetrieval(PluginEntry plugin, string retrieval)
+    private static async Task<(string? SourceLanguage, int? TranslationEngine)>
+        InvokeLegacyRetrievalAsync(PluginEntry plugin, string retrieval)
     {
-        return retrieval switch
+        switch (retrieval)
         {
-            "Talk" => GetScope(plugin.FindAndReturnTalkMessage(
-                CreateTalkMessage("ja", 7, DateTime.Now))),
-            "Toast" => GetToastScopeAfterFind(
-                plugin,
-                CreateToastMessage("NonError", "ja", 7, DateTime.Now),
-                findError: false),
-            "ToastReturn" => GetScope(plugin.FindAndReturnToastMessage(
-                CreateToastMessage("NonError", "ja", 7, DateTime.Now))),
-            "ErrorToast" => GetToastScopeAfterFind(
-                plugin,
-                CreateToastMessage("Error", "ja", 7, DateTime.Now),
-                findError: true),
-            "BattleTalk" => GetScope(plugin.FindAndReturnBattleTalkMessage(
-                CreateBattleTalkMessage("ja", 7, DateTime.Now))),
-            "QuestPlate" => GetScope(plugin.FindQuestPlate(
-                CreateQuestPlate("ja", 7, DateTime.Now))),
-            "QuestPlateByName" => GetScope(plugin.FindQuestPlateByName(
-                CreateQuestPlate("ja", 7, DateTime.Now))),
-            "TalkSubtitle" => GetScope(
-                plugin.FindAndReturnTalkSubtitleMessage(
-                    CreateTalkSubtitleMessage("ja", 7, DateTime.Now))),
-            "MiniTalk" => GetScope(plugin.FindAndReturnMiniTalkMessage(
-                CreateMiniTalkMessage("ja", 7, DateTime.Now))),
-            "TextGimmickHint" => GetScope(
-                plugin.FindAndReturnTextGimmickHintMessage(
-                    CreateTextGimmickHintMessage("ja", 7, DateTime.Now))),
-            "SelectString" => GetScope(
-                plugin.FindAndReturnCutSceneSelectStringMessage(
-                    CreateSelectString("ja", 7, DateTime.Now))),
-            _ => throw new ArgumentOutOfRangeException(
-                nameof(retrieval),
-                retrieval,
-                "Unknown legacy retrieval."),
-        };
+            case "Talk":
+                return GetScope(await plugin.FindAndReturnTalkMessageAsync(
+                        CreateTalkMessage("ja", 7, DateTime.Now),
+                        CancellationToken.None)
+                    .ConfigureAwait(false));
+            case "Toast":
+                return GetToastScopeAfterFind(
+                    plugin,
+                    CreateToastMessage("NonError", "ja", 7, DateTime.Now),
+                    findError: false);
+            case "ToastReturn":
+                return GetScope(plugin.FindAndReturnToastMessage(
+                    CreateToastMessage("NonError", "ja", 7, DateTime.Now)));
+            case "ErrorToast":
+                return GetToastScopeAfterFind(
+                    plugin,
+                    CreateToastMessage("Error", "ja", 7, DateTime.Now),
+                    findError: true);
+            case "BattleTalk":
+                return GetScope(await plugin.FindAndReturnBattleTalkMessageAsync(
+                        CreateBattleTalkMessage("ja", 7, DateTime.Now),
+                        CancellationToken.None)
+                    .ConfigureAwait(false));
+            case "QuestPlate":
+                return GetScope(plugin.FindQuestPlate(
+                    CreateQuestPlate("ja", 7, DateTime.Now)));
+            case "QuestPlateByName":
+                return GetScope(plugin.FindQuestPlateByName(
+                    CreateQuestPlate("ja", 7, DateTime.Now)));
+            case "TalkSubtitle":
+                return GetScope(await plugin.FindAndReturnTalkSubtitleMessageAsync(
+                        CreateTalkSubtitleMessage("ja", 7, DateTime.Now),
+                        CancellationToken.None)
+                    .ConfigureAwait(false));
+            case "MiniTalk":
+                return GetScope(await plugin.FindAndReturnMiniTalkMessageAsync(
+                        CreateMiniTalkMessage("ja", 7, DateTime.Now),
+                        CancellationToken.None)
+                    .ConfigureAwait(false));
+            case "TextGimmickHint":
+                return GetScope(plugin.FindAndReturnTextGimmickHintMessage(
+                    CreateTextGimmickHintMessage("ja", 7, DateTime.Now)));
+            case "SelectString":
+                return GetScope(
+                    await plugin.FindAndReturnCutSceneSelectStringMessageAsync(
+                            CreateSelectString("ja", 7, DateTime.Now),
+                            CancellationToken.None)
+                        .ConfigureAwait(false));
+            default:
+                throw new ArgumentOutOfRangeException(
+                    nameof(retrieval),
+                    retrieval,
+                    "Unknown legacy retrieval.");
+        }
     }
 
     /// <summary>
