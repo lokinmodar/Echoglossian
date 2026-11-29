@@ -19,6 +19,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -208,6 +209,47 @@ public class PluginStartupSmokeTests
         };
         writer.TryPersist(row, out var completion).Should().Be(PersistenceAdmissionStatus.RejectedShutdown);
         (await completion).Status.Should().Be(PersistenceCompletionStatus.Rejected);
+    }
+
+    /// <summary>
+    ///     Verifies the hosted plugin owns and retires the DB-7A dialogue
+    ///     writer before disposal completes.
+    /// </summary>
+    [Fact]
+    public async Task Dispose_cancels_dialogue_writer_and_rejects_new_writes()
+    {
+        using var started = await new TestBoot().StartPluginAsync();
+        var writer = (DialoguePersistenceWriter)typeof(
+                global::Echoglossian.Echoglossian)
+            .GetField(
+                "dialoguePersistenceWriter",
+                BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(started.Plugin)!;
+        writer.Should().NotBeNull();
+        writer.ShutdownToken.IsCancellationRequested.Should().BeFalse();
+
+        started.Dispose();
+
+        writer.ShutdownToken.IsCancellationRequested.Should().BeTrue();
+        var row = new TalkMessage(
+            senderName: "Hosted speaker",
+            originalTalkMessage: "Hosted dialogue",
+            originalTalkMessageLang: "en",
+            originalSenderNameLang: "en",
+            translatedSenderName: "Hosted speaker",
+            translatedTalkMessage: "Dialogo hospedado",
+            translationLang: "pt",
+            translationEngine: 0,
+            rtlLangTranslationImageData: null,
+            createdDate: DateTime.UtcNow,
+            updatedDate: DateTime.UtcNow);
+        var result = await writer.PersistAsync(
+            row,
+            new TranslationReuseScope("en", "pt", 0, false),
+            upsert: false,
+            cancellationToken: CancellationToken.None);
+
+        result.Status.Should().Be(PersistenceCompletionStatus.Rejected);
     }
 
     /// <summary>
