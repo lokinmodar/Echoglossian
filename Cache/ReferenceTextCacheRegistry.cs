@@ -174,6 +174,9 @@ public static class ReferenceTextCacheRegistry
         MainCommandTexts.Preload(
             configDir,
             static context => context.MainCommandTexts);
+        MapTexts.Preload(
+            configDir,
+            static context => context.MapTexts);
         EurekaMagiaActionTexts.Preload(
             configDir,
             static context => context.EurekaMagiaActionTexts);
@@ -200,6 +203,7 @@ public static class ReferenceTextCacheRegistry
         MountActionTexts.Clear();
         MainCommandTexts.Clear();
         MapTexts.Clear();
+        MapSheetCatalogRegistry.Clear();
         EurekaMagiaActionTexts.Clear();
         DeepDungeonItemTexts.Clear();
     }

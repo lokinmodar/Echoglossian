@@ -106,9 +106,7 @@ sheets build the catalog used to scope and resolve those rows.
 
 - `PlaceName`
   - `Name`
-  - `NameNoArticle` and `NamePrepositional` remain available for matching when
-    the native surface uses those forms. They must not be guessed from a live
-    node.
+  - `NameNoArticle`
 - `Weather`
   - `Name`
   - `Description`
@@ -187,6 +185,11 @@ not one duplicated payload per `Map.RowId`. The map-to-text relationship is
 rebuilt from the installed game sheets and held in a read-only catalog. This
 keeps the database normalized and allows `AreaMap` and `_NaviMap` to reuse the
 same committed translation.
+
+For `PlaceName`, the generic secondary description fields carry the canonical
+`NameNoArticle` source and translation when it differs from `Name`. For
+`Weather`, those fields retain their normal `Description` meaning. The typed
+`SourceKind` keeps both payload shapes explicit without adding a second table.
 
 Existing `stringarraydatas` map rows remain historical compatible data. The
 migration does not rewrite or delete them. Map callbacks stop consulting them

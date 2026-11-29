@@ -3104,6 +3104,10 @@
                 payloads.
             </summary>
             <summary>
+                Provides map-domain registrations for the shared reference-text
+                prefetch runtime.
+            </summary>
+            <summary>
                 Provides DB-first background prefetch for recently observed NamePlateGui
                 world-object names.
             </summary>
@@ -6964,6 +6968,80 @@
             </param>
             <param name="payload">The resolved payload.</param>
             <returns>True when the payload resolved successfully.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ShouldPrefetchMapReferenceTexts">
+            <summary>
+                Gets whether map-domain sheet prefetch should run.
+            </summary>
+            <returns>True when map translation is enabled.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ShouldPrefetchMapReferenceTexts(Echoglossian.Config)">
+            <summary>
+                Gets whether map-domain prefetch is enabled by configuration.
+            </summary>
+            <param name="configuration">The active plugin configuration.</param>
+            <returns>True when map translation is enabled.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryCollectMapPlaceNameIds(System.Collections.Generic.List{System.UInt32}@)">
+            <summary>
+                Collects every PlaceName RowId referenced by map-domain sheets.
+            </summary>
+            <param name="referenceIds">The collected PlaceName RowIds.</param>
+            <returns>True when at least one canonical RowId was collected.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryCollectMapWeatherIds(System.Collections.Generic.List{System.UInt32}@)">
+            <summary>
+                Collects every Weather RowId referenced by map territories.
+            </summary>
+            <param name="referenceIds">The collected Weather RowIds.</param>
+            <returns>True when at least one canonical RowId was collected.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryBuildMapPlaceNamePayload(System.UInt32,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload@)">
+            <summary>
+                Builds one canonical PlaceName payload from the game sheet.
+            </summary>
+            <param name="referenceId">The PlaceName RowId.</param>
+            <param name="payload">The canonical sheet payload.</param>
+            <returns>True when the row contains a visible canonical name.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryBuildMapWeatherPayload(System.UInt32,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload@)">
+            <summary>
+                Builds one canonical Weather payload from the game sheet.
+            </summary>
+            <param name="referenceId">The Weather RowId.</param>
+            <param name="payload">The canonical sheet payload.</param>
+            <returns>True when the row contains a visible canonical name.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryGetOrBuildMapSheetCatalog(Echoglossian.MapSheetCatalog@)">
+            <summary>
+                Gets or builds the current immutable map sheet catalog.
+            </summary>
+            <param name="catalog">The matching catalog.</param>
+            <returns>True when all required map sheets were available.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CreateMapPlaceNameTextRow(System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload)">
+            <summary>
+                Creates one canonical PlaceName-backed MapText row.
+            </summary>
+            <param name="originalLang">The canonical source language.</param>
+            <param name="translationLang">The requested target language.</param>
+            <param name="translationEngine">The translation-engine identifier.</param>
+            <param name="gameVersion">The captured game version.</param>
+            <param name="originalPayload">The canonical original payload.</param>
+            <param name="translatedPayload">The translated payload, when complete.</param>
+            <returns>The canonical MapText row.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CreateMapWeatherTextRow(System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload)">
+            <summary>
+                Creates one canonical Weather-backed MapText row.
+            </summary>
+            <param name="originalLang">The canonical source language.</param>
+            <param name="translationLang">The requested target language.</param>
+            <param name="translationEngine">The translation-engine identifier.</param>
+            <param name="gameVersion">The captured game version.</param>
+            <param name="originalPayload">The canonical original payload.</param>
+            <param name="translatedPayload">The translated payload, when complete.</param>
+            <returns>The canonical MapText row.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.TrackNamePlatePrefetchCandidate(Echoglossian.NativeUI.AddonHandlers.NamePlates.NamePlatePrefetchCandidate)">
             <summary>
@@ -35167,6 +35245,167 @@
         </member>
         <member name="P:Echoglossian.DialogueInterlocutorMetadataResolver.AcceptedQuestCapture.QuestSequence">
             <summary>The captured live quest sequence.</summary>
+        </member>
+        <member name="T:Echoglossian.MapTextIdentity">
+            <summary>
+                Identifies one canonical map-domain sheet row.
+            </summary>
+            <param name="SourceKind">The source-sheet family.</param>
+            <param name="ReferenceId">The stable source-sheet RowId.</param>
+        </member>
+        <member name="M:Echoglossian.MapTextIdentity.#ctor(Echoglossian.EFCoreSqlite.Models.MapTextSourceKind,System.UInt32)">
+            <summary>
+                Identifies one canonical map-domain sheet row.
+            </summary>
+            <param name="SourceKind">The source-sheet family.</param>
+            <param name="ReferenceId">The stable source-sheet RowId.</param>
+        </member>
+        <member name="P:Echoglossian.MapTextIdentity.SourceKind">
+            <summary>The source-sheet family.</summary>
+        </member>
+        <member name="P:Echoglossian.MapTextIdentity.ReferenceId">
+            <summary>The stable source-sheet RowId.</summary>
+        </member>
+        <member name="T:Echoglossian.MapTextCanonicalSource">
+            <summary>
+                Holds the canonical original fields for one map-domain sheet row.
+            </summary>
+            <param name="Identity">The typed sheet identity.</param>
+            <param name="Name">The primary canonical text.</param>
+            <param name="SecondaryText">
+                The optional secondary canonical text. This is <c>NameNoArticle</c>
+                for PlaceName and <c>Description</c> for Weather.
+            </param>
+        </member>
+        <member name="M:Echoglossian.MapTextCanonicalSource.#ctor(Echoglossian.MapTextIdentity,System.String,System.String)">
+            <summary>
+                Holds the canonical original fields for one map-domain sheet row.
+            </summary>
+            <param name="Identity">The typed sheet identity.</param>
+            <param name="Name">The primary canonical text.</param>
+            <param name="SecondaryText">
+                The optional secondary canonical text. This is <c>NameNoArticle</c>
+                for PlaceName and <c>Description</c> for Weather.
+            </param>
+        </member>
+        <member name="P:Echoglossian.MapTextCanonicalSource.Identity">
+            <summary>The typed sheet identity.</summary>
+        </member>
+        <member name="P:Echoglossian.MapTextCanonicalSource.Name">
+            <summary>The primary canonical text.</summary>
+        </member>
+        <member name="P:Echoglossian.MapTextCanonicalSource.SecondaryText">
+            <summary>
+                The optional secondary canonical text. This is <c>NameNoArticle</c>
+                for PlaceName and <c>Description</c> for Weather.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.MapTextCanonicalSource.ToPayload">
+            <summary>
+                Builds the canonical payload shared by prefetch and cache lookup.
+            </summary>
+            <returns>The stable sheet-owned payload.</returns>
+        </member>
+        <member name="T:Echoglossian.MapSheetCatalog">
+            <summary>
+                Provides one immutable map-to-canonical-text relation snapshot built
+                from the active client-language sheets.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalog.#ctor(System.String,System.String,System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.Collections.Generic.IReadOnlyList{Echoglossian.MapTextIdentity}},System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.Collections.Generic.IReadOnlyList{Echoglossian.MapTextIdentity}},System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.Collections.Generic.IReadOnlyList{System.UInt32}},System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.Collections.Generic.IReadOnlyList{System.UInt32}},System.Collections.Generic.IReadOnlySet{Echoglossian.MapTextIdentity},System.Collections.Generic.IReadOnlyDictionary{Echoglossian.MapTextIdentity,Echoglossian.MapTextCanonicalSource})">
+            <summary>
+                Initializes one immutable catalog snapshot.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.MapSheetCatalog.SourceLanguage">
+            <summary>Gets the captured source-language persistence code.</summary>
+        </member>
+        <member name="P:Echoglossian.MapSheetCatalog.GameVersion">
+            <summary>Gets the captured game version.</summary>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalog.GetIdentities(Echoglossian.EFCoreSqlite.Models.MapTextSourceKind)">
+            <summary>
+                Gets every typed identity for one source family.
+            </summary>
+            <param name="sourceKind">The required source family.</param>
+            <returns>The sorted identities present in the catalog.</returns>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalog.GetContextIdentities(System.UInt32,System.UInt32)">
+            <summary>
+                Gets the identities applicable to one selected map or current
+                territory without reading game sheets.
+            </summary>
+            <param name="mapId">The selected or current Map RowId.</param>
+            <param name="territoryId">The current TerritoryType RowId, when applicable.</param>
+            <returns>The stable typed identities for the requested context.</returns>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalog.TryGetSource(Echoglossian.MapTextIdentity,Echoglossian.MapTextCanonicalSource@)">
+            <summary>
+                Tries to get one canonical sheet source.
+            </summary>
+            <param name="identity">The typed sheet identity.</param>
+            <param name="source">The canonical source fields.</param>
+            <returns>True when the sheet row was captured.</returns>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalog.Matches(System.String,System.String)">
+            <summary>
+                Gets whether this snapshot matches the current runtime scope.
+            </summary>
+            <param name="sourceLanguage">The current source-language code.</param>
+            <param name="gameVersion">The current game version.</param>
+            <returns>True when the catalog is safe for this runtime scope.</returns>
+        </member>
+        <member name="T:Echoglossian.MapSheetCatalogBuilder">
+            <summary>
+                Builds map-domain relations using stable RowIds before publishing one
+                immutable catalog.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalogBuilder.AddMap(System.UInt32,System.UInt32,System.UInt32[])">
+            <summary>Adds one Map relation row.</summary>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalogBuilder.AddTerritory(System.UInt32,System.UInt32,System.UInt32,System.UInt32[])">
+            <summary>Adds one TerritoryType relation row.</summary>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalogBuilder.AddAetheryte(System.UInt32,System.UInt32,System.UInt32,System.UInt32[])">
+            <summary>Adds one Aetheryte relation row.</summary>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalogBuilder.AddMarker(System.Byte,System.UInt32,System.UInt32)">
+            <summary>Adds one MapMarker relation row.</summary>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalogBuilder.AddSymbol(System.UInt32)">
+            <summary>Adds one MapSymbol PlaceName relation.</summary>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalogBuilder.AddWeatherRate(System.UInt32,System.Collections.Generic.IEnumerable{System.UInt32})">
+            <summary>Adds the Weather rows referenced by one WeatherRate.</summary>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalogBuilder.AddSource(Echoglossian.EFCoreSqlite.Models.MapTextSourceKind,System.UInt32,System.String,System.String)">
+            <summary>Adds one canonical sheet source.</summary>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalogBuilder.GetReferencedIds(Echoglossian.EFCoreSqlite.Models.MapTextSourceKind)">
+            <summary>
+                Gets the distinct RowIds referenced by the accumulated relation
+                graph for one source family.
+            </summary>
+            <param name="sourceKind">The source-sheet family.</param>
+            <returns>The sorted referenced RowIds.</returns>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalogBuilder.Build(System.String,System.String)">
+            <summary>Builds the immutable catalog snapshot.</summary>
+        </member>
+        <member name="T:Echoglossian.MapSheetCatalogRegistry">
+            <summary>
+                Publishes the current immutable map catalog for cache-only addon use.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalogRegistry.Publish(Echoglossian.MapSheetCatalog)">
+            <summary>Publishes one complete immutable catalog.</summary>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalogRegistry.Clear">
+            <summary>Clears the published catalog.</summary>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalogRegistry.TryGet(System.String,System.String,Echoglossian.MapSheetCatalog@)">
+            <summary>Gets the catalog matching one runtime scope.</summary>
         </member>
         <member name="T:Echoglossian.QuestCanonicalData">
             <summary>

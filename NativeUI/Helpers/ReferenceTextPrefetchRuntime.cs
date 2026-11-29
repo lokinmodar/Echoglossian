@@ -186,7 +186,8 @@ public unsafe partial class Echoglossian
                FrameworkAccessGuard.IsClientReadyForPlayerScopedFrameworkAccess() &&
                (this.configuration.TranslateActionMenuWindow ||
                 this.configuration.TranslateMainCommandWindow ||
-                this.configuration.TranslateTooltips);
+                 this.configuration.TranslateTooltips ||
+                 this.configuration.TranslateAreaMap);
     }
 
     /// <summary>
@@ -970,6 +971,22 @@ public unsafe partial class Echoglossian
                 static context => context.MainCommandTexts,
                 this.ShouldPrefetchMainCommandReferenceTexts,
                 CreateMainCommandTextRow),
+            this.CreateReferenceTextPrefetchRegistration<MapText>(
+                "MapPlaceNamePrefetch",
+                TryCollectMapPlaceNameIds,
+                TryBuildMapPlaceNamePayload,
+                ReferenceTextCacheRegistry.MapTexts,
+                static context => context.MapTexts,
+                this.ShouldPrefetchMapReferenceTexts,
+                CreateMapPlaceNameTextRow),
+            this.CreateReferenceTextPrefetchRegistration<MapText>(
+                "MapWeatherPrefetch",
+                TryCollectMapWeatherIds,
+                TryBuildMapWeatherPayload,
+                ReferenceTextCacheRegistry.MapTexts,
+                static context => context.MapTexts,
+                this.ShouldPrefetchMapReferenceTexts,
+                CreateMapWeatherTextRow),
             this.CreateReferenceTextPrefetchRegistration<EurekaMagiaActionText>(
                 "EurekaMagiaActionPrefetch",
                 TryCollectEurekaMagiaActionIds,
