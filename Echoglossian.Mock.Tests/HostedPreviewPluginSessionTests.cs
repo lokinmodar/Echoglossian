@@ -6,6 +6,7 @@
 using Echoglossian.Mock.Hosting;
 using Echoglossian.NativeUI.AddonHandlers.Quest;
 using Echoglossian.NativeUI.AddonHandlers.SelectionDialogs;
+using Echoglossian.NativeUI.AddonHandlers.Toasts;
 using Echoglossian.NativeUI.Handlers;
 using DalaMock.Core.Mocks.DalamudServices;
 using FluentAssertions;
@@ -197,6 +198,31 @@ public sealed class HostedPreviewPluginSessionTests
             entry.Handler is MapSurfaceStringArrayHandler);
         registeredHandlers.Should().NotContain(entry =>
             entry.AddonName == "AreaMap" || entry.AddonName == "_NaviMap");
+    }
+
+    /// <summary>
+    /// Verifies that the sheet-backed Area Toast retains its identifiable native
+    /// addon handler instead of the untyped normal ToastGui route.
+    /// </summary>
+    /// <returns>A task that completes after hosted startup wires the addon handler.</returns>
+    [Fact]
+    public async Task StartAsync_registers_sheet_backed_area_toast_handler()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create(
+            config: new global::Echoglossian.Config
+            {
+                Translate = true,
+                TranslateToast = true,
+                TranslateAreaToast = true,
+            });
+
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(
+            fixture.Options);
+
+        var registeredHandlers = GetRegisteredAddonHandlers(session.Plugin);
+        registeredHandlers.Should().Contain(entry =>
+            entry.AddonName == "_AreaText" &&
+            entry.Handler is AreaToastHandler);
     }
 
     /// <summary>

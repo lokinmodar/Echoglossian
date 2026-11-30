@@ -78,9 +78,14 @@ internal static class ToastGuiSupportedToastPolicy
   ///     <see langword="true" /> when the alternate route should own the
   ///     supported non-error toast family; otherwise, <see langword="false" />.
   /// </returns>
+  /// <remarks>
+  ///     Area Toast requires addon-specific ownership because the generic
+  ///     callback does not identify <c>_AreaText</c> within the normal family.
+  /// </remarks>
   public static bool UseSupportedNormalToastRuntime(Config config)
   {
     return UseSupportedToastGuiRuntime(config) &&
+           !config.TranslateAreaToast &&
            HasAnyEnabledNormalToastType(config);
   }
 

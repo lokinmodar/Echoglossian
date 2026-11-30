@@ -27886,12 +27886,24 @@
             <param name="addon">The live addon instance.</param>
             <returns>The text node to read/replace, or <see langword="null" />.</returns>
         </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Toasts.ResolveCachedToastPresentationDelegate">
+            <summary>
+                Resolves one visible toast line from an already committed in-memory
+                presentation source.
+            </summary>
+            <param name="visibleText">The text currently visible in the native addon.</param>
+            <param name="sourceLanguage">The active original game-client language.</param>
+            <param name="originalText">The canonical original text.</param>
+            <param name="translatedText">The committed translated text.</param>
+            <returns>True when one unambiguous cached presentation was resolved.</returns>
+        </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler">
             <summary>
                 Shared runtime for toast addons whose content is ultimately represented by
                 a single text node inside an addon managed through <see cref="T:Dalamud.Plugin.Services.IAddonLifecycle" />.
-                Cache hits are used synchronously while network translation is queued in
-                the background to avoid blocking the game UI.
+                Cache hits are used synchronously while dynamic toast families may queue
+                network translation in the background. Sheet-backed families can instead
+                supply a cache-only presentation resolver.
             </summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.#ctor(Echoglossian.Config,System.String,System.String,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,Echoglossian.NativeUI.AddonHandlers.Toasts.ResolveToastTextNodeDelegate,System.Func{System.String,System.String},System.Func{Echoglossian.Config,System.Boolean},System.Func{Echoglossian.Config,Echoglossian.JournalTranslationDisplayMode})">
@@ -27932,6 +27944,41 @@
                 Delegate used to determine how the concrete toast type should present
                 translated text.
             </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.#ctor(Echoglossian.Config,System.String,System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,Echoglossian.NativeUI.AddonHandlers.Toasts.ResolveToastTextNodeDelegate,System.Func{System.String,System.String},Echoglossian.NativeUI.AddonHandlers.Toasts.ResolveCachedToastPresentationDelegate,System.Func{Echoglossian.Config,System.Boolean},System.Func{Echoglossian.Config,Echoglossian.JournalTranslationDisplayMode})">
+            <summary>
+                Initializes a cache-only toast handler that never uses the historical
+                ToastMessage persistence or a translation provider.
+            </summary>
+            <param name="config">The active plugin configuration.</param>
+            <param name="addonName">The addon name handled by this runtime.</param>
+            <param name="updateOverlay">
+                Delegate used to publish translated content to a toast overlay.
+            </param>
+            <param name="clearOverlay">
+                Delegate used to clear the toast overlay state.
+            </param>
+            <param name="updateOverlayBounds">
+                Delegate used to update the toast overlay bounds from a live addon.
+            </param>
+            <param name="resolveToastTextNode">
+                Delegate used to locate the text node that holds the toast message.
+            </param>
+            <param name="normalizeReplacementText">
+                Delegate used to normalize translated text before native replacement.
+            </param>
+            <param name="resolveCachedPresentation">
+                Delegate used to resolve only committed in-memory presentation data.
+            </param>
+            <param name="isTypeEnabled">
+                Delegate used to determine whether the concrete toast type is enabled.
+            </param>
+            <param name="modeSelector">
+                Delegate used to determine how the concrete toast type presents text.
+            </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.RegisterLifecycleHandlers">
+            <summary>Registers the stable addon lifecycle used by every toast source.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.GetEventHandlers">
             <summary>
@@ -27990,6 +28037,16 @@
                 <see langword="true" /> when the source was handled; otherwise,
                 <see langword="false" />.
             </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.TryCaptureCachedPresentation(System.String,System.String,Echoglossian.SourceClientLanguage)">
+            <summary>
+                Resolves a cache-only toast source without falling back to database or
+                translation-provider work.
+            </summary>
+            <param name="visibleText">The text currently visible in the addon.</param>
+            <param name="trigger">The lifecycle trigger label.</param>
+            <param name="sourceLanguage">The active original client language.</param>
+            <returns>True when a committed cached presentation was found.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.OnResetState(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
             <summary>
@@ -28175,6 +28232,13 @@
                 The translated toast text normalized for native replacement.
             </param>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.SetUnresolvedState(System.String)">
+            <summary>Tracks a cache miss without retaining a prior translated line.</summary>
+            <param name="originalText">The current unresolved native source text.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.ClearOverlayPresentation">
+            <summary>Clears stale overlay content after a cache-only miss.</summary>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.PublishOverlay(System.String,System.String,System.String)">
             <summary>
                 Publishes toast content to the configured overlay when overlay mode is
@@ -28267,18 +28331,14 @@
                 Handles the "_AreaText" toast runtime inside the new addon-handler model.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,System.Func{System.String,System.String})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,System.Func{System.String,System.String})">
             <summary>
                 Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler" />
                 class.
             </summary>
             <param name="config">The active plugin configuration.</param>
-            <param name="translationService">The translation service used by the plugin.</param>
-            <param name="findToastMessage">
-                Delegate used to look up previously translated area toast messages.
-            </param>
-            <param name="insertToastMessageAsync">
-                Delegate used to persist translated area toast messages.
+            <param name="translationService">
+                The shared translation service used only for effective cache identity.
             </param>
             <param name="updateOverlay">
                 Delegate used to publish translated content to the area toast overlay.
@@ -28293,6 +28353,17 @@
             <param name="normalizeReplacementText">
                 Delegate used to normalize translated text before native replacement.
             </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.MapTextCurrentContextResolver,System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,System.Func{System.String,System.String})">
+            <summary>
+                Initializes the handler with its current-context MapText resolver.
+            </summary>
+            <param name="config">The active plugin configuration.</param>
+            <param name="resolver">The shared-map-cache presentation resolver.</param>
+            <param name="updateOverlay">The area-toast overlay publisher.</param>
+            <param name="clearOverlay">The area-toast overlay clearer.</param>
+            <param name="updateOverlayBounds">The native addon bounds synchronizer.</param>
+            <param name="normalizeReplacementText">The native replacement normalizer.</param>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Toasts.ClassChangeToastHandler">
             <summary>
@@ -29095,6 +29166,10 @@
                 <see langword="true" /> when the alternate route should own the
                 supported non-error toast family; otherwise, <see langword="false" />.
             </returns>
+            <remarks>
+                Area Toast requires addon-specific ownership because the generic
+                callback does not identify <c>_AreaText</c> within the normal family.
+            </remarks>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastPolicy.UseSupportedErrorToastRuntime(Echoglossian.Config)">
             <summary>
@@ -31636,6 +31711,45 @@
             </summary>
             <param name="visibleText">The visible map text.</param>
             <returns>The stable text-node payload key.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.MapTextCurrentContextResolver">
+            <summary>
+                Resolves committed map translations for the player's current map and
+                territory without querying persistence or invoking a provider.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.MapTextCurrentContextResolver.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService)">
+            <summary>
+                Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.Helpers.MapTextCurrentContextResolver" />
+                class.
+            </summary>
+            <param name="config">The active plugin configuration.</param>
+            <param name="translationService">
+                The shared translation service used only to resolve the effective engine
+                identity for cache lookup.
+            </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.MapTextCurrentContextResolver.TryResolve(System.String,Echoglossian.SourceClientLanguage,System.String@,System.String@)">
+            <summary>
+                Resolves one visible location name against the committed shared map cache.
+            </summary>
+            <param name="visibleText">The text currently visible in the native addon.</param>
+            <param name="sourceLanguage">The active original client language.</param>
+            <param name="originalText">The canonical sheet-owned original text.</param>
+            <param name="translatedText">The committed translated text.</param>
+            <returns>True when one unambiguous current-context pair was found.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.MapTextCurrentContextResolver.ResolveCurrentContext">
+            <summary>Resolves the current map and territory without reading sheets.</summary>
+            <returns>The current stable map and territory RowIds.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.MapTextCurrentContextResolver.BuildLookupSignature(System.ValueTuple{System.UInt32,System.UInt32},Echoglossian.TranslationReuseScope,System.String,System.Int64)">
+            <summary>Builds the context and revision-specific lookup key.</summary>
+            <param name="context">The current map and territory RowIds.</param>
+            <param name="scope">The active translation reuse scope.</param>
+            <param name="gameVersion">The active game version.</param>
+            <param name="cacheRevision">The committed MapText cache revision.</param>
+            <returns>The stable lookup signature.</returns>
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.MiniTalkWrapWidthHelper">
             <summary>

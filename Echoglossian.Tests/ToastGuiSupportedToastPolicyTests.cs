@@ -54,6 +54,26 @@ public class ToastGuiSupportedToastPolicyTests
     }
 
     /// <summary>
+    ///     Ensures the sheet-backed Area Toast retains addon-specific ownership
+    ///     because the generic ToastGui callback does not expose its subtype.
+    /// </summary>
+    [Fact]
+    public void GetSupportedNormalToastRouteState_ReturnsLegacyAddonHandlers_WhenAreaToastIsEnabled()
+    {
+        var config = new Config
+        {
+            Translate = true,
+            TranslateToast = true,
+            TranslateWideTextToast = true,
+            TranslateAreaToast = true,
+        };
+
+        Assert.Equal(
+            ToastGuiRouteState.LegacyAddonHandlers,
+            ToastGuiSupportedToastPolicy.GetSupportedNormalToastRouteState(config));
+    }
+
+    /// <summary>
     ///     Ensures the supported normal-toast route remains on the legacy path
     ///     when global toast translation is enabled but all normal toast type
     ///     toggles are disabled.

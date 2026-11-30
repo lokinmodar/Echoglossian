@@ -125,8 +125,7 @@ public sealed class MapSheetCatalogTests
     }
 
     /// <summary>
-    ///     Ensures map prefetch follows only the existing AreaMap translation
-    ///     toggle.
+    ///     Ensures map prefetch follows every sheet-backed map consumer toggle.
     /// </summary>
     [Fact]
     public void ShouldPrefetchMapReferenceTexts_UsesMapConsumerToggles()
@@ -136,6 +135,8 @@ public sealed class MapSheetCatalogTests
             new Config { TranslateAreaMap = true }));
         Assert.True(PluginEntry.ShouldPrefetchMapReferenceTexts(
             new Config { TranslateAethernetWindow = true }));
+        Assert.True(PluginEntry.ShouldPrefetchMapReferenceTexts(
+            new Config { TranslateAreaToast = true }));
     }
 
     /// <summary>

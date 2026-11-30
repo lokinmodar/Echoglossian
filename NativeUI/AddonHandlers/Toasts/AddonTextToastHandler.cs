@@ -23,10 +23,26 @@ internal unsafe delegate AtkTextNode* ResolveToastTextNodeDelegate(
     AtkUnitBase* addon);
 
 /// <summary>
+///     Resolves one visible toast line from an already committed in-memory
+///     presentation source.
+/// </summary>
+/// <param name="visibleText">The text currently visible in the native addon.</param>
+/// <param name="sourceLanguage">The active original game-client language.</param>
+/// <param name="originalText">The canonical original text.</param>
+/// <param name="translatedText">The committed translated text.</param>
+/// <returns>True when one unambiguous cached presentation was resolved.</returns>
+internal delegate bool ResolveCachedToastPresentationDelegate(
+    string visibleText,
+    SourceClientLanguage sourceLanguage,
+    out string originalText,
+    out string translatedText);
+
+/// <summary>
 ///     Shared runtime for toast addons whose content is ultimately represented by
 ///     a single text node inside an addon managed through <see cref="IAddonLifecycle" />.
-///     Cache hits are used synchronously while network translation is queued in
-///     the background to avoid blocking the game UI.
+///     Cache hits are used synchronously while dynamic toast families may queue
+///     network translation in the background. Sheet-backed families can instead
+///     supply a cache-only presentation resolver.
 /// </summary>
 internal class AddonTextToastHandler : IAddonTranslationHandler
 {
@@ -34,15 +50,16 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
   private readonly Action clearOverlay;
   private readonly Config config;
   private readonly Dictionary<AddonEvent, List<LocalAddonHandlerDelegate>> eventHandlers = new();
-  private readonly Func<ToastMessage, ToastMessage?> findToastMessage;
+  private readonly Func<ToastMessage, ToastMessage?>? findToastMessage;
   private readonly Func<Config, bool> isTypeEnabled;
-  private readonly Func<ToastMessage, Task<string>> insertToastMessageAsync;
+  private readonly Func<ToastMessage, Task<string>>? insertToastMessageAsync;
   private readonly Func<Config, JournalTranslationDisplayMode> modeSelector;
   private readonly Func<string, string> normalizeReplacementText;
+  private readonly ResolveCachedToastPresentationDelegate? resolveCachedPresentation;
   private readonly ResolveToastTextNodeDelegate resolveToastTextNode;
   private readonly object stateGate = new();
   private readonly string toastType;
-  private readonly TranslationService translationService;
+  private readonly TranslationService? translationService;
   private readonly Action<string, string, string> updateOverlay;
   private readonly UpdateToastOverlayBoundsDelegate updateOverlayBounds;
 
@@ -114,6 +131,7 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
     this.translationService = translationService;
     this.findToastMessage = findToastMessage;
     this.insertToastMessageAsync = insertToastMessageAsync;
+    this.resolveCachedPresentation = null;
     this.updateOverlay = updateOverlay;
     this.clearOverlay = clearOverlay;
     this.updateOverlayBounds = updateOverlayBounds;
@@ -122,6 +140,72 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
     this.isTypeEnabled = isTypeEnabled;
     this.modeSelector = modeSelector;
 
+    this.RegisterLifecycleHandlers();
+  }
+
+  /// <summary>
+  ///     Initializes a cache-only toast handler that never uses the historical
+  ///     ToastMessage persistence or a translation provider.
+  /// </summary>
+  /// <param name="config">The active plugin configuration.</param>
+  /// <param name="addonName">The addon name handled by this runtime.</param>
+  /// <param name="updateOverlay">
+  ///     Delegate used to publish translated content to a toast overlay.
+  /// </param>
+  /// <param name="clearOverlay">
+  ///     Delegate used to clear the toast overlay state.
+  /// </param>
+  /// <param name="updateOverlayBounds">
+  ///     Delegate used to update the toast overlay bounds from a live addon.
+  /// </param>
+  /// <param name="resolveToastTextNode">
+  ///     Delegate used to locate the text node that holds the toast message.
+  /// </param>
+  /// <param name="normalizeReplacementText">
+  ///     Delegate used to normalize translated text before native replacement.
+  /// </param>
+  /// <param name="resolveCachedPresentation">
+  ///     Delegate used to resolve only committed in-memory presentation data.
+  /// </param>
+  /// <param name="isTypeEnabled">
+  ///     Delegate used to determine whether the concrete toast type is enabled.
+  /// </param>
+  /// <param name="modeSelector">
+  ///     Delegate used to determine how the concrete toast type presents text.
+  /// </param>
+  protected AddonTextToastHandler(
+      Config config,
+      string addonName,
+      Action<string, string, string> updateOverlay,
+      Action clearOverlay,
+      UpdateToastOverlayBoundsDelegate updateOverlayBounds,
+      ResolveToastTextNodeDelegate resolveToastTextNode,
+      Func<string, string> normalizeReplacementText,
+      ResolveCachedToastPresentationDelegate resolveCachedPresentation,
+      Func<Config, bool> isTypeEnabled,
+      Func<Config, JournalTranslationDisplayMode> modeSelector)
+  {
+    this.config = config;
+    this.addonName = addonName;
+    this.toastType = string.Empty;
+    this.translationService = null;
+    this.findToastMessage = null;
+    this.insertToastMessageAsync = null;
+    this.resolveCachedPresentation = resolveCachedPresentation;
+    this.updateOverlay = updateOverlay;
+    this.clearOverlay = clearOverlay;
+    this.updateOverlayBounds = updateOverlayBounds;
+    this.resolveToastTextNode = resolveToastTextNode;
+    this.normalizeReplacementText = normalizeReplacementText;
+    this.isTypeEnabled = isTypeEnabled;
+    this.modeSelector = modeSelector;
+
+    this.RegisterLifecycleHandlers();
+  }
+
+  /// <summary>Registers the stable addon lifecycle used by every toast source.</summary>
+  private void RegisterLifecycleHandlers()
+  {
     this.RegisterHandler(AddonEvent.PreUpdate, this.OnPreUpdate);
     this.RegisterHandler(AddonEvent.PostUpdate, this.OnUpdateVisibleAddon);
     this.RegisterHandler(AddonEvent.PreDraw, this.OnUpdateVisibleAddon);
@@ -352,11 +436,19 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
   ///     <see langword="true" /> when the source was handled; otherwise,
   ///     <see langword="false" />.
   /// </returns>
-  private bool TryCaptureOrQueueToastSource(
+  protected bool TryCaptureOrQueueToastSource(
       string originalText,
       string trigger,
       SourceClientLanguage sourceLanguage)
   {
+    if (this.resolveCachedPresentation != null)
+    {
+      return this.TryCaptureCachedPresentation(
+          originalText,
+          trigger,
+          sourceLanguage);
+    }
+
     if (this.TryGetCachedTranslation(
             originalText,
             out var translatedText,
@@ -369,7 +461,7 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
     }
 
     var lookupToast = this.BuildLookupMessage(originalText, sourceLanguage);
-    var storedToast = this.findToastMessage(lookupToast);
+    var storedToast = this.findToastMessage!(lookupToast);
     if (this.IsStoredTranslationUsable(storedToast, originalText))
     {
       this.SetResolvedState(
@@ -398,6 +490,42 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
     }
 
     return false;
+  }
+
+  /// <summary>
+  ///     Resolves a cache-only toast source without falling back to database or
+  ///     translation-provider work.
+  /// </summary>
+  /// <param name="visibleText">The text currently visible in the addon.</param>
+  /// <param name="trigger">The lifecycle trigger label.</param>
+  /// <param name="sourceLanguage">The active original client language.</param>
+  /// <returns>True when a committed cached presentation was found.</returns>
+  private bool TryCaptureCachedPresentation(
+      string visibleText,
+      string trigger,
+      SourceClientLanguage sourceLanguage)
+  {
+    if (!this.resolveCachedPresentation!(
+            visibleText,
+            sourceLanguage,
+            out var originalText,
+            out var translatedText) ||
+        string.IsNullOrWhiteSpace(originalText) ||
+        string.IsNullOrWhiteSpace(translatedText))
+    {
+      this.RestoreTrackedNativeLayoutIfNeeded(visibleText);
+      this.SetUnresolvedState(visibleText);
+      this.ClearOverlayPresentation();
+      return false;
+    }
+
+    this.RestoreTrackedNativeLayoutIfNeeded(originalText);
+    this.SetResolvedState(
+        originalText,
+        translatedText,
+        this.NormalizeForReplacement(translatedText));
+    this.PublishOverlay(originalText, translatedText, trigger);
+    return true;
   }
 
   /// <summary>
@@ -558,7 +686,7 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
     string translatedText;
     try
     {
-      translatedText = await this.translationService.TranslateAsync(
+      translatedText = await this.translationService!.TranslateAsync(
           originalText,
           sourceLanguage,
           LangDict[LanguageInt].Code,
@@ -602,7 +730,7 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
         DateTime.Now,
         DateTime.Now);
 
-    await this.insertToastMessageAsync(translatedToast);
+    await this.insertToastMessageAsync!(translatedToast);
 
     lock (this.stateGate)
     {
@@ -756,7 +884,26 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
       }
     }
 
-    var lookupToast = this.findToastMessage(
+    if (this.resolveCachedPresentation != null)
+    {
+      if (this.resolveCachedPresentation(
+              originalPointerText,
+              sourceLanguage,
+              out var cachedOriginalText,
+              out var cachedTranslatedText) &&
+          this.TextMatches(
+              visibleText,
+              this.NormalizeForReplacement(cachedTranslatedText)))
+      {
+        originalText = cachedOriginalText;
+        return true;
+      }
+
+      originalText = string.Empty;
+      return false;
+    }
+
+    var lookupToast = this.findToastMessage!(
         this.BuildLookupMessage(originalPointerText, sourceLanguage));
     if (this.IsStoredTranslationUsable(lookupToast, originalPointerText))
     {
@@ -972,6 +1119,32 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
       this.translationInFlight = false;
       this.lastFailedOriginalText = string.Empty;
     }
+  }
+
+  /// <summary>Tracks a cache miss without retaining a prior translated line.</summary>
+  /// <param name="originalText">The current unresolved native source text.</param>
+  private void SetUnresolvedState(string originalText)
+  {
+    lock (this.stateGate)
+    {
+      this.activeRequestId++;
+      this.currentOriginalText = originalText;
+      this.currentTranslatedText = string.Empty;
+      this.currentReplacementText = string.Empty;
+      this.translationInFlight = false;
+      this.lastFailedOriginalText = string.Empty;
+    }
+  }
+
+  /// <summary>Clears stale overlay content after a cache-only miss.</summary>
+  private void ClearOverlayPresentation()
+  {
+    lock (this.stateGate)
+    {
+      this.overlayPublicationVersion++;
+    }
+
+    this.clearOverlay();
   }
 
   /// <summary>

@@ -517,9 +517,6 @@ public partial class Echoglossian
               Handler: new AreaToastHandler(
                   this.configuration,
                   TranslationService,
-                  this.FindAndReturnToastMessage,
-                  toastMessage => Task.Run(
-                      () => this.InsertToastMessageData(toastMessage)),
                   (translatedName, translatedText, originalName) =>
                       this.UpdateOverlayContent(
                           this.areaToastOverlay,
