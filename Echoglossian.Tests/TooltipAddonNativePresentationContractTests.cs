@@ -206,6 +206,41 @@ public sealed class TooltipAddonNativePresentationContractTests
     }
 
     /// <summary>
+    ///     Ensures the rootless native Tooltip rebuilds detached root and
+    ///     nine-grid extents from measured translated text instead of recycled
+    ///     hover geometry.
+    /// </summary>
+    [Fact]
+    public void TooltipHandler_UsesExactDetachedGeometry()
+    {
+        var root = FindRepositoryRoot();
+        var source = File.ReadAllText(Path.Combine(
+            root.FullName,
+            "NativeUI",
+            "AddonHandlers",
+            "Common",
+            "TooltipHandler.cs"));
+        var helperSource = File.ReadAllText(Path.Combine(
+            root.FullName,
+            "NativeUI",
+            "Helpers",
+            "NativeTextNodeLayoutHelper.cs"));
+
+        Assert.Contains(
+            "preferExactDetachedContainerGeometry: true",
+            source,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "private const int MinimumTooltipBackgroundVerticalPadding = 0;",
+            source,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "containerNode = backgroundNode->AtkResNode.ParentNode;",
+            helperSource,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Ensures steady-state native Tooltip reapply does not restore the
     ///     cached layout snapshot before it determines whether the translated
     ///     text is already visible, otherwise the background collapses while the

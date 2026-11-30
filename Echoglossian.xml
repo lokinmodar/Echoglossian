@@ -32091,7 +32091,7 @@
             </param>
             <returns>The measured size after the text replacement.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResizeFromSnapshot(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot,Echoglossian.NativeUI.Helpers.NativeTextNodeResizeResult,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Boolean,System.Boolean,System.Int32,System.Int32,System.Boolean,System.Boolean)">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResizeFromSnapshot(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot,Echoglossian.NativeUI.Helpers.NativeTextNodeResizeResult,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Boolean,System.Boolean,System.Int32,System.Int32,System.Boolean,System.Boolean,System.Boolean)">
             <summary>
                 Resizes the supplied container nodes using the text delta captured in a
                 pre-replacement layout snapshot.
@@ -32133,6 +32133,11 @@
                 Whether horizontal geometry such as sibling anchor X positions and
                 secondary-container widths must remain fixed to the captured baseline
                 instead of being recomputed from the resized text width.
+            </param>
+            <param name="preferExactDetachedContainerGeometry">
+                Whether detached root and background extents should be rebuilt from
+                measured text plus its live leading inset and requested trailing
+                padding instead of preserving a recycled container baseline.
             </param>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.RestoreLayoutSnapshot(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot,System.String,System.Boolean,System.Boolean)">
@@ -32200,7 +32205,7 @@
                 otherwise, <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ApplyTextReplacementWithInferredReflow(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String,System.Boolean,System.Boolean,System.UInt16,System.Int32,System.Int32,System.Boolean,System.Boolean,System.Byte[],System.Boolean)">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ApplyTextReplacementWithInferredReflow(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String,System.Boolean,System.Boolean,System.UInt16,System.Int32,System.Int32,System.Boolean,System.Boolean,System.Byte[],System.Boolean,System.Boolean)">
             <summary>
                 Applies translated text to a node and grows its wrapper chain plus the
                 nearest nine-grid background using inferred padding from the current
@@ -32245,6 +32250,10 @@
                 Whether wrapped-node height measurement should prefer the current draw
                 height over a larger live node height when callers know the live
                 extent may still reflect stale plugin-applied growth.
+            </param>
+            <param name="preferExactDetachedContainerGeometry">
+                Whether detached root and background extents should use measured text
+                geometry instead of recycled live-container baselines.
             </param>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveReplacementWrapWidth(System.UInt16,System.UInt16,System.Boolean)">
@@ -32355,6 +32364,18 @@
             <param name="measuredTextExtent">The measured text extent after reflow.</param>
             <param name="minimumPadding">The minimum padding to preserve.</param>
             <returns>The expanded container extent.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveExactDetachedContainerExtent(System.UInt16,System.Int16,System.Int32)">
+            <summary>
+                Resolves a deterministic detached container extent from measured text
+                plus its leading inset and the required trailing padding.
+            </summary>
+            <param name="measuredTextExtent">The measured text width or height.</param>
+            <param name="leadingInset">The text node's leading X or Y inset.</param>
+            <param name="minimumTrailingPadding">
+                The minimum padding required after the measured text.
+            </param>
+            <returns>The exact bounded detached-container extent.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveSynchronizedContainerExtent(System.UInt16,System.UInt16,System.UInt16,System.UInt16,System.Int32,System.Boolean)">
             <summary>

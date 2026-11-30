@@ -21,7 +21,7 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
 {
     private const ushort AdditionalTooltipWrapWidth = 8;
     private const int MinimumTooltipBackgroundHorizontalPadding = 8;
-    private const int MinimumTooltipBackgroundVerticalPadding = 8;
+    private const int MinimumTooltipBackgroundVerticalPadding = 0;
     private readonly Dictionary<string, NativeTextNodeLayoutSnapshot>
         appliedLayoutSnapshots = new(StringComparer.Ordinal);
     private readonly List<string> pendingCapturedTexts = [];
@@ -579,7 +579,8 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
                     MinimumTooltipBackgroundVerticalPadding,
                     preferCompactDetachedBaselineForHeight: true,
                     replacementPayload: replacementPayload,
-                    preferCompactWrappedHeight: true);
+                    preferCompactWrappedHeight: true,
+                    preferExactDetachedContainerGeometry: true);
             if (layoutSnapshot != null)
             {
                 NativeTextNodeLayoutHelper.SuspendAutoAdjustNodeSize(

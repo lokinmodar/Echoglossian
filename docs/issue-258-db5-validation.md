@@ -102,3 +102,11 @@ The next probe at `2026-11-30T17:33:27-03:00` captured 266 states and 199 visibl
 The exact `02 10 01 03` transient wrap payload is already removed before Echoglossian projects translated rich text. The marker reappears because native auto-sizing inserts wrap payloads according to the live width. Translated Tooltip application now keeps `WordWrap` and `MultiLine` for rendering but suspends `AutoAdjustNodeSize` immediately after explicit text, root, and nine-grid dimensions are committed. Snapshot restoration still reinstates the complete original flag set. This keeps the next game-owned `SetText` from resizing a reused translated node before the handler sees the new payload.
 
 The replacement Debug build passes 1,835 unit tests and 37 Mock/DalaMock tests. The database hot-path audit remains unchanged at 154 findings, including 87 DB-7 findings. Native auto-size behavior remains an explicit in-game gate.
+
+## Tooltip deterministic detached geometry follow-up
+
+The probe after auto-adjust suspension captured 142 states and 115 visible states. Sixty-seven visible states correctly omitted `AutoAdjustNodeSize`, proving the new DLL and suspension path were active. The remaining ten unsigned-width underflows all occurred in game-owned transition states where native code had re-enabled auto-adjust. Final translated states still inherited prior heights, including the same short text at 42 and 78 pixels.
+
+The native Tooltip exposes no `RootNode`; its root-like res node is the parent of the nine-grid. The shared resolver previously returned only the nine-grid, so compact detached-container handling never ran. The resolver now uses the nine-grid parent when the formal root is absent. Tooltip translation also reclamps the live text-node height to its compact draw height and rebuilds both detached root and nine-grid deterministically from measured text, the text node's live leading inset, and required trailing padding. Other addon families retain the existing baseline-preserving formulas.
+
+The deterministic-geometry follow-up passes 1,838 unit tests and 37 Mock/DalaMock tests. The database hot-path audit remains unchanged at 154 findings, including 87 DB-7 findings. Mock/DalaMock does not reproduce the live rootless Tooltip payload, so root, nine-grid, and text-node synchronization remains an explicit in-game gate.

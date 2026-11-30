@@ -591,4 +591,36 @@ public class NativeTextNodeLayoutHelperTests
 
         Assert.Equal((ushort)43, resolvedExtent);
     }
+
+    /// <summary>
+    ///     Ensures simple Tooltip width is rebuilt from measured text, its live
+    ///     left inset, and the required right padding without a stale baseline.
+    /// </summary>
+    [Fact]
+    public void ResolveExactDetachedContainerExtent_RebuildsTooltipWidth()
+    {
+        var resolved = NativeTextNodeLayoutHelper
+            .ResolveExactDetachedContainerExtent(
+                measuredTextExtent: 86,
+                leadingInset: 8,
+                minimumTrailingPadding: 8);
+
+        Assert.Equal((ushort)102, resolved);
+    }
+
+    /// <summary>
+    ///     Ensures simple Tooltip height matches the compact measured text when
+    ///     the native text node has no vertical inset or trailing padding.
+    /// </summary>
+    [Fact]
+    public void ResolveExactDetachedContainerExtent_RebuildsTooltipHeight()
+    {
+        var resolved = NativeTextNodeLayoutHelper
+            .ResolveExactDetachedContainerExtent(
+                measuredTextExtent: 24,
+                leadingInset: 0,
+                minimumTrailingPadding: 0);
+
+        Assert.Equal((ushort)24, resolved);
+    }
 }
