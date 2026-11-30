@@ -22,6 +22,12 @@ public sealed class MapTextPresentationLookupTests
         0,
         RequireMatchingEngine: false);
 
+    private static readonly TranslationReuseScope GermanScope = new(
+        "de",
+        "pt-BR",
+        0,
+        RequireMatchingEngine: false);
+
     /// <summary>
     ///     Ensures primary and NameNoArticle fields resolve in both directions
     ///     from the committed shared cache.
@@ -52,7 +58,7 @@ public sealed class MapTextPresentationLookupTests
             var lookup = MapTextPresentationLookup.Build(
                 catalog,
                 catalog.GetContextIdentities(100, 0),
-                Scope,
+                GermanScope,
                 "7.4");
 
             Assert.True(lookup.TryResolve(
