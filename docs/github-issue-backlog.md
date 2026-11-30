@@ -1,6 +1,6 @@
 # GitHub Issue Backlog
 
-Snapshot date: 2026-11-28
+Snapshot date: 2026-11-29
 
 This document is the operational snapshot for open issues in
 [`lokinmodar/Echoglossian`](https://github.com/lokinmodar/Echoglossian/issues).
@@ -9,23 +9,24 @@ release history belongs in [`CHANGELOG.md`](../CHANGELOG.md), not in this file.
 
 ## Published Release Baseline
 
-- Release: [`v4.2601.1031.2017`](https://github.com/lokinmodar/Echoglossian/releases/tag/v4.2601.1031.2017)
-- Product commit: `b60e40cbfd68ac5d2c7f9d7eb96b45f3126861d3`
-- Official submission: [`goatcorp/DalamudPluginsD17#9547`](https://github.com/goatcorp/DalamudPluginsD17/pull/9547)
-- D17 status: approved and merged on 2026-11-01
-- D17 merge commit: `3b80f314121b8781b10fd6533eb6cf33aba1e6d8`
+- Release: [`v4.2601.1128.2348`](https://github.com/lokinmodar/Echoglossian/releases/tag/v4.2601.1128.2348)
+- Product commit: `d8490cc6522df3ae7d40a5cfb1829a881311fce9`
+- Official submission: [`goatcorp/DalamudPluginsD17#9625`](https://github.com/goatcorp/DalamudPluginsD17/pull/9625)
+- D17 status: approved and merged on 2026-11-29
+- D17 merge commit: `d68290cb9df8514778cdbf1b21ab999d67a642ca`
 - Open issues at the current audit head: 24
 - Focused open issues besides the living tracker [#12](https://github.com/lokinmodar/Echoglossian/issues/12): 23
 
 ## Current `v4-series` Delta
 
-- Audit head: `origin/v4-series` at `d8490cc6522df3ae7d40a5cfb1829a881311fce9`
-- Latest tagged and officially published runtime build on `v4-series`: `v4.2601.1031.2017` at `b60e40cbfd68ac5d2c7f9d7eb96b45f3126861d3`
-- The published release completed DB-1 through DB-4 and UI-A of [#258](https://github.com/lokinmodar/Echoglossian/issues/258). Post-release PR [#292](https://github.com/lokinmodar/Echoglossian/pull/292) completed DB-5, and PR [#297](https://github.com/lokinmodar/Echoglossian/pull/297) completed DB-6 after in-game validation.
+- Audit head: `origin/v4-series` at `9a9eb476440ea7858c85977da06b55a8c83d2b98`
+- Latest tagged and officially published runtime build on `v4-series`: `v4.2601.1128.2348` at `d8490cc6522df3ae7d40a5cfb1829a881311fce9`
+- The published release completed DB-1 through DB-6 and UI-A of [#258](https://github.com/lokinmodar/Echoglossian/issues/258). PR [#292](https://github.com/lokinmodar/Echoglossian/pull/292) delivered DB-5, and PR [#297](https://github.com/lokinmodar/Echoglossian/pull/297) delivered DB-6 after in-game validation.
 - DB-6 reduced the scripted audit from 206 to 189 findings and left zero DB-6 findings. Issue [#258](https://github.com/lokinmodar/Echoglossian/issues/258) remains open.
-- DB-7A dialogues reduced the scripted audit from 189 to 157 findings and DB-7 from 122 to 90. DB-7B is next for toasts, nameplates, context menus and overlays, followed by DB-7C for LLM capabilities, failures and translators, then DB-7D for residual helpers and DB-7 audit closure.
-- No release has been published after DB-5 or DB-6. The current `v4-series` head is therefore ahead of the published runtime baseline.
+- DB-7A dialogues on PR [#303](https://github.com/lokinmodar/Echoglossian/pull/303) reduced the scripted audit from 189 to 157 findings and DB-7 from 122 to 90. DB-7B is next for toasts, nameplates, context menus and overlays, followed by DB-7C for LLM capabilities, failures and translators, then DB-7D for residual helpers and DB-7 audit closure.
+- The current `v4-series` runtime source matches the published baseline while DB-7A proceeds on its issue branch.
 - Issue [#12](https://github.com/lokinmodar/Echoglossian/issues/12) remains the living known-issues tracker and should stay aligned with this document whenever focused issue state changes materially.
+- Publication of `v4.2601.1128.2348` completed the DB-5 and DB-6 persistence stages from [#258](https://github.com/lokinmodar/Echoglossian/issues/258) and shipped the reused Journal reward and HUD Gil tooltip geometry stabilization. The issue remains open for DB-7 and DB-8.
 - The former inventory entry #203 no longer resolves through the GitHub issue API and returns HTTP 404. It is omitted from the open inventory without claiming a verified resolution or closure reason.
 - Publication of `v4.2601.0829.2219` completed the configured-target-language synchronization and Arabic RTL overlay fix for [#274](https://github.com/lokinmodar/Echoglossian/issues/274), and the issue was closed with the published-version confirmation on 2026-08-30.
 - Publication of `v4.2601.0816.1235` completed the remaining prompt-persistence and asynchronous glossary-refresh work for [#252](https://github.com/lokinmodar/Echoglossian/issues/252), resolved the per-surface toggle regression from [#270](https://github.com/lokinmodar/Echoglossian/issues/270), and added shutdown-safe live-model discovery cancellation.

@@ -7,13 +7,18 @@ This changelog is curated from two sources:
 
 It is intentionally high-signal rather than a verbatim dump of every commit.
 
-## Submitted Release `v4.2601.1128.2348`
+## Published Release `v4.2601.1128.2348`
 
-This package submits the DB-5 and DB-6 persistence work merged through
+This release publishes the DB-5 and DB-6 persistence work merged through
 [PR #292](https://github.com/lokinmodar/Echoglossian/pull/292) and
 [PR #297](https://github.com/lokinmodar/Echoglossian/pull/297). It advances
 the asynchronous persistence plan in issue #258 through structured game-window
 and string-array data without closing the remaining DB-7 work.
+
+Published in `DalamudPluginsD17` via
+[PR #9625](https://github.com/goatcorp/DalamudPluginsD17/pull/9625) on
+2026-11-29 after human in-game validation of the exact DB-5 and DB-6
+release candidate.
 
 Highlights:
 
@@ -454,6 +459,7 @@ repository workflow.
 | 2026-08-09 | [PR #9177](https://github.com/goatcorp/DalamudPluginsD17/pull/9177) `v4.2601.0809.0046` | plugin UI culture application, locale-specific resource loading, and localization guardrails |
 | 2026-08-10 | [PR #9183](https://github.com/goatcorp/DalamudPluginsD17/pull/9183) `v4.2601.0809.2000` | BattleTalk and MiniTalk stale native-layout stabilization plus dialogue-family label corrections |
 | 2026-11-01 | [PR #9547](https://github.com/goatcorp/DalamudPluginsD17/pull/9547) `v4.2601.1031.2017` | DB-1 through DB-4 and UI-A asynchronous persistence rollout plus the global translation toggle |
+| 2026-11-29 | [PR #9625](https://github.com/goatcorp/DalamudPluginsD17/pull/9625) `v4.2601.1128.2348` | DB-5 and DB-6 asynchronous persistence rollout plus reused Journal and HUD Gil tooltip geometry stabilization |
 
 ## Pre-Official History
 
