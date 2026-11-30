@@ -14,6 +14,32 @@ namespace Echoglossian.Tests;
 public sealed class TranslationOverlayRendererContractTests
 {
     /// <summary>
+    /// Ensures the renderer consumes a short immutable snapshot instead of
+    /// retaining the publication semaphore while issuing ImGui draw calls.
+    /// </summary>
+    [Fact]
+    public void Draw_DoesNotHoldOverlaySemaphoreDuringImGuiRendering()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            this.RepositoryRoot,
+            "UIOverlays",
+            "TranslationOverlay",
+            "TranslationOverlayRenderer.cs"));
+        var methodBody = ExtractMethodBody(
+            source,
+            "internal TranslationOverlayRenderResult Draw(");
+
+        Assert.Contains(
+            "overlay.CaptureRenderContentSnapshot()",
+            methodBody,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "overlay.Semaphore",
+            methodBody,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Ensures plain-ImGui empty-line measurement uses the same spacing advance
     /// as the draw path.
     /// </summary>

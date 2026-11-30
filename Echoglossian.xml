@@ -46823,6 +46823,12 @@
             Gets or sets whether the overlay currently owns displayable content.
             </summary>
         </member>
+        <member name="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.CurrentText">
+            <summary>
+            Gets or sets the current overlay text while retaining a normalized render
+            snapshot until the logical content changes.
+            </summary>
+        </member>
         <member name="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.RenderScale">
             <summary>
             Gets or sets the runtime scale multiplier used when rendering the overlay.
@@ -46846,8 +46852,7 @@
         </member>
         <member name="M:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.UpdateContentPresentation(System.Boolean,Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation)">
             <summary>
-            Updates the optional rich original-text state while the caller owns
-            <see cref="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.Semaphore" />.
+            Atomically updates the optional rich original-text presentation state.
             </summary>
             <param name="displaysOriginalSwapText">
             Whether the overlay displays original content through swap presentation.
@@ -46856,8 +46861,7 @@
         </member>
         <member name="M:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.ClearContentPresentation">
             <summary>
-            Clears the retained original swap presentation while the caller owns
-            <see cref="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.Semaphore" />.
+            Atomically clears the retained original swap presentation.
             </summary>
         </member>
         <member name="M:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.UpdateRuntimePresentation(System.Single,System.Single)">
@@ -46872,6 +46876,21 @@
             Clears the runtime scale and alpha modifiers for the overlay presentation.
             </summary>
         </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.TryUpdateCurrentText(System.String)">
+            <summary>
+            Updates the logical text and its immutable normalized render state only
+            when the content actually changed.
+            </summary>
+            <param name="value">The next logical overlay text.</param>
+            <returns><see langword="true" /> when a new render state was published.</returns>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.CaptureRenderContentSnapshot">
+            <summary>
+            Captures the immutable content required by one render pass without
+            synchronously waiting on the publisher.
+            </summary>
+            <returns>The current normalized render content.</returns>
+        </member>
         <member name="M:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.TryReadDisplay(System.Boolean@)">
             <summary>
             Tries to read whether this overlay currently owns displayable content
@@ -46882,6 +46901,56 @@
             <see langword="true" /> when the state was captured; otherwise,
             <see langword="false" />.
             </returns>
+        </member>
+        <member name="T:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayRenderContentState">
+            <summary>
+            Holds the immutable normalized text state reused across overlay frames.
+            </summary>
+            <param name="SourceText">The logical source assigned by the publisher.</param>
+            <param name="NormalizedText">The display-safe text.</param>
+            <param name="Lines">The normalized logical lines.</param>
+            <param name="DisplaysOriginalSwapText">
+            Whether the state represents original swap content.
+            </param>
+            <param name="RichOriginalTextPresentation">
+            The optional owned rich original-text payload.
+            </param>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayRenderContentState.#ctor(System.String,System.String,System.String[],System.Boolean,Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation)">
+            <summary>
+            Holds the immutable normalized text state reused across overlay frames.
+            </summary>
+            <param name="SourceText">The logical source assigned by the publisher.</param>
+            <param name="NormalizedText">The display-safe text.</param>
+            <param name="Lines">The normalized logical lines.</param>
+            <param name="DisplaysOriginalSwapText">
+            Whether the state represents original swap content.
+            </param>
+            <param name="RichOriginalTextPresentation">
+            The optional owned rich original-text payload.
+            </param>
+        </member>
+        <member name="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayRenderContentState.SourceText">
+            <summary>The logical source assigned by the publisher.</summary>
+        </member>
+        <member name="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayRenderContentState.NormalizedText">
+            <summary>The display-safe text.</summary>
+        </member>
+        <member name="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayRenderContentState.Lines">
+            <summary>The normalized logical lines.</summary>
+        </member>
+        <member name="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayRenderContentState.DisplaysOriginalSwapText">
+            <summary>
+            Whether the state represents original swap content.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayRenderContentState.RichOriginalTextPresentation">
+            <summary>
+            The optional owned rich original-text payload.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayRenderContentState.Empty">
+            <summary>Gets the shared empty render state.</summary>
         </member>
         <member name="T:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayBoundsCalculator">
             <summary>
@@ -47151,13 +47220,6 @@
             <param name="config">The overlay configuration being drawn.</param>
             <returns><see langword="true" /> when the general font is required.</returns>
         </member>
-        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayRenderer.SplitOverlayTextLines(System.String)">
-            <summary>
-            Splits overlay text while retaining empty lines as spacing markers.
-            </summary>
-            <param name="text">The text to split.</param>
-            <returns>The individual text lines.</returns>
-        </member>
         <member name="M:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayRenderer.DrawOverlayLine(System.String,System.Boolean,System.Boolean)">
             <summary>
             Draws one plain ImGui text line with optional horizontal alignment.
@@ -47342,6 +47404,14 @@
             </summary>
             <param name="text">The raw overlay text.</param>
             <returns>The normalized display text.</returns>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayTextNormalizationHelper.RequiresNormalization(System.String)">
+            <summary>
+            Determines whether the source contains payload separators or characters
+            that cannot be emitted directly through the overlay renderer.
+            </summary>
+            <param name="text">The candidate overlay text.</param>
+            <returns><see langword="true" /> when normalization is required.</returns>
         </member>
         <member name="T:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlaySurfaceId">
             <summary>

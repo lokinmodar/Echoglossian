@@ -10,6 +10,9 @@ internal class TranslationOverlay : IDisposable
 {
   private int display;
 
+  private TranslationOverlayRenderContentState renderContentState =
+      TranslationOverlayRenderContentState.Empty;
+
   public bool IsDisposed { get; private set; }
 
   /// <summary>
@@ -21,7 +24,15 @@ internal class TranslationOverlay : IDisposable
     set => Volatile.Write(ref this.display, value ? 1 : 0);
   }
 
-  public string CurrentText { get; set; } = string.Empty;
+  /// <summary>
+  /// Gets or sets the current overlay text while retaining a normalized render
+  /// snapshot until the logical content changes.
+  /// </summary>
+  public string CurrentText
+  {
+    get => Volatile.Read(ref this.renderContentState).SourceText;
+    set => _ = this.TryUpdateCurrentText(value);
+  }
 
   /// <summary>
   /// Gets or sets the runtime scale multiplier used when rendering the overlay.
@@ -37,12 +48,14 @@ internal class TranslationOverlay : IDisposable
   /// Gets whether the current content is original text shown through swap
   /// presentation.
   /// </summary>
-  internal bool DisplaysOriginalSwapText { get; private set; }
+  internal bool DisplaysOriginalSwapText =>
+      Volatile.Read(ref this.renderContentState).DisplaysOriginalSwapText;
 
   /// <summary>
   /// Gets the owned rich original-text payload for the current swap content.
   /// </summary>
-  internal RichOriginalTextPresentation? RichOriginalTextPresentation { get; private set; }
+  internal RichOriginalTextPresentation? RichOriginalTextPresentation =>
+      Volatile.Read(ref this.renderContentState).RichOriginalTextPresentation;
 
   public volatile int CurrentTextId;
   public Vector2 Dimensions = Vector2.Zero;
@@ -66,8 +79,7 @@ internal class TranslationOverlay : IDisposable
   }
 
   /// <summary>
-  /// Updates the optional rich original-text state while the caller owns
-  /// <see cref="Semaphore" />.
+  /// Atomically updates the optional rich original-text presentation state.
   /// </summary>
   /// <param name="displaysOriginalSwapText">
   /// Whether the overlay displays original content through swap presentation.
@@ -77,20 +89,45 @@ internal class TranslationOverlay : IDisposable
       bool displaysOriginalSwapText,
       RichOriginalTextPresentation? presentation)
   {
-    this.DisplaysOriginalSwapText = displaysOriginalSwapText;
-    this.RichOriginalTextPresentation = displaysOriginalSwapText
+    var nextPresentation = displaysOriginalSwapText
         ? presentation
         : null;
+    while (true)
+    {
+      var currentState = Volatile.Read(ref this.renderContentState);
+      if (currentState.DisplaysOriginalSwapText == displaysOriginalSwapText &&
+          ReferenceEquals(
+              currentState.RichOriginalTextPresentation,
+              nextPresentation))
+      {
+        return;
+      }
+
+      var nextState = currentState with
+      {
+        DisplaysOriginalSwapText = displaysOriginalSwapText,
+        RichOriginalTextPresentation = nextPresentation,
+      };
+      if (ReferenceEquals(
+              Interlocked.CompareExchange(
+                  ref this.renderContentState,
+                  nextState,
+                  currentState),
+              currentState))
+      {
+        return;
+      }
+    }
   }
 
   /// <summary>
-  /// Clears the retained original swap presentation while the caller owns
-  /// <see cref="Semaphore" />.
+  /// Atomically clears the retained original swap presentation.
   /// </summary>
   internal void ClearContentPresentation()
   {
-    this.DisplaysOriginalSwapText = false;
-    this.RichOriginalTextPresentation = null;
+    this.UpdateContentPresentation(
+        displaysOriginalSwapText: false,
+        presentation: null);
   }
 
   /// <summary>
@@ -113,6 +150,70 @@ internal class TranslationOverlay : IDisposable
   {
     this.RenderScale = 1f;
     this.RenderAlpha = 1f;
+  }
+
+  /// <summary>
+  /// Updates the logical text and its immutable normalized render state only
+  /// when the content actually changed.
+  /// </summary>
+  /// <param name="value">The next logical overlay text.</param>
+  /// <returns><see langword="true" /> when a new render state was published.</returns>
+  internal bool TryUpdateCurrentText(string? value)
+  {
+    var nextText = value ?? string.Empty;
+    var currentState = Volatile.Read(ref this.renderContentState);
+    if (string.Equals(
+            currentState.SourceText,
+            nextText,
+            StringComparison.Ordinal))
+    {
+      return false;
+    }
+
+    var normalizedText =
+        TranslationOverlayTextNormalizationHelper.NormalizeForDisplay(nextText);
+    var lines = normalizedText.Length == 0
+        ? []
+        : normalizedText.Contains('\n')
+            ? normalizedText.Split('\n')
+            : [normalizedText];
+    while (true)
+    {
+      currentState = Volatile.Read(ref this.renderContentState);
+      if (string.Equals(
+              currentState.SourceText,
+              nextText,
+              StringComparison.Ordinal))
+      {
+        return false;
+      }
+
+      var nextState = currentState with
+      {
+        SourceText = nextText,
+        NormalizedText = normalizedText,
+        Lines = lines,
+      };
+      if (ReferenceEquals(
+              Interlocked.CompareExchange(
+                  ref this.renderContentState,
+                  nextState,
+                  currentState),
+              currentState))
+      {
+        return true;
+      }
+    }
+  }
+
+  /// <summary>
+  /// Captures the immutable content required by one render pass without
+  /// synchronously waiting on the publisher.
+  /// </summary>
+  /// <returns>The current normalized render content.</returns>
+  internal TranslationOverlayRenderContentState CaptureRenderContentSnapshot()
+  {
+    return Volatile.Read(ref this.renderContentState);
   }
 
   /// <summary>
@@ -142,4 +243,33 @@ internal class TranslationOverlay : IDisposable
     this.Semaphore.Dispose();
     this.NameSemaphore.Dispose();
   }
+}
+
+/// <summary>
+/// Holds the immutable normalized text state reused across overlay frames.
+/// </summary>
+/// <param name="SourceText">The logical source assigned by the publisher.</param>
+/// <param name="NormalizedText">The display-safe text.</param>
+/// <param name="Lines">The normalized logical lines.</param>
+/// <param name="DisplaysOriginalSwapText">
+/// Whether the state represents original swap content.
+/// </param>
+/// <param name="RichOriginalTextPresentation">
+/// The optional owned rich original-text payload.
+/// </param>
+internal sealed record TranslationOverlayRenderContentState(
+    string SourceText,
+    string NormalizedText,
+    string[] Lines,
+    bool DisplaysOriginalSwapText,
+    RichOriginalTextPresentation? RichOriginalTextPresentation)
+{
+  /// <summary>Gets the shared empty render state.</summary>
+  internal static TranslationOverlayRenderContentState Empty { get; } =
+      new(
+          string.Empty,
+          string.Empty,
+          [],
+          DisplaysOriginalSwapText: false,
+          RichOriginalTextPresentation: null);
 }

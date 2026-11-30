@@ -275,20 +275,6 @@
       "evidence": ".Wait( [occurrence 2]"
     },
     {
-      "id": "blocking-wait|UIOverlays/TranslationOverlay/TranslationOverlayRenderer.cs|.Wait( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "UIOverlays/TranslationOverlay/TranslationOverlayRenderer.cs",
-      "evidence": ".Wait( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|UIOverlays/TranslationOverlay/TranslationOverlayRenderer.cs|.Wait( [occurrence 2]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "UIOverlays/TranslationOverlay/TranslationOverlayRenderer.cs",
-      "evidence": ".Wait( [occurrence 2]"
-    },
-    {
       "id": "direct-db-context|Cache/ActionTooltipCacheManager.cs|new EchoglossianDbContext( [occurrence 1]",
       "category": "direct-db-context",
       "stage": "DB-4",

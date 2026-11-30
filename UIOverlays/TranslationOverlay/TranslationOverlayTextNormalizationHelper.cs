@@ -30,6 +30,11 @@ internal static class TranslationOverlayTextNormalizationHelper
             return string.Empty;
         }
 
+        if (!RequiresNormalization(text))
+        {
+            return text;
+        }
+
         var normalizedText = text
             .Replace(RawSeStringLineBreakPayload, "\n", StringComparison.Ordinal)
             .Replace("\r\n", "\n", StringComparison.Ordinal)
@@ -54,5 +59,36 @@ internal static class TranslationOverlayTextNormalizationHelper
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// Determines whether the source contains payload separators or characters
+    /// that cannot be emitted directly through the overlay renderer.
+    /// </summary>
+    /// <param name="text">The candidate overlay text.</param>
+    /// <returns><see langword="true" /> when normalization is required.</returns>
+    private static bool RequiresNormalization(string text)
+    {
+        if (text.Contains(RawSeStringLineBreakPayload, StringComparison.Ordinal) ||
+            text.Contains('\r'))
+        {
+            return true;
+        }
+
+        foreach (var character in text)
+        {
+            if (character == '\n' || character == '\t')
+            {
+                continue;
+            }
+
+            if (char.IsControl(character) ||
+                char.GetUnicodeCategory(character) == UnicodeCategory.Format)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

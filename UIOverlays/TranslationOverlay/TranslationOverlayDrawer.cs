@@ -59,9 +59,21 @@ namespace Echoglossian
           return;
         }
 
-        overlay.OriginalName = originalName ?? string.Empty;
-        overlay.CurrentName = translatedName ?? string.Empty;
-        overlay.CurrentNameId++;
+        var nextOriginalName = originalName ?? string.Empty;
+        var nextCurrentName = translatedName ?? string.Empty;
+        if (!string.Equals(
+                overlay.OriginalName,
+                nextOriginalName,
+                StringComparison.Ordinal) ||
+            !string.Equals(
+                overlay.CurrentName,
+                nextCurrentName,
+                StringComparison.Ordinal))
+        {
+          overlay.OriginalName = nextOriginalName;
+          overlay.CurrentName = nextCurrentName;
+          overlay.CurrentNameId++;
+        }
       }
       finally
       {
@@ -80,13 +92,27 @@ namespace Echoglossian
           return;
         }
 
-        overlay.CurrentText =
-            normalizedText;
-        overlay.UpdateContentPresentation(
-            displaysOriginalSwapText,
-            richOriginalTextPresentation);
+        var textChanged = overlay.TryUpdateCurrentText(normalizedText);
+        var presentationChanged =
+            overlay.DisplaysOriginalSwapText != displaysOriginalSwapText ||
+            !ReferenceEquals(
+                overlay.RichOriginalTextPresentation,
+                displaysOriginalSwapText
+                    ? richOriginalTextPresentation
+                    : null);
+        var displayChanged = overlay.Display != hasValidText;
+        if (presentationChanged)
+        {
+          overlay.UpdateContentPresentation(
+              displaysOriginalSwapText,
+              richOriginalTextPresentation);
+        }
+
         overlay.Display = hasValidText;
-        overlay.CurrentTextId++;
+        if (textChanged || presentationChanged || displayChanged)
+        {
+          overlay.CurrentTextId++;
+        }
       }
       finally
       {

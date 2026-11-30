@@ -64,24 +64,13 @@ internal sealed class TranslationOverlayRenderer : IDisposable
             return NotDrawn();
         }
 
-        string overlayText;
-        bool shouldDraw;
-        bool displaysOriginalSwapText;
-        RichOriginalTextPresentation? richOriginalTextPresentation;
-        overlay.Semaphore.Wait();
-        try
-        {
-            overlayText = TranslationOverlayTextNormalizationHelper.NormalizeForDisplay(
-                overlay.CurrentText);
-            shouldDraw = !string.IsNullOrEmpty(overlayText) &&
+        var renderContent = overlay.CaptureRenderContentSnapshot();
+        var overlayText = renderContent.NormalizedText;
+        var shouldDraw = !string.IsNullOrEmpty(overlayText) &&
                          overlayText != Resources.WaitingForTranslation;
-            displaysOriginalSwapText = overlay.DisplaysOriginalSwapText;
-            richOriginalTextPresentation = overlay.RichOriginalTextPresentation;
-        }
-        finally
-        {
-            overlay.Semaphore.Release();
-        }
+        var displaysOriginalSwapText = renderContent.DisplaysOriginalSwapText;
+        var richOriginalTextPresentation =
+            renderContent.RichOriginalTextPresentation;
         if (!shouldDraw)
         {
             return NotDrawn();
@@ -186,7 +175,7 @@ internal sealed class TranslationOverlayRenderer : IDisposable
         }
         else
         {
-            overlayTextLines = SplitOverlayTextLines(overlayText);
+            overlayTextLines = renderContent.Lines;
             measuredTextSize = this.MeasureOverlayTextSize(
                 overlayText,
                 overlayTextLines,
@@ -286,47 +275,39 @@ internal sealed class TranslationOverlayRenderer : IDisposable
             }
 
             var renderedPosition = ImGui.GetWindowPos();
-            overlay.Semaphore.Wait();
-            try
+            if (useInlineRtlTitle && titleBlock != null)
             {
-                if (useInlineRtlTitle && titleBlock != null)
-                {
-                    DrawRenderedTextBlock(titleBlock, centerAligned: false);
-                    ImGui.Separator();
-                }
+                DrawRenderedTextBlock(titleBlock, centerAligned: false);
+                ImGui.Separator();
+            }
 
-                if (backendKind == TextPresentationBackendKind.RtlTexture)
+            if (backendKind == TextPresentationBackendKind.RtlTexture)
+            {
+                DrawRenderedTextBlock(bodyBlock!, shouldCenterOverlayText);
+            }
+            else
+            {
+                if (shouldRenderRichOriginalText &&
+                    DrawRichOverlayText(richOriginalTextPresentation!))
                 {
-                    DrawRenderedTextBlock(bodyBlock!, shouldCenterOverlayText);
+                    // The shared SeString renderer advances the ImGui layout.
                 }
                 else
                 {
-                    if (shouldRenderRichOriginalText &&
-                        DrawRichOverlayText(richOriginalTextPresentation!))
+                    foreach (var line in overlayTextLines)
                     {
-                        // The shared SeString renderer advances the ImGui layout.
-                    }
-                    else
-                    {
-                        foreach (var line in overlayTextLines)
+                        if (string.IsNullOrEmpty(line))
                         {
-                            if (string.IsNullOrEmpty(line))
-                            {
-                                ImGui.Spacing();
-                                continue;
-                            }
-
-                            DrawOverlayLine(
-                                line,
-                                shouldCenterOverlayText,
-                                shouldRightAlignOverlayText);
+                            ImGui.Spacing();
+                            continue;
                         }
+
+                        DrawOverlayLine(
+                            line,
+                            shouldCenterOverlayText,
+                            shouldRightAlignOverlayText);
                     }
                 }
-            }
-            finally
-            {
-                overlay.Semaphore.Release();
             }
 
             overlay.ImGuiSize = ImGui.GetWindowSize();
@@ -487,16 +468,28 @@ internal sealed class TranslationOverlayRenderer : IDisposable
     {
         using var fontScope = this.fontRuntime.Push(
             shouldUseGeneralFont ? UiFontKind.General : UiFontKind.Language);
-        var measured = lines.Length == 0
-            ? ImGui.CalcTextSize(text)
-            : new Vector2(
-                lines.Max(line => string.IsNullOrEmpty(line)
-                    ? 0f
-                    : ImGui.CalcTextSize(line).X),
-                lines.Sum(line => string.IsNullOrEmpty(line)
-                    ? ImGui.GetStyle().ItemSpacing.Y
-                    : ImGui.CalcTextSize(line).Y));
-        return measured * fontScale;
+        if (lines.Length == 0)
+        {
+            return ImGui.CalcTextSize(text) * fontScale;
+        }
+
+        var maximumWidth = 0f;
+        var totalHeight = 0f;
+        var emptyLineAdvance = ImGui.GetStyle().ItemSpacing.Y;
+        foreach (var line in lines)
+        {
+            if (string.IsNullOrEmpty(line))
+            {
+                totalHeight += emptyLineAdvance;
+                continue;
+            }
+
+            var lineSize = ImGui.CalcTextSize(line);
+            maximumWidth = Math.Max(maximumWidth, lineSize.X);
+            totalHeight += lineSize.Y;
+        }
+
+        return new Vector2(maximumWidth, totalHeight) * fontScale;
     }
 
     /// <summary>
@@ -659,20 +652,6 @@ internal sealed class TranslationOverlayRenderer : IDisposable
         return TranslationDisplayModeHelper.ShowsOriginalOverlayText(
             displayMode,
             this.configuration.OverlayOnlyLanguage);
-    }
-
-    /// <summary>
-    /// Splits overlay text while retaining empty lines as spacing markers.
-    /// </summary>
-    /// <param name="text">The text to split.</param>
-    /// <returns>The individual text lines.</returns>
-    private static string[] SplitOverlayTextLines(string text)
-    {
-        return string.IsNullOrEmpty(text)
-            ? []
-            : TranslationOverlayTextNormalizationHelper
-                .NormalizeForDisplay(text)
-                .Split('\n');
     }
 
     /// <summary>

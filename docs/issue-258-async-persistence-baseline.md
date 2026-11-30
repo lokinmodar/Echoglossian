@@ -137,3 +137,32 @@ the display flag.
 This is a code-level root-cause correction, not yet a controlled performance
 claim. The exact same-scene enabled/disabled in-game comparison remains the
 required gate for median, p95 and p99 frame time and observed FPS range.
+
+## DB-7A visible-overlay render investigation - November 30, 2026 BRT
+
+The first in-game follow-up confirmed that the idle FPS regression was fixed:
+the drop now occurred only while an overlay was actually visible. Inspection
+of the shared renderer then found work whose lifetime incorrectly matched the
+draw frame instead of the published overlay content:
+
+- already normalized text was normalized again during every visible frame;
+- the same text was split into a new line array during every visible frame;
+- every non-empty line was measured twice through `ImGui.CalcTextSize`;
+- the renderer synchronously waited on the overlay semaphore twice, including
+  while it emitted the complete ImGui body;
+- repeated addon publications advanced overlay versions even when text, title,
+  presentation, and visibility had not changed.
+
+The correction makes normalized text and line state an immutable publication
+snapshot. Text and rich swap presentation update that snapshot through atomic
+compare-and-exchange operations, so the renderer never waits on the publisher.
+Repeated identical publications are idempotent, display-safe text takes a
+zero-allocation normalization fast path, and plain-text measurement visits each
+line once.
+
+The synchronous hot-path audit now reports 154 findings and removes both
+`TranslationOverlayRenderer` blocking-wait findings. Unit and Mock validation
+cover snapshot reuse, presentation preservation, renderer lock ownership, and
+host startup. The remaining acceptance gate is the same-scene in-game test with
+one static overlay visible, comparing the plugin enabled and disabled before an
+FPS or frame-time improvement is claimed.
