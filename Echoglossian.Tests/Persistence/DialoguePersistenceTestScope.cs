@@ -43,6 +43,9 @@ internal sealed class DialoguePersistenceTestScope : IAsyncDisposable
     private readonly bool replacedClientState;
     private readonly bool replacedLanguages;
 
+    /// <summary>Gets the production writer hosted by this test scope.</summary>
+    internal DialoguePersistenceWriter Writer => this.writer;
+
     private DialoguePersistenceTestScope(
         PluginEntry plugin,
         string configDirectory)

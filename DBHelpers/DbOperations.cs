@@ -1263,8 +1263,10 @@ public partial class Echoglossian
             talkMessage.TranslatedTalkMessage,
             talkMessage.OriginalTalkMessageLang,
             talkMessage.TranslationLang) ||
-        !TranslationReuseScope.TryCreate(
+        !TranslationReuseScope.TryCreateForPersistedRow(
             instance.configuration,
+            talkMessage.OriginalTalkMessageLang,
+            talkMessage.TranslationLang,
             talkMessage.TranslationEngine,
             out var scope))
     {
@@ -1299,8 +1301,10 @@ public partial class Echoglossian
             talkMessage.TranslatedTalkMessage,
             talkMessage.OriginalTalkMessageLang,
             talkMessage.TranslationLang) ||
-        !TranslationReuseScope.TryCreate(
+        !TranslationReuseScope.TryCreateForPersistedRow(
             instance.configuration,
+            talkMessage.OriginalTalkMessageLang,
+            talkMessage.TranslationLang,
             talkMessage.TranslationEngine,
             out var scope))
     {
@@ -1340,8 +1344,10 @@ public partial class Echoglossian
             battleTalkMessage.TranslatedBattleTalkMessage,
             battleTalkMessage.OriginalBattleTalkMessageLang,
             battleTalkMessage.TranslationLang) ||
-        !TranslationReuseScope.TryCreate(
+        !TranslationReuseScope.TryCreateForPersistedRow(
             instance.configuration,
+            battleTalkMessage.OriginalBattleTalkMessageLang,
+            battleTalkMessage.TranslationLang,
             battleTalkMessage.TranslationEngine,
             out var scope))
     {
@@ -1410,8 +1416,10 @@ public partial class Echoglossian
             battleTalkMessage.TranslatedBattleTalkMessage,
             battleTalkMessage.OriginalBattleTalkMessageLang,
             battleTalkMessage.TranslationLang) ||
-        !TranslationReuseScope.TryCreate(
+        !TranslationReuseScope.TryCreateForPersistedRow(
             instance.configuration,
+            battleTalkMessage.OriginalBattleTalkMessageLang,
+            battleTalkMessage.TranslationLang,
             battleTalkMessage.TranslationEngine,
             out var scope))
     {
@@ -1446,8 +1454,10 @@ public partial class Echoglossian
             talkSubtitleMessage.TranslatedTalkSubtitleMessage,
             talkSubtitleMessage.OriginalTalkSubtitleMessageLang,
             talkSubtitleMessage.TranslationLang) ||
-        !TranslationReuseScope.TryCreate(
+        !TranslationReuseScope.TryCreateForPersistedRow(
             instance.configuration,
+            talkSubtitleMessage.OriginalTalkSubtitleMessageLang,
+            talkSubtitleMessage.TranslationLang,
             talkSubtitleMessage.TranslationEngine,
             out var scope))
     {
@@ -1479,8 +1489,10 @@ public partial class Echoglossian
             miniTalkMessage.TranslatedMiniTalkMessage,
             miniTalkMessage.OriginalMiniTalkMessageLang,
             miniTalkMessage.TranslationLang) ||
-        !TranslationReuseScope.TryCreate(
+        !TranslationReuseScope.TryCreateForPersistedRow(
             instance.configuration,
+            miniTalkMessage.OriginalMiniTalkMessageLang,
+            miniTalkMessage.TranslationLang,
             miniTalkMessage.TranslationEngine,
             out var scope))
     {
@@ -1542,8 +1554,10 @@ public partial class Echoglossian
     if (instance?.dialoguePersistenceWriter == null ||
         (!ShouldSaveToDB(selectString.TranslatedSelectString) &&
          !ShouldSaveToDB(selectString.TranslatedOptionsAsText)) ||
-        !TranslationReuseScope.TryCreate(
+        !TranslationReuseScope.TryCreateForPersistedRow(
             instance.configuration,
+            selectString.OriginalSelectStringLang,
+            selectString.TranslationLang,
             selectString.TranslationEngine,
             out var scope))
     {
@@ -1573,8 +1587,10 @@ public partial class Echoglossian
   {
     if (this.dialoguePersistenceWriter == null ||
         !ShouldSaveToDB(selectionDialogText.TranslatedTextsAsText) ||
-        !TranslationReuseScope.TryCreate(
+        !TranslationReuseScope.TryCreateForPersistedRow(
             this.configuration,
+            selectionDialogText.OriginalLang,
+            selectionDialogText.TranslationLang,
             selectionDialogText.TranslationEngine,
             out var scope))
     {

@@ -89,6 +89,34 @@ public class TranslationReuseScopeTests
     }
 
     /// <summary>
+    ///     Ensures write publication retains the languages captured on the row
+    ///     even when the mutable configuration now selects another target.
+    /// </summary>
+    [Fact]
+    public void TryCreateForPersistedRow_TargetChanged_UsesCapturedLanguages()
+    {
+        var config = new Config
+        {
+            Lang = 7,
+            ChosenTransEngine = 9,
+            TranslateAlreadyTranslatedTexts = true,
+        };
+
+        var created = TranslationReuseScope.TryCreateForPersistedRow(
+            config,
+            "English",
+            "pt",
+            4,
+            out var scope);
+
+        Assert.True(created);
+        Assert.Equal("en", scope.SourceLanguageCode);
+        Assert.Equal("pt-BR", scope.TargetLanguageCode);
+        Assert.Equal(4, scope.TranslationEngine);
+        Assert.True(scope.RequireMatchingEngine);
+    }
+
+    /// <summary>
     ///     Ensures known raw client values retain their persisted source
     ///     identities while exposing provider-supported language codes.
     /// </summary>

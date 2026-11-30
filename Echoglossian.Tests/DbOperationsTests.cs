@@ -1224,6 +1224,91 @@ public class DbOperationsTests
     }
 
     /// <summary>
+    ///     Ensures a completed Talk translation publishes under the languages
+    ///     captured on its persisted row when configuration changes before save.
+    /// </summary>
+    [Fact]
+    public async Task UpsertTalkDataAsync_TargetChanged_PublishesCapturedRowScope()
+    {
+        var configDir = Path.Combine(
+            Path.GetTempPath(),
+            "Echoglossian.Tests",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(configDir);
+        var previousConfigDirectory = PluginEntry.ConfigDirectory;
+        var previousLanguages = PluginEntry.LangDict;
+        PluginEntry.ConfigDirectory = configDir + Path.DirectorySeparatorChar;
+        PluginEntry.LangDict = new Dictionary<int, LanguageInfo>
+        {
+            [7] = new LanguageInfo(
+                "ja",
+                "Japanese",
+                string.Empty,
+                string.Empty,
+                []),
+            [28] = new LanguageInfo(
+                "pt-BR",
+                "Portuguese",
+                string.Empty,
+                string.Empty,
+                []),
+        };
+
+        try
+        {
+            using (var context = new EchoglossianDbContext(configDir))
+            {
+                context.Database.Migrate();
+            }
+
+            var plugin = CreateFormattingPlugin(new Config
+            {
+                Lang = 7,
+                ChosenTransEngine = 14,
+                TranslateAlreadyTranslatedTexts = true,
+            });
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+            var row = new TalkMessage(
+                senderName: "Krile",
+                originalTalkMessage: "The captured target must win.",
+                originalTalkMessageLang: "en",
+                originalSenderNameLang: "en",
+                translatedSenderName: "Krile",
+                translatedTalkMessage: "O idioma capturado deve prevalecer.",
+                translationLang: "pt-BR",
+                translationEngine: 14,
+                rtlLangTranslationImageData: null,
+                createdDate: DateTime.Now,
+                updatedDate: DateTime.Now);
+
+            await PluginEntry.UpsertTalkDataAsync(row);
+
+            var persistedScope = new TranslationReuseScope(
+                "en",
+                "pt-BR",
+                14,
+                true);
+            var changedConfigScope = persistedScope with
+            {
+                TargetLanguageCode = "ja",
+            };
+            Assert.Equal(
+                row.TranslatedTalkMessage,
+                persistence.Writer.TryFindCached(row, persistedScope)?
+                    .TranslatedTalkMessage);
+            Assert.Null(persistence.Writer.TryFindCached(row, changedConfigScope));
+        }
+        finally
+        {
+            PluginEntry.ConfigDirectory = previousConfigDirectory;
+            PluginEntry.LangDict = previousLanguages;
+            TryDeleteDirectory(configDir);
+        }
+    }
+
+    /// <summary>
     ///     Ensures the dialogue lookup ordering prefers the most recently
     ///     refreshed Talk row when multiple historical rows exist for the same
     ///     source line.
