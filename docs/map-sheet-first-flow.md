@@ -107,9 +107,16 @@ sheets build the catalog used to scope and resolve those rows.
 - `PlaceName`
   - `Name`
   - `NameNoArticle`
+  - `NamePrepositional`
+    - used only when the original game client language is German
+    - the current Dalamud-shipped Lumina type exposes this third string column
+      as `PlaceName.Unknown0`; the column order and German semantics are
+      verified against the `PlaceName` sheet schema
 - `Weather`
   - `Name`
   - `Description`
+
+Schema cross-check: <https://github.com/xivapi/ffxiv-datamining/blob/master/csv/de/PlaceName.csv>
 
 ### Relation and context sources
 
@@ -156,9 +163,11 @@ MapText
   ReferenceId               source sheet RowId
   OriginalName
   OriginalDescription
+  OriginalNamePrepositional
   OriginalLang
   TranslatedName
   TranslatedDescription
+  TranslatedNamePrepositional
   TranslationLang
   TranslationEngine
   GameVersion
@@ -188,8 +197,11 @@ same committed translation.
 
 For `PlaceName`, the generic secondary description fields carry the canonical
 `NameNoArticle` source and translation when it differs from `Name`. For
-`Weather`, those fields retain their normal `Description` meaning. The typed
-`SourceKind` keeps both payload shapes explicit without adding a second table.
+`Weather`, those fields retain their normal `Description` meaning. Dedicated
+nullable fields carry `NamePrepositional` for `PlaceName` only when the
+original game client language is German. Other source languages persist those
+fields as `NULL`. The typed `SourceKind` keeps both payload shapes explicit
+without adding a second table.
 
 Existing `stringarraydatas` map rows remain historical compatible data. The
 migration does not rewrite or delete them. Map callbacks stop consulting them
@@ -204,7 +216,9 @@ after the sheet-first consumer is enabled.
 - reference RowId
 - canonical name
 - canonical description, when present
+- canonical prepositional name, when the source language is German
 - translated name and description, when complete
+- translated prepositional name, when the source language is German
 
 The source hash includes only the source kind, RowId, and canonical original
 fields. It never includes visible node addresses, viewport contents, selected

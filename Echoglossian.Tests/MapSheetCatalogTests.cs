@@ -7,6 +7,8 @@ using Echoglossian.Cache;
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.NativeUI.Helpers;
 
+using Dalamud.Game;
+
 using Xunit;
 
 using PluginEntry = Echoglossian.Echoglossian;
@@ -78,15 +80,17 @@ public sealed class MapSheetCatalogTests
     {
         var source = new MapTextCanonicalSource(
             new MapTextIdentity(MapTextSourceKind.PlaceName, 7),
-            "The Black Shroud",
-            "Black Shroud");
+            "der Finsterwald",
+            "Finsterwald",
+            "im Finsterwald");
 
         var payload = source.ToPayload();
 
         Assert.Equal("PlaceName", payload.ReferenceKind);
         Assert.Equal(7U, payload.ReferenceId);
-        Assert.Equal("The Black Shroud", payload.Name);
-        Assert.Equal("Black Shroud", payload.Description);
+        Assert.Equal("der Finsterwald", payload.Name);
+        Assert.Equal("Finsterwald", payload.Description);
+        Assert.Equal("im Finsterwald", payload.NamePrepositional);
         Assert.NotEqual(
             payload.ComputeSourceContentHash(),
             new ReferenceTextCanonicalPayload
@@ -96,6 +100,28 @@ public sealed class MapSheetCatalogTests
                 Name = payload.Name,
                 Description = payload.Description,
             }.ComputeSourceContentHash());
+    }
+
+    /// <summary>
+    ///     Ensures the third PlaceName string is canonical input only when the
+    ///     original game client language is German.
+    /// </summary>
+    /// <param name="sourceLanguage">The original game client language.</param>
+    /// <param name="expected">The expected canonical prepositional form.</param>
+    [Theory]
+    [InlineData(ClientLanguage.German, "im Finsterwald")]
+    [InlineData(ClientLanguage.English, null)]
+    [InlineData(ClientLanguage.French, null)]
+    [InlineData(ClientLanguage.Japanese, null)]
+    public void SelectMapPlaceNamePrepositional_UsesGermanSourceOnly(
+        ClientLanguage sourceLanguage,
+        string? expected)
+    {
+        Assert.Equal(
+            expected,
+            PluginEntry.SelectMapPlaceNamePrepositional(
+                sourceLanguage,
+                "  im Finsterwald  "));
     }
 
     /// <summary>

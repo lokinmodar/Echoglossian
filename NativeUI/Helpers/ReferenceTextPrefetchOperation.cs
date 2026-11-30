@@ -210,7 +210,10 @@ internal static class ReferenceTextPrefetchOperation
     {
         return row is not null &&
             (string.IsNullOrWhiteSpace(payload.Name) || !string.IsNullOrWhiteSpace(row.TranslatedName)) &&
-            (string.IsNullOrWhiteSpace(payload.Description) || !string.IsNullOrWhiteSpace(row.TranslatedDescription));
+            (string.IsNullOrWhiteSpace(payload.Description) || !string.IsNullOrWhiteSpace(row.TranslatedDescription)) &&
+            (string.IsNullOrWhiteSpace(payload.NamePrepositional) ||
+             (row is MapText mapText &&
+              !string.IsNullOrWhiteSpace(mapText.TranslatedNamePrepositional)));
     }
 
     /// <summary>Finishes a captured operation off the Framework thread and observes every failure.</summary>
@@ -282,7 +285,9 @@ internal static class ReferenceTextPrefetchOperation
 
             payload.TranslatedName = result.Value?.TranslatedName;
             payload.TranslatedDescription = result.Value?.TranslatedDescription;
-            var fields = new List<TranslationField>(2);
+            payload.TranslatedNamePrepositional =
+                (result.Value as MapText)?.TranslatedNamePrepositional;
+            var fields = new List<TranslationField>(3);
             if (!string.IsNullOrWhiteSpace(payload.Name) && string.IsNullOrWhiteSpace(payload.TranslatedName))
             {
                 fields.Add(new TranslationField("Name", payload.Name));
@@ -291,6 +296,14 @@ internal static class ReferenceTextPrefetchOperation
             if (!string.IsNullOrWhiteSpace(payload.Description) && string.IsNullOrWhiteSpace(payload.TranslatedDescription))
             {
                 fields.Add(new TranslationField("Description", payload.Description));
+            }
+
+            if (!string.IsNullOrWhiteSpace(payload.NamePrepositional) &&
+                string.IsNullOrWhiteSpace(payload.TranslatedNamePrepositional))
+            {
+                fields.Add(new TranslationField(
+                    "NamePrepositional",
+                    payload.NamePrepositional));
             }
 
             var key = "ReferenceTextFields|" + JsonConvert.SerializeObject(new
@@ -376,9 +389,20 @@ internal static class ReferenceTextPrefetchOperation
                 {
                     payload.TranslatedName = matches[0].Text;
                 }
-                else
+                else if (field.Name == "Description")
                 {
                     payload.TranslatedDescription = matches[0].Text;
+                }
+                else if (field.Name == "NamePrepositional")
+                {
+                    payload.TranslatedNamePrepositional = matches[0].Text;
+                }
+                else
+                {
+                    return CompleteTerminalFailure(
+                        origin,
+                        "unknown field batch member",
+                        null);
                 }
             }
 

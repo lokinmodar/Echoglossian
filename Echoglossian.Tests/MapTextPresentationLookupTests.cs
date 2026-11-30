@@ -37,15 +37,17 @@ public sealed class MapTextPresentationLookupTests
             builder.AddSource(
                 MapTextSourceKind.PlaceName,
                 1,
-                "The Black Shroud",
-                "Black Shroud");
-            var catalog = builder.Build("en", "7.4");
+                "der Finsterwald",
+                "Finsterwald",
+                "im Finsterwald");
+            var catalog = builder.Build("de", "7.4");
             ReferenceTextCacheRegistry.MapTexts.Update(CreateRow(
                 catalog,
                 MapTextSourceKind.PlaceName,
                 1,
                 "A Floresta Negra",
-                "Floresta Negra"));
+                "Floresta Negra",
+                "na Floresta Negra"));
 
             var lookup = MapTextPresentationLookup.Build(
                 catalog,
@@ -54,14 +56,18 @@ public sealed class MapTextPresentationLookupTests
                 "7.4");
 
             Assert.True(lookup.TryResolve(
-                "The Black Shroud",
+                "der Finsterwald",
                 out var primary));
             Assert.Equal("A Floresta Negra", primary.TranslatedText);
             Assert.True(lookup.TryResolve(
                 "Floresta Negra",
                 out var secondary));
-            Assert.Equal("Black Shroud", secondary.OriginalText);
-            Assert.Equal(2, lookup.Count);
+            Assert.Equal("Finsterwald", secondary.OriginalText);
+            Assert.True(lookup.TryResolve(
+                "im Finsterwald",
+                out var prepositional));
+            Assert.Equal("na Floresta Negra", prepositional.TranslatedText);
+            Assert.Equal(3, lookup.Count);
         }
         finally
         {
@@ -211,6 +217,7 @@ public sealed class MapTextPresentationLookupTests
         uint referenceId,
         string translatedName,
         string? translatedSecondary,
+        string? translatedPrepositional = null,
         string gameVersion = "7.4")
     {
         Assert.True(catalog.TryGetSource(
@@ -220,9 +227,10 @@ public sealed class MapTextPresentationLookupTests
         var translated = source.ToPayload();
         translated.TranslatedName = translatedName;
         translated.TranslatedDescription = translatedSecondary;
+        translated.TranslatedNamePrepositional = translatedPrepositional;
         return MapTextPersistenceHelper.CreateCanonicalRow(
             sourceKind,
-            "en",
+            catalog.SourceLanguage,
             "pt-BR",
             0,
             gameVersion,

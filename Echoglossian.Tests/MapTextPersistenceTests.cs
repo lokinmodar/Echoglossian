@@ -80,6 +80,57 @@ public sealed class MapTextPersistenceTests
     }
 
     /// <summary>
+    ///     Ensures the German-relevant PlaceName prepositional form is stored,
+    ///     translated, serialized, and included in the canonical source hash.
+    /// </summary>
+    [Fact]
+    public void CreateCanonicalRow_CarriesPlaceNamePrepositionalForm()
+    {
+        var original = CreatePayload(
+            MapTextSourceKind.PlaceName,
+            12,
+            "der Finsterwald",
+            "Finsterwald",
+            namePrepositional: "im Finsterwald");
+        var translated = CreatePayload(
+            MapTextSourceKind.PlaceName,
+            12,
+            "der Finsterwald",
+            "Finsterwald",
+            translatedName: "a Floresta Negra",
+            translatedDescription: "Floresta Negra",
+            namePrepositional: "im Finsterwald",
+            translatedNamePrepositional: "na Floresta Negra");
+
+        var row = MapTextPersistenceHelper.CreateCanonicalRow(
+            MapTextSourceKind.PlaceName,
+            "de",
+            "pt-BR",
+            0,
+            "7.4",
+            original,
+            translated);
+        var serialized = ReferenceTextCanonicalPayload.Deserialize(
+            row.CanonicalPayloadAsText);
+
+        Assert.Equal("im Finsterwald", row.OriginalNamePrepositional);
+        Assert.Equal("na Floresta Negra", row.TranslatedNamePrepositional);
+        Assert.Equal(
+            "im Finsterwald",
+            serialized?.NamePrepositional);
+        Assert.Equal(
+            "na Floresta Negra",
+            serialized?.TranslatedNamePrepositional);
+        Assert.NotEqual(
+            original.ComputeSourceContentHash(),
+            CreatePayload(
+                MapTextSourceKind.PlaceName,
+                12,
+                "der Finsterwald",
+                "Finsterwald").ComputeSourceContentHash());
+    }
+
+    /// <summary>
     ///     Ensures one table and cache can retain PlaceName and Weather rows
     ///     with the same RowId without replacing either identity.
     /// </summary>
@@ -220,6 +271,8 @@ public sealed class MapTextPersistenceTests
     /// <param name="description">The canonical description.</param>
     /// <param name="translatedName">The translated name.</param>
     /// <param name="translatedDescription">The translated description.</param>
+    /// <param name="namePrepositional">The canonical prepositional name.</param>
+    /// <param name="translatedNamePrepositional">The translated prepositional name.</param>
     /// <returns>The canonical reference-text payload.</returns>
     private static ReferenceTextCanonicalPayload CreatePayload(
         MapTextSourceKind sourceKind,
@@ -227,7 +280,9 @@ public sealed class MapTextPersistenceTests
         string name,
         string? description = null,
         string? translatedName = null,
-        string? translatedDescription = null)
+        string? translatedDescription = null,
+        string? namePrepositional = null,
+        string? translatedNamePrepositional = null)
     {
         return new ReferenceTextCanonicalPayload
         {
@@ -237,6 +292,8 @@ public sealed class MapTextPersistenceTests
             Description = description,
             TranslatedName = translatedName,
             TranslatedDescription = translatedDescription,
+            NamePrepositional = namePrepositional,
+            TranslatedNamePrepositional = translatedNamePrepositional,
         };
     }
 
@@ -256,6 +313,7 @@ public sealed class MapTextPersistenceTests
             ReferenceId = translatedPayload.ReferenceId,
             Name = translatedPayload.Name,
             Description = translatedPayload.Description,
+            NamePrepositional = translatedPayload.NamePrepositional,
         };
         return MapTextPersistenceHelper.CreateCanonicalRow(
             sourceKind,

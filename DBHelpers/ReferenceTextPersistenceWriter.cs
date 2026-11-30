@@ -400,7 +400,12 @@ internal sealed class ReferenceTextPersistenceWriter
     {
         return !string.IsNullOrWhiteSpace(row.TranslatedName) &&
                (string.IsNullOrWhiteSpace(row.OriginalDescription) ||
-                !string.IsNullOrWhiteSpace(row.TranslatedDescription));
+                !string.IsNullOrWhiteSpace(row.TranslatedDescription)) &&
+               (row is not MapText mapText ||
+                string.IsNullOrWhiteSpace(
+                    mapText.OriginalNamePrepositional) ||
+                !string.IsNullOrWhiteSpace(
+                    mapText.TranslatedNamePrepositional));
     }
 
     /// <summary>

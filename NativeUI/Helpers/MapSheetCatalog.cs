@@ -23,10 +23,14 @@ internal readonly record struct MapTextIdentity(
 ///     The optional secondary canonical text. This is <c>NameNoArticle</c>
 ///     for PlaceName and <c>Description</c> for Weather.
 /// </param>
+/// <param name="NamePrepositional">
+///     The optional canonical prepositional PlaceName form.
+/// </param>
 internal sealed record MapTextCanonicalSource(
     MapTextIdentity Identity,
     string Name,
-    string? SecondaryText)
+    string? SecondaryText,
+    string? NamePrepositional = null)
 {
     /// <summary>
     ///     Builds the canonical payload shared by prefetch and cache lookup.
@@ -40,6 +44,7 @@ internal sealed record MapTextCanonicalSource(
             ReferenceId = this.Identity.ReferenceId,
             Name = this.Name,
             Description = this.SecondaryText,
+            NamePrepositional = this.NamePrepositional,
         };
     }
 }
@@ -354,7 +359,8 @@ internal sealed class MapSheetCatalogBuilder
         MapTextSourceKind sourceKind,
         uint referenceId,
         string name,
-        string? secondaryText)
+        string? secondaryText,
+        string? namePrepositional = null)
     {
         if (referenceId == 0 || string.IsNullOrWhiteSpace(name))
         {
@@ -367,7 +373,10 @@ internal sealed class MapSheetCatalogBuilder
             name,
             string.Equals(name, secondaryText, StringComparison.Ordinal)
                 ? null
-                : secondaryText);
+                : secondaryText,
+            string.Equals(name, namePrepositional, StringComparison.Ordinal)
+                ? null
+                : namePrepositional);
     }
 
     /// <summary>

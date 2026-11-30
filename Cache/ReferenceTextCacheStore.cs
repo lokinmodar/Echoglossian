@@ -760,6 +760,12 @@ public sealed class ReferenceTextCacheStore<TRow>
             score++;
         }
 
+        if (row is MapText mapText &&
+            !string.IsNullOrWhiteSpace(mapText.TranslatedNamePrepositional))
+        {
+            score++;
+        }
+
         return score;
     }
 
@@ -815,7 +821,12 @@ public sealed class ReferenceTextCacheStore<TRow>
                 row.OriginalName,
                 row.OriginalDescription,
                 row.TranslatedName,
-                row.TranslatedDescription);
+                row.TranslatedDescription) &&
+               (row is not MapText mapText ||
+                string.IsNullOrWhiteSpace(
+                    mapText.OriginalNamePrepositional) ||
+                !string.IsNullOrWhiteSpace(
+                    mapText.TranslatedNamePrepositional));
     }
 
     /// <summary>

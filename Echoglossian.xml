@@ -7019,6 +7019,17 @@
             <param name="catalog">The matching catalog.</param>
             <returns>True when all required map sheets were available.</returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.SelectMapPlaceNamePrepositional(Dalamud.Game.ClientLanguage,System.String)">
+            <summary>
+                Selects the German-only canonical prepositional PlaceName form.
+            </summary>
+            <param name="sourceLanguage">The original game client language.</param>
+            <param name="candidate">The raw third PlaceName string column.</param>
+            <returns>
+                The normalized prepositional form for German source sheets;
+                otherwise, <see langword="null"/>.
+            </returns>
+        </member>
         <member name="M:Echoglossian.Echoglossian.CreateMapPlaceNameTextRow(System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload)">
             <summary>
                 Creates one canonical PlaceName-backed MapText row.
@@ -9802,6 +9813,13 @@
             <param name="translatedPayload">The translated payload, when complete.</param>
             <returns>The canonical map-domain persistence row.</returns>
         </member>
+        <member name="M:Echoglossian.DBManagerUI.MapTextPersistenceHelper.NormalizeOptionalText(System.String)">
+            <summary>
+                Normalizes one optional map text for nullable persistence.
+            </summary>
+            <param name="text">The optional canonical or translated text.</param>
+            <returns>The persistence value, or null when empty.</returns>
+        </member>
         <member name="T:Echoglossian.DBManagerUI.Components.DbTableView">
             <summary>
             Tabular view with multi-select and reliable double-click to open editor.
@@ -11222,6 +11240,18 @@
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddMapTexts.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="T:Echoglossian.EFCoreSqlite.Migrations.AddMapTextPrepositionalNames">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddMapTextPrepositionalNames.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddMapTextPrepositionalNames.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddMapTextPrepositionalNames.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
             <inheritdoc />
         </member>
         <member name="T:Echoglossian.EFCoreSqlite.Models.ActionTooltip">
@@ -12810,6 +12840,16 @@
         <member name="P:Echoglossian.EFCoreSqlite.Models.MapText.SourceKind">
             <summary>
                 Gets or sets the canonical source-sheet family.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.EFCoreSqlite.Models.MapText.OriginalNamePrepositional">
+            <summary>
+                Gets or sets the canonical PlaceName prepositional form.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.EFCoreSqlite.Models.MapText.TranslatedNamePrepositional">
+            <summary>
+                Gets or sets the translated PlaceName prepositional form.
             </summary>
         </member>
         <member name="M:Echoglossian.EFCoreSqlite.Models.MapText.ToString">
@@ -33131,6 +33171,12 @@
                 Gets or sets the original visible description, when available.
             </summary>
         </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.NamePrepositional">
+            <summary>
+                Gets or sets the canonical prepositional PlaceName form, when the
+                source sheet provides one.
+            </summary>
+        </member>
         <member name="P:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.TranslatedName">
             <summary>
                 Gets or sets the translated visible name.
@@ -33139,6 +33185,11 @@
         <member name="P:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.TranslatedDescription">
             <summary>
                 Gets or sets the translated visible description, when available.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.TranslatedNamePrepositional">
+            <summary>
+                Gets or sets the translated prepositional PlaceName form.
             </summary>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.Serialize">
@@ -34999,8 +35050,11 @@
                 The optional secondary canonical text. This is <c>NameNoArticle</c>
                 for PlaceName and <c>Description</c> for Weather.
             </param>
+            <param name="NamePrepositional">
+                The optional canonical prepositional PlaceName form.
+            </param>
         </member>
-        <member name="M:Echoglossian.MapTextCanonicalSource.#ctor(Echoglossian.MapTextIdentity,System.String,System.String)">
+        <member name="M:Echoglossian.MapTextCanonicalSource.#ctor(Echoglossian.MapTextIdentity,System.String,System.String,System.String)">
             <summary>
                 Holds the canonical original fields for one map-domain sheet row.
             </summary>
@@ -35009,6 +35063,9 @@
             <param name="SecondaryText">
                 The optional secondary canonical text. This is <c>NameNoArticle</c>
                 for PlaceName and <c>Description</c> for Weather.
+            </param>
+            <param name="NamePrepositional">
+                The optional canonical prepositional PlaceName form.
             </param>
         </member>
         <member name="P:Echoglossian.MapTextCanonicalSource.Identity">
@@ -35021,6 +35078,11 @@
             <summary>
                 The optional secondary canonical text. This is <c>NameNoArticle</c>
                 for PlaceName and <c>Description</c> for Weather.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.MapTextCanonicalSource.NamePrepositional">
+            <summary>
+                The optional canonical prepositional PlaceName form.
             </summary>
         </member>
         <member name="M:Echoglossian.MapTextCanonicalSource.ToPayload">
@@ -35102,7 +35164,7 @@
         <member name="M:Echoglossian.MapSheetCatalogBuilder.AddWeatherRate(System.UInt32,System.Collections.Generic.IEnumerable{System.UInt32})">
             <summary>Adds the Weather rows referenced by one WeatherRate.</summary>
         </member>
-        <member name="M:Echoglossian.MapSheetCatalogBuilder.AddSource(Echoglossian.EFCoreSqlite.Models.MapTextSourceKind,System.UInt32,System.String,System.String)">
+        <member name="M:Echoglossian.MapSheetCatalogBuilder.AddSource(Echoglossian.EFCoreSqlite.Models.MapTextSourceKind,System.UInt32,System.String,System.String,System.String)">
             <summary>Adds one canonical sheet source.</summary>
         </member>
         <member name="M:Echoglossian.MapSheetCatalogBuilder.GetReferencedIds(Echoglossian.EFCoreSqlite.Models.MapTextSourceKind)">

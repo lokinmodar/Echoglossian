@@ -99,6 +99,13 @@ internal sealed class MapTextPresentationLookup
                 translatedCandidates,
                 ambiguousOriginals,
                 ambiguousTranslations);
+            AddPair(
+                source.NamePrepositional,
+                row.TranslatedNamePrepositional,
+                originalCandidates,
+                translatedCandidates,
+                ambiguousOriginals,
+                ambiguousTranslations);
         }
 
         foreach (var ambiguousOriginal in ambiguousOriginals)

@@ -73,6 +73,13 @@ public sealed class ReferenceTextCanonicalPayload
     public string? Description { get; set; }
 
     /// <summary>
+    ///     Gets or sets the canonical prepositional PlaceName form, when the
+    ///     source sheet provides one.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string? NamePrepositional { get; set; }
+
+    /// <summary>
     ///     Gets or sets the translated visible name.
     /// </summary>
     public string? TranslatedName { get; set; }
@@ -81,6 +88,12 @@ public sealed class ReferenceTextCanonicalPayload
     ///     Gets or sets the translated visible description, when available.
     /// </summary>
     public string? TranslatedDescription { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the translated prepositional PlaceName form.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string? TranslatedNamePrepositional { get; set; }
 
     /// <summary>
     ///     Serializes the payload using a stable JSON shape.
@@ -110,6 +123,11 @@ public sealed class ReferenceTextCanonicalPayload
             .Append(this.Name)
             .Append('|')
             .Append(this.Description ?? string.Empty);
+
+        if (!string.IsNullOrWhiteSpace(this.NamePrepositional))
+        {
+            builder.Append('|').Append(this.NamePrepositional);
+        }
 
         if (!string.IsNullOrWhiteSpace(this.ReferenceKind))
         {

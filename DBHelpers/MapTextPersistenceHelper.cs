@@ -56,6 +56,20 @@ internal static class MapTextPersistenceHelper
             originalPayload,
             translatedPayload);
         row.SourceKind = sourceKind;
+        row.OriginalNamePrepositional = NormalizeOptionalText(
+            originalPayload.NamePrepositional);
+        row.TranslatedNamePrepositional = NormalizeOptionalText(
+            translatedPayload?.TranslatedNamePrepositional);
         return row;
+    }
+
+    /// <summary>
+    ///     Normalizes one optional map text for nullable persistence.
+    /// </summary>
+    /// <param name="text">The optional canonical or translated text.</param>
+    /// <returns>The persistence value, or null when empty.</returns>
+    private static string? NormalizeOptionalText(string? text)
+    {
+        return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 }

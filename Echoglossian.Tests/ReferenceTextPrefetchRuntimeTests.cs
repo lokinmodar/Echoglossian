@@ -5,6 +5,7 @@
 
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.Cache;
+using Echoglossian.DBManagerUI;
 using Echoglossian.DBHelpers;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.NativeUI.Helpers;
@@ -22,6 +23,44 @@ public class ReferenceTextPrefetchRuntimeTests
 {
     [ThreadStatic]
     private static bool snapshotCallActive;
+
+    /// <summary>
+    ///     PlaceName prepositional text must join the same shared broker batch
+    ///     and committed MapText row as the other canonical name forms.
+    /// </summary>
+    [Fact]
+    public async Task MapPlaceNamePrepositional_IsTranslatedAndPersistedInSameBatch()
+    {
+        await using var harness = await Harness.CreateAsync();
+        IReadOnlyList<string>? capturedFields = null;
+
+        var completed = await harness.StartMap(
+            Harness.MapPayload(),
+            (fields, _, _, _, _) =>
+            {
+                capturedFields = fields.Select(field => field.Name).ToArray();
+                return Task.FromResult(new TranslationFieldBatchResult(
+                    fields.Select(field => new TranslationField(
+                        field.Name,
+                        field.Name switch
+                        {
+                            "Name" => "A Floresta Negra",
+                            "Description" => "Floresta Negra",
+                            "NamePrepositional" => "na Floresta Negra",
+                            _ => string.Empty,
+                        })),
+                    false));
+            }).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(completed);
+        Assert.Equal(
+            new[] { "Name", "Description", "NamePrepositional" },
+            capturedFields);
+        await using var context = await harness.Factory.CreateDbContextAsync();
+        var row = await context.MapTexts.AsNoTracking().SingleAsync();
+        Assert.Equal("im Finsterwald", row.OriginalNamePrepositional);
+        Assert.Equal("na Floresta Negra", row.TranslatedNamePrepositional);
+    }
 
     /// <summary>Completed rows must not cause redundant writes or translation.</summary>
     [Fact]
@@ -1400,6 +1439,8 @@ public class ReferenceTextPrefetchRuntimeTests
         internal ReferenceTextPersistenceWriter Writer { get; }
         /// <summary>Gets the concurrent canonical cache.</summary>
         internal ReferenceTextCacheStore<MainCommandText> Cache { get; } = new("ReferenceTextOperationTest");
+        /// <summary>Gets the canonical MapText cache used by map operation tests.</summary>
+        internal ReferenceTextCacheStore<MapText> MapCache { get; } = new("MapReferenceTextOperationTest");
         /// <summary>Gets the shared broker with test pacing.</summary>
         internal QueuedTranslationBroker Broker { get; }
         /// <summary>Gets a probe built by the production MainCommand row creator.</summary>
@@ -1430,6 +1471,26 @@ public class ReferenceTextPrefetchRuntimeTests
                 "ReferenceText/MainCommand/" + payload.ReferenceId, translate ?? ((fields, _, _, _, _) => Task.FromResult(Translate(fields))), cancellationToken, priority);
         }
 
+        /// <summary>Admits one captured PlaceName request through the production operation.</summary>
+        internal Task<bool> StartMap(
+            ReferenceTextCanonicalPayload payload,
+            Func<IReadOnlyList<TranslationField>, SourceClientLanguage, string, string?, CancellationToken, Task<TranslationFieldBatchResult>> translate)
+        {
+            return ReferenceTextPrefetchOperation.Start(
+                this.Writer,
+                this.Broker,
+                this.MapCache,
+                static context => context.MapTexts,
+                MapRow,
+                payload,
+                "7.3",
+                new SourceClientLanguage("de", "de"),
+                Scope,
+                "ReferenceText/MapPlaceName/" + payload.ReferenceId,
+                translate,
+                CancellationToken.None);
+        }
+
         /// <summary>Seeds canonical data through the production coordinator writer.</summary>
         internal async Task<MainCommandText> SeedAsync(string? name, string? description)
         {
@@ -1446,6 +1507,16 @@ public class ReferenceTextPrefetchRuntimeTests
         internal static ReferenceTextCanonicalPayload Payload(uint referenceId = 12) => new()
         {
             ReferenceId = referenceId, Name = "Actions", Description = "Open actions.", IconId = 42, CategoryId = 7,
+        };
+
+        /// <summary>Creates a canonical three-form PlaceName payload.</summary>
+        internal static ReferenceTextCanonicalPayload MapPayload() => new()
+        {
+            ReferenceKind = MapTextSourceKind.PlaceName.ToString(),
+            ReferenceId = 12,
+            Name = "der Finsterwald",
+            Description = "Finsterwald",
+            NamePrepositional = "im Finsterwald",
         };
 
         /// <summary>Creates a complete deterministic translated payload.</summary>
@@ -1468,6 +1539,25 @@ public class ReferenceTextPrefetchRuntimeTests
             return (MainCommandText)typeof(PluginEntry).GetMethod("CreateMainCommandTextRow",
                 System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
                 .Invoke(null, [source, target, engine, version, original, translated])!;
+        }
+
+        /// <summary>Creates one canonical PlaceName-backed MapText row.</summary>
+        internal static MapText MapRow(
+            string source,
+            string target,
+            int? engine,
+            string? version,
+            ReferenceTextCanonicalPayload original,
+            ReferenceTextCanonicalPayload? translated)
+        {
+            return MapTextPersistenceHelper.CreateCanonicalRow(
+                MapTextSourceKind.PlaceName,
+                source,
+                target,
+                engine,
+                version,
+                original,
+                translated);
         }
 
         /// <inheritdoc />

@@ -92,8 +92,10 @@ SELECT SourceKind,
        ReferenceId,
        OriginalName,
        OriginalDescription,
+       OriginalNamePrepositional,
        TranslatedName,
        TranslatedDescription,
+       TranslatedNamePrepositional,
        TranslationLang,
        TranslationEngine,
        GameVersion
@@ -108,8 +110,40 @@ WHERE TranslatedName IS NULL
            OR TRIM(TranslatedDescription) = ''
        )
    )
+   OR (
+       OriginalNamePrepositional IS NOT NULL
+       AND TRIM(OriginalNamePrepositional) <> ''
+       AND (
+           TranslatedNamePrepositional IS NULL
+           OR TRIM(TranslatedNamePrepositional) = ''
+       )
+   )
 ORDER BY SourceKind, ReferenceId;
 ```
+
+`OriginalNamePrepositional` and `TranslatedNamePrepositional` are expected only
+for rows whose `OriginalLang` is `de`. The field belongs to the German
+`PlaceName` source shape and is not canonical input for other client languages.
+
+### Find invalid non-German prepositional rows
+
+```sql
+SELECT SourceKind,
+       ReferenceId,
+       OriginalLang,
+       OriginalNamePrepositional,
+       TranslatedNamePrepositional,
+       GameVersion
+FROM maptexts
+WHERE OriginalLang <> 'de'
+  AND (
+      OriginalNamePrepositional IS NOT NULL
+      OR TranslatedNamePrepositional IS NOT NULL
+  )
+ORDER BY OriginalLang, SourceKind, ReferenceId;
+```
+
+Expected result: zero rows.
 
 ### Find duplicate canonical identities
 

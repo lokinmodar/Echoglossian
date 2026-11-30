@@ -398,6 +398,22 @@ public static class ReferenceTextPersistenceHelper
             target.CanonicalPayloadAsText,
             FirstNonEmpty(source.CanonicalPayloadAsText, target.CanonicalPayloadAsText),
             value => target.CanonicalPayloadAsText = value);
+        if (target is MapText targetMapText && source is MapText sourceMapText)
+        {
+            changed |= AssignIfChanged(
+                targetMapText.OriginalNamePrepositional,
+                FirstNonEmpty(
+                    sourceMapText.OriginalNamePrepositional,
+                    targetMapText.OriginalNamePrepositional),
+                value => targetMapText.OriginalNamePrepositional = value);
+            changed |= AssignIfChanged(
+                targetMapText.TranslatedNamePrepositional,
+                FirstNonEmpty(
+                    sourceMapText.TranslatedNamePrepositional,
+                    targetMapText.TranslatedNamePrepositional),
+                value => targetMapText.TranslatedNamePrepositional = value);
+        }
+
         return changed;
     }
 
@@ -453,6 +469,12 @@ public static class ReferenceTextPersistenceHelper
         }
 
         if (!string.IsNullOrWhiteSpace(row.TranslatedDescription))
+        {
+            score++;
+        }
+
+        if (row is MapText mapText &&
+            !string.IsNullOrWhiteSpace(mapText.TranslatedNamePrepositional))
         {
             score++;
         }

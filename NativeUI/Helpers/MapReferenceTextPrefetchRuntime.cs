@@ -245,7 +245,10 @@ public unsafe partial class Echoglossian
                 MapTextSourceKind.PlaceName,
                 row.RowId,
                 NormalizeReferenceText(row.Name.ExtractText()) ?? string.Empty,
-                NormalizeReferenceText(row.NameNoArticle.ExtractText()));
+                NormalizeReferenceText(row.NameNoArticle.ExtractText()),
+                SelectMapPlaceNamePrepositional(
+                    language,
+                    row.Unknown0.ExtractText()));
         }
 
         foreach (var referenceId in builder.GetReferencedIds(
@@ -268,6 +271,24 @@ public unsafe partial class Echoglossian
             gameVersion);
         MapSheetCatalogRegistry.Publish(catalog);
         return catalog.GetIdentities(MapTextSourceKind.PlaceName).Count > 0;
+    }
+
+    /// <summary>
+    ///     Selects the German-only canonical prepositional PlaceName form.
+    /// </summary>
+    /// <param name="sourceLanguage">The original game client language.</param>
+    /// <param name="candidate">The raw third PlaceName string column.</param>
+    /// <returns>
+    ///     The normalized prepositional form for German source sheets;
+    ///     otherwise, <see langword="null"/>.
+    /// </returns>
+    internal static string? SelectMapPlaceNamePrepositional(
+        ClientLanguage sourceLanguage,
+        string? candidate)
+    {
+        return sourceLanguage == ClientLanguage.German
+            ? NormalizeReferenceText(candidate)
+            : null;
     }
 
     /// <summary>

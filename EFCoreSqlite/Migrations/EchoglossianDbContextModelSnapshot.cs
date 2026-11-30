@@ -1396,6 +1396,9 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                     b.Property<string>("OriginalName")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("OriginalNamePrepositional")
+                        .HasColumnType("TEXT");
+
                     b.Property<uint>("ReferenceId")
                         .HasColumnType("INTEGER");
 
@@ -1416,6 +1419,9 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                     b.Property<string>("TranslatedName")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("TranslatedNamePrepositional")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("TranslationEngine")
                         .HasColumnType("INTEGER");
 
@@ -1430,7 +1436,7 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                     b.HasIndex("ReferenceId", "SourceKind", "TranslationLang", "TranslationEngine", "GameVersion", "SourceContentHash")
                         .HasDatabaseName("IX_maptexts_lookup");
 
-                    b.ToTable("maptexts", t =>
+                    b.ToTable("maptexts", null, t =>
                         {
                             t.HasCheckConstraint("CK_maptexts_SourceKind", "\"SourceKind\" IN (1, 2)");
                         });
