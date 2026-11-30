@@ -17,22 +17,6 @@ internal static class TooltipTextNormalizationHelper
     private const string RawSeStringLineBreakPayload = "\u0002\u0010\u0001\u0003";
 
     /// <summary>
-    ///     Gets whether one live Tooltip string still carries the native
-    ///     transient wrap payload that must be removed before compact reflow.
-    /// </summary>
-    /// <param name="text">The live native Tooltip text.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the exact wrap payload is present;
-    ///     otherwise <see langword="false" />.
-    /// </returns>
-    public static bool ContainsTransientLineBreakPayload(string? text)
-    {
-        return text?.Contains(
-            RawSeStringLineBreakPayload,
-            StringComparison.Ordinal) == true;
-    }
-
-    /// <summary>
     ///     Removes raw wrap payload bytes and residual formatting controls while
     ///     preserving semantic line breaks owned by the source text itself.
     /// </summary>

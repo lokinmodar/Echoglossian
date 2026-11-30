@@ -602,13 +602,17 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     }
 
     /// <summary>
-    ///     Restores addon-owned layout on a payload transition, independently
-    ///     of whether any stale translated text was still present.
+    ///     Releases addon-owned layout on a payload transition and restores it
+    ///     only when stale translated text was still present.
     /// </summary>
     /// <param name="addon">The live addon.</param>
+    /// <param name="restoredStaleText">
+    ///     Whether stale translated text was restored for the previous payload.
+    /// </param>
     /// <returns>Whether owned layout changed and requires a fresh capture.</returns>
     private protected virtual bool AfterRestoreStaleTranslatedTextNodes(
-        AtkUnitBase* addon)
+        AtkUnitBase* addon,
+        bool restoredStaleText)
     {
         return false;
     }
@@ -3046,7 +3050,9 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         }
 
         var restoredText = this.TryRestoreStaleTranslatedTextNodes(addon, livePayload);
-        var restoredLayout = this.AfterRestoreStaleTranslatedTextNodes(addon);
+        var restoredLayout = this.AfterRestoreStaleTranslatedTextNodes(
+            addon,
+            restoredText);
         return restoredText || restoredLayout;
     }
 

@@ -418,7 +418,8 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
 
     /// <inheritdoc />
     private protected override bool AfterRestoreStaleTranslatedTextNodes(
-        AtkUnitBase* addon)
+        AtkUnitBase* addon,
+        bool restoredStaleText)
     {
         if (this.appliedLayoutSnapshots.Count == 0)
         {
@@ -426,6 +427,12 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         }
 
         this.ClearAnchoredOverlay(addon);
+        if (!restoredStaleText)
+        {
+            this.appliedLayoutSnapshots.Clear();
+            return false;
+        }
+
         this.RestoreAppliedLayoutSnapshots(addon);
         return true;
     }
@@ -503,16 +510,7 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             }
 
             var currentText = this.ReadTextNode(textNode);
-            var currentTextMatchesTarget = string.Equals(
-                    NativeTextComparisonNormalizationHelper.NormalizeForComparison(
-                        currentText),
-                    NativeTextComparisonNormalizationHelper.NormalizeForComparison(
-                        targetText),
-                    StringComparison.Ordinal);
-            var requiresTransientWrapCleanup =
-                TooltipTextNormalizationHelper
-                    .ContainsTransientLineBreakPayload(currentText);
-            if (currentTextMatchesTarget && !requiresTransientWrapCleanup)
+            if (!ShouldApplyNativeTextReplacement(currentText, targetText))
             {
                 continue;
             }
@@ -548,6 +546,29 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         }
 
         return true;
+    }
+
+    /// <summary>
+    ///     Determines whether native Tooltip text still requires replacement.
+    ///     Game-owned wrap payloads are presentation details and must not cause
+    ///     an otherwise identical value to be rewritten and reflowed.
+    /// </summary>
+    /// <param name="currentText">The current native text.</param>
+    /// <param name="targetText">The desired semantic text.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the semantic values differ; otherwise
+    ///     <see langword="false" />.
+    /// </returns>
+    internal static bool ShouldApplyNativeTextReplacement(
+        string currentText,
+        string targetText)
+    {
+        return !string.Equals(
+            NativeTextComparisonNormalizationHelper.NormalizeForComparison(
+                currentText),
+            NativeTextComparisonNormalizationHelper.NormalizeForComparison(
+                targetText),
+            StringComparison.Ordinal);
     }
 
     /// <summary>

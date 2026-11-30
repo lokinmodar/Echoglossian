@@ -18133,12 +18133,15 @@
                 <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.AfterRestoreStaleTranslatedTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.AfterRestoreStaleTranslatedTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Boolean)">
             <summary>
-                Restores addon-owned layout on a payload transition, independently
-                of whether any stale translated text was still present.
+                Releases addon-owned layout on a payload transition and restores it
+                only when stale translated text was still present.
             </summary>
             <param name="addon">The live addon.</param>
+            <param name="restoredStaleText">
+                Whether stale translated text was restored for the previous payload.
+            </param>
             <returns>Whether owned layout changed and requires a fresh capture.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ShouldRefreshAppliedStateOnPreDraw">
@@ -19542,7 +19545,7 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.ShouldRestoreStaleTranslatedTextNodesOnPayloadChange">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.AfterRestoreStaleTranslatedTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.AfterRestoreStaleTranslatedTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Boolean)">
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.ShouldPersistNewGameWindowPayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
@@ -19556,6 +19559,19 @@
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.TryApplyCustomTextNodePayload(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
             <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.ShouldApplyNativeTextReplacement(System.String,System.String)">
+            <summary>
+                Determines whether native Tooltip text still requires replacement.
+                Game-owned wrap payloads are presentation details and must not cause
+                an otherwise identical value to be rewritten and reflowed.
+            </summary>
+            <param name="currentText">The current native text.</param>
+            <param name="targetText">The desired semantic text.</param>
+            <returns>
+                <see langword="true" /> when the semantic values differ; otherwise
+                <see langword="false" />.
+            </returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.TryResolveQuestTooltipPayload(Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.Boolean,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@,System.Boolean@)">
             <summary>
@@ -34461,17 +34477,6 @@
                 Normalizes Tooltip addon text so capture and native-state comparisons
                 operate on semantic text instead of wrapped SeString payload noise.
             </summary>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.TooltipTextNormalizationHelper.ContainsTransientLineBreakPayload(System.String)">
-            <summary>
-                Gets whether one live Tooltip string still carries the native
-                transient wrap payload that must be removed before compact reflow.
-            </summary>
-            <param name="text">The live native Tooltip text.</param>
-            <returns>
-                <see langword="true" /> when the exact wrap payload is present;
-                otherwise <see langword="false" />.
-            </returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.TooltipTextNormalizationHelper.NormalizeForCapture(System.String)">
             <summary>

@@ -5,6 +5,8 @@
 
 using System.IO;
 
+using Echoglossian.NativeUI.AddonHandlers.Common;
+
 using Xunit;
 
 namespace Echoglossian.Tests;
@@ -143,6 +145,21 @@ public sealed class TooltipAddonNativePresentationContractTests
     }
 
     /// <summary>
+    ///     Ensures native wrap payloads do not trigger replacement and reflow
+    ///     when the semantic Tooltip text is already correct.
+    /// </summary>
+    [Fact]
+    public void TooltipHandler_GameOwnedWrapPayload_DoesNotTriggerReplacement()
+    {
+        Assert.False(TooltipHandler.ShouldApplyNativeTextReplacement(
+            "Lv. 15 Keyward \u0002\u0010\u0001\u0003Bound",
+            "Lv. 15 Keyward Bound"));
+        Assert.True(TooltipHandler.ShouldApplyNativeTextReplacement(
+            "Lv. 15 Keyward Bound",
+            "Lv. 15 Preso à Chave"));
+    }
+
+    /// <summary>
     ///     Ensures steady-state native Tooltip reapply does not restore the
     ///     cached layout snapshot before it determines whether the translated
     ///     text is already visible, otherwise the background collapses while the
@@ -177,7 +194,7 @@ public sealed class TooltipAddonNativePresentationContractTests
             methodBody,
             StringComparison.Ordinal);
         Assert.Contains(
-            "NativeTextComparisonNormalizationHelper.NormalizeForComparison",
+            "ShouldApplyNativeTextReplacement",
             methodBody,
             StringComparison.Ordinal);
     }

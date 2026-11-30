@@ -14,23 +14,27 @@ namespace Echoglossian.Tests;
 /// <summary>Verifies stale layout cleanup dispatch without invoking native text or layout functions.</summary>
 public sealed class GameWindowStaleLayoutCleanupTests
 {
-    /// <summary>Ensures a fully repainted payload still restores owned layout when no old text remains.</summary>
+    /// <summary>
+    ///     Ensures a fully repainted payload discards stale layout without
+    ///     mutating fresh geometry.
+    /// </summary>
     [Fact]
-    public void ChangedPayload_RestoresOwnedLayoutWithoutRestoringFreshText()
+    public void ChangedPayload_DiscardsOwnedLayoutWithoutRestoringFreshText()
     {
         var probe = new LayoutCleanupProbe();
         SetRuntimeState(probe);
         var live = Payload("New tooltip");
 
-        Assert.True(probe.Cleanup(live));
+        Assert.False(probe.Cleanup(live));
 
         Assert.Equal(1, probe.HookCalls);
         Assert.Equal(1, probe.NodeResolutionCalls);
-        Assert.Equal(48, probe.Height);
+        Assert.Equal(300, probe.Height);
         Assert.False(probe.HasSnapshot);
+        Assert.False(probe.LastRestoredStaleText);
         Assert.Equal("New tooltip", live.TextNodes["3:0"]);
         Assert.False(probe.Cleanup(live));
-        Assert.Equal(48, probe.Height);
+        Assert.Equal(300, probe.Height);
     }
 
     /// <summary>Ensures the current original or translated payload retains its applied layout.</summary>
@@ -143,6 +147,9 @@ public sealed class GameWindowStaleLayoutCleanupTests
         /// <summary>Gets the number of native node resolver calls.</summary>
         public int NodeResolutionCalls { get; private set; }
 
+        /// <summary>Gets whether the cleanup hook observed restored stale text.</summary>
+        public bool LastRestoredStaleText { get; private set; }
+
         /// <summary>Dispatches cleanup with no native addon pointer.</summary>
         /// <param name="live">The freshly captured payload.</param>
         /// <returns>Whether cleanup requires recapture.</returns>
@@ -165,16 +172,24 @@ public sealed class GameWindowStaleLayoutCleanupTests
         }
 
         /// <inheritdoc />
-        private protected override bool AfterRestoreStaleTranslatedTextNodes(AtkUnitBase* addon)
+        private protected override bool AfterRestoreStaleTranslatedTextNodes(
+            AtkUnitBase* addon,
+            bool restoredStaleText)
         {
+            this.LastRestoredStaleText = restoredStaleText;
             this.HookCalls++;
             if (!this.HasSnapshot)
             {
                 return false;
             }
 
-            this.Height = 48;
             this.HasSnapshot = false;
+            if (!restoredStaleText)
+            {
+                return false;
+            }
+
+            this.Height = 48;
             return true;
         }
     }
