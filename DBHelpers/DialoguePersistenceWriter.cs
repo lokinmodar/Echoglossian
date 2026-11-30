@@ -23,6 +23,7 @@ internal sealed class DialoguePersistenceWriter
   private readonly CancellationTokenSource cancellation = new();
   private readonly object publicationGate = new();
   private readonly Dictionary<PersistenceWorkKey, object> cache = [];
+  private readonly Dictionary<PersistenceWorkKey, long> publicationRevisions = [];
   private long generation;
   private bool publicationEnabled = true;
 
@@ -44,6 +45,7 @@ internal sealed class DialoguePersistenceWriter
       this.publicationEnabled = false;
       this.generation++;
       this.cache.Clear();
+      this.publicationRevisions.Clear();
     }
 
     this.cancellation.Cancel();
@@ -498,6 +500,7 @@ internal sealed class DialoguePersistenceWriter
     while (true)
     {
       long capturedGeneration;
+      long capturedRevision;
       lock (this.publicationGate)
       {
         if (!this.publicationEnabled)
@@ -506,6 +509,7 @@ internal sealed class DialoguePersistenceWriter
         }
 
         capturedGeneration = this.generation;
+        capturedRevision = this.GetPublicationRevision(key);
       }
 
       var admission = this.coordinator.TryScheduleRead(
@@ -520,7 +524,11 @@ internal sealed class DialoguePersistenceWriter
           {
             if (row != null)
             {
-              this.Publish(capturedGeneration, key, clone(row));
+              this.PublishRead(
+                  capturedGeneration,
+                  capturedRevision,
+                  key,
+                  clone(row));
             }
           },
           out var completion);
@@ -578,15 +586,18 @@ internal sealed class DialoguePersistenceWriter
               {
                 if (persisted != null)
                 {
-                  this.Publish(capturedGeneration, key, clone(persisted));
-                   if (alternateCacheKey is { } alternateKey &&
-                       alternateKey != key)
-                   {
-                     this.Publish(
+                  this.PublishCommitted(
+                      capturedGeneration,
+                      key,
+                      clone(persisted));
+                  if (alternateCacheKey is { } alternateKey &&
+                      alternateKey != key)
+                  {
+                      this.PublishCommitted(
                          capturedGeneration,
                          alternateKey,
                          clone(persisted));
-                   }
+                  }
                 }
 
                 publishAfterCommit?.Invoke();
@@ -606,16 +617,43 @@ internal sealed class DialoguePersistenceWriter
     }
   }
 
-  private void Publish(long capturedGeneration, PersistenceWorkKey key, object value)
+  /// <summary>Publishes a read only when no newer committed write won the key.</summary>
+  private void PublishRead(
+      long capturedGeneration,
+      long capturedRevision,
+      PersistenceWorkKey key,
+      object value)
   {
     lock (this.publicationGate)
     {
-      if (this.publicationEnabled && this.generation == capturedGeneration)
+      if (this.publicationEnabled &&
+          this.generation == capturedGeneration &&
+          this.GetPublicationRevision(key) == capturedRevision)
       {
         this.cache[key] = value;
       }
     }
   }
+
+  /// <summary>Publishes one committed row and advances its ordering revision.</summary>
+  private void PublishCommitted(
+      long capturedGeneration,
+      PersistenceWorkKey key,
+      object value)
+  {
+    lock (this.publicationGate)
+    {
+      if (this.publicationEnabled && this.generation == capturedGeneration)
+      {
+        this.publicationRevisions[key] = this.GetPublicationRevision(key) + 1;
+        this.cache[key] = value;
+      }
+    }
+  }
+
+  /// <summary>Gets the current committed-publication revision for one key.</summary>
+  private long GetPublicationRevision(PersistenceWorkKey key) =>
+      this.publicationRevisions.GetValueOrDefault(key);
 
   private void RemoveMetadataCacheEntries(IReadOnlyList<QuestDialogueMetadata> rows)
   {
@@ -628,14 +666,16 @@ internal sealed class DialoguePersistenceWriter
 
       foreach (var row in rows)
       {
-        this.cache.Remove(BuildQuestDialogueMetadataKey(new QuestDialogueMetadataLookup(
+        var key = BuildQuestDialogueMetadataKey(new QuestDialogueMetadataLookup(
             row.QuestId,
             row.QuestSequence,
             row.SourceLanguageCode,
             row.GameVersion,
             row.SourceRowKey,
             row.SourceTextHash,
-            row.DerivationVersion)));
+            row.DerivationVersion));
+        this.publicationRevisions[key] = this.GetPublicationRevision(key) + 1;
+        this.cache.Remove(key);
       }
     }
   }

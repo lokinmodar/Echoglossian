@@ -9142,6 +9142,15 @@
             <param name="scope">The persistence operation's captured reuse scope.</param>
             <returns>The complementary cache lookup scope.</returns>
         </member>
+        <member name="M:Echoglossian.DBHelpers.DialoguePersistenceWriter.PublishRead(System.Int64,System.Int64,Echoglossian.Persistence.PersistenceWorkKey,System.Object)">
+            <summary>Publishes a read only when no newer committed write won the key.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.DialoguePersistenceWriter.PublishCommitted(System.Int64,Echoglossian.Persistence.PersistenceWorkKey,System.Object)">
+            <summary>Publishes one committed row and advances its ordering revision.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.DialoguePersistenceWriter.GetPublicationRevision(Echoglossian.Persistence.PersistenceWorkKey)">
+            <summary>Gets the current committed-publication revision for one key.</summary>
+        </member>
         <member name="T:Echoglossian.DBHelpers.GameWindowPersistenceWriter">
             <summary>Adapts managed GameWindow persistence to the shared bounded coordinator.</summary>
         </member>

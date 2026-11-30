@@ -144,6 +144,55 @@ public sealed class DialoguePersistenceWriterTests
   }
 
   /// <summary>
+  ///     A read that observed an older database row cannot publish over a newer
+  ///     committed write for the same cache key.
+  /// </summary>
+  [Fact]
+  public async Task OlderReadCannotReplaceNewerCommittedCacheRow()
+  {
+    ReadPublicationGate? gate = null;
+    await using var harness = await Harness.CreateAsync(
+        decorateCoordinator: coordinator =>
+        {
+          gate = new ReadPublicationGate(coordinator);
+          return gate;
+        });
+    await harness.SeedAsync(Row());
+    Assert.NotNull(gate);
+    gate.Enabled = true;
+    var pendingRead = harness.Writer.FindAsync(
+        Lookup(),
+        Scope,
+        CancellationToken.None);
+
+    try
+    {
+      await gate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+      var write = await harness.Writer.PersistAsync(
+          Row("newer translation"),
+          Scope,
+          upsert: true,
+          CancellationToken.None);
+      Assert.Equal(PersistenceCompletionStatus.Succeeded, write.Status);
+      Assert.Equal(
+          "newer translation",
+          harness.Writer.TryFindCached(Lookup(), Scope)!.TranslatedTalkMessage);
+
+      gate.Release.TrySetResult(true);
+      Assert.Equal(
+          "translated",
+          (await pendingRead.WaitAsync(TimeSpan.FromSeconds(5)))!.TranslatedTalkMessage);
+      Assert.Equal(
+          "newer translation",
+          harness.Writer.TryFindCached(Lookup(), Scope)!.TranslatedTalkMessage);
+    }
+    finally
+    {
+      gate.Release.TrySetResult(true);
+    }
+  }
+
+  /// <summary>
   ///     Cancellation after admission reaches the scheduled transaction so it
   ///     rolls back without publishing or committing caller-cancelled data.
   /// </summary>
@@ -255,19 +304,24 @@ public sealed class DialoguePersistenceWriterTests
     private readonly string directory;
     private readonly Factory factory;
 
-    private Harness(string directory, Factory factory)
+    private Harness(
+        string directory,
+        Factory factory,
+        IPersistenceCoordinator coordinator)
     {
       this.directory = directory;
       this.factory = factory;
-      this.Coordinator = new PersistenceCoordinator(factory);
+      this.Coordinator = coordinator;
       this.Writer = new DialoguePersistenceWriter(this.Coordinator);
     }
 
-    internal PersistenceCoordinator Coordinator { get; }
+    internal IPersistenceCoordinator Coordinator { get; }
 
     internal DialoguePersistenceWriter Writer { get; }
 
-    internal static async Task<Harness> CreateAsync(IInterceptor? interceptor = null)
+    internal static async Task<Harness> CreateAsync(
+        IInterceptor? interceptor = null,
+        Func<IPersistenceCoordinator, IPersistenceCoordinator>? decorateCoordinator = null)
     {
       var directory = Path.Combine(
           Path.GetTempPath(),
@@ -277,7 +331,11 @@ public sealed class DialoguePersistenceWriterTests
       var factory = new Factory(Path.Combine(directory, "test.db"), interceptor);
       await using var context = await factory.CreateDbContextAsync();
       await context.Database.MigrateAsync();
-      return new Harness(directory, factory);
+      var coordinator = new PersistenceCoordinator(factory);
+      return new Harness(
+          directory,
+          factory,
+          decorateCoordinator?.Invoke(coordinator) ?? coordinator);
     }
 
     internal async Task SeedAsync(TalkMessage row)
@@ -301,6 +359,69 @@ public sealed class DialoguePersistenceWriterTests
       SqliteConnection.ClearAllPools();
       Directory.Delete(this.directory, recursive: true);
     }
+  }
+
+  /// <summary>Delays successful read publication while writes keep running.</summary>
+  private sealed class ReadPublicationGate : IPersistenceCoordinator
+  {
+    private readonly IPersistenceCoordinator inner;
+
+    internal ReadPublicationGate(IPersistenceCoordinator inner)
+    {
+      this.inner = inner;
+    }
+
+    internal bool Enabled { get; set; }
+
+    internal TaskCompletionSource<bool> Entered { get; } =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    internal TaskCompletionSource<bool> Release { get; } =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <inheritdoc />
+    public PersistenceAdmissionStatus TryScheduleRead<T>(
+        PersistenceWorkKey key,
+        PersistencePriority priority,
+        Func<EchoglossianDbContext, CancellationToken, Task<T>> readAsync,
+        Action<T>? publish,
+        out Task<PersistenceReadResult<T>> completion)
+    {
+      return this.inner.TryScheduleRead(
+          key,
+          priority,
+          readAsync,
+          value =>
+          {
+            if (this.Enabled)
+            {
+              this.Entered.TrySetResult(true);
+              this.Release.Task.GetAwaiter().GetResult();
+            }
+
+            publish?.Invoke(value);
+          },
+          out completion);
+    }
+
+    /// <inheritdoc />
+    public PersistenceAdmissionStatus TryScheduleWrite(
+        PersistenceWriteRequest request,
+        out Task<PersistenceWriteResult> completion) =>
+        this.inner.TryScheduleWrite(request, out completion);
+
+    /// <inheritdoc />
+    public PersistenceMetricsSnapshot GetMetrics() => this.inner.GetMetrics();
+
+    /// <inheritdoc />
+    public void StopAccepting() => this.inner.StopAccepting();
+
+    /// <inheritdoc />
+    public Task CompleteAsync(CancellationToken cancellationToken = default) =>
+        this.inner.CompleteAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync() => this.inner.DisposeAsync();
   }
 
   /// <summary>Rejects synchronous context creation for coordinator-owned work.</summary>
