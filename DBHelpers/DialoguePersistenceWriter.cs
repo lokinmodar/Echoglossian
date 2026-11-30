@@ -602,7 +602,7 @@ internal sealed class DialoguePersistenceWriter
         continue;
       }
 
-      return await completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+      return await completion.ConfigureAwait(false);
     }
   }
 
