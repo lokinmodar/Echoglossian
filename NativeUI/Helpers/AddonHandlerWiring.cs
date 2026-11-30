@@ -404,17 +404,22 @@ public partial class Echoglossian
 
     if (this.configuration.TranslateAreaMap)
     {
-      // MapSurfaceStringArrayHandler owns AreaMap labels; the legacy
+      // MapSurfaceStringArrayHandler owns map-domain labels; the legacy
       // AreaMapHandler rescans the same dense text-node tree on every PreDraw.
       this.registeredAddonHandlers.Add(
-          (AddonName: "AreaMap",
+          (AddonName: MapSurfaceStringArrayHandler.AreaMapAddonName,
               Handler: new MapSurfaceStringArrayHandler(
-                  "AreaMap",
+                  MapSurfaceStringArrayHandler.AreaMapAddonName,
                   questAddonDependencies)));
       this.registeredAddonHandlers.Add(
-          (AddonName: "_NaviMap",
+          (AddonName: MapSurfaceStringArrayHandler.MiniMapAddonName,
               Handler: new MapSurfaceStringArrayHandler(
-                  "_NaviMap",
+                  MapSurfaceStringArrayHandler.MiniMapAddonName,
+                  questAddonDependencies)));
+      this.registeredAddonHandlers.Add(
+          (AddonName: MapSurfaceStringArrayHandler.TeleportTownAddonName,
+              Handler: new MapSurfaceStringArrayHandler(
+                  MapSurfaceStringArrayHandler.TeleportTownAddonName,
                   questAddonDependencies)));
     }
 

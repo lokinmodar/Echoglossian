@@ -38,11 +38,11 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
     }
 
     /// <summary>
-    ///     Ensures full map and MiniMap resolve intentionally different AgentMap
-    ///     identities while sharing the same catalog/cache consumer.
+    ///     Ensures full map, MiniMap, and TeleportTown resolve their intended
+    ///     native identities while sharing the same catalog/cache consumer.
     /// </summary>
     [Fact]
-    public void MapSurface_UsesSelectedMapForAreaMapAndCurrentMapForMiniMap()
+    public void MapSurface_UsesStableContextForEveryMapConsumer()
     {
         var source = ReadMapSurfaceHandlerSource();
 
@@ -50,14 +50,17 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
         Assert.Contains("agentMap->CurrentMapId", source);
         Assert.Contains("isAreaMap && selectedMapId != 0", source);
         Assert.Contains("ClientStateInterface.TerritoryType", source);
+        Assert.Contains("AgentTelepotTown.Instance()", source);
+        Assert.Contains("data->Entries", source);
+        Assert.Contains("entry.PlaceNameId2", source);
     }
 
     /// <summary>
-    ///     Ensures browsing a remote full map does not change the MiniMap
-    ///     context while AreaMap follows the selected map.
+    ///     Ensures browsing a remote full map does not change MiniMap or
+    ///     TeleportTown context while AreaMap follows the selected map.
     /// </summary>
     [Fact]
-    public void ResolveMapContextIds_SeparatesAreaMapAndMiniMap()
+    public void ResolveMapContextIds_SeparatesSelectedAndCurrentConsumers()
     {
         var areaMap = MapSurfaceStringArrayHandler.ResolveMapContextIds(
             "AreaMap",
@@ -66,7 +69,13 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
             clientMapId: 90,
             territoryId: 10);
         var miniMap = MapSurfaceStringArrayHandler.ResolveMapContextIds(
-            "_NaviMap",
+            MapSurfaceStringArrayHandler.MiniMapAddonName,
+            selectedMapId: 200,
+            currentMapId: 100,
+            clientMapId: 90,
+            territoryId: 10);
+        var teleportTown = MapSurfaceStringArrayHandler.ResolveMapContextIds(
+            MapSurfaceStringArrayHandler.TeleportTownAddonName,
             selectedMapId: 200,
             currentMapId: 100,
             clientMapId: 90,
@@ -74,6 +83,7 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
 
         Assert.Equal((200U, 0U), areaMap);
         Assert.Equal((100U, 10U), miniMap);
+        Assert.Equal((100U, 10U), teleportTown);
     }
 
     /// <summary>
@@ -95,6 +105,14 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
             (90U, 10U),
             MapSurfaceStringArrayHandler.ResolveMapContextIds(
                 "_NaviMap",
+                selectedMapId: 200,
+                currentMapId: 0,
+                clientMapId: 90,
+                territoryId: 10));
+        Assert.Equal(
+            (90U, 10U),
+            MapSurfaceStringArrayHandler.ResolveMapContextIds(
+                MapSurfaceStringArrayHandler.TeleportTownAddonName,
                 selectedMapId: 200,
                 currentMapId: 0,
                 clientMapId: 90,

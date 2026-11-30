@@ -16,7 +16,7 @@ subfamilies:
   dedicated popup rows otherwise
 - `_ToDoList` remains the canonical quest-backed objective list, while `ToDo`
   is now a separate dedicated runtime with its own table and timer-node guard
-- `AreaMap` and `_NaviMap` quest labels now run through
+- `AreaMap`, `_NaviMap`, and `TelepotTown` map labels now run through
   `MapSurfaceStringArrayHandler`, not the older standalone `AreaMapHandler`
 
 `ScenarioTree` and `RecommendList` remain registered, but they are not the
@@ -37,6 +37,7 @@ stay warm.
 | `ScenarioTree` | `TranslateScenarioTree` | `ScenarioTreeHandler` | `AddonHandlerWiring.cs` |
 | `AreaMap` | `TranslateAreaMap` | `MapSurfaceStringArrayHandler` | `AddonHandlerWiring.cs` |
 | `_NaviMap` | `TranslateAreaMap` | `MapSurfaceStringArrayHandler` | `AddonHandlerWiring.cs` |
+| `TelepotTown` | `TranslateAreaMap` | `MapSurfaceStringArrayHandler` | `AddonHandlerWiring.cs` |
 | `_ToDoList` | `TranslateToDoList` | `ToDoListHandler` | `AddonHandlerWiring.cs` |
 | `ToDo` | `TranslateToDo` | `ToDoHandler` | `AddonHandlerWiring.cs` |
 
@@ -439,7 +440,7 @@ pointers directly. The content source, however, is now DB-only.
 
 ---
 
-### `AreaMap` / `_NaviMap` (map-family quest labels)
+### `AreaMap` / `_NaviMap` / `TelepotTown` (map-domain labels)
 
 **Trigger events:**
 - `AddonEvent.PreRefresh` → `MapSurfaceStringArrayHandler.OnMapSurfaceEvent`
@@ -452,28 +453,26 @@ pointers directly. The content source, however, is now DB-only.
 
 **Flow:**
 
-1. The handler resolves live subscribed `StringArrayData` payloads from the
-   visible addon instead of reading a fixed `AtkValue` slot.
-2. Each visible array is projected into a structured payload using
-   `MapSurfaceStringArraySchema`.
-3. Lookup is DB-first through canonical `StringArrayDatas` rows:
-   - in-memory cache first
-   - SQLite canonical row fallback second
-4. If a translated structured payload is available:
-   - native/swap mode writes translated string-array values
-   - matching visible text nodes are also updated immediately so the translated
-     text is visible before the addon redraws its backing arrays
-   - hover tooltips are registered per matching readable text node
-   - `_NaviMap` may fall back to one aggregate tooltip if no readable text-node
-     match exists; `AreaMap` does not use that aggregate fallback
-5. If translation is missing:
-   - restore plugin-owned native mutations
-   - queue one async translation per payload key
-   - suppress hot retry with a failed-payload cooldown
-6. `PreDraw` acts as a retry and late-completion gate and can skip rescans when
-   the live payload signature is still stable.
+1. The handler resolves a stable sheet context:
+   - `AreaMap` uses `AgentMap.SelectedMapId`
+   - `_NaviMap` uses `AgentMap.CurrentMapId` or `ClientState.MapId`
+   - `TelepotTown` uses `AgentTelepotTownData.Entries`, with current map and
+     territory only as fallback
+2. `MapSheetCatalog` converts that context into typed `PlaceName` and `Weather`
+   identities.
+3. `MapTextPresentationLookup` reads only committed rows from the shared
+   `MapText` cache. The lifecycle callback never queries SQLite or calls a
+   translation provider.
+4. The handler scans subscribed string arrays and readable text nodes only as
+   presentation targets. Visible text is never canonical persistence input.
+5. Complete, unique pairs are presented according to native, overlay, or swap
+   mode. Missing or ambiguous values remain game-owned and unchanged.
+6. Native mutations are restored only when the current value exactly matches
+   the plugin-owned applied value.
+7. `PreDraw` is bounded by context, cache revision, and a stable rescan interval.
 
-**Persistence backend:** canonical `stringarraydatas`.
+**Persistence backend:** canonical `maptexts`, populated by background sheet
+prefetch through the shared persistence coordinator.
 
 ---
 
@@ -603,7 +602,7 @@ Key patterns per addon:
 | JournalAccept | `JournalAccept-QuestName-{ptr:X}`, `JournalAccept-QuestBody-{ptr:X}`, fallback `JournalAccept-{addonPtr:X}` | text node or addon |
 | JournalResult | `JournalResult-QuestName-{ptr:X}`, fallback `JournalResult-{addonPtr:X}` | text node or addon |
 | ScenarioTree | `ScenarioTree-{addonPtr:X}`                            | `AtkUnitBase*`        |
-| AreaMap / _NaviMap | `MapSurface-{addonName}-{arrayIndex}-TextNode-{ptr:X}-{key}`, optional aggregate `MapSurface-_NaviMap-{arrayIndex}` | text node or addon |
+| AreaMap / _NaviMap / TelepotTown | `MapSurface-{addonName}-TextNode-{ptr:X}`, optional aggregate for non-AreaMap consumers | text node or addon |
 | ToDoList     | `ToDoList-{progressKey}-{i}-{j}-{nodeId}` | explicit row bounds |
 | ToDo         | `ToDo-{nodeKey}` | per text node |
 | RecommendList | `RecommendList-{questNameNodePtr:X}`                 | `AtkTextNode*`          |

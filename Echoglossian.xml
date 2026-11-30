@@ -22403,10 +22403,19 @@
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler">
             <summary>
-                Applies committed sheet-first map translations to AreaMap and MiniMap
-                without calling persistence or a translation provider from addon
-                lifecycle callbacks.
+                Applies committed sheet-first map translations to AreaMap, MiniMap,
+                and TeleportTown without calling persistence or a translation provider
+                from addon lifecycle callbacks.
             </summary>
+        </member>
+        <member name="F:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.AreaMapAddonName">
+            <summary>The full map addon runtime name.</summary>
+        </member>
+        <member name="F:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MiniMapAddonName">
+            <summary>The MiniMap addon runtime name.</summary>
+        </member>
+        <member name="F:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.TeleportTownAddonName">
+            <summary>The game's historically misspelled TeleportTown addon name.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.#ctor(System.String,Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerDependencies)">
             <summary>
@@ -22438,7 +22447,7 @@
             <summary>Resolves context and applies only committed cache pairs.</summary>
             <param name="isPreDraw">Whether this pass originated from PreDraw.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.GetOrBuildPresentationLookup(Echoglossian.MapSheetCatalog,Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceContext,Echoglossian.TranslationReuseScope,System.String,System.Int64)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.GetOrBuildPresentationLookup(Echoglossian.MapSheetCatalog,Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceContext,Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceIdentityScope,Echoglossian.TranslationReuseScope,System.String,System.Int64)">
             <summary>Gets or rebuilds one context-specific cache lookup.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ProcessSubscribedStringArrays(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.MapTextPresentationLookup,System.Collections.Generic.ISet{Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceArraySlotKey},System.Collections.Generic.ISet{Echoglossian.MapTextPresentationPair})">
@@ -22458,11 +22467,12 @@
             <summary>Registers a MiniMap aggregate tooltip when needed.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.TryResolveMapContext(Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceContext@)">
-            <summary>Resolves the selected AreaMap or current MiniMap identity.</summary>
+            <summary>Resolves the selected or current map consumer identity.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ResolveMapContextIds(System.String,System.UInt32,System.UInt32,System.UInt32,System.UInt32)">
             <summary>
-                Resolves pure map-context values for full-map and MiniMap consumers.
+                Resolves pure map-context values for full-map and current-map
+                consumers.
             </summary>
             <param name="addonName">The consuming addon name.</param>
             <param name="selectedMapId">The browsed full-map RowId.</param>
@@ -22470,6 +22480,25 @@
             <param name="clientMapId">The ClientState fallback map RowId.</param>
             <param name="territoryId">The current TerritoryType RowId.</param>
             <returns>The consumer-specific map and territory context.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ResolveIdentityScope(Echoglossian.MapSheetCatalog,Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceContext)">
+            <summary>
+                Resolves the canonical identities visible to the current consumer.
+            </summary>
+            <param name="catalog">The active immutable sheet catalog.</param>
+            <param name="context">The base map and territory context.</param>
+            <returns>The identities and their native-context signature.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.AddPlaceNameIdentity(System.Collections.Generic.ISet{Echoglossian.MapTextIdentity},System.UInt32)">
+            <summary>Adds one direct PlaceName sheet identity when present.</summary>
+            <param name="identities">The destination identity set.</param>
+            <param name="placeNameId">The PlaceName RowId.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.CreateIdentityScope(System.Collections.Generic.IEnumerable{Echoglossian.MapTextIdentity},System.Collections.Generic.IEnumerable{System.String})">
+            <summary>Creates a deterministic identity scope snapshot.</summary>
+            <param name="identities">The resolved canonical identities.</param>
+            <param name="signatureParts">The native context signature parts.</param>
+            <returns>The sorted immutable identity scope.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.RestoreOwnedMutations">
             <summary>Restores and drops all exact plugin-owned mutations.</summary>
@@ -22486,10 +22515,10 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.CreateReuseScope(Echoglossian.SourceClientLanguage)">
             <summary>Creates the current in-memory reuse scope.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.BuildPresentationLookupSignature(Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceContext,Echoglossian.TranslationReuseScope,System.String,System.Int64)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.BuildPresentationLookupSignature(Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceContext,System.String,Echoglossian.TranslationReuseScope,System.String,System.Int64)">
             <summary>Builds the context and revision-specific lookup key.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.BuildProcessingSignature(Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceContext,Echoglossian.TranslationReuseScope,System.String,System.Int64)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.BuildProcessingSignature(Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceContext,System.String,Echoglossian.TranslationReuseScope,System.String,System.Int64)">
             <summary>Builds the lightweight bounded-rescan signature.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ShouldSkipStablePreDraw(System.String)">
@@ -22548,6 +22577,12 @@
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceContext.#ctor(System.UInt32,System.UInt32)">
             <summary>Holds stable map and territory context identities.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceIdentityScope">
+            <summary>Holds the canonical identities for one native consumer pass.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceIdentityScope.#ctor(System.Collections.Generic.IReadOnlyList{Echoglossian.MapTextIdentity},System.String)">
+            <summary>Holds the canonical identities for one native consumer pass.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerBase">
             <summary>

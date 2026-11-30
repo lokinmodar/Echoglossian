@@ -11,12 +11,21 @@ using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 namespace Echoglossian.NativeUI.AddonHandlers.Quest;
 
 /// <summary>
-///     Applies committed sheet-first map translations to AreaMap and MiniMap
-///     without calling persistence or a translation provider from addon
-///     lifecycle callbacks.
+///     Applies committed sheet-first map translations to AreaMap, MiniMap,
+///     and TeleportTown without calling persistence or a translation provider
+///     from addon lifecycle callbacks.
 /// </summary>
 internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
 {
+  /// <summary>The full map addon runtime name.</summary>
+  internal const string AreaMapAddonName = "AreaMap";
+
+  /// <summary>The MiniMap addon runtime name.</summary>
+  internal const string MiniMapAddonName = "_NaviMap";
+
+  /// <summary>The game's historically misspelled TeleportTown addon name.</summary>
+  internal const string TeleportTownAddonName = "TelepotTown";
+
   private static readonly TimeSpan StablePreDrawRescanInterval =
       TimeSpan.FromSeconds(2);
 
@@ -91,7 +100,10 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
           this.Config.OverlayOnlyLanguage);
 
   private bool ShouldAllowAggregateHoverTooltip =>
-      !string.Equals(this.addonName, "AreaMap", StringComparison.Ordinal);
+      !string.Equals(
+          this.addonName,
+          AreaMapAddonName,
+          StringComparison.Ordinal);
 
   private bool ShouldRemoveDiacritics =>
       QuestAddonModeHelpers.ShouldRemoveDiacritics(
@@ -171,9 +183,11 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
     }
 
     var scope = this.CreateReuseScope(sourceLanguage);
+    var identityScope = this.ResolveIdentityScope(catalog, context);
     var cacheRevision = ReferenceTextCacheRegistry.MapTexts.Revision;
     var processingSignature = BuildProcessingSignature(
         context,
+        identityScope.Signature,
         scope,
         gameVersion,
         cacheRevision);
@@ -185,6 +199,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
     var lookup = this.GetOrBuildPresentationLookup(
         catalog,
         context,
+        identityScope,
         scope,
         gameVersion,
         cacheRevision);
@@ -232,12 +247,14 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   private MapTextPresentationLookup GetOrBuildPresentationLookup(
       MapSheetCatalog catalog,
       MapSurfaceContext context,
+      MapSurfaceIdentityScope identityScope,
       TranslationReuseScope scope,
       string? gameVersion,
       long cacheRevision)
   {
     var signature = BuildPresentationLookupSignature(
         context,
+        identityScope.Signature,
         scope,
         gameVersion,
         cacheRevision);
@@ -252,7 +269,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
 
     this.presentationLookup = MapTextPresentationLookup.Build(
         catalog,
-        catalog.GetContextIdentities(context.MapId, context.TerritoryId),
+        identityScope.Identities,
         scope,
         gameVersion);
     this.presentationLookupSignature = signature;
@@ -508,7 +525,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
         denseHitbox: true);
   }
 
-  /// <summary>Resolves the selected AreaMap or current MiniMap identity.</summary>
+  /// <summary>Resolves the selected or current map consumer identity.</summary>
   private unsafe bool TryResolveMapContext(out MapSurfaceContext context)
   {
     var currentMapId = (uint)ClientStateInterface.MapId;
@@ -542,7 +559,8 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   }
 
   /// <summary>
-  ///     Resolves pure map-context values for full-map and MiniMap consumers.
+  ///     Resolves pure map-context values for full-map and current-map
+  ///     consumers.
   /// </summary>
   /// <param name="addonName">The consuming addon name.</param>
   /// <param name="selectedMapId">The browsed full-map RowId.</param>
@@ -559,7 +577,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   {
     var isAreaMap = string.Equals(
         addonName,
-        "AreaMap",
+        AreaMapAddonName,
         StringComparison.Ordinal);
     var resolvedCurrentMapId = currentMapId != 0
         ? currentMapId
@@ -569,6 +587,96 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
             ? selectedMapId
             : resolvedCurrentMapId,
         isAreaMap ? 0U : territoryId);
+  }
+
+  /// <summary>
+  ///     Resolves the canonical identities visible to the current consumer.
+  /// </summary>
+  /// <param name="catalog">The active immutable sheet catalog.</param>
+  /// <param name="context">The base map and territory context.</param>
+  /// <returns>The identities and their native-context signature.</returns>
+  private unsafe MapSurfaceIdentityScope ResolveIdentityScope(
+      MapSheetCatalog catalog,
+      MapSurfaceContext context)
+  {
+    var identities = new HashSet<MapTextIdentity>(
+        catalog.GetContextIdentities(context.MapId, context.TerritoryId));
+    var signatureParts = new List<string>
+    {
+      $"{context.MapId}:{context.TerritoryId}",
+    };
+    if (!string.Equals(
+            this.addonName,
+            TeleportTownAddonName,
+            StringComparison.Ordinal))
+    {
+      return CreateIdentityScope(identities, signatureParts);
+    }
+
+    try
+    {
+      var agent = AgentTelepotTown.Instance();
+      var data = agent == null ? null : agent->Data;
+      if (data == null)
+      {
+        return CreateIdentityScope(identities, signatureParts);
+      }
+
+      var entries = data->Entries;
+      var entryCount = Math.Min((int)data->AetheryteCount, entries.Length);
+      signatureParts.Add($"entries:{entryCount}");
+      for (var index = 0; index < entryCount; index++)
+      {
+        var entry = entries[index];
+        identities.UnionWith(catalog.GetContextIdentities(
+            entry.MapId,
+            entry.TerritoryTypeId));
+        AddPlaceNameIdentity(identities, entry.PlaceNameId);
+        AddPlaceNameIdentity(identities, entry.PlaceNameId2);
+        signatureParts.Add(
+            $"{entry.AetheryteId}:{entry.MapId}:" +
+            $"{entry.TerritoryTypeId}:{entry.PlaceNameId}:" +
+            $"{entry.PlaceNameId2}");
+      }
+    }
+    catch (InvalidOperationException)
+    {
+      // Native teleport data can be unavailable during login or transitions.
+    }
+
+    return CreateIdentityScope(identities, signatureParts);
+  }
+
+  /// <summary>Adds one direct PlaceName sheet identity when present.</summary>
+  /// <param name="identities">The destination identity set.</param>
+  /// <param name="placeNameId">The PlaceName RowId.</param>
+  private static void AddPlaceNameIdentity(
+      ISet<MapTextIdentity> identities,
+      uint placeNameId)
+  {
+    if (placeNameId != 0)
+    {
+      identities.Add(new MapTextIdentity(
+          MapTextSourceKind.PlaceName,
+          placeNameId));
+    }
+  }
+
+  /// <summary>Creates a deterministic identity scope snapshot.</summary>
+  /// <param name="identities">The resolved canonical identities.</param>
+  /// <param name="signatureParts">The native context signature parts.</param>
+  /// <returns>The sorted immutable identity scope.</returns>
+  private static MapSurfaceIdentityScope CreateIdentityScope(
+      IEnumerable<MapTextIdentity> identities,
+      IEnumerable<string> signatureParts)
+  {
+    return new MapSurfaceIdentityScope(
+        identities
+            .Distinct()
+            .OrderBy(identity => identity.SourceKind)
+            .ThenBy(identity => identity.ReferenceId)
+            .ToArray(),
+        string.Join(';', signatureParts));
   }
 
   /// <summary>Restores and drops all exact plugin-owned mutations.</summary>
@@ -689,6 +797,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   /// <summary>Builds the context and revision-specific lookup key.</summary>
   private static string BuildPresentationLookupSignature(
       MapSurfaceContext context,
+      string identityScopeSignature,
       TranslationReuseScope scope,
       string? gameVersion,
       long cacheRevision)
@@ -697,6 +806,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
         '\u001F',
         context.MapId,
         context.TerritoryId,
+        identityScopeSignature,
         scope.SourceLanguageCode,
         scope.TargetLanguageCode,
         scope.TranslationEngine,
@@ -708,12 +818,14 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   /// <summary>Builds the lightweight bounded-rescan signature.</summary>
   private static string BuildProcessingSignature(
       MapSurfaceContext context,
+      string identityScopeSignature,
       TranslationReuseScope scope,
       string? gameVersion,
       long cacheRevision)
   {
     return BuildPresentationLookupSignature(
         context,
+        identityScopeSignature,
         scope,
         gameVersion,
         cacheRevision);
@@ -907,4 +1019,9 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   private readonly record struct MapSurfaceContext(
       uint MapId,
       uint TerritoryId);
+
+  /// <summary>Holds the canonical identities for one native consumer pass.</summary>
+  private sealed record MapSurfaceIdentityScope(
+      IReadOnlyList<MapTextIdentity> Identities,
+      string Signature);
 }

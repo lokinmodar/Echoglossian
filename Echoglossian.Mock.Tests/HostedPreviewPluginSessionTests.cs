@@ -166,6 +166,9 @@ public sealed class HostedPreviewPluginSessionTests
         registeredHandlers.Should().Contain(entry =>
             entry.AddonName == "_NaviMap" &&
             entry.Handler is MapSurfaceStringArrayHandler);
+        registeredHandlers.Should().Contain(entry =>
+            entry.AddonName == "TelepotTown" &&
+            entry.Handler is MapSurfaceStringArrayHandler);
     }
 
     /// <summary>

@@ -7,10 +7,10 @@ Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 
 
 ## Goal
 
-Make game sheets the canonical source for map text. `AreaMap` and `_NaviMap`
-must become cache-only presentation consumers. Neither addon callback may call a
-translation provider, query the database, or persist text captured from the
-visible UI.
+Make game sheets the canonical source for map text. `AreaMap`, `_NaviMap`, and
+the game's internally named `TelepotTown` addon must be cache-only presentation
+consumers. No map consumer callback may call a translation provider, query the
+database, or persist text captured from the visible UI.
 
 This flow replaces the current viewport-shaped `StringArrayData` identity for
 map surfaces. Panning, zooming, node recreation, and partial repaint must not
@@ -20,7 +20,8 @@ create new canonical rows or translation requests.
 
 - The canonical original text always comes from the active client-language
   game sheets.
-- `AreaMap` and `_NaviMap` consume the same persisted entity and cache.
+- `AreaMap`, `_NaviMap`, and `TelepotTown` consume the same persisted entity
+  and cache.
 - The database remains the source of truth for completed translations.
 - Cache publication occurs only after a successful database commit.
 - Prefetch uses the existing bounded persistence coordinator and queued
@@ -49,7 +50,7 @@ its editable Mermaid source.
 
 The relation sheets build a stable catalog. `PlaceName` and `Weather` provide
 the canonical original fields. Translation and persistence run through the
-existing bounded infrastructure. Both map consumers read the same committed
+existing bounded infrastructure. All map consumers read the same committed
 cache.
 
 ### Background prefetch and persistence
@@ -69,8 +70,9 @@ database confirms the commit.
 [Edit the Mermaid runtime source](diagrams/map-runtime-apply-sequence.mmd).
 
 This sequence is the callback contract. `AreaMap` resolves the browsed map.
-MiniMap resolves the current territory map. Neither callback can access the
-database or a provider.
+MiniMap resolves the current territory map. `TelepotTown` resolves the stable
+Aetheryte, map, territory, and PlaceName identities in `AgentTelepotTown`.
+None of these callbacks can access the database or a provider.
 
 ### Canonical identity
 
@@ -91,6 +93,7 @@ the source hash or persistent key.
 | Cache publication | `ReferenceTextCacheRegistry.MapTexts` | Publish detached rows after commit | Publish speculative or uncommitted translations |
 | Full-map context | `AreaMap` consumer | Resolve `AgentMap.SelectedMapId` | Assume the current territory is the browsed map |
 | MiniMap context | `_NaviMap` consumer | Resolve `CurrentMapId` or `ClientState.MapId` | Follow `SelectedMapId` from the full map |
+| TeleportTown context | `TelepotTown` consumer | Resolve `AgentTelepotTownData.Entries` plus current-map fallback | Limit a cross-map Aethernet list to only the current map |
 | Presentation | Shared map presentation resolver | Apply complete, unique cached pairs | Persist, translate, or guess unmatched live text |
 | Shutdown | Existing generation and coordinator owners | Cancel work, drain accepted writes, and block stale publication | Let disposed generations repopulate caches |
 
@@ -192,8 +195,8 @@ in every database, cache, coordinator, and in-flight identity.
 `MapText` is one row per translatable sheet value, not one row per viewport and
 not one duplicated payload per `Map.RowId`. The map-to-text relationship is
 rebuilt from the installed game sheets and held in a read-only catalog. This
-keeps the database normalized and allows `AreaMap` and `_NaviMap` to reuse the
-same committed translation.
+keeps the database normalized and allows `AreaMap`, `_NaviMap`, and
+`TelepotTown` to reuse the same committed translation.
 
 For `PlaceName`, the generic secondary description fields carry the canonical
 `NameNoArticle` source and translation when it differs from `Name`. For
@@ -286,6 +289,22 @@ Both consumers resolve the same `MapTextIdentity` values and read the same
 cache. They differ only in context selection, native value discovery, and
 presentation ownership.
 
+### `TelepotTown` and TeleportTown
+
+FFXIVClientStructs exposes the town Aethernet addon and agent with the game's
+historical `TelepotTown` spelling. The user-facing surface is TeleportTown.
+
+The consumer reads `AgentTelepotTownData.Entries` and scopes lookup with each
+entry's stable `AetheryteId`, `MapId`, `TerritoryTypeId`, `PlaceNameId`, and
+`PlaceNameId2`. The entry map and territory contexts are unioned because one
+town Aethernet list can span more than the player's current map. Direct
+PlaceName identities keep destination labels sheet-owned even when a native
+list entry crosses that boundary.
+
+If the agent data is temporarily unavailable, the consumer falls back to the
+current map and territory context. It never falls back to visible list text as
+canonical input.
+
 ## Presentation
 
 At each relevant lifecycle pass:
@@ -323,11 +342,14 @@ Reference: <https://github.com/harbingerftw/Mappy>
 3. Add bounded prefetch and post-commit publication using the shared runtime.
 4. Convert `AreaMap` to cache-only `MapText` application.
 5. Convert `_NaviMap` to the same cache-only application.
-6. Disable live map translation and persistence through `StringArrayDatas`.
-7. Validate migration compatibility, build, unit tests, Mock/DalaMock startup,
+6. Convert `TelepotTown` to the same cache-only application using stable agent
+   entry identities.
+7. Disable live map translation and persistence through `StringArrayDatas`.
+8. Validate migration compatibility, build, unit tests, Mock/DalaMock startup,
    the synchronous database audit, and repeated in-game map transitions.
 
 The in-game gate must verify repeated open and close cycles, selected-map
 changes, panning, zooming, adjacent-area transitions, aetheryte labels, marker
-subtext, region and subarea labels, and MiniMap weather. Provider logs must show
-no calls originating from either map addon callback.
+subtext, region and subarea labels, MiniMap weather, and TeleportTown destination
+lists across multi-map Aethernet networks. Provider logs must show no calls
+originating from any map addon callback.
