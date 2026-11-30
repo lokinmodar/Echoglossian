@@ -775,6 +775,18 @@
   <data name="QuestWindowsTabTitle" xml:space="preserve">
     <value>Quest windows</value>
   </data>
+  <data name="MapsTabTitle" xml:space="preserve">
+    <value>Mapas</value>
+  </data>
+  <data name="MapSettingsDescription" xml:space="preserve">
+    <value>Janelas e mensagens relacionadas a mapas compartilham o mesmo catálogo MapText baseado nas sheets e o cache de traduções confirmadas.</value>
+  </data>
+  <data name="MapAreaAndMiniMapDescription" xml:space="preserve">
+    <value>Controla o mapa de área e o minimapa.</value>
+  </data>
+  <data name="AreaToastRequiresToastTranslation" xml:space="preserve">
+    <value>O texto de área também exige que a tradução geral de notificações esteja ativada.</value>
+  </data>
   <data name="TooltipTabTitle" xml:space="preserve">
     <value>Details &amp; hover</value>
   </data>

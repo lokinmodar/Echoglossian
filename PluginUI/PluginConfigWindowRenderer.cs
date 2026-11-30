@@ -63,6 +63,12 @@ public sealed class PluginConfigWindowRenderer
                 ImGui.EndTabItem();
             }
 
+            if (ImGui.BeginTabItem(Resources.MapsTabTitle))
+            {
+                changed |= MapsTab.Draw(context.Configuration);
+                ImGui.EndTabItem();
+            }
+
             if (ImGui.BeginTabItem(Resources.ConfigTab8Name))
             {
                 changed |= TroubleshootingTab.Draw(

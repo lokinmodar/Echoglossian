@@ -104,6 +104,23 @@ the source hash or persistent key.
 For diagnosis, database checks, and the in-game gate, use the
 [map sheet-first runbook](map-sheet-first-runbook.md).
 
+## Configuration ownership
+
+The top-level `Maps` configuration tab is the canonical owner for every
+MapText-backed consumer:
+
+- `TranslateAreaMap` controls both `AreaMap` and `_NaviMap` and exposes their
+  shared display mode.
+- `TranslateAethernetWindow` controls `TelepotTown` and exposes its independent
+  display mode under the user-facing name `Aethernet Window`.
+- `TranslateAreaToast` controls `_AreaText`, including its display mode and
+  overlay styling. The existing `TranslateToast` master toggle remains a
+  required parent gate.
+
+These settings are not duplicated in the Quest Windows or Toast category
+selectors. Runtime wiring and persistence ownership do not change when a
+setting moves in the configuration UI.
+
 ## Canonical sheet graph
 
 Only sheets with translatable source fields produce `MapText` rows. Relation

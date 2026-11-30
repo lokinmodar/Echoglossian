@@ -35,7 +35,6 @@ public static class OverlayTab
         Resources.ToastOverlayTabGeneralText,
         Resources.ToastOverlayTabScreenInfoText,
         Resources.ToastOverlayTabErrorText,
-        Resources.ToastOverlayTabAreaText,
         Resources.ToastOverlayTabClassJobText,
         Resources.ToastOverlayTabTextGimmickHintText,
         Resources.ToastOverlayTabQuestText,
@@ -313,24 +312,6 @@ public static class OverlayTab
                 changed |= NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastPolicy
                     .UseSupportedNormalToastRuntime(config)
                     ? DrawSupportedNormalToastMemberPage(
-                        Resources.ToastOverlayAreaSectionTitle,
-                        ref config.TranslateAreaToast)
-                    : DrawToastTypePage(
-                        config,
-                        Resources.ToastOverlayAreaSectionTitle,
-                        ref config.TranslateAreaToast,
-                        ref config.AreaToastTranslationDisplayMode,
-                        ref config.AreaToastFontScale,
-                        ref config.ImGuiAreaToastWindowWidthMult,
-                        ref config.ImGuiAreaToastWindowPosCorrection,
-                        ref config.OverlayAreaToastTextColor,
-                        ref config.AreaToastBackgroundOpacity,
-                        ref config.FontChangeTime);
-                break;
-            case 4:
-                changed |= NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastPolicy
-                    .UseSupportedNormalToastRuntime(config)
-                    ? DrawSupportedNormalToastMemberPage(
                         Resources.ToastOverlayClassJobChangeSectionTitle,
                         ref config.TranslateClassChangeToast)
                     : DrawToastTypePage(
@@ -345,7 +326,7 @@ public static class OverlayTab
                         ref config.ClassChangeToastBackgroundOpacity,
                         ref config.FontChangeTime);
                 break;
-            case 5:
+            case 4:
                 changed |= DrawToastTypePage(
                     config,
                     Resources.ToastOverlayTextGimmickHintSectionTitle,
@@ -358,7 +339,7 @@ public static class OverlayTab
                     ref config.TextGimmickHintBackgroundOpacity,
                     ref config.FontChangeTime);
                 break;
-            case 6:
+            case 5:
                 changed |= DrawQuestToastPlacementPage(config);
                 break;
         }
@@ -402,9 +383,6 @@ public static class OverlayTab
         changed |= ImGui.Checkbox(
             Resources.TranslateErrorToastToggleText,
             ref config.TranslateErrorToast);
-        changed |= ImGui.Checkbox(
-            Resources.TranslateAreaToastToggleText,
-            ref config.TranslateAreaToast);
         changed |= ImGui.Checkbox(
             Resources.TranslateClassChangeToastToggleText,
             ref config.TranslateClassChangeToast);
@@ -451,6 +429,69 @@ public static class OverlayTab
         };
     }
 #endif
+
+    /// <summary>
+    ///     Draws the MapText-backed Area Toast settings in the canonical map
+    ///     configuration tab.
+    /// </summary>
+    /// <param name="config">The active plugin configuration.</param>
+    /// <returns><c>true</c> when a setting changed.</returns>
+    internal static bool DrawAreaToastSettings(Config config)
+    {
+        var changed = false;
+
+        ImGui.Spacing();
+        ImGui.TextUnformatted(Resources.ToastOverlayAreaSectionTitle);
+        ImGui.Separator();
+        changed |= ImGui.Checkbox(
+            Resources.TranslateToastToggleText,
+            ref config.TranslateToast);
+        if (!config.TranslateToast)
+        {
+            ImGui.TextWrapped(Resources.AreaToastRequiresToastTranslation);
+            return changed;
+        }
+
+        changed |= ImGui.Checkbox(
+            Resources.ToastOverlayEnableThisToastTypeLabel,
+            ref config.TranslateAreaToast);
+        if (!config.TranslateAreaToast)
+        {
+            return changed;
+        }
+
+        if (NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastPolicy
+            .UseSupportedNormalToastRuntime(config))
+        {
+            ImGui.Spacing();
+            ImGui.TextWrapped(
+                Resources.ToastOverlaySupportedNormalSharedSettingsMessage);
+            return changed;
+        }
+
+        changed |= DrawOverlayDisplayModeCombo(
+            config,
+            Resources.ToastOverlayAreaSectionTitle,
+            ref config.AreaToastTranslationDisplayMode);
+        if (!ShouldDrawOverlaySettings(
+                config.AreaToastTranslationDisplayMode,
+                config.OverlayOnlyLanguage))
+        {
+            ImGui.Spacing();
+            ImGui.TextWrapped(
+                Resources.NativeReplacementModeIsActiveForThisToastTypeOverlayStyleControlsAreNotUsedInThisMode);
+            return changed;
+        }
+
+        changed |= DrawToastOverlaySettings(
+            ref config.AreaToastFontScale,
+            ref config.ImGuiAreaToastWindowWidthMult,
+            ref config.ImGuiAreaToastWindowPosCorrection,
+            ref config.OverlayAreaToastTextColor,
+            ref config.AreaToastBackgroundOpacity,
+            ref config.FontChangeTime);
+        return changed;
+    }
 
     private static bool DrawToastTypePage(
         Config config,

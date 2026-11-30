@@ -39,16 +39,6 @@ public static class QuestWindowsTab
             Resources.TranslateRecommendListToggle,
             ref config.TranslateRecommendList,
             ref config.RecommendListTranslationDisplayMode);
-        changed |= DrawQuestSurfaceSection(
-            config,
-            Resources.TranslateAreaMapToggle,
-            ref config.TranslateAreaMap,
-            ref config.AreaMapTranslationDisplayMode);
-        changed |= DrawQuestSurfaceSection(
-            config,
-            Resources.TranslateAethernetWindowToggle,
-            ref config.TranslateAethernetWindow,
-            ref config.AethernetWindowTranslationDisplayMode);
 
         if (changed)
         {

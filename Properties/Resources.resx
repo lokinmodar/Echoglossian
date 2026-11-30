@@ -775,6 +775,18 @@
   <data name="QuestWindowsTabTitle" xml:space="preserve">
     <value>Quest windows</value>
   </data>
+  <data name="MapsTabTitle" xml:space="preserve">
+    <value>Maps</value>
+  </data>
+  <data name="MapSettingsDescription" xml:space="preserve">
+    <value>Map-related windows and messages share the same sheet-backed MapText catalog and committed translation cache.</value>
+  </data>
+  <data name="MapAreaAndMiniMapDescription" xml:space="preserve">
+    <value>Controls both the Area Map and Mini Map.</value>
+  </data>
+  <data name="AreaToastRequiresToastTranslation" xml:space="preserve">
+    <value>Area Toast also requires general toast translation to be enabled.</value>
+  </data>
   <data name="TooltipTabTitle" xml:space="preserve">
     <value>Details &amp; hover</value>
   </data>

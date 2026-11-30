@@ -37895,6 +37895,30 @@
             <param name="displayMode">The configured display mode to edit.</param>
             <returns><c>true</c> when the combo selection changed.</returns>
         </member>
+        <member name="T:Echoglossian.PluginUI.Tabs.MapsTab">
+            <summary>
+                Renders settings for consumers backed by the shared MapText catalog.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.MapsTab.Draw(Echoglossian.Config)">
+            <summary>
+                Draws the map-domain settings tab.
+            </summary>
+            <param name="config">The current plugin configuration.</param>
+            <returns><c>true</c> when a setting changed.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.MapsTab.DrawMapSurfaceSection(Echoglossian.Config,System.String,System.String,System.Boolean@,Echoglossian.JournalTranslationDisplayMode@)">
+            <summary>
+                Draws one MapText-backed surface with its enable toggle and display
+                mode.
+            </summary>
+            <param name="config">The current plugin configuration.</param>
+            <param name="sectionLabel">The localized surface label.</param>
+            <param name="description">The optional localized description.</param>
+            <param name="enabled">The surface enable toggle.</param>
+            <param name="displayMode">The configured display mode.</param>
+            <returns><c>true</c> when a setting changed.</returns>
+        </member>
         <member name="T:Echoglossian.PluginUI.Tabs.MiscTab">
             <summary>
                 Renders the miscellaneous settings tab in the plugin configuration UI.
@@ -37925,6 +37949,14 @@
             </summary>
             <param name="routeState">The effective route state.</param>
             <returns>The localized UI label for the route state.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.DrawAreaToastSettings(Echoglossian.Config)">
+            <summary>
+                Draws the MapText-backed Area Toast settings in the canonical map
+                configuration tab.
+            </summary>
+            <param name="config">The active plugin configuration.</param>
+            <returns><c>true</c> when a setting changed.</returns>
         </member>
         <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.BuildToastPlacementBucketId(System.String)">
             <summary>
@@ -39796,6 +39828,26 @@
         <member name="P:Echoglossian.Properties.Resources.QuestWindowsTabTitle">
             <summary>
                 Pesquisa uma cadeia de caracteres localizada semelhante a Quest windows.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.MapsTabTitle">
+            <summary>
+                Pesquisa uma cadeia de caracteres localizada semelhante a Maps.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.MapSettingsDescription">
+            <summary>
+                Pesquisa uma cadeia de caracteres localizada semelhante a Map-related windows and messages share the same sheet-backed MapText catalog and committed translation cache.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.MapAreaAndMiniMapDescription">
+            <summary>
+                Pesquisa uma cadeia de caracteres localizada semelhante a Controls both the Area Map and Mini Map.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.AreaToastRequiresToastTranslation">
+            <summary>
+                Pesquisa uma cadeia de caracteres localizada semelhante a Area Toast also requires general toast translation to be enabled.
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.RecheckAssetsButtonText">
@@ -46650,6 +46702,19 @@
             <param name="minScale">The minimum scale reached at the maximum distance.</param>
             <returns>The resolved distance-aware presentation state.</returns>
         </member>
+        <member name="P:Echoglossian.UIOverlays.TranslationOverlay.OverlayRegistration.SyncWhenHidden">
+            <summary>
+            Gets whether synchronization may create displayable content while the
+            overlay is currently hidden.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.OverlayRegistration.ShouldSynchronizeBeforeDraw(System.Boolean)">
+            <summary>
+            Gets whether the current frame needs the registration-specific sync.
+            </summary>
+            <param name="isDisplayed">Whether content is already published.</param>
+            <returns><see langword="true" /> when synchronization is required.</returns>
+        </member>
         <member name="T:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics">
             <summary>
             Emits temporary, deduplicated diagnostics for texture-backed overlay render
@@ -46753,6 +46818,11 @@
         <member name="P:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.EmissionState.EmittedAtUtc">
             <summary>The time the signature was emitted.</summary>
         </member>
+        <member name="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.Display">
+            <summary>
+            Gets or sets whether the overlay currently owns displayable content.
+            </summary>
+        </member>
         <member name="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.RenderScale">
             <summary>
             Gets or sets the runtime scale multiplier used when rendering the overlay.
@@ -46801,6 +46871,17 @@
             <summary>
             Clears the runtime scale and alpha modifiers for the overlay presentation.
             </summary>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.TryReadDisplay(System.Boolean@)">
+            <summary>
+            Tries to read whether this overlay currently owns displayable content
+            without blocking the UI thread behind a concurrent publication.
+            </summary>
+            <param name="display">The captured display state.</param>
+            <returns>
+            <see langword="true" /> when the state was captured; otherwise,
+            <see langword="false" />.
+            </returns>
         </member>
         <member name="T:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlayBoundsCalculator">
             <summary>

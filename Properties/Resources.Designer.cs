@@ -3056,6 +3056,50 @@ namespace Echoglossian.Properties
                 return ResourceManager.GetString("QuestWindowsTabTitle", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Maps.
+        /// </summary>
+        public static string MapsTabTitle
+        {
+            get
+            {
+                return ResourceManager.GetString("MapsTabTitle", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Map-related windows and messages share the same sheet-backed MapText catalog and committed translation cache.
+        /// </summary>
+        public static string MapSettingsDescription
+        {
+            get
+            {
+                return ResourceManager.GetString("MapSettingsDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Controls both the Area Map and Mini Map.
+        /// </summary>
+        public static string MapAreaAndMiniMapDescription
+        {
+            get
+            {
+                return ResourceManager.GetString("MapAreaAndMiniMapDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Area Toast also requires general toast translation to be enabled.
+        /// </summary>
+        public static string AreaToastRequiresToastTranslation
+        {
+            get
+            {
+                return ResourceManager.GetString("AreaToastRequiresToastTranslation", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///     Pesquisa uma cadeia de caracteres localizada semelhante a Recheck assets.
