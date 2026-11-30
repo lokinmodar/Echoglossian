@@ -429,7 +429,9 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         this.ClearAnchoredOverlay(addon);
         if (!restoredStaleText)
         {
-            this.appliedLayoutSnapshots.Clear();
+            this.RestoreAppliedLayoutSnapshots(
+                addon,
+                restoreLayout: false);
             return false;
         }
 
@@ -1060,10 +1062,17 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
 
     /// <summary>
     ///     Restores cached native layout snapshots so one reused Tooltip addon
-    ///     does not accumulate stale dimensions across distinct payloads.
+    ///     does not accumulate plugin-owned state across distinct payloads.
     /// </summary>
     /// <param name="addon">The live addon.</param>
-    private void RestoreAppliedLayoutSnapshots(AtkUnitBase* addon)
+    /// <param name="restoreLayout">
+    ///     Whether dimensions and positions should be restored. When the game
+    ///     already repainted a fresh payload, only plugin-added reflow flags are
+    ///     released.
+    /// </param>
+    private void RestoreAppliedLayoutSnapshots(
+        AtkUnitBase* addon,
+        bool restoreLayout = true)
     {
         if (this.appliedLayoutSnapshots.Count == 0)
         {
@@ -1090,10 +1099,19 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
                 continue;
             }
 
-            NativeTextNodeLayoutHelper.RestoreLayoutSnapshot(
-                layoutSnapshot,
-                string.Empty,
-                restoreText: false);
+            if (restoreLayout)
+            {
+                NativeTextNodeLayoutHelper.RestoreLayoutSnapshot(
+                    layoutSnapshot,
+                    string.Empty,
+                    restoreText: false);
+            }
+            else
+            {
+                NativeTextNodeLayoutHelper.ReleaseTextReflowFlags(
+                    layoutSnapshot);
+            }
+
             restoredKeys.Add(textNodeKey);
         }
 

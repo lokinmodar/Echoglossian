@@ -19671,12 +19671,17 @@
                 visible text-node shape; otherwise <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.RestoreAppliedLayoutSnapshots(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.RestoreAppliedLayoutSnapshots(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Boolean)">
             <summary>
                 Restores cached native layout snapshots so one reused Tooltip addon
-                does not accumulate stale dimensions across distinct payloads.
+                does not accumulate plugin-owned state across distinct payloads.
             </summary>
             <param name="addon">The live addon.</param>
+            <param name="restoreLayout">
+                Whether dimensions and positions should be restored. When the game
+                already repainted a fresh payload, only plugin-added reflow flags are
+                released.
+            </param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.ClearAnchoredOverlay(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.String)">
             <summary>
@@ -32125,6 +32130,25 @@
             <param name="originalText">
                 The original text that should be written back into the text node.
             </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ReleaseTextReflowFlags(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot)">
+            <summary>
+                Releases only the wrapped-text flags added by this helper while
+                preserving reflow flags that were already owned by the native node
+                and unrelated flags on the reused node.
+            </summary>
+            <param name="snapshot">The layout snapshot captured before replacement.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveReleasedTextReflowFlags(FFXIVClientStructs.FFXIV.Component.GUI.TextFlags,FFXIVClientStructs.FFXIV.Component.GUI.TextFlags)">
+            <summary>
+                Resolves the native flags that remain after releasing the wrapped-text
+                flags introduced by this helper for one replacement.
+            </summary>
+            <param name="currentTextFlags">The flags on the reused live node.</param>
+            <param name="originalTextFlags">
+                The flags captured before the helper applied wrapped-text reflow.
+            </param>
+            <returns>The flags that remain owned by the game.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.TryResolveContainerNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*@,FFXIVClientStructs.FFXIV.Component.GUI.AtkNineGridNode*@)">
             <summary>

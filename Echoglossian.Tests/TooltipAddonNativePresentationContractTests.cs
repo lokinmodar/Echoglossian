@@ -160,6 +160,30 @@ public sealed class TooltipAddonNativePresentationContractTests
     }
 
     /// <summary>
+    ///     Ensures a repainted Tooltip releases plugin-added reflow flags
+    ///     without restoring stale dimensions over the fresh native layout.
+    /// </summary>
+    [Fact]
+    public void TooltipHandler_FreshPayload_ReleasesFlagsWithoutRestoringLayout()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot().FullName,
+            "NativeUI",
+            "AddonHandlers",
+            "Common",
+            "TooltipHandler.cs"));
+
+        Assert.Contains(
+            "restoreLayout: false",
+            source,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "NativeTextNodeLayoutHelper.ReleaseTextReflowFlags(",
+            source,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Ensures steady-state native Tooltip reapply does not restore the
     ///     cached layout snapshot before it determines whether the translated
     ///     text is already visible, otherwise the background collapses while the

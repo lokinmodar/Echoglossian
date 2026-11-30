@@ -16,6 +16,25 @@ namespace Echoglossian.Tests;
 public class NativeTextNodeLayoutHelperTests
 {
     /// <summary>
+    ///     Ensures releasing Tooltip reflow removes only flags introduced by
+    ///     the helper and preserves flags that were native before replacement.
+    /// </summary>
+    [Fact]
+    public void ResolveReleasedTextReflowFlags_RemovesOnlyHelperOwnedFlags()
+    {
+        var originalFlags = TextFlags.WordWrap;
+        var currentFlags = TextFlags.WordWrap |
+                           TextFlags.MultiLine |
+                           TextFlags.AutoAdjustNodeSize;
+
+        var resolved = NativeTextNodeLayoutHelper.ResolveReleasedTextReflowFlags(
+            currentFlags,
+            originalFlags);
+
+        Assert.Equal(TextFlags.WordWrap, resolved);
+    }
+
+    /// <summary>
     ///     Ensures compact measurement with a retained original layout baseline
     ///     returns to the same short height after a longer translation.
     /// </summary>

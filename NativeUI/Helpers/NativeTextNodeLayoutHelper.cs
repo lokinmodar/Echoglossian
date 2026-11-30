@@ -13,6 +13,11 @@ namespace Echoglossian.NativeUI.Helpers;
 /// </summary>
 internal static unsafe class NativeTextNodeLayoutHelper
 {
+  private const TextFlags WrappedTextReflowFlags =
+      TextFlags.WordWrap |
+      TextFlags.MultiLine |
+      TextFlags.AutoAdjustNodeSize;
+
   /// <summary>
   ///     Captures the current text-node and container sizing so a later native
   ///     replacement can grow the layout using inferred padding instead of fixed
@@ -191,9 +196,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
             : (ushort)0,
         allowWidthGrowth);
 
-    textNode->TextFlags |= TextFlags.WordWrap
-                           | TextFlags.MultiLine
-                           | TextFlags.AutoAdjustNodeSize;
+    textNode->TextFlags |= WrappedTextReflowFlags;
 
     if (resolvedWrapWidth > 0)
     {
@@ -567,6 +570,48 @@ internal static unsafe class NativeTextNodeLayoutHelper
         anchoredXNode->SetXShort(snapshot.AnchoredXOriginal);
       }
     }
+  }
+
+  /// <summary>
+  ///     Releases only the wrapped-text flags added by this helper while
+  ///     preserving reflow flags that were already owned by the native node
+  ///     and unrelated flags on the reused node.
+  /// </summary>
+  /// <param name="snapshot">The layout snapshot captured before replacement.</param>
+  public static void ReleaseTextReflowFlags(
+      NativeTextNodeLayoutSnapshot snapshot)
+  {
+    if (snapshot == null)
+    {
+      return;
+    }
+
+    var textNode = (AtkTextNode*)snapshot.TextNodeAddress;
+    if (textNode == null)
+    {
+      return;
+    }
+
+    textNode->TextFlags = ResolveReleasedTextReflowFlags(
+        textNode->TextFlags,
+        snapshot.TextNodeTextFlags);
+  }
+
+  /// <summary>
+  ///     Resolves the native flags that remain after releasing the wrapped-text
+  ///     flags introduced by this helper for one replacement.
+  /// </summary>
+  /// <param name="currentTextFlags">The flags on the reused live node.</param>
+  /// <param name="originalTextFlags">
+  ///     The flags captured before the helper applied wrapped-text reflow.
+  /// </param>
+  /// <returns>The flags that remain owned by the game.</returns>
+  public static TextFlags ResolveReleasedTextReflowFlags(
+      TextFlags currentTextFlags,
+      TextFlags originalTextFlags)
+  {
+    var addedTextFlags = WrappedTextReflowFlags & ~originalTextFlags;
+    return currentTextFlags & ~addedTextFlags;
   }
 
   /// <summary>
