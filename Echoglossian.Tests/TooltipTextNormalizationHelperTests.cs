@@ -51,4 +51,18 @@ public sealed class TooltipTextNormalizationHelperTests
 
         Assert.Equal("GritEnmity \u00e9 aumentado.", actual);
     }
+
+    /// <summary>
+    ///     Ensures exact transient wrap detection remains independent from
+    ///     semantic text equality so native layout can still be compacted.
+    /// </summary>
+    [Fact]
+    public void ContainsTransientLineBreakPayload_DetectsOnlyExactNativeWrapPayload()
+    {
+        Assert.True(TooltipTextNormalizationHelper
+            .ContainsTransientLineBreakPayload(
+                "Lv. 15 Key\u0002\u0010\u0001\u0003ward Bound"));
+        Assert.False(TooltipTextNormalizationHelper
+            .ContainsTransientLineBreakPayload("Lv. 15 Keyward Bound"));
+    }
 }

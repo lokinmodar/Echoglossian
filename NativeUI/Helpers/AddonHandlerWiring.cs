@@ -361,6 +361,7 @@ public partial class Echoglossian
                   TranslationService,
                   this.tooltipAddonOverlay,
                   this.tooltipAddonAnchoredOverlayRuntime,
+                  this.ResolveQuestTooltipTextCacheFirst,
                   this.FindTooltipText,
                   this.FindTooltipTextCandidates,
                   (row, publishIfCurrent) => this.InsertTooltipTextData(row, publishIfCurrent))));

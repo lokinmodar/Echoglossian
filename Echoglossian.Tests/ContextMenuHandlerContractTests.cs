@@ -11,6 +11,7 @@ using Dalamud.Plugin.Services;
 
 using Echoglossian.NativeUI.AddonHandlers.Common;
 using Echoglossian.NativeUI.AddonHandlers.MainMenu;
+using Echoglossian.NativeUI.Helpers;
 using Echoglossian.Translators;
 using Xunit;
 
@@ -144,7 +145,7 @@ public sealed class ContextMenuHandlerContractTests
     {
         DbFirstGameWindowAddonHandler handler = tooltip
             ? new TooltipHandler(
-                new Config(), null!, null!, null!, null!, static _ => null, static _ => [],
+                new Config(), null!, null!, null!, null!, static (_, _, _) => QuestTooltipTextResolution.NotQuestMarker, static _ => null, static _ => [],
                 static (_, _) => throw new InvalidOperationException("Admission checks must not write."))
             : new ContextMenuHandler(
                 new Config(), null!, null!, static _ => null,
@@ -195,7 +196,7 @@ public sealed class ContextMenuHandlerContractTests
             var calls = 0;
             DbFirstGameWindowAddonHandler handler = tooltip
                 ? new TooltipHandler(
-                    new Config(), null!, null!, null!, null!, static _ => null, static _ => [],
+                    new Config(), null!, null!, null!, null!, static (_, _, _) => QuestTooltipTextResolution.NotQuestMarker, static _ => null, static _ => [],
                     (_, _) =>
                     {
                         calls++;
@@ -244,7 +245,7 @@ public sealed class ContextMenuHandlerContractTests
             Func<Action, bool>? publishIfCurrent = null;
             DbFirstGameWindowAddonHandler handler = tooltip
                 ? new TooltipHandler(
-                    new Config(), null!, null!, null!, null!, static _ => null, static _ => [],
+                    new Config(), null!, null!, null!, null!, static (_, _, _) => QuestTooltipTextResolution.NotQuestMarker, static _ => null, static _ => [],
                     (_, guard) =>
                     {
                         publishIfCurrent = guard;

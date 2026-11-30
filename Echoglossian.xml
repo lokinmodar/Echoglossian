@@ -7207,7 +7207,36 @@
                 addon callback.
             </summary>
             <param name="questPlate">The managed QuestPlate lookup payload.</param>
+            <param name="sourceLanguage">The operation-captured source identity.</param>
             <returns>A committed cloned projection when present; otherwise null.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FindQuestPlateCacheFirst(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.SourceClientLanguage,System.Action)">
+            <summary>
+                Resolves a committed QuestPlate projection and optionally requests
+                one consumer refresh after an asynchronous cache publication.
+            </summary>
+            <param name="questPlate">The managed QuestPlate lookup payload.</param>
+            <param name="sourceLanguage">The operation-captured source identity.</param>
+            <param name="onCompleted">
+                The consumer refresh action to run on the framework thread after a
+                current-generation row is published.
+            </param>
+            <returns>A committed cloned projection when present; otherwise null.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ResolveQuestTooltipTextCacheFirst(System.String,Echoglossian.SourceClientLanguage,System.Action)">
+            <summary>
+                Resolves a level-prefixed map-marker Tooltip through the canonical
+                QuestPlate cache and shared asynchronous persistence reader.
+            </summary>
+            <param name="sourceText">The game-owned Tooltip text.</param>
+            <param name="sourceLanguage">The operation-captured source language.</param>
+            <param name="onCompleted">
+                The refresh action to request after current-generation cache
+                publication, if the consumer needs one.
+            </param>
+            <returns>
+                The recognized marker state and its committed translation when ready.
+            </returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.OnEgloQuestProbeCommand(System.String,System.String)">
             <summary>
@@ -19437,7 +19466,7 @@
                 Handles DB-first translation for the Tooltip addon.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.HoverTooltipManager,Echoglossian.Translators.TranslationService,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay,Echoglossian.NativeUI.Helpers.TooltipAddonAnchoredOverlayRuntime,System.Func{Echoglossian.EFCoreSqlite.Models.TooltipText,Echoglossian.EFCoreSqlite.Models.TooltipText},System.Func{Echoglossian.EFCoreSqlite.Models.TooltipText,System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.TooltipText}},System.Func{Echoglossian.EFCoreSqlite.Models.TooltipText,System.Func{System.Action,System.Boolean},System.Threading.Tasks.Task{System.String}})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.HoverTooltipManager,Echoglossian.Translators.TranslationService,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay,Echoglossian.NativeUI.Helpers.TooltipAddonAnchoredOverlayRuntime,System.Func{System.String,Echoglossian.SourceClientLanguage,System.Action,Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution},System.Func{Echoglossian.EFCoreSqlite.Models.TooltipText,Echoglossian.EFCoreSqlite.Models.TooltipText},System.Func{Echoglossian.EFCoreSqlite.Models.TooltipText,System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.TooltipText}},System.Func{Echoglossian.EFCoreSqlite.Models.TooltipText,System.Func{System.Action,System.Boolean},System.Threading.Tasks.Task{System.String}})">
             <summary>
                 Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler" />
                 class.
@@ -19450,6 +19479,10 @@
             </param>
             <param name="tooltipAddonAnchoredOverlayRuntime">
                 The Tooltip addon anchored overlay state runtime.
+            </param>
+            <param name="resolveQuestTooltipText">
+                Resolves map-marker quest titles through the canonical QuestPlate
+                cache-first path.
             </param>
             <param name="findTooltipText">Resolves a persisted Tooltip payload.</param>
             <param name="findTooltipTextCandidates">
@@ -19505,11 +19538,37 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.ShouldPersistNewGameWindowPayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
             <inheritdoc />
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.ShouldPersistNewGameWindowPayload(Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <inheritdoc />
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.PersistDedicatedPayloadAsync(Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.Func{System.Action,System.Boolean})">
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.TryApplyCustomTextNodePayload(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
             <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.TryResolveQuestTooltipPayload(Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.Boolean,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@,System.Boolean@)">
+            <summary>
+                Resolves a single-node quest-marker Tooltip without consulting or
+                populating the generic TooltipText translation store.
+            </summary>
+            <param name="sourceLanguage">The operation-captured source language.</param>
+            <param name="originalPayload">The original Tooltip payload.</param>
+            <param name="requestRefreshWhenReady">
+                Whether an asynchronous cache publication should request one fresh
+                pre-draw resolution pass.
+            </param>
+            <param name="translatedPayload">
+                Receives the canonical QuestPlate-backed translation when ready.
+            </param>
+            <param name="isQuestMarker">
+                Receives whether this payload is a confirmed quest marker even when
+                its asynchronous cache lookup is still pending.
+            </param>
+            <returns>
+                <see langword="true" /> when a committed translated payload is
+                ready; otherwise <see langword="false" />.
+            </returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.TryRegisterCustomHoverTooltips(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.JournalTranslationDisplayMode)">
             <inheritdoc />
@@ -32915,6 +32974,117 @@
         <member name="P:Echoglossian.NativeUI.Helpers.QuestPlateRuntimeResult.Projection">
             <summary>The immutable projection when found.</summary>
         </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.QuestTooltipTextHelper">
+            <summary>
+                Identifies quest-marker Tooltip text without treating its level prefix
+                as part of the canonical quest title.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.QuestTooltipTextHelper.TryResolveMarker(System.String,System.Func{System.String,System.String},Echoglossian.NativeUI.Helpers.QuestTooltipMarker@)">
+            <summary>
+                Tries to split one normalized Tooltip string into its visual level
+                prefix and a quest title confirmed by the active Lumina quest sheet.
+            </summary>
+            <param name="sourceText">The game-owned Tooltip text.</param>
+            <param name="resolveQuestId">
+                Resolves one candidate canonical quest title to its sheet row id.
+            </param>
+            <param name="marker">Receives the resolved marker identity.</param>
+            <returns>
+                <see langword="true" /> when the text is a level-prefixed quest
+                marker; otherwise <see langword="false" />.
+            </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.QuestTooltipTextHelper.IsLevelPrefix(System.String)">
+            <summary>
+                Checks the compact label-plus-number shape used by native quest
+                marker level prefixes without hard-coding one client language.
+            </summary>
+            <param name="prefix">The candidate prefix.</param>
+            <returns><see langword="true" /> when the prefix has the expected shape.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.QuestTooltipTextHelper.BuildTranslatedText(Echoglossian.NativeUI.Helpers.QuestTooltipMarker,System.String)">
+            <summary>
+                Rebuilds the visible Tooltip text with its game-owned level prefix
+                and the committed canonical quest-title translation.
+            </summary>
+            <param name="marker">The resolved marker identity.</param>
+            <param name="translatedQuestName">The committed translated quest title.</param>
+            <returns>The presentation text for the native Tooltip node.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.QuestTooltipMarker">
+            <summary>
+                Describes one quest marker resolved from native Tooltip presentation.
+            </summary>
+            <param name="LevelPrefix">The game-owned visual level prefix.</param>
+            <param name="QuestName">The canonical source quest title.</param>
+            <param name="QuestId">The canonical Lumina quest row id.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.QuestTooltipMarker.#ctor(System.String,System.String,System.String)">
+            <summary>
+                Describes one quest marker resolved from native Tooltip presentation.
+            </summary>
+            <param name="LevelPrefix">The game-owned visual level prefix.</param>
+            <param name="QuestName">The canonical source quest title.</param>
+            <param name="QuestId">The canonical Lumina quest row id.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipMarker.LevelPrefix">
+            <summary>The game-owned visual level prefix.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipMarker.QuestName">
+            <summary>The canonical source quest title.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipMarker.QuestId">
+            <summary>The canonical Lumina quest row id.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution">
+            <summary>
+                Represents cache-first canonical quest-title resolution for one Tooltip
+                text value.
+            </summary>
+            <param name="IsQuestMarker">
+                Whether the source was confirmed as a level-prefixed quest marker.
+            </param>
+            <param name="TranslatedText">
+                The rebuilt translated text when a committed QuestPlate projection is
+                ready; otherwise <see langword="null" />.
+            </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.#ctor(System.Boolean,System.String)">
+            <summary>
+                Represents cache-first canonical quest-title resolution for one Tooltip
+                text value.
+            </summary>
+            <param name="IsQuestMarker">
+                Whether the source was confirmed as a level-prefixed quest marker.
+            </param>
+            <param name="TranslatedText">
+                The rebuilt translated text when a committed QuestPlate projection is
+                ready; otherwise <see langword="null" />.
+            </param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.IsQuestMarker">
+            <summary>
+                Whether the source was confirmed as a level-prefixed quest marker.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.TranslatedText">
+            <summary>
+                The rebuilt translated text when a committed QuestPlate projection is
+                ready; otherwise <see langword="null" />.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.NotQuestMarker">
+            <summary>Gets a result for text that is not a quest marker.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.Pending">
+            <summary>Gets a result for a recognized marker awaiting its committed row.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.Resolved(System.String)">
+            <summary>Creates a resolved canonical quest-marker result.</summary>
+            <param name="translatedText">The translated presentation text.</param>
+            <returns>The resolved result.</returns>
+        </member>
         <member name="T:Echoglossian.NativeUI.Helpers.QueuedTranslationAdmission">
             <summary>Describes the atomic result of attempting broker admission.</summary>
         </member>
@@ -33276,6 +33446,29 @@
                 matches.
             </returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.ReadableSeStringPayloadHelper.ResolvePreferredMatchingTooltipPayload(System.Byte[],System.Byte[],System.String)">
+            <summary>
+                Resolves a matching Tooltip payload after ignoring only its exact
+                transient native wrap payloads during readable-text comparison.
+            </summary>
+            <param name="originalPayload">The original structured payload bytes.</param>
+            <param name="currentPayload">The current live payload bytes.</param>
+            <param name="expectedText">The expected normalized Tooltip text.</param>
+            <returns>The preferred original rich payload, or <see langword="null" />.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.ReadableSeStringPayloadHelper.ResolvePreferredMatchingPayloadCore(System.Byte[],System.Byte[],System.String,System.Boolean)">
+            <summary>
+                Resolves the preferred raw payload while optionally filtering
+                transient Tooltip wraps only for match scoring.
+            </summary>
+            <param name="originalPayload">The original structured payload bytes.</param>
+            <param name="currentPayload">The current live payload bytes.</param>
+            <param name="expectedText">The expected readable text.</param>
+            <param name="removeTransientLineBreakPayloads">
+                Whether exact Tooltip wrap payloads should be ignored for matching.
+            </param>
+            <returns>The preferred unmodified payload bytes.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.Helpers.ReadableSeStringPayloadHelper.TryCaptureMatchingPayload(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
             <summary>
                 Captures the current original payload bytes from one live text node
@@ -33285,6 +33478,27 @@
             <param name="textNode">The live text node.</param>
             <param name="expectedText">The expected readable source text.</param>
             <returns>The captured payload bytes, if they still match.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.ReadableSeStringPayloadHelper.TryCaptureMatchingTooltipPayload(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>
+                Captures a matching Tooltip payload while ignoring exact transient
+                native wrap payloads during readable-text comparison.
+            </summary>
+            <param name="textNode">The live Tooltip text node.</param>
+            <param name="expectedText">The normalized expected Tooltip text.</param>
+            <returns>The matching unmodified rich payload bytes, if available.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.ReadableSeStringPayloadHelper.TryCaptureMatchingPayloadCore(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String,System.Boolean)">
+            <summary>
+                Captures the preferred live payload with optional Tooltip wrap
+                filtering limited to match scoring.
+            </summary>
+            <param name="textNode">The live text node.</param>
+            <param name="expectedText">The expected readable source text.</param>
+            <param name="removeTransientLineBreakPayloads">
+                Whether exact Tooltip wrap payloads should be ignored for matching.
+            </param>
+            <returns>The matching unmodified payload bytes, if available.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.ReadableSeStringPayloadHelper.ProjectReadablePayloadBytes(System.Byte[],System.String,System.String)">
             <summary>
@@ -33299,6 +33513,52 @@
                 The projected payload bytes when payload reuse succeeds; otherwise,
                 <see langword="null" />.
             </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.ReadableSeStringPayloadHelper.ProjectTooltipReadablePayloadBytes(System.Byte[],System.String,System.String)">
+            <summary>
+                Projects translated Tooltip text while removing the native
+                transient wrap payloads that otherwise force a stale multiline
+                layout after the visible text becomes one line.
+            </summary>
+            <param name="originalPayload">The captured original SeString bytes.</param>
+            <param name="originalText">The expected readable original text.</param>
+            <param name="translatedText">The translated readable text.</param>
+            <returns>
+                The projected Tooltip payload bytes when payload reuse succeeds;
+                otherwise <see langword="null" />.
+            </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.ReadableSeStringPayloadHelper.ProjectReadablePayloadBytesCore(System.Byte[],System.String,System.String,System.Boolean)">
+            <summary>
+                Projects readable replacement text onto one matching rich payload.
+            </summary>
+            <param name="originalPayload">The captured original SeString bytes.</param>
+            <param name="originalText">The expected readable original text.</param>
+            <param name="translatedText">The translated readable text.</param>
+            <param name="removeTransientLineBreakPayloads">
+                Whether native Tooltip wrap payloads should be removed first.
+            </param>
+            <returns>The projected rich payload bytes, or <see langword="null" />.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.ReadableSeStringPayloadHelper.RemovePayloadSequence(System.Byte[],System.Byte[])">
+            <summary>
+                Removes every exact occurrence of one encoded SeString payload
+                without altering surrounding rich formatting bytes.
+            </summary>
+            <param name="payload">The encoded SeString payload.</param>
+            <param name="sequence">The exact encoded sequence to remove.</param>
+            <returns>The original or filtered payload bytes.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.ReadableSeStringPayloadHelper.PreparePayloadForMatch(System.Byte[],System.Boolean)">
+            <summary>
+                Prepares one payload for readable match scoring while preserving the
+                raw candidate that will be returned to the caller.
+            </summary>
+            <param name="payload">The raw candidate payload.</param>
+            <param name="removeTransientLineBreakPayloads">
+                Whether exact Tooltip wrap payloads should be removed.
+            </param>
+            <returns>The payload bytes to score, or <see langword="null" />.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.ReadableSeStringPayloadHelper.PayloadMatches(System.String,System.String)">
             <summary>
@@ -34191,6 +34451,17 @@
                 Normalizes Tooltip addon text so capture and native-state comparisons
                 operate on semantic text instead of wrapped SeString payload noise.
             </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipTextNormalizationHelper.ContainsTransientLineBreakPayload(System.String)">
+            <summary>
+                Gets whether one live Tooltip string still carries the native
+                transient wrap payload that must be removed before compact reflow.
+            </summary>
+            <param name="text">The live native Tooltip text.</param>
+            <returns>
+                <see langword="true" /> when the exact wrap payload is present;
+                otherwise <see langword="false" />.
+            </returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.TooltipTextNormalizationHelper.NormalizeForCapture(System.String)">
             <summary>

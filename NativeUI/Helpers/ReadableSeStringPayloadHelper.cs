@@ -20,6 +20,9 @@ namespace Echoglossian.NativeUI.Helpers;
 /// </summary>
 internal static class ReadableSeStringPayloadHelper
 {
+    private static readonly byte[] RawSeStringLineBreakPayload =
+        [0x02, 0x10, 0x01, 0x03];
+
     /// <summary>
     ///     Reads the best readable text representation available from one live
     ///     native text node without mutating it.
@@ -173,11 +176,59 @@ internal static class ReadableSeStringPayloadHelper
         byte[]? currentPayload,
         string expectedText)
     {
-        var originalMatchScore = GetPayloadMatchScore(
+        return ResolvePreferredMatchingPayloadCore(
             originalPayload,
+            currentPayload,
+            expectedText,
+            removeTransientLineBreakPayloads: false);
+    }
+
+    /// <summary>
+    ///     Resolves a matching Tooltip payload after ignoring only its exact
+    ///     transient native wrap payloads during readable-text comparison.
+    /// </summary>
+    /// <param name="originalPayload">The original structured payload bytes.</param>
+    /// <param name="currentPayload">The current live payload bytes.</param>
+    /// <param name="expectedText">The expected normalized Tooltip text.</param>
+    /// <returns>The preferred original rich payload, or <see langword="null" />.</returns>
+    public static byte[]? ResolvePreferredMatchingTooltipPayload(
+        byte[]? originalPayload,
+        byte[]? currentPayload,
+        string expectedText)
+    {
+        return ResolvePreferredMatchingPayloadCore(
+            originalPayload,
+            currentPayload,
+            expectedText,
+            removeTransientLineBreakPayloads: true);
+    }
+
+    /// <summary>
+    ///     Resolves the preferred raw payload while optionally filtering
+    ///     transient Tooltip wraps only for match scoring.
+    /// </summary>
+    /// <param name="originalPayload">The original structured payload bytes.</param>
+    /// <param name="currentPayload">The current live payload bytes.</param>
+    /// <param name="expectedText">The expected readable text.</param>
+    /// <param name="removeTransientLineBreakPayloads">
+    ///     Whether exact Tooltip wrap payloads should be ignored for matching.
+    /// </param>
+    /// <returns>The preferred unmodified payload bytes.</returns>
+    private static byte[]? ResolvePreferredMatchingPayloadCore(
+        byte[]? originalPayload,
+        byte[]? currentPayload,
+        string expectedText,
+        bool removeTransientLineBreakPayloads)
+    {
+        var originalMatchScore = GetPayloadMatchScore(
+            PreparePayloadForMatch(
+                originalPayload,
+                removeTransientLineBreakPayloads),
             expectedText);
         var currentMatchScore = GetPayloadMatchScore(
-            currentPayload,
+            PreparePayloadForMatch(
+                currentPayload,
+                removeTransientLineBreakPayloads),
             expectedText);
         if (currentMatchScore > originalMatchScore)
         {
@@ -206,6 +257,44 @@ internal static class ReadableSeStringPayloadHelper
         AtkTextNode* textNode,
         string expectedText)
     {
+        return TryCaptureMatchingPayloadCore(
+            textNode,
+            expectedText,
+            removeTransientLineBreakPayloads: false);
+    }
+
+    /// <summary>
+    ///     Captures a matching Tooltip payload while ignoring exact transient
+    ///     native wrap payloads during readable-text comparison.
+    /// </summary>
+    /// <param name="textNode">The live Tooltip text node.</param>
+    /// <param name="expectedText">The normalized expected Tooltip text.</param>
+    /// <returns>The matching unmodified rich payload bytes, if available.</returns>
+    public static unsafe byte[]? TryCaptureMatchingTooltipPayload(
+        AtkTextNode* textNode,
+        string expectedText)
+    {
+        return TryCaptureMatchingPayloadCore(
+            textNode,
+            expectedText,
+            removeTransientLineBreakPayloads: true);
+    }
+
+    /// <summary>
+    ///     Captures the preferred live payload with optional Tooltip wrap
+    ///     filtering limited to match scoring.
+    /// </summary>
+    /// <param name="textNode">The live text node.</param>
+    /// <param name="expectedText">The expected readable source text.</param>
+    /// <param name="removeTransientLineBreakPayloads">
+    ///     Whether exact Tooltip wrap payloads should be ignored for matching.
+    /// </param>
+    /// <returns>The matching unmodified payload bytes, if available.</returns>
+    private static unsafe byte[]? TryCaptureMatchingPayloadCore(
+        AtkTextNode* textNode,
+        string expectedText,
+        bool removeTransientLineBreakPayloads)
+    {
         if (textNode == null || string.IsNullOrWhiteSpace(expectedText))
         {
             return null;
@@ -228,10 +317,11 @@ internal static class ReadableSeStringPayloadHelper
                 currentPayload = null;
             }
 
-            return ResolvePreferredMatchingPayload(
+            return ResolvePreferredMatchingPayloadCore(
                 originalPayload,
                 currentPayload,
-                expectedText);
+                expectedText,
+                removeTransientLineBreakPayloads);
         }
         catch
         {
@@ -256,7 +346,64 @@ internal static class ReadableSeStringPayloadHelper
         string originalText,
         string translatedText)
     {
-        var retainedPayload = RetainMatchingPayload(originalPayload, originalText);
+        return ProjectReadablePayloadBytesCore(
+            originalPayload,
+            originalText,
+            translatedText,
+            removeTransientLineBreakPayloads: false);
+    }
+
+    /// <summary>
+    ///     Projects translated Tooltip text while removing the native
+    ///     transient wrap payloads that otherwise force a stale multiline
+    ///     layout after the visible text becomes one line.
+    /// </summary>
+    /// <param name="originalPayload">The captured original SeString bytes.</param>
+    /// <param name="originalText">The expected readable original text.</param>
+    /// <param name="translatedText">The translated readable text.</param>
+    /// <returns>
+    ///     The projected Tooltip payload bytes when payload reuse succeeds;
+    ///     otherwise <see langword="null" />.
+    /// </returns>
+    public static byte[]? ProjectTooltipReadablePayloadBytes(
+        byte[]? originalPayload,
+        string originalText,
+        string translatedText)
+    {
+        return ProjectReadablePayloadBytesCore(
+            originalPayload,
+            originalText,
+            translatedText,
+            removeTransientLineBreakPayloads: true);
+    }
+
+    /// <summary>
+    ///     Projects readable replacement text onto one matching rich payload.
+    /// </summary>
+    /// <param name="originalPayload">The captured original SeString bytes.</param>
+    /// <param name="originalText">The expected readable original text.</param>
+    /// <param name="translatedText">The translated readable text.</param>
+    /// <param name="removeTransientLineBreakPayloads">
+    ///     Whether native Tooltip wrap payloads should be removed first.
+    /// </param>
+    /// <returns>The projected rich payload bytes, or <see langword="null" />.</returns>
+    private static byte[]? ProjectReadablePayloadBytesCore(
+        byte[]? originalPayload,
+        string originalText,
+        string translatedText,
+        bool removeTransientLineBreakPayloads)
+    {
+        var payloadForProjection = originalPayload;
+        if (removeTransientLineBreakPayloads && payloadForProjection != null)
+        {
+            payloadForProjection = RemovePayloadSequence(
+                payloadForProjection,
+                RawSeStringLineBreakPayload);
+        }
+
+        var retainedPayload = RetainMatchingPayload(
+            payloadForProjection,
+            originalText);
         if (retainedPayload == null ||
             string.IsNullOrWhiteSpace(translatedText))
         {
@@ -288,6 +435,65 @@ internal static class ReadableSeStringPayloadHelper
         {
             return null;
         }
+    }
+
+    /// <summary>
+    ///     Removes every exact occurrence of one encoded SeString payload
+    ///     without altering surrounding rich formatting bytes.
+    /// </summary>
+    /// <param name="payload">The encoded SeString payload.</param>
+    /// <param name="sequence">The exact encoded sequence to remove.</param>
+    /// <returns>The original or filtered payload bytes.</returns>
+    private static byte[] RemovePayloadSequence(
+        byte[] payload,
+        byte[] sequence)
+    {
+        if (payload.Length < sequence.Length || sequence.Length == 0)
+        {
+            return payload;
+        }
+
+        var firstMatch = payload.AsSpan().IndexOf(sequence);
+        if (firstMatch < 0)
+        {
+            return payload;
+        }
+
+        var filtered = new List<byte>(payload.Length - sequence.Length);
+        var offset = 0;
+        while (offset < payload.Length)
+        {
+            var relativeMatch = payload.AsSpan(offset).IndexOf(sequence);
+            if (relativeMatch < 0)
+            {
+                filtered.AddRange(payload.AsSpan(offset).ToArray());
+                break;
+            }
+
+            var absoluteMatch = offset + relativeMatch;
+            filtered.AddRange(payload.AsSpan(offset, absoluteMatch - offset).ToArray());
+            offset = absoluteMatch + sequence.Length;
+        }
+
+        return filtered.ToArray();
+    }
+
+    /// <summary>
+    ///     Prepares one payload for readable match scoring while preserving the
+    ///     raw candidate that will be returned to the caller.
+    /// </summary>
+    /// <param name="payload">The raw candidate payload.</param>
+    /// <param name="removeTransientLineBreakPayloads">
+    ///     Whether exact Tooltip wrap payloads should be removed.
+    /// </param>
+    /// <returns>The payload bytes to score, or <see langword="null" />.</returns>
+    private static byte[]? PreparePayloadForMatch(
+        byte[]? payload,
+        bool removeTransientLineBreakPayloads)
+    {
+        return removeTransientLineBreakPayloads && payload != null
+            ? RemovePayloadSequence(payload, RawSeStringLineBreakPayload)
+            : payload;
     }
 
     /// <summary>

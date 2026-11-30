@@ -25,6 +25,8 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     private readonly Dictionary<string, NativeTextNodeLayoutSnapshot>
         appliedLayoutSnapshots = new(StringComparer.Ordinal);
     private readonly List<string> pendingCapturedTexts = [];
+    private readonly Func<string, SourceClientLanguage, Action?, QuestTooltipTextResolution>
+        resolveQuestTooltipText;
     private readonly Func<TooltipText, TooltipText?> findTooltipText;
     private readonly Func<TooltipText, IReadOnlyList<TooltipText>>
         findTooltipTextCandidates;
@@ -47,6 +49,10 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     /// <param name="tooltipAddonAnchoredOverlayRuntime">
     ///     The Tooltip addon anchored overlay state runtime.
     /// </param>
+    /// <param name="resolveQuestTooltipText">
+    ///     Resolves map-marker quest titles through the canonical QuestPlate
+    ///     cache-first path.
+    /// </param>
     /// <param name="findTooltipText">Resolves a persisted Tooltip payload.</param>
     /// <param name="findTooltipTextCandidates">
     ///     Resolves candidate Tooltip payloads for canonical original
@@ -61,6 +67,8 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         TranslationService translationService,
         TranslationOverlay tooltipAddonOverlay,
         TooltipAddonAnchoredOverlayRuntime tooltipAddonAnchoredOverlayRuntime,
+        Func<string, SourceClientLanguage, Action?, QuestTooltipTextResolution>
+            resolveQuestTooltipText,
         Func<TooltipText, TooltipText?> findTooltipText,
         Func<TooltipText, IReadOnlyList<TooltipText>> findTooltipTextCandidates,
         Func<TooltipText, Func<Action, bool>, Task<string>> insertTooltipTextAsync)
@@ -78,6 +86,7 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         this.tooltipAddonOverlay = tooltipAddonOverlay;
         this.tooltipAddonAnchoredOverlayRuntime =
             tooltipAddonAnchoredOverlayRuntime;
+        this.resolveQuestTooltipText = resolveQuestTooltipText;
         this.findTooltipText = findTooltipText;
         this.findTooltipTextCandidates = findTooltipTextCandidates;
         this.insertTooltipTextAsync = insertTooltipTextAsync;
@@ -245,6 +254,21 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         out DbFirstGameWindowPayload translatedPayload)
     {
         translatedPayload = DbFirstGameWindowPayload.Empty;
+        if (this.TryResolveQuestTooltipPayload(
+                sourceLanguage,
+                originalPayload,
+                requestRefreshWhenReady: true,
+                out translatedPayload,
+                out var isQuestMarker))
+        {
+            return true;
+        }
+
+        if (isQuestMarker)
+        {
+            return false;
+        }
+
         var scope = new TranslationReuseScope(
             sourceLanguage.PersistenceCode,
             RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(
@@ -347,6 +371,17 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         DbFirstGameWindowPayload originalPayload,
         bool retryCoolingDown)
     {
+        _ = this.TryResolveQuestTooltipPayload(
+            sourceLanguage,
+            originalPayload,
+            requestRefreshWhenReady: false,
+            out _,
+            out var isQuestMarker);
+        if (isQuestMarker)
+        {
+            return false;
+        }
+
         if (retryCoolingDown)
         {
             return false;
@@ -405,6 +440,24 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     }
 
     /// <inheritdoc />
+    private protected override bool ShouldPersistNewGameWindowPayload(
+        SourceClientLanguage sourceLanguage,
+        DbFirstGameWindowPayload originalPayload,
+        DbFirstGameWindowPayload translatedPayload)
+    {
+        _ = this.TryResolveQuestTooltipPayload(
+            sourceLanguage,
+            originalPayload,
+            requestRefreshWhenReady: false,
+            out _,
+            out var isQuestMarker);
+        return !isQuestMarker &&
+               this.ShouldPersistNewGameWindowPayload(
+                   originalPayload,
+                   translatedPayload);
+    }
+
+    /// <inheritdoc />
     private protected override Task<bool>? PersistDedicatedPayloadAsync(
         TranslationReuseScope scope,
         DbFirstGameWindowPayload originalPayload,
@@ -450,22 +503,26 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             }
 
             var currentText = this.ReadTextNode(textNode);
-            if (string.Equals(
+            var currentTextMatchesTarget = string.Equals(
                     NativeTextComparisonNormalizationHelper.NormalizeForComparison(
                         currentText),
                     NativeTextComparisonNormalizationHelper.NormalizeForComparison(
                         targetText),
-                    StringComparison.Ordinal))
+                    StringComparison.Ordinal);
+            var requiresTransientWrapCleanup =
+                TooltipTextNormalizationHelper
+                    .ContainsTransientLineBreakPayload(currentText);
+            if (currentTextMatchesTarget && !requiresTransientWrapCleanup)
             {
                 continue;
             }
 
             var sourceTextPayload =
-                ReadableSeStringPayloadHelper.TryCaptureMatchingPayload(
+                ReadableSeStringPayloadHelper.TryCaptureMatchingTooltipPayload(
                     textNode,
                     sourceText);
             var replacementPayload =
-                ReadableSeStringPayloadHelper.ProjectReadablePayloadBytes(
+                ReadableSeStringPayloadHelper.ProjectTooltipReadablePayloadBytes(
                     sourceTextPayload,
                     sourceText,
                     targetText);
@@ -490,6 +547,63 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             }
         }
 
+        return true;
+    }
+
+    /// <summary>
+    ///     Resolves a single-node quest-marker Tooltip without consulting or
+    ///     populating the generic TooltipText translation store.
+    /// </summary>
+    /// <param name="sourceLanguage">The operation-captured source language.</param>
+    /// <param name="originalPayload">The original Tooltip payload.</param>
+    /// <param name="requestRefreshWhenReady">
+    ///     Whether an asynchronous cache publication should request one fresh
+    ///     pre-draw resolution pass.
+    /// </param>
+    /// <param name="translatedPayload">
+    ///     Receives the canonical QuestPlate-backed translation when ready.
+    /// </param>
+    /// <param name="isQuestMarker">
+    ///     Receives whether this payload is a confirmed quest marker even when
+    ///     its asynchronous cache lookup is still pending.
+    /// </param>
+    /// <returns>
+    ///     <see langword="true" /> when a committed translated payload is
+    ///     ready; otherwise <see langword="false" />.
+    /// </returns>
+    private bool TryResolveQuestTooltipPayload(
+        SourceClientLanguage sourceLanguage,
+        DbFirstGameWindowPayload originalPayload,
+        bool requestRefreshWhenReady,
+        out DbFirstGameWindowPayload translatedPayload,
+        out bool isQuestMarker)
+    {
+        translatedPayload = DbFirstGameWindowPayload.Empty;
+        isQuestMarker = false;
+        if (originalPayload.TextNodes.Count != 1)
+        {
+            return false;
+        }
+
+        var sourceNode = originalPayload.TextNodes.Single();
+        var resolution = this.resolveQuestTooltipText(
+            sourceNode.Value,
+            sourceLanguage,
+            requestRefreshWhenReady ? this.RequestPreDrawRefresh : null);
+        isQuestMarker = resolution.IsQuestMarker;
+        if (!isQuestMarker ||
+            string.IsNullOrWhiteSpace(resolution.TranslatedText))
+        {
+            return false;
+        }
+
+        translatedPayload = new DbFirstGameWindowPayload(
+            originalPayload.AtkValues,
+            originalPayload.StringArrayValues,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [sourceNode.Key] = resolution.TranslatedText,
+            });
         return true;
     }
 

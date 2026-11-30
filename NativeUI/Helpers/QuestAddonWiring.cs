@@ -113,10 +113,33 @@ public partial class Echoglossian
   ///     addon callback.
   /// </summary>
   /// <param name="questPlate">The managed QuestPlate lookup payload.</param>
+  /// <param name="sourceLanguage">The operation-captured source identity.</param>
   /// <returns>A committed cloned projection when present; otherwise null.</returns>
   private QuestPlate? FindQuestPlateCacheFirst(
       QuestPlate questPlate,
       SourceClientLanguage sourceLanguage)
+  {
+    return this.FindQuestPlateCacheFirst(
+        questPlate,
+        sourceLanguage,
+        onCompleted: null);
+  }
+
+  /// <summary>
+  ///     Resolves a committed QuestPlate projection and optionally requests
+  ///     one consumer refresh after an asynchronous cache publication.
+  /// </summary>
+  /// <param name="questPlate">The managed QuestPlate lookup payload.</param>
+  /// <param name="sourceLanguage">The operation-captured source identity.</param>
+  /// <param name="onCompleted">
+  ///     The consumer refresh action to run on the framework thread after a
+  ///     current-generation row is published.
+  /// </param>
+  /// <returns>A committed cloned projection when present; otherwise null.</returns>
+  private QuestPlate? FindQuestPlateCacheFirst(
+      QuestPlate questPlate,
+      SourceClientLanguage sourceLanguage,
+      Action? onCompleted)
   {
     ArgumentNullException.ThrowIfNull(questPlate);
     var targetLanguage = RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(
@@ -143,13 +166,97 @@ public partial class Echoglossian
       return null;
     }
 
+    var operationGeneration = this.questPlateRuntimeCache.Generation;
     _ = writer.TryFind(
         questPlate,
         scope,
         PersistencePriority.Interactive,
-        out _);
+        out var completion);
+    if (onCompleted is not null)
+    {
+      _ = completion.ContinueWith(
+          task =>
+          {
+            if (task.Status != TaskStatus.RanToCompletion ||
+                task.Result.Value is null ||
+                operationGeneration != this.questPlateRuntimeCache.Generation ||
+                !ReferenceEquals(activeInstance, this))
+            {
+              return;
+            }
+
+            _ = FrameworkInterface.RunOnFrameworkThread(() =>
+            {
+              if (operationGeneration == this.questPlateRuntimeCache.Generation &&
+                  ReferenceEquals(activeInstance, this))
+              {
+                onCompleted();
+              }
+            });
+          },
+          TaskScheduler.Default);
+    }
+
     return this.questPlateRuntimeCache.TryGet(questPlate, scope, out cached)
         ? cached
         : null;
+  }
+
+  /// <summary>
+  ///     Resolves a level-prefixed map-marker Tooltip through the canonical
+  ///     QuestPlate cache and shared asynchronous persistence reader.
+  /// </summary>
+  /// <param name="sourceText">The game-owned Tooltip text.</param>
+  /// <param name="sourceLanguage">The operation-captured source language.</param>
+  /// <param name="onCompleted">
+  ///     The refresh action to request after current-generation cache
+  ///     publication, if the consumer needs one.
+  /// </param>
+  /// <returns>
+  ///     The recognized marker state and its committed translation when ready.
+  /// </returns>
+  private QuestTooltipTextResolution ResolveQuestTooltipTextCacheFirst(
+      string sourceText,
+      SourceClientLanguage sourceLanguage,
+      Action? onCompleted)
+  {
+    if (!QuestTooltipTextHelper.TryResolveMarker(
+            sourceText,
+            static candidate => QuestLuminaResolver.TryResolveQuestId(
+                candidate,
+                out var questId)
+                ? questId
+                : null,
+            out var marker))
+    {
+      return QuestTooltipTextResolution.NotQuestMarker;
+    }
+
+    var targetLanguage = RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(
+        this.configuration.Lang);
+    var lookup = new QuestPlate(
+        marker.QuestName,
+        originalQuestMessage: null,
+        sourceLanguage.PersistenceCode,
+        translatedQuestName: null,
+        translatedQuestMessage: null,
+        marker.QuestId,
+        targetLanguage,
+        this.configuration.ChosenTransEngine,
+        createdDate: null,
+        updatedDate: null);
+    var stored = this.FindQuestPlateCacheFirst(
+        lookup,
+        sourceLanguage,
+        onCompleted);
+    if (string.IsNullOrWhiteSpace(stored?.TranslatedQuestName))
+    {
+      return QuestTooltipTextResolution.Pending;
+    }
+
+    return QuestTooltipTextResolution.Resolved(
+        QuestTooltipTextHelper.BuildTranslatedText(
+            marker,
+            stored.TranslatedQuestName));
   }
 }
