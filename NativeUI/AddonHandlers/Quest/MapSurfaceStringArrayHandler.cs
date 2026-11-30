@@ -86,18 +86,24 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
 
   private bool UsesHoverTooltips =>
       QuestAddonModeHelpers.UsesHoverTooltips(
-          this.Config.AreaMapTranslationDisplayMode,
+          this.DisplayMode,
           this.Config.OverlayOnlyLanguage);
 
   private bool WritesNativeTranslation =>
       QuestAddonModeHelpers.WritesNativeTranslation(
-          this.Config.AreaMapTranslationDisplayMode,
+          this.DisplayMode,
           this.Config.OverlayOnlyLanguage);
 
   private bool HoverShowsOriginal =>
       QuestAddonModeHelpers.ShowsOriginalTooltips(
-          this.Config.AreaMapTranslationDisplayMode,
+          this.DisplayMode,
           this.Config.OverlayOnlyLanguage);
+
+  private JournalTranslationDisplayMode DisplayMode =>
+      ResolveDisplayMode(this.addonName, this.Config);
+
+  private bool TranslationEnabled =>
+      IsTranslationEnabled(this.addonName, this.Config);
 
   private bool ShouldAllowAggregateHoverTooltip =>
       !string.Equals(
@@ -107,7 +113,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
 
   private bool ShouldRemoveDiacritics =>
       QuestAddonModeHelpers.ShouldRemoveDiacritics(
-          this.Config.AreaMapTranslationDisplayMode,
+          this.DisplayMode,
           this.Config.RemoveDiacriticsWhenUsingReplacementQuest,
           this.Config.OverlayOnlyLanguage);
 
@@ -155,7 +161,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   /// <param name="isPreDraw">Whether this pass originated from PreDraw.</param>
   private unsafe void ProcessMapSurface(bool isPreDraw = false)
   {
-    if (!this.Config.TranslateAreaMap ||
+    if (!this.TranslationEnabled ||
         this.DisableTranslationAccordingToState())
     {
       this.ClearMapSurfaceState();
@@ -394,7 +400,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
             pair.OriginalText,
             pair.TranslatedText,
             translatedPayloadReady: QuestAddonModeHelpers.CanRenderHoverTooltip(
-                this.Config.AreaMapTranslationDisplayMode,
+                this.DisplayMode,
                 translatedPayloadReady: true,
                 this.Config.OverlayOnlyLanguage),
             swapEnabled: this.HoverShowsOriginal,
@@ -537,7 +543,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
             Environment.NewLine,
             orderedPairs.Select(pair => pair.TranslatedText)),
         translatedPayloadReady: QuestAddonModeHelpers.CanRenderHoverTooltip(
-            this.Config.AreaMapTranslationDisplayMode,
+            this.DisplayMode,
             translatedPayloadReady: true,
             this.Config.OverlayOnlyLanguage),
         swapEnabled: this.HoverShowsOriginal,
@@ -607,6 +613,38 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
             ? selectedMapId
             : resolvedCurrentMapId,
         isAreaMap ? 0U : territoryId);
+  }
+
+  /// <summary>Gets whether one map consumer is enabled by configuration.</summary>
+  /// <param name="addonName">The consuming addon runtime name.</param>
+  /// <param name="config">The active plugin configuration.</param>
+  /// <returns>True when the consumer is enabled.</returns>
+  internal static bool IsTranslationEnabled(string addonName, Config config)
+  {
+    ArgumentNullException.ThrowIfNull(config);
+    return string.Equals(
+        addonName,
+        TeleportTownAddonName,
+        StringComparison.Ordinal)
+        ? config.TranslateAethernetWindow
+        : config.TranslateAreaMap;
+  }
+
+  /// <summary>Resolves the configured display mode for one map consumer.</summary>
+  /// <param name="addonName">The consuming addon runtime name.</param>
+  /// <param name="config">The active plugin configuration.</param>
+  /// <returns>The consumer-specific display mode.</returns>
+  internal static JournalTranslationDisplayMode ResolveDisplayMode(
+      string addonName,
+      Config config)
+  {
+    ArgumentNullException.ThrowIfNull(config);
+    return string.Equals(
+        addonName,
+        TeleportTownAddonName,
+        StringComparison.Ordinal)
+        ? config.AethernetWindowTranslationDisplayMode
+        : config.AreaMapTranslationDisplayMode;
   }
 
   /// <summary>

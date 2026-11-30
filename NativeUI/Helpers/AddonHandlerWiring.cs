@@ -416,6 +416,10 @@ public partial class Echoglossian
               Handler: new MapSurfaceStringArrayHandler(
                   MapSurfaceStringArrayHandler.MiniMapAddonName,
                   questAddonDependencies)));
+    }
+
+    if (this.configuration.TranslateAethernetWindow)
+    {
       this.registeredAddonHandlers.Add(
           (AddonName: MapSurfaceStringArrayHandler.TeleportTownAddonName,
               Handler: new MapSurfaceStringArrayHandler(

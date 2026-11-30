@@ -38,7 +38,8 @@ public unsafe partial class Echoglossian
         Config configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        return configuration.TranslateAreaMap;
+        return configuration.TranslateAreaMap ||
+            configuration.TranslateAethernetWindow;
     }
 
     /// <summary>

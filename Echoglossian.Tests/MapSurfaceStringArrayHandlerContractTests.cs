@@ -120,6 +120,65 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
     }
 
     /// <summary>
+    ///     Ensures AreaMap/MiniMap and the Aethernet Window can be enabled
+    ///     independently while retaining the same map consumer implementation.
+    /// </summary>
+    [Fact]
+    public void MapConsumers_UseIndependentConfigurationToggles()
+    {
+        var areaMapOnly = new Config
+        {
+            TranslateAreaMap = true,
+        };
+        var aethernetOnly = new Config
+        {
+            TranslateAethernetWindow = true,
+        };
+
+        Assert.True(MapSurfaceStringArrayHandler.IsTranslationEnabled(
+            MapSurfaceStringArrayHandler.AreaMapAddonName,
+            areaMapOnly));
+        Assert.True(MapSurfaceStringArrayHandler.IsTranslationEnabled(
+            MapSurfaceStringArrayHandler.MiniMapAddonName,
+            areaMapOnly));
+        Assert.False(MapSurfaceStringArrayHandler.IsTranslationEnabled(
+            MapSurfaceStringArrayHandler.TeleportTownAddonName,
+            areaMapOnly));
+        Assert.False(MapSurfaceStringArrayHandler.IsTranslationEnabled(
+            MapSurfaceStringArrayHandler.AreaMapAddonName,
+            aethernetOnly));
+        Assert.True(MapSurfaceStringArrayHandler.IsTranslationEnabled(
+            MapSurfaceStringArrayHandler.TeleportTownAddonName,
+            aethernetOnly));
+    }
+
+    /// <summary>
+    ///     Ensures the Aethernet Window consumes its own configured mode for
+    ///     native, tooltip-only, and swap presentation.
+    /// </summary>
+    /// <param name="displayMode">The configured Aethernet Window mode.</param>
+    [Theory]
+    [InlineData(JournalTranslationDisplayMode.NativeUiTranslation)]
+    [InlineData(JournalTranslationDisplayMode.TooltipTranslation)]
+    [InlineData(JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips)]
+    public void AethernetWindow_UsesEveryConfiguredPresentationMode(
+        JournalTranslationDisplayMode displayMode)
+    {
+        var config = new Config
+        {
+            AreaMapTranslationDisplayMode =
+                JournalTranslationDisplayMode.NativeUiTranslation,
+            AethernetWindowTranslationDisplayMode = displayMode,
+        };
+
+        Assert.Equal(
+            displayMode,
+            MapSurfaceStringArrayHandler.ResolveDisplayMode(
+                MapSurfaceStringArrayHandler.TeleportTownAddonName,
+                config));
+    }
+
+    /// <summary>
     ///     Ensures native mutation is gated by display mode while hover-only
     ///     presentation remains available without native writes.
     /// </summary>

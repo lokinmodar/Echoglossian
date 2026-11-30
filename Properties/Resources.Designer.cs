@@ -4038,6 +4038,17 @@ namespace Echoglossian.Properties
         }
         
         /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Aethernet Window.
+        /// </summary>
+        public static string TranslateAethernetWindowToggle
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslateAethernetWindowToggle", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///     Pesquisa uma cadeia de caracteres localizada semelhante a Translate AreaMap.
         /// </summary>
         public static string TranslateAreaMapToggle

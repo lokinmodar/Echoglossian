@@ -145,6 +145,7 @@ public sealed class HostedPreviewPluginSessionTests
                 TranslateJournalResult = true,
                 TranslateRecommendList = true,
                 TranslateAreaMap = true,
+                TranslateAethernetWindow = true,
             });
 
         await using var session = await HostedPreviewPluginSessionFactory.StartAsync(
@@ -169,6 +170,33 @@ public sealed class HostedPreviewPluginSessionTests
         registeredHandlers.Should().Contain(entry =>
             entry.AddonName == "TelepotTown" &&
             entry.Handler is MapSurfaceStringArrayHandler);
+    }
+
+    /// <summary>
+    /// Verifies that the Aethernet Window can be enabled without AreaMap or
+    /// MiniMap registration.
+    /// </summary>
+    /// <returns>A task that completes after hosted startup wires the addon handler.</returns>
+    [Fact]
+    public async Task StartAsync_registers_aethernet_window_independently()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create(
+            config: new global::Echoglossian.Config
+            {
+                Translate = true,
+                TranslateAreaMap = false,
+                TranslateAethernetWindow = true,
+            });
+
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(
+            fixture.Options);
+
+        var registeredHandlers = GetRegisteredAddonHandlers(session.Plugin);
+        registeredHandlers.Should().Contain(entry =>
+            entry.AddonName == "TelepotTown" &&
+            entry.Handler is MapSurfaceStringArrayHandler);
+        registeredHandlers.Should().NotContain(entry =>
+            entry.AddonName == "AreaMap" || entry.AddonName == "_NaviMap");
     }
 
     /// <summary>

@@ -288,6 +288,7 @@ public partial class Echoglossian
           configuration.TranslateJournalResult,
           configuration.TranslateRecommendList,
           configuration.TranslateAreaMap,
+          configuration.TranslateAethernetWindow,
           configuration.TranslateCutSceneSelectString,
           configuration.TranslateYesNoScreen,
           configuration.TranslateSelectOk,

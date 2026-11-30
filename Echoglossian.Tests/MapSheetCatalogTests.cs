@@ -129,11 +129,13 @@ public sealed class MapSheetCatalogTests
     ///     toggle.
     /// </summary>
     [Fact]
-    public void ShouldPrefetchMapReferenceTexts_UsesAreaMapToggle()
+    public void ShouldPrefetchMapReferenceTexts_UsesMapConsumerToggles()
     {
         Assert.False(PluginEntry.ShouldPrefetchMapReferenceTexts(new Config()));
         Assert.True(PluginEntry.ShouldPrefetchMapReferenceTexts(
             new Config { TranslateAreaMap = true }));
+        Assert.True(PluginEntry.ShouldPrefetchMapReferenceTexts(
+            new Config { TranslateAethernetWindow = true }));
     }
 
     /// <summary>

@@ -985,6 +985,9 @@
   <data name="TranslateAreaMapToggle" xml:space="preserve">
     <value>Translate AreaMap</value>
   </data>
+  <data name="TranslateAethernetWindowToggle" xml:space="preserve">
+    <value>Aethernet Window</value>
+  </data>
   <data name="TranslateScenarioTreeToggle" xml:space="preserve">
     <value>Translate ScenarioTree</value>
   </data>

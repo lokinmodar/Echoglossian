@@ -2749,6 +2749,9 @@
         <member name="F:Echoglossian.Config.TranslateAreaMap">
             <summary>Translate the AreaMap quest window.</summary>
         </member>
+        <member name="F:Echoglossian.Config.TranslateAethernetWindow">
+            <summary>Translate the Aethernet Window.</summary>
+        </member>
         <member name="F:Echoglossian.Config.TranslateScenarioTree">
             <summary>Translate entries in the scenario tree (progress graph).</summary>
         </member>
@@ -2823,6 +2826,9 @@
         </member>
         <member name="F:Echoglossian.Config.AreaMapTranslationDisplayMode">
             <summary>Display mode for AreaMap quest entries.</summary>
+        </member>
+        <member name="F:Echoglossian.Config.AethernetWindowTranslationDisplayMode">
+            <summary>Display mode for the Aethernet Window.</summary>
         </member>
         <member name="F:Echoglossian.Config.TranslateTooltips">
             <summary>Translate UI tooltips.</summary>
@@ -22490,6 +22496,18 @@
             <param name="territoryId">The current TerritoryType RowId.</param>
             <returns>The consumer-specific map and territory context.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.IsTranslationEnabled(System.String,Echoglossian.Config)">
+            <summary>Gets whether one map consumer is enabled by configuration.</summary>
+            <param name="addonName">The consuming addon runtime name.</param>
+            <param name="config">The active plugin configuration.</param>
+            <returns>True when the consumer is enabled.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ResolveDisplayMode(System.String,Echoglossian.Config)">
+            <summary>Resolves the configured display mode for one map consumer.</summary>
+            <param name="addonName">The consuming addon runtime name.</param>
+            <param name="config">The active plugin configuration.</param>
+            <returns>The consumer-specific display mode.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ResolveIdentityScope(Echoglossian.MapSheetCatalog,Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceContext)">
             <summary>
                 Resolves the canonical identities visible to the current consumer.
@@ -40079,6 +40097,11 @@
         <member name="P:Echoglossian.Properties.Resources.TranslateContextMenuWindow">
             <summary>
                 Pesquisa uma cadeia de caracteres localizada semelhante a Translate Context Menu.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.TranslateAethernetWindowToggle">
+            <summary>
+                Pesquisa uma cadeia de caracteres localizada semelhante a Aethernet Window.
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.TranslateAreaMapToggle">
