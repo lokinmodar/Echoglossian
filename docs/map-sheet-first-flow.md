@@ -7,10 +7,11 @@ Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 
 
 ## Goal
 
-Make game sheets the canonical source for map text. `AreaMap`, `_NaviMap`, and
-the game's internally named `TelepotTown` addon must be cache-only presentation
-consumers. No map consumer callback may call a translation provider, query the
-database, or persist text captured from the visible UI.
+Make game sheets the canonical source for map text. `AreaMap`, `_NaviMap`, the
+game's internally named `TelepotTown` addon, and the `_AreaText` Area Toast must
+be cache-only presentation consumers. No map consumer callback may call a
+translation provider, query the database, or persist text captured from the
+visible UI.
 
 This flow replaces the current viewport-shaped `StringArrayData` identity for
 map surfaces. Panning, zooming, node recreation, and partial repaint must not
@@ -20,7 +21,7 @@ create new canonical rows or translation requests.
 
 - The canonical original text always comes from the active client-language
   game sheets.
-- `AreaMap`, `_NaviMap`, and `TelepotTown` consume the same persisted entity
+- `AreaMap`, `_NaviMap`, `TelepotTown`, and `_AreaText` consume the same persisted entity
   and cache.
 - The database remains the source of truth for completed translations.
 - Cache publication occurs only after a successful database commit.
@@ -72,6 +73,8 @@ database confirms the commit.
 This sequence is the callback contract. `AreaMap` resolves the browsed map.
 MiniMap resolves the current territory map. `TelepotTown` resolves the stable
 Aetheryte, map, territory, and PlaceName identities in `AgentTelepotTown`.
+`_AreaText` resolves the player's current map and territory, then treats its
+visible node text as presentation input only.
 None of these callbacks can access the database or a provider.
 
 ### Canonical identity
@@ -94,6 +97,7 @@ the source hash or persistent key.
 | Full-map context | `AreaMap` consumer | Resolve `AgentMap.SelectedMapId` | Assume the current territory is the browsed map |
 | MiniMap context | `_NaviMap` consumer | Resolve `CurrentMapId` or `ClientState.MapId` | Follow `SelectedMapId` from the full map |
 | TeleportTown context | `TelepotTown` consumer | Resolve `AgentTelepotTownData.Entries` plus current-map fallback | Limit a cross-map Aethernet list to only the current map |
+| Area Toast context | `_AreaText` consumer | Resolve current map and territory and match one unambiguous cached `PlaceName` | Persist or translate the visible toast text |
 | Presentation | Shared map presentation resolver | Apply complete, unique cached pairs | Persist, translate, or guess unmatched live text |
 | Shutdown | Existing generation and coordinator owners | Cancel work, drain accepted writes, and block stale publication | Let disposed generations repopulate caches |
 
@@ -195,8 +199,8 @@ in every database, cache, coordinator, and in-flight identity.
 `MapText` is one row per translatable sheet value, not one row per viewport and
 not one duplicated payload per `Map.RowId`. The map-to-text relationship is
 rebuilt from the installed game sheets and held in a read-only catalog. This
-keeps the database normalized and allows `AreaMap`, `_NaviMap`, and
-`TelepotTown` to reuse the same committed translation.
+keeps the database normalized and allows `AreaMap`, `_NaviMap`, `TelepotTown`,
+and `_AreaText` to reuse the same committed translation.
 
 For `PlaceName`, the generic secondary description fields carry the canonical
 `NameNoArticle` source and translation when it differs from `Name`. For
@@ -305,6 +309,20 @@ If the agent data is temporarily unavailable, the consumer falls back to the
 current map and territory context. It never falls back to visible list text as
 canonical input.
 
+### `_AreaText` Area Toast
+
+The Area Toast remains identifiable through the `_AreaText` addon lifecycle.
+Its visible node text is matched only against the current map and territory
+identity set. `MapTextPresentationLookup` accepts a complete, unambiguous cache
+pair and rejects missing, incomplete, or ambiguous names.
+
+The generic `IToastGui.Toast` callback does not expose the native toast subtype.
+When Area Toast translation is enabled, normal toast routing therefore remains
+addon-owned so `_AreaText` can use `MapText` without accidentally treating
+`_WideText` or `_TextClassChange` as map text. Existing historical
+`ToastMessage` rows are preserved but are no longer read or written by
+`_AreaText`.
+
 ## Presentation
 
 At each relevant lifecycle pass:
@@ -344,6 +362,8 @@ Reference: <https://github.com/harbingerftw/Mappy>
 5. Convert `_NaviMap` to the same cache-only application.
 6. Convert `TelepotTown` to the same cache-only application using stable agent
    entry identities.
+7. Convert `_AreaText` to the same cache-only application using current map and
+   territory identities while preserving its native, overlay, and swap modes.
 7. Disable live map translation and persistence through `StringArrayDatas`.
 8. Validate migration compatibility, build, unit tests, Mock/DalaMock startup,
    the synchronous database audit, and repeated in-game map transitions.

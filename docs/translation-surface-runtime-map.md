@@ -33,7 +33,7 @@
 | AreaMap | questNativeWindow | String-array capture and native-window publication. | String-array source reuse. | StringArrayData | sync | async | docs/quest-addon-translation-runtime-flow.md |
 | WideText / Screen Info toast | overlay | Toast capture and asynchronous overlay publication. | Toast source reuse. | ToastMessage | sync | async | docs/dialogue-and-toast-runtime-flows.md |
 | Error toast | overlay | Toast capture and asynchronous overlay publication. | Toast source reuse. | ToastMessage | sync | async | docs/dialogue-and-toast-runtime-flows.md |
-| Area toast | overlay | Toast capture and asynchronous overlay publication. | Toast source reuse. | ToastMessage | sync | async | docs/dialogue-and-toast-runtime-flows.md |
+| Area toast | overlay | Sheet-backed current-map cache-only addon presentation. | Shared committed MapText cache. | MapText | none | none | docs/dialogue-and-toast-runtime-flows.md<br>docs/map-sheet-first-flow.md |
 | Class / Job change toast | overlay | Toast capture and asynchronous overlay publication. | Toast source reuse. | ToastMessage | sync | async | docs/dialogue-and-toast-runtime-flows.md |
 | Text gimmick hint | overlay | Addon capture and asynchronous overlay publication. | Toast source reuse. | TextGimmickHintMessage | sync | async | docs/dialogue-and-toast-runtime-flows.md |
 | Quest toast | overlay | Toast capture and asynchronous overlay publication. | Toast source reuse. | ToastMessage | sync | async | docs/dialogue-and-toast-runtime-flows.md |

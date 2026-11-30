@@ -19,6 +19,7 @@ flowchart TD
     areaMap[AreaMap]
     miniMap[MiniMap and _NaviMap]
     teleportTown[TeleportTown and TelepotTown]
+    areaToast[Area Toast and _AreaText]
 
     relationSheets -->|Builds stable identities| catalog
     textSheets -->|Materializes originals| prefetch
@@ -32,6 +33,7 @@ flowchart TD
     resolver -->|Applies presentation| areaMap
     resolver -->|Applies presentation| miniMap
     resolver -->|Applies presentation| teleportTown
+    resolver -->|Applies presentation| areaToast
 
     classDef source fill:#f59e0b,stroke:#d97706,color:#ffffff
     classDef service fill:#4f46e5,stroke:#3730a3,color:#ffffff
@@ -40,4 +42,4 @@ flowchart TD
     class relationSheets,textSheets source
     class catalog,prefetch,broker,coordinator,resolver service
     class database,cache store
-    class areaMap,miniMap,teleportTown consumer
+    class areaMap,miniMap,teleportTown,areaToast consumer

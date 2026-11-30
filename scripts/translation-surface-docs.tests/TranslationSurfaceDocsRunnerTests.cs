@@ -88,7 +88,7 @@ public sealed class TranslationSurfaceDocsRunnerTests
             ["AreaMap"] = "StringArrayData",
             ["WideTextToast"] = "ToastMessage",
             ["ErrorToast"] = "ToastMessage",
-            ["AreaToast"] = "ToastMessage",
+            ["AreaToast"] = "MapText",
             ["ClassChangeToast"] = "ToastMessage",
             ["TextGimmickHint"] = "TextGimmickHintMessage",
             ["QuestToast"] = "ToastMessage",

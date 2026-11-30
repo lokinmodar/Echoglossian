@@ -8,7 +8,7 @@ sequenceDiagram
     participant agent as AgentMap, AgentTelepotTown, and ClientState
     participant catalog as MapSheetCatalog
     participant cache as MapText cache
-    participant surface as Native map surface
+    participant surface as Native map or area-toast surface
 
     lifecycle->>context: Process visible map consumer
 
@@ -21,6 +21,9 @@ sequenceDiagram
     else Consumer is TeleportTown
         context->>agent: Read AgentTelepotTownData.Entries
         agent-->>context: Aetheryte, map, territory, and PlaceName identities
+    else Consumer is Area Toast or _AreaText
+        context->>agent: Read CurrentMapId and TerritoryType
+        agent-->>context: Current map and territory identities
     end
 
     context->>catalog: Resolve identities for active map context

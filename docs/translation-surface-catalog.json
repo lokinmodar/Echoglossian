@@ -812,17 +812,19 @@
         "zh-TW": "區域與地點通知"
       },
       "runtime": {
-        "translationModel": "Toast capture and asynchronous overlay publication.",
-        "cache": "Toast source reuse.",
-        "dbOwner": "ToastMessage",
-        "dbRead": "sync",
-        "dbWrite": "async"
+        "translationModel": "Sheet-backed current-map cache-only addon presentation.",
+        "cache": "Shared committed MapText cache.",
+        "dbOwner": "MapText",
+        "dbRead": "none",
+        "dbWrite": "none"
       },
       "docs": [
-        "docs/dialogue-and-toast-runtime-flows.md"
+        "docs/dialogue-and-toast-runtime-flows.md",
+        "docs/map-sheet-first-flow.md"
       ],
       "requiredCodeAnchors": [
-        "AreaToastHandler"
+        "AreaToastHandler",
+        "MapTextCurrentContextResolver"
       ]
     },
     {
