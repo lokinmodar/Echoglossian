@@ -151,6 +151,42 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
     }
 
     /// <summary>
+    ///     Ensures native-normalized output retains exact mutation ownership
+    ///     before canonical lookup can reject the modified translation.
+    /// </summary>
+    [Fact]
+    public void MapSurface_RetainsOwnedNativeOutputBeforeCanonicalLookup()
+    {
+        var source = ReadMapSurfaceHandlerSource();
+        var arrayStart = source.IndexOf(
+            "private unsafe void ProcessSubscribedStringArrays",
+            StringComparison.Ordinal);
+        var textNodeStart = source.IndexOf(
+            "private unsafe int ProcessReadableTextNodes",
+            StringComparison.Ordinal);
+        var arrayRetain = source.IndexOf(
+            "this.TryRetainExistingArrayMutation(",
+            arrayStart,
+            StringComparison.Ordinal);
+        var arrayLookup = source.IndexOf(
+            "lookup.TryResolve(currentText",
+            arrayStart,
+            StringComparison.Ordinal);
+        var textNodeRetain = source.IndexOf(
+            "this.TryRetainOrMoveTextNodeMutation(",
+            textNodeStart,
+            StringComparison.Ordinal);
+        var textNodeLookup = source.IndexOf(
+            "lookup.TryResolve(currentText",
+            textNodeStart,
+            StringComparison.Ordinal);
+
+        Assert.True(arrayRetain >= 0 && arrayRetain < arrayLookup);
+        Assert.True(textNodeRetain >= 0 && textNodeRetain < textNodeLookup);
+        Assert.Contains("MapTextPresentationPair Pair", source);
+    }
+
+    /// <summary>
     ///     Ensures native text-node recreation can move existing ownership
     ///     without recapturing translated output as a canonical source.
     /// </summary>

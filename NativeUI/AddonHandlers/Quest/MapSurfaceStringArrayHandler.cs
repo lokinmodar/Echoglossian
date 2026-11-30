@@ -304,7 +304,18 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
            slotIndex++)
       {
         var currentText = ReadStringArrayValue(stringArrayData, slotIndex);
-        if (!lookup.TryResolve(currentText, out var pair))
+        var key = new MapSurfaceArraySlotKey(arrayIndex, slotIndex);
+        if (this.TryRetainExistingArrayMutation(
+                key,
+                currentText,
+                retainedMutations,
+                out var pair))
+        {
+          aggregatePairs.Add(pair);
+          continue;
+        }
+
+        if (!lookup.TryResolve(currentText, out pair))
         {
           continue;
         }
@@ -315,20 +326,11 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
           continue;
         }
 
-        var key = new MapSurfaceArraySlotKey(arrayIndex, slotIndex);
         var translatedText = this.ResolveNativeVisibleMapText(
             pair.TranslatedText);
         var appliedText = FormatStringArrayTranslation(
             currentText,
             translatedText);
-        if (this.TryRetainExistingArrayMutation(
-                key,
-                currentText,
-                retainedMutations))
-        {
-          continue;
-        }
-
         if (!string.Equals(
                 MapTextPresentationLookup.NormalizeComparableText(
                     currentText),
@@ -347,7 +349,8 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
         this.arrayMutations[key] = new MapSurfaceArrayMutation(
             key,
             currentText,
-            appliedText);
+            appliedText,
+            pair);
         retainedMutations.Add(key);
       }
     }
@@ -372,7 +375,12 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
       }
 
       var currentText = ReadTextNodeText(textNode);
-      if (!lookup.TryResolve(currentText, out var pair))
+      var ownsCurrentValue = this.TryRetainOrMoveTextNodeMutation(
+          textNodeAddress,
+          currentText,
+          retainedMutations,
+          out var pair);
+      if (!ownsCurrentValue && !lookup.TryResolve(currentText, out pair))
       {
         continue;
       }
@@ -400,16 +408,12 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
         continue;
       }
 
-      var nativeText = this.ResolveNativeVisibleMapText(pair.TranslatedText);
-      if (this.TryRetainOrMoveTextNodeMutation(
-              textNodeAddress,
-              currentText,
-              pair,
-              retainedMutations))
+      if (ownsCurrentValue)
       {
         continue;
       }
 
+      var nativeText = this.ResolveNativeVisibleMapText(pair.TranslatedText);
       if (!string.Equals(
               MapTextPresentationLookup.NormalizeComparableText(currentText),
               MapTextPresentationLookup.NormalizeComparableText(
@@ -425,7 +429,8 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
           new MapSurfaceTextNodeMutation(
               textNodeAddress,
               currentText,
-              nativeText);
+              nativeText,
+              pair);
       retainedMutations.Add(textNodeAddress);
     }
 
@@ -436,7 +441,8 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   private bool TryRetainExistingArrayMutation(
       MapSurfaceArraySlotKey key,
       string currentText,
-      ISet<MapSurfaceArraySlotKey> retainedMutations)
+      ISet<MapSurfaceArraySlotKey> retainedMutations,
+      out MapTextPresentationPair pair)
   {
     if (!this.arrayMutations.TryGetValue(key, out var mutation) ||
         !string.Equals(
@@ -444,10 +450,12 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
             mutation.AppliedText,
             StringComparison.Ordinal))
     {
+      pair = null!;
       return false;
     }
 
     retainedMutations.Add(key);
+    pair = mutation.Pair;
     return true;
   }
 
@@ -455,8 +463,8 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   private bool TryRetainOrMoveTextNodeMutation(
       nint textNodeAddress,
       string currentText,
-      MapTextPresentationPair pair,
-      ISet<nint> retainedMutations)
+      ISet<nint> retainedMutations,
+      out MapTextPresentationPair pair)
   {
     if (this.textNodeMutations.TryGetValue(
             textNodeAddress,
@@ -467,22 +475,33 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
             StringComparison.Ordinal))
     {
       retainedMutations.Add(textNodeAddress);
+      pair = existing.Pair;
       return true;
     }
 
-    var moved = this.textNodeMutations.Values.FirstOrDefault(mutation =>
-        string.Equals(
-            MapTextPresentationLookup.NormalizeComparableText(
-                mutation.OriginalText),
-            MapTextPresentationLookup.NormalizeComparableText(
-                pair.OriginalText),
-            StringComparison.Ordinal) &&
-        string.Equals(
-            currentText,
-            mutation.AppliedText,
-            StringComparison.Ordinal));
+    MapSurfaceTextNodeMutation? moved = null;
+    foreach (var mutation in this.textNodeMutations.Values)
+    {
+      if (!string.Equals(
+              currentText,
+              mutation.AppliedText,
+              StringComparison.Ordinal))
+      {
+        continue;
+      }
+
+      if (moved != null && moved.Pair != mutation.Pair)
+      {
+        pair = null!;
+        return false;
+      }
+
+      moved ??= mutation;
+    }
+
     if (moved == null)
     {
+      pair = null!;
       return false;
     }
 
@@ -491,6 +510,7 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
       TextNodeAddress = textNodeAddress,
     };
     retainedMutations.Add(textNodeAddress);
+    pair = moved.Pair;
     return true;
   }
 
@@ -1007,13 +1027,15 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   private sealed record MapSurfaceArrayMutation(
       MapSurfaceArraySlotKey Key,
       string OriginalText,
-      string AppliedText);
+      string AppliedText,
+      MapTextPresentationPair Pair);
 
   /// <summary>Tracks one exact native text-node mutation.</summary>
   private sealed record MapSurfaceTextNodeMutation(
       nint TextNodeAddress,
       string OriginalText,
-      string AppliedText);
+      string AppliedText,
+      MapTextPresentationPair Pair);
 
   /// <summary>Holds stable map and territory context identities.</summary>
   private readonly record struct MapSurfaceContext(

@@ -22457,10 +22457,10 @@
             <summary>Applies exact pairs to visible text nodes.</summary>
             <returns>The number of node-specific tooltips registered.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.TryRetainExistingArrayMutation(Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceArraySlotKey,System.String,System.Collections.Generic.ISet{Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceArraySlotKey})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.TryRetainExistingArrayMutation(Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceArraySlotKey,System.String,System.Collections.Generic.ISet{Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceArraySlotKey},Echoglossian.MapTextPresentationPair@)">
             <summary>Retains an exact array mutation still owning its value.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.TryRetainOrMoveTextNodeMutation(System.IntPtr,System.String,Echoglossian.MapTextPresentationPair,System.Collections.Generic.ISet{System.IntPtr})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.TryRetainOrMoveTextNodeMutation(System.IntPtr,System.String,System.Collections.Generic.ISet{System.IntPtr},Echoglossian.MapTextPresentationPair@)">
             <summary>Retains or moves exact text-node mutation ownership.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.RegisterAggregateHoverTooltip(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Collections.Generic.IEnumerable{Echoglossian.MapTextPresentationPair})">
@@ -22563,13 +22563,13 @@
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceArrayMutation">
             <summary>Tracks one exact string-array mutation.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceArrayMutation.#ctor(Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceArraySlotKey,System.String,System.String)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceArrayMutation.#ctor(Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceArraySlotKey,System.String,System.String,Echoglossian.MapTextPresentationPair)">
             <summary>Tracks one exact string-array mutation.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceTextNodeMutation">
             <summary>Tracks one exact native text-node mutation.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceTextNodeMutation.#ctor(System.IntPtr,System.String,System.String)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceTextNodeMutation.#ctor(System.IntPtr,System.String,System.String,Echoglossian.MapTextPresentationPair)">
             <summary>Tracks one exact native text-node mutation.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceContext">
