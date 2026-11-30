@@ -32153,6 +32153,24 @@
             </summary>
             <param name="snapshot">The layout snapshot captured before replacement.</param>
         </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.SuspendAutoAdjustNodeSize(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot)">
+            <summary>
+                Suspends native auto-sizing after explicit translated geometry has
+                been committed while retaining wrapping and multiline rendering.
+                Restoring the owning snapshot reinstates the original flag set.
+            </summary>
+            <param name="snapshot">The layout snapshot captured before replacement.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveSuspendedAutoAdjustTextFlags(FFXIVClientStructs.FFXIV.Component.GUI.TextFlags)">
+            <summary>
+                Resolves the live text flags retained while explicit translated
+                geometry owns the reused node.
+            </summary>
+            <param name="currentTextFlags">The flags on the translated live node.</param>
+            <returns>
+                The current flags without native auto-adjust ownership.
+            </returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveReleasedTextReflowFlags(FFXIVClientStructs.FFXIV.Component.GUI.TextFlags,FFXIVClientStructs.FFXIV.Component.GUI.TextFlags)">
             <summary>
                 Resolves the native flags that remain after releasing the wrapped-text

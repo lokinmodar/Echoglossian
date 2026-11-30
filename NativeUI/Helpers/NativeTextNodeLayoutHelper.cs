@@ -598,6 +598,44 @@ internal static unsafe class NativeTextNodeLayoutHelper
   }
 
   /// <summary>
+  ///     Suspends native auto-sizing after explicit translated geometry has
+  ///     been committed while retaining wrapping and multiline rendering.
+  ///     Restoring the owning snapshot reinstates the original flag set.
+  /// </summary>
+  /// <param name="snapshot">The layout snapshot captured before replacement.</param>
+  public static void SuspendAutoAdjustNodeSize(
+      NativeTextNodeLayoutSnapshot snapshot)
+  {
+    if (snapshot == null)
+    {
+      return;
+    }
+
+    var textNode = (AtkTextNode*)snapshot.TextNodeAddress;
+    if (textNode == null)
+    {
+      return;
+    }
+
+    textNode->TextFlags = ResolveSuspendedAutoAdjustTextFlags(
+        textNode->TextFlags);
+  }
+
+  /// <summary>
+  ///     Resolves the live text flags retained while explicit translated
+  ///     geometry owns the reused node.
+  /// </summary>
+  /// <param name="currentTextFlags">The flags on the translated live node.</param>
+  /// <returns>
+  ///     The current flags without native auto-adjust ownership.
+  /// </returns>
+  public static TextFlags ResolveSuspendedAutoAdjustTextFlags(
+      TextFlags currentTextFlags)
+  {
+    return currentTextFlags & ~TextFlags.AutoAdjustNodeSize;
+  }
+
+  /// <summary>
   ///     Resolves the native flags that remain after releasing the wrapped-text
   ///     flags introduced by this helper for one replacement.
   /// </summary>

@@ -395,6 +395,26 @@ public class NativeTextNodeLayoutHelperTests
     }
 
     /// <summary>
+    ///     Ensures explicit Tooltip geometry can suspend native auto-sizing
+    ///     without disabling wrapped multiline rendering.
+    /// </summary>
+    [Fact]
+    public void ResolveSuspendedAutoAdjustTextFlags_PreservesWrappedRendering()
+    {
+        var currentFlags = TextFlags.Edge |
+                           TextFlags.WordWrap |
+                           TextFlags.MultiLine |
+                           TextFlags.AutoAdjustNodeSize;
+
+        var resolved = NativeTextNodeLayoutHelper
+            .ResolveSuspendedAutoAdjustTextFlags(currentFlags);
+
+        Assert.Equal(
+            TextFlags.Edge | TextFlags.WordWrap | TextFlags.MultiLine,
+            resolved);
+    }
+
+    /// <summary>
     ///     Ensures the secondary background width is left untouched when the
     ///     anchored node already fits inside the current bounds.
     /// </summary>

@@ -186,6 +186,26 @@ public sealed class TooltipAddonNativePresentationContractTests
     }
 
     /// <summary>
+    ///     Ensures translated Tooltip geometry suspends native auto-sizing
+    ///     before the reused node receives another game-owned payload.
+    /// </summary>
+    [Fact]
+    public void TooltipHandler_TranslatedGeometry_SuspendsNativeAutoAdjust()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot().FullName,
+            "NativeUI",
+            "AddonHandlers",
+            "Common",
+            "TooltipHandler.cs"));
+
+        Assert.Contains(
+            "NativeTextNodeLayoutHelper.SuspendAutoAdjustNodeSize(",
+            source,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Ensures steady-state native Tooltip reapply does not restore the
     ///     cached layout snapshot before it determines whether the translated
     ///     text is already visible, otherwise the background collapses while the

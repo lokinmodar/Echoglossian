@@ -582,6 +582,8 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
                     preferCompactWrappedHeight: true);
             if (layoutSnapshot != null)
             {
+                NativeTextNodeLayoutHelper.SuspendAutoAdjustNodeSize(
+                    layoutSnapshot);
                 this.appliedLayoutSnapshots[textNodeKey] = layoutSnapshot;
             }
         }

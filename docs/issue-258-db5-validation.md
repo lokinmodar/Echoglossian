@@ -94,3 +94,11 @@ The remaining ordering defect was earlier than the existing payload-change clean
 The Tooltip-specific lifecycle now restores its recorded native layout baseline and clears anchored-overlay ownership before either pre-refresh event returns. It does not capture or reapply the old payload in that callback. Instead, it requests one `PreDraw` refresh, after the game has completed the native payload write. The later fresh-payload cleanup still preserves freshly painted geometry and releases only plugin-added flags when needed.
 
 The validated Debug build passes 1,833 unit tests and 37 Mock/DalaMock tests. The synchronous database audit remains unchanged at 154 findings, including 87 DB-7 findings. DalaMock validates startup and wiring but does not drive the game's incremental Tooltip SeString writes or native auto-size member functions, so repeated short/long hover transitions remain an explicit in-game gate.
+
+## Tooltip auto-adjust ownership follow-up
+
+The next probe at `2026-11-30T17:33:27-03:00` captured 266 states and 199 visible states. It still recorded 41 backgrounds narrower than the text plus minimum padding, 21 unsigned-width underflows, and 22 repeated texts with multiple geometries. All 199 visible states retained `AutoAdjustNodeSize`, proving that pre-refresh baseline restoration alone could not cover native Tooltip writes that occur without the subscribed lifecycle transition.
+
+The exact `02 10 01 03` transient wrap payload is already removed before Echoglossian projects translated rich text. The marker reappears because native auto-sizing inserts wrap payloads according to the live width. Translated Tooltip application now keeps `WordWrap` and `MultiLine` for rendering but suspends `AutoAdjustNodeSize` immediately after explicit text, root, and nine-grid dimensions are committed. Snapshot restoration still reinstates the complete original flag set. This keeps the next game-owned `SetText` from resizing a reused translated node before the handler sees the new payload.
+
+The replacement Debug build passes 1,835 unit tests and 37 Mock/DalaMock tests. The database hot-path audit remains unchanged at 154 findings, including 87 DB-7 findings. Native auto-size behavior remains an explicit in-game gate.
