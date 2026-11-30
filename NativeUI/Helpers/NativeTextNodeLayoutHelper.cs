@@ -786,6 +786,11 @@ internal static unsafe class NativeTextNodeLayoutHelper
       ushort measuredWidth,
       bool preferMeasuredOverflow)
   {
+    if (measuredWidth > short.MaxValue)
+    {
+      return resolvedWrapWidth;
+    }
+
     if (resolvedWrapWidth == 0)
     {
       return measuredWidth;

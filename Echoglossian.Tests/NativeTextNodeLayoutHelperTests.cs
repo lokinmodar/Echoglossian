@@ -299,6 +299,21 @@ public class NativeTextNodeLayoutHelperTests
     }
 
     /// <summary>
+    ///     Ensures native signed-width underflow exposed through the unsigned
+    ///     node field is rejected instead of expanding the Tooltip near 65K.
+    /// </summary>
+    [Fact]
+    public void ResolveReplacementContainerWidth_RejectsUnsignedUnderflow()
+    {
+        var resolved = NativeTextNodeLayoutHelper.ResolveReplacementContainerWidth(
+            resolvedWrapWidth: 82,
+            measuredWidth: 65503,
+            preferMeasuredOverflow: true);
+
+        Assert.Equal((ushort)82, resolved);
+    }
+
+    /// <summary>
     ///     Ensures post-apply native auto-sizing can keep a wider live text
     ///     node when the caller explicitly opted into preserving measured
     ///     overflow.
@@ -343,6 +358,21 @@ public class NativeTextNodeLayoutHelperTests
             preferMeasuredOverflow: true);
 
         Assert.Equal((ushort)223, resolved);
+    }
+
+    /// <summary>
+    ///     Ensures post-apply Tooltip sizing clamps the exact unsigned
+    ///     underflow shape observed from native auto-sizing.
+    /// </summary>
+    [Fact]
+    public void ResolvePostApplyTextNodeWidth_RejectsUnsignedUnderflow()
+    {
+        var resolved = NativeTextNodeLayoutHelper.ResolvePostApplyTextNodeWidth(
+            resolvedWrapWidth: 82,
+            postApplyNodeWidth: 65503,
+            preferMeasuredOverflow: true);
+
+        Assert.Equal((ushort)82, resolved);
     }
 
     /// <summary>
