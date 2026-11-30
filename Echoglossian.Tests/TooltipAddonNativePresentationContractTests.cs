@@ -5,6 +5,8 @@
 
 using System.IO;
 
+using Dalamud.Game.Addon.Lifecycle;
+
 using Echoglossian.NativeUI.AddonHandlers.Common;
 
 using Xunit;
@@ -268,6 +270,54 @@ public sealed class TooltipAddonNativePresentationContractTests
         Assert.Contains(
             "return false;",
             source,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Ensures reused Tooltip payloads restore their plugin-owned baseline
+    ///     before the game repaints and defer capture until the following
+    ///     pre-draw callback.
+    /// </summary>
+    [Fact]
+    public void TooltipHandler_NativeRefresh_RestoresBaselineBeforeDeferredCapture()
+    {
+        Assert.True(TooltipHandler.ShouldDeferNativeRefreshUntilPreDraw(
+            AddonEvent.PreRefresh));
+        Assert.True(TooltipHandler.ShouldDeferNativeRefreshUntilPreDraw(
+            AddonEvent.PreRequestedUpdate));
+        Assert.False(TooltipHandler.ShouldDeferNativeRefreshUntilPreDraw(
+            AddonEvent.PreSetup));
+
+        var source = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot().FullName,
+            "NativeUI",
+            "AddonHandlers",
+            "Common",
+            "TooltipHandler.cs"));
+        var methodStart = source.IndexOf(
+            "protected override void OnLifecycleEvent(",
+            StringComparison.Ordinal);
+        var methodEnd = source.IndexOf(
+            "internal static bool ShouldDeferNativeRefreshUntilPreDraw(",
+            methodStart,
+            StringComparison.Ordinal);
+
+        Assert.True(methodStart >= 0);
+        Assert.True(methodEnd > methodStart);
+
+        var methodBody = source.Substring(methodStart, methodEnd - methodStart);
+        var restoreIndex = methodBody.IndexOf(
+            "this.RestoreAppliedLayoutSnapshots(addon);",
+            StringComparison.Ordinal);
+        var requestIndex = methodBody.IndexOf(
+            "this.RequestPreDrawRefresh();",
+            StringComparison.Ordinal);
+
+        Assert.True(restoreIndex >= 0);
+        Assert.True(requestIndex > restoreIndex);
+        Assert.DoesNotContain(
+            "base.OnLifecycleEvent(evt, args);\r\n        this.RequestPreDrawRefresh();",
+            methodBody,
             StringComparison.Ordinal);
     }
 

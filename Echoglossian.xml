@@ -19512,6 +19512,20 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.ShouldRefreshAppliedStateOnPreDraw">
             <inheritdoc />
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.OnLifecycleEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.ShouldDeferNativeRefreshUntilPreDraw(Dalamud.Game.Addon.Lifecycle.AddonEvent)">
+            <summary>
+                Determines whether Tooltip capture must wait until the game has
+                completed the native refresh that follows the lifecycle callback.
+            </summary>
+            <param name="evt">The lifecycle event being dispatched.</param>
+            <returns>
+                <see langword="true" /> when the event runs before a native payload
+                repaint; otherwise <see langword="false" />.
+            </returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.OnPreDrawEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
             <inheritdoc />
         </member>

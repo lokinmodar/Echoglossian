@@ -84,3 +84,13 @@ Retest from a clean tooltip state with the new Debug DLL:
 PR #292 remains blocked on renewed human validation. No merge or release is authorized.
 
 Validation note: the first full height-follow-up run passed 1,752 tests and failed the existing `QuestPlatePersistenceWriterTests.TryPersist_ExistingRow_MergesAndPublishesAfterCommit` at its cache assertion. That test passed in isolation, followed by a complete rerun with all 1,753 tests passing. This is recorded as a pre-existing flake under the maintainer's requested validation procedure; no QuestPlate code or test was changed, and its underlying cause was not corrected in this Tooltip patch.
+
+## Tooltip pre-refresh baseline handoff
+
+The probe started at `2026-11-30T16:16:39-03:00` captured 229 Tooltip states, including 183 visible states. Every visible state still carried `AutoAdjustNodeSize`, `WordWrap`, and `MultiLine` while the game was rebuilding the next payload. Thirty-four states had a background narrower than the text plus its minimum padding, and 32 repeated texts produced more than one geometry. `Reparos` alone produced six geometries. Intermediate native writes also reproduced unsigned width underflow while the next SeString payload was assembled.
+
+The remaining ordering defect was earlier than the existing payload-change cleanup. `TooltipHandler` subscribes to `PreRefresh` and `PreRequestedUpdate`, so its lifecycle callback ran before the game replaced the payload. Reapplying the previous translated state there left plugin-owned reflow flags active during the game's next `SetText`. Releasing those flags later in `PreDraw` could not undo geometry already calculated by the native write.
+
+The Tooltip-specific lifecycle now restores its recorded native layout baseline and clears anchored-overlay ownership before either pre-refresh event returns. It does not capture or reapply the old payload in that callback. Instead, it requests one `PreDraw` refresh, after the game has completed the native payload write. The later fresh-payload cleanup still preserves freshly painted geometry and releases only plugin-added flags when needed.
+
+The validated Debug build passes 1,833 unit tests and 37 Mock/DalaMock tests. The synchronous database audit remains unchanged at 154 findings, including 87 DB-7 findings. DalaMock validates startup and wiring but does not drive the game's incremental Tooltip SeString writes or native auto-size member functions, so repeated short/long hover transitions remain an explicit in-game gate.

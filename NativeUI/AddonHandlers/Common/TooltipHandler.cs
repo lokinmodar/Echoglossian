@@ -105,6 +105,45 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     }
 
     /// <inheritdoc />
+    protected override void OnLifecycleEvent(AddonEvent evt, AddonArgs args)
+    {
+        if (!ShouldDeferNativeRefreshUntilPreDraw(evt))
+        {
+            base.OnLifecycleEvent(evt, args);
+            return;
+        }
+
+        var addon = args.Addon.Address == IntPtr.Zero
+            ? ResolveTooltipAddonInstance()
+            : (AtkUnitBase*)args.Addon.Address;
+        this.ClearAnchoredOverlay(addon, "before-native-refresh");
+        if (addon != null)
+        {
+            this.RestoreAppliedLayoutSnapshots(addon);
+        }
+        else
+        {
+            this.appliedLayoutSnapshots.Clear();
+        }
+
+        this.RequestPreDrawRefresh();
+    }
+
+    /// <summary>
+    ///     Determines whether Tooltip capture must wait until the game has
+    ///     completed the native refresh that follows the lifecycle callback.
+    /// </summary>
+    /// <param name="evt">The lifecycle event being dispatched.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the event runs before a native payload
+    ///     repaint; otherwise <see langword="false" />.
+    /// </returns>
+    internal static bool ShouldDeferNativeRefreshUntilPreDraw(AddonEvent evt)
+    {
+        return evt is AddonEvent.PreRefresh or AddonEvent.PreRequestedUpdate;
+    }
+
+    /// <inheritdoc />
     protected override void OnPreDrawEvent(AddonEvent evt, AddonArgs args)
     {
         var addon = ResolveTooltipAddonInstance();
