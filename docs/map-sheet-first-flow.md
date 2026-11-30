@@ -13,6 +13,11 @@ be cache-only presentation consumers. No map consumer callback may call a
 translation provider, query the database, or persist text captured from the
 visible UI.
 
+The native `Tooltip` opened by a quest marker belongs to the same runtime
+experience but not to the `MapText` domain. Its geographic context remains
+map-owned, while its displayed quest title is resolved from the canonical
+`Quest` sheet and the committed `QuestPlate` cache.
+
 This flow replaces the current viewport-shaped `StringArrayData` identity for
 map surfaces. Panning, zooming, node recreation, and partial repaint must not
 create new canonical rows or translation requests.
@@ -23,6 +28,8 @@ create new canonical rows or translation requests.
   game sheets.
 - `AreaMap`, `_NaviMap`, `TelepotTown`, and `_AreaText` consume the same persisted entity
   and cache.
+- Native quest-marker Tooltips consume `QuestPlate.TranslatedQuestName`; quest
+  titles are never copied into `MapText` or translated through `TooltipText`.
 - The database remains the source of truth for completed translations.
 - Cache publication occurs only after a successful database commit.
 - Prefetch uses the existing bounded persistence coordinator and queued
@@ -74,7 +81,10 @@ This sequence is the callback contract. `AreaMap` resolves the browsed map.
 MiniMap resolves the current territory map. `TelepotTown` resolves the stable
 Aetheryte, map, territory, and PlaceName identities in `AgentTelepotTown`.
 `_AreaText` resolves the player's current map and territory, then treats its
-visible node text as presentation input only.
+visible node text as presentation input only. A native quest-marker `Tooltip`
+separates its visual level prefix, confirms the title against the active
+client-language `Quest` sheet, and reads `TranslatedQuestName` through the
+shared cache-first `QuestPlate` reader.
 None of these callbacks can access the database or a provider.
 
 ### Canonical identity
@@ -98,6 +108,7 @@ the source hash or persistent key.
 | MiniMap context | `_NaviMap` consumer | Resolve `CurrentMapId` or `ClientState.MapId` | Follow `SelectedMapId` from the full map |
 | TeleportTown context | `TelepotTown` consumer | Resolve `AgentTelepotTownData.Entries` plus current-map fallback | Limit a cross-map Aethernet list to only the current map |
 | Area Toast context | `_AreaText` consumer | Resolve current map and territory and match one unambiguous cached `PlaceName` | Persist or translate the visible toast text |
+| Quest marker Tooltip | `TooltipHandler` plus `QuestLuminaResolver` | Preserve the level prefix and apply committed `QuestPlate.TranslatedQuestName` | Store quest titles in `MapText` or fall through to generic `TooltipText` translation |
 | Presentation | Shared map presentation resolver | Apply complete, unique cached pairs | Persist, translate, or guess unmatched live text |
 | Shutdown | Existing generation and coordinator owners | Cancel work, drain accepted writes, and block stale publication | Let disposed generations repopulate caches |
 
@@ -310,6 +321,29 @@ Both consumers resolve the same `MapTextIdentity` values and read the same
 cache. They differ only in context selection, native value discovery, and
 presentation ownership.
 
+### Native `Tooltip` from quest markers
+
+Hovering a quest marker on `AreaMap` or MiniMap opens the shared native
+`Tooltip` addon. A value such as `Lv. 15 Keyward Bound` contains two different
+ownership domains:
+
+- `Lv. 15` is game-owned presentation and remains unchanged.
+- `Keyward Bound` is a canonical quest title from the active client-language
+  `Quest` sheet.
+
+`TooltipHandler` tests candidate suffixes against `QuestLuminaResolver`. Once
+the title resolves to a stable Quest RowId, it builds a managed `QuestPlate`
+probe and uses the existing runtime cache and bounded persistence coordinator.
+The first miss admits one asynchronous interactive read. A successful,
+current-generation cache publication requests one fresh pre-draw resolution;
+there is no frame-by-frame polling.
+
+When `TranslatedQuestName` is ready, the handler rebuilds the visible value
+with the original level prefix. While the read is pending or when no committed
+translation exists, the native text stays game-owned. A confirmed quest marker
+must not consult the generic `TooltipText` store, call a provider, or persist a
+duplicate tooltip translation.
+
 ### `TelepotTown` and TeleportTown
 
 FFXIVClientStructs exposes the town Aethernet addon and agent with the game's
@@ -381,12 +415,16 @@ Reference: <https://github.com/harbingerftw/Mappy>
    entry identities.
 7. Convert `_AreaText` to the same cache-only application using current map and
    territory identities while preserving its native, overlay, and swap modes.
-7. Disable live map translation and persistence through `StringArrayDatas`.
-8. Validate migration compatibility, build, unit tests, Mock/DalaMock startup,
+8. Route native quest-marker `Tooltip` titles through the cache-first
+   `QuestPlate` reader without changing geographic `MapText` ownership.
+9. Disable live map translation and persistence through `StringArrayDatas`.
+10. Validate migration compatibility, build, unit tests, Mock/DalaMock startup,
    the synchronous database audit, and repeated in-game map transitions.
 
 The in-game gate must verify repeated open and close cycles, selected-map
 changes, panning, zooming, adjacent-area transitions, aetheryte labels, marker
 subtext, region and subarea labels, MiniMap weather, and TeleportTown destination
-lists across multi-map Aethernet networks. Provider logs must show no calls
-originating from any map addon callback.
+lists across multi-map Aethernet networks. Quest-marker Tooltips must preserve
+their level prefix, use the matching `QuestPlate` title, remain compact for a
+single line, and never create generic Tooltip translations. Provider logs must
+show no calls originating from any map addon callback.

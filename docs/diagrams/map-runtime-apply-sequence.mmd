@@ -7,12 +7,19 @@ sequenceDiagram
     participant context as Map context resolver
     participant agent as AgentMap, AgentTelepotTown, and ClientState
     participant catalog as MapSheetCatalog
-    participant cache as MapText cache
+    participant mapCache as MapText cache
+    participant questSheet as QuestLuminaResolver
+    participant questCache as QuestPlate cache and reader
     participant surface as Native map or area-toast surface
 
     lifecycle->>context: Process visible map consumer
 
-    alt Consumer is AreaMap
+    alt Consumer is a native quest-marker Tooltip
+        lifecycle->>questSheet: Confirm quest-title suffix
+        questSheet-->>lifecycle: Quest RowId and visual level prefix
+        lifecycle->>questCache: Resolve committed TranslatedQuestName
+        questCache-->>lifecycle: Translated title or pending state
+    else Consumer is AreaMap
         context->>agent: Read SelectedMapId
         agent-->>context: Browsed map identity
     else Consumer is MiniMap or _NaviMap
@@ -24,19 +31,17 @@ sequenceDiagram
     else Consumer is Area Toast or _AreaText
         context->>agent: Read CurrentMapId and TerritoryType
         agent-->>context: Current map and territory identities
+        context->>catalog: Resolve identities for active map context
+        catalog-->>context: Typed PlaceName and Weather identities
+        context->>mapCache: Resolve committed translation pairs
+        mapCache-->>lifecycle: Original and translated pair or no match
     end
 
-    context->>catalog: Resolve identities for active map context
-    catalog-->>context: Typed PlaceName and Weather identities
-    context->>cache: Resolve committed translation pairs
-
     alt Match is complete and unambiguous
-        cache-->>lifecycle: Original and translated pair
         lifecycle->>surface: Apply native, overlay, or swap mode
         surface-->>lifecycle: Record exact mutation ownership
     else Missing, incomplete, or ambiguous
-        cache-->>lifecycle: No applicable pair
         lifecycle->>surface: Leave game-owned text unchanged
     end
 
-    Note over lifecycle,surface: No provider, database query, or persistence call is allowed here.
+    Note over lifecycle,surface: Quest titles stay in QuestPlate. Geographic text stays in MapText. No synchronous database or provider call is allowed here.
