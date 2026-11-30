@@ -174,32 +174,57 @@ public partial class Echoglossian
         out var completion);
     if (onCompleted is not null)
     {
-      _ = completion.ContinueWith(
-          task =>
-          {
-            if (task.Status != TaskStatus.RanToCompletion ||
-                task.Result.Value is null ||
-                operationGeneration != this.questPlateRuntimeCache.Generation ||
-                !ReferenceEquals(activeInstance, this))
-            {
-              return;
-            }
-
-            _ = FrameworkInterface.RunOnFrameworkThread(() =>
-            {
-              if (operationGeneration == this.questPlateRuntimeCache.Generation &&
-                  ReferenceEquals(activeInstance, this))
-              {
-                onCompleted();
-              }
-            });
-          },
-          TaskScheduler.Default);
+      _ = this.RequestQuestPlateConsumerRefreshAsync(
+          completion,
+          operationGeneration,
+          onCompleted);
     }
 
     return this.questPlateRuntimeCache.TryGet(questPlate, scope, out cached)
         ? cached
         : null;
+  }
+
+  /// <summary>
+  ///     Requests one framework-thread refresh after the shared reader
+  ///     publishes a current-generation QuestPlate projection.
+  /// </summary>
+  /// <param name="completion">The asynchronous shared read completion.</param>
+  /// <param name="operationGeneration">The captured cache generation.</param>
+  /// <param name="onCompleted">The consumer refresh action.</param>
+  /// <returns>A task representing refresh scheduling.</returns>
+  private async Task RequestQuestPlateConsumerRefreshAsync(
+      Task<PersistenceReadResult<QuestPlate?>> completion,
+      long operationGeneration,
+      Action onCompleted)
+  {
+    PersistenceReadResult<QuestPlate?> result;
+    try
+    {
+      result = await completion.ConfigureAwait(false);
+    }
+    catch (Exception exception)
+    {
+      PluginRuntimeLog.Warning(
+          $"Quest-marker Tooltip cache read failed before refresh: {exception.Message}");
+      return;
+    }
+
+    if (result.Value is null ||
+        operationGeneration != this.questPlateRuntimeCache.Generation ||
+        !ReferenceEquals(activeInstance, this))
+    {
+      return;
+    }
+
+    await FrameworkInterface.RunOnFrameworkThread(() =>
+    {
+      if (operationGeneration == this.questPlateRuntimeCache.Generation &&
+          ReferenceEquals(activeInstance, this))
+      {
+        onCompleted();
+      }
+    }).ConfigureAwait(false);
   }
 
   /// <summary>

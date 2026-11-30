@@ -7223,6 +7223,16 @@
             </param>
             <returns>A committed cloned projection when present; otherwise null.</returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.RequestQuestPlateConsumerRefreshAsync(System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate}},System.Int64,System.Action)">
+            <summary>
+                Requests one framework-thread refresh after the shared reader
+                publishes a current-generation QuestPlate projection.
+            </summary>
+            <param name="completion">The asynchronous shared read completion.</param>
+            <param name="operationGeneration">The captured cache generation.</param>
+            <param name="onCompleted">The consumer refresh action.</param>
+            <returns>A task representing refresh scheduling.</returns>
+        </member>
         <member name="M:Echoglossian.Echoglossian.ResolveQuestTooltipTextCacheFirst(System.String,Echoglossian.SourceClientLanguage,System.Action)">
             <summary>
                 Resolves a level-prefixed map-marker Tooltip through the canonical

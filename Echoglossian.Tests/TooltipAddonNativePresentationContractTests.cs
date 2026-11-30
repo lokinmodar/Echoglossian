@@ -74,11 +74,11 @@ public sealed class TooltipAddonNativePresentationContractTests
             "TooltipHandler.cs"));
 
         Assert.Contains(
-            "ReadableSeStringPayloadHelper.TryCaptureMatchingPayload(",
+            "ReadableSeStringPayloadHelper.TryCaptureMatchingTooltipPayload(",
             source,
             StringComparison.Ordinal);
         Assert.Contains(
-            "ReadableSeStringPayloadHelper.ProjectReadablePayloadBytes(",
+            "ReadableSeStringPayloadHelper.ProjectTooltipReadablePayloadBytes(",
             source,
             StringComparison.Ordinal);
         Assert.Contains(
