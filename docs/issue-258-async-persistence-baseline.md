@@ -166,3 +166,28 @@ cover snapshot reuse, presentation preservation, renderer lock ownership, and
 host startup. The remaining acceptance gate is the same-scene in-game test with
 one static overlay visible, comparing the plugin enabled and disabled before an
 FPS or frame-time improvement is claimed.
+
+## DB-7A generated hover-tooltip render investigation - November 30, 2026 BRT
+
+The native `TooltipAddon` anchored presentation already uses the shared
+`TranslationOverlayRenderer` and therefore receives the visible-overlay
+snapshot correction above. Generated quest, map, and list hover tooltips use a
+separate direct ImGui path owned by `HoverTooltipManager`.
+
+Inspection of that direct path found three additional frame-lifetime costs:
+
+- identical registrations replaced their entry state to refresh its lifetime;
+- title and body wrapping plus line splitting repeated on every visible frame;
+- stale-entry cleanup performed a second traversal of all registrations on
+  every draw frame.
+
+The correction retains immutable registration and prepared-text state while an
+entry is unchanged, refreshes only an atomic timestamp, and reuses prepared
+title and body lines across frames and geometry-only updates. Stale cleanup is
+limited to once per second while preserving the 30-second lifetime. RTL
+tooltips continue to use `RtlTexturePresentationService` and its shared texture
+cache; no parallel texture cache or rendering pipeline was introduced.
+
+The additional in-game gate is to keep one generated hover tooltip, such as a
+ToDoList quest or AreaMap quest tooltip, visible for at least one minute in the
+same scene and compare frame rate with the cursor moved away from that target.
