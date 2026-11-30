@@ -32135,9 +32135,9 @@
                 instead of being recomputed from the resized text width.
             </param>
             <param name="preferExactDetachedContainerGeometry">
-                Whether detached root and background extents should be rebuilt from
+                Whether resolved root and background extents should be rebuilt from
                 measured text plus its live leading inset and requested trailing
-                padding instead of preserving a recycled container baseline.
+                padding, even when the root-like node is also in the ancestor chain.
             </param>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.RestoreLayoutSnapshot(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot,System.String,System.Boolean,System.Boolean)">
@@ -32252,7 +32252,7 @@
                 extent may still reflect stale plugin-applied growth.
             </param>
             <param name="preferExactDetachedContainerGeometry">
-                Whether detached root and background extents should use measured text
+                Whether resolved root and background extents should use measured text
                 geometry instead of recycled live-container baselines.
             </param>
         </member>

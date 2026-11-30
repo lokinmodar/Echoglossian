@@ -609,17 +609,17 @@ public class NativeTextNodeLayoutHelperTests
     }
 
     /// <summary>
-    ///     Ensures simple Tooltip height matches the compact measured text when
-    ///     the native text node has no vertical inset or trailing padding.
+    ///     Ensures simple Tooltip height combines the compact measured text
+    ///     with the native one-line bottom padding.
     /// </summary>
     [Fact]
     public void ResolveExactDetachedContainerExtent_RebuildsTooltipHeight()
     {
         var resolved = NativeTextNodeLayoutHelper
             .ResolveExactDetachedContainerExtent(
-                measuredTextExtent: 24,
+                measuredTextExtent: 19,
                 leadingInset: 0,
-                minimumTrailingPadding: 0);
+                minimumTrailingPadding: 5);
 
         Assert.Equal((ushort)24, resolved);
     }

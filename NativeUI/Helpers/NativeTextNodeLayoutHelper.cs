@@ -293,9 +293,9 @@ internal static unsafe class NativeTextNodeLayoutHelper
   ///     instead of being recomputed from the resized text width.
   /// </param>
   /// <param name="preferExactDetachedContainerGeometry">
-  ///     Whether detached root and background extents should be rebuilt from
+  ///     Whether resolved root and background extents should be rebuilt from
   ///     measured text plus its live leading inset and requested trailing
-  ///     padding instead of preserving a recycled container baseline.
+  ///     padding, even when the root-like node is also in the ancestor chain.
   /// </param>
   public static void ResizeFromSnapshot(
       NativeTextNodeLayoutSnapshot snapshot,
@@ -352,17 +352,12 @@ internal static unsafe class NativeTextNodeLayoutHelper
     {
       if (allowWidthGrowth && snapshot.DetachedPrimaryContainerWidth > 0)
       {
-        var synchronizedWidth = preferExactDetachedContainerGeometry
-            ? ResolveExactDetachedContainerExtent(
-                resizeResult.Width,
-                snapshot.TextNodeOriginalX,
-                minimumSecondaryHorizontalPadding)
-            : ResolveSynchronizedContainerExtent(
-                snapshot.DetachedPrimaryContainerWidth,
-                snapshot.SecondaryContainerWidth,
-                snapshot.TextWidth,
-                resizeResult.Width,
-                minimumSecondaryHorizontalPadding);
+        var synchronizedWidth = ResolveSynchronizedContainerExtent(
+            snapshot.DetachedPrimaryContainerWidth,
+            snapshot.SecondaryContainerWidth,
+            snapshot.TextWidth,
+            resizeResult.Width,
+            minimumSecondaryHorizontalPadding);
         if (synchronizedWidth > 0)
         {
           primaryContainerNode->SetWidth(synchronizedWidth);
@@ -372,19 +367,14 @@ internal static unsafe class NativeTextNodeLayoutHelper
 
       if (snapshot.DetachedPrimaryContainerHeight > 0)
       {
-        var synchronizedHeight = preferExactDetachedContainerGeometry
-            ? ResolveExactDetachedContainerExtent(
-                resizeResult.Height,
-                snapshot.TextNodeOriginalY,
-                minimumSecondaryVerticalPadding)
-            : ResolveSynchronizedContainerExtent(
-                snapshot.DetachedPrimaryContainerHeight,
-                snapshot.SecondaryContainerHeight,
-                snapshot.TextHeight,
-                resizeResult.Height,
-                minimumSecondaryVerticalPadding,
-                preferCompactDetachedBaseline:
-                preferCompactDetachedBaselineForHeight);
+        var synchronizedHeight = ResolveSynchronizedContainerExtent(
+            snapshot.DetachedPrimaryContainerHeight,
+            snapshot.SecondaryContainerHeight,
+            snapshot.TextHeight,
+            resizeResult.Height,
+            minimumSecondaryVerticalPadding,
+            preferCompactDetachedBaseline:
+            preferCompactDetachedBaselineForHeight);
         if (synchronizedHeight > 0)
         {
           primaryContainerNode->SetHeight(synchronizedHeight);
@@ -397,13 +387,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
     {
       if (allowWidthGrowth && snapshot.SecondaryContainerWidth > 0)
       {
-        var secondaryWidth = preferExactDetachedContainerGeometry &&
-                             hasDetachedPrimaryContainer
-            ? ResolveExactDetachedContainerExtent(
-                resizeResult.Width,
-                snapshot.TextNodeOriginalX,
-                minimumSecondaryHorizontalPadding)
-            : hasDetachedPrimaryContainer
+        var secondaryWidth = hasDetachedPrimaryContainer
             ? ResolveSynchronizedContainerExtent(
                 snapshot.DetachedPrimaryContainerWidth,
                 snapshot.SecondaryContainerWidth,
@@ -420,13 +404,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
 
       if (snapshot.SecondaryContainerHeight > 0)
       {
-        var secondaryHeight = preferExactDetachedContainerGeometry &&
-                              hasDetachedPrimaryContainer
-            ? ResolveExactDetachedContainerExtent(
-                resizeResult.Height,
-                snapshot.TextNodeOriginalY,
-                minimumSecondaryVerticalPadding)
-            : hasDetachedPrimaryContainer
+        var secondaryHeight = hasDetachedPrimaryContainer
             ? ResolveSynchronizedContainerExtent(
                 snapshot.DetachedPrimaryContainerHeight,
                 snapshot.SecondaryContainerHeight,
@@ -440,6 +418,42 @@ internal static unsafe class NativeTextNodeLayoutHelper
                 resizeResult.Height,
                 minimumSecondaryVerticalPadding);
         secondaryContainerNode->SetHeight((ushort)Math.Min(ushort.MaxValue, secondaryHeight));
+      }
+    }
+
+    if (preferExactDetachedContainerGeometry)
+    {
+      if (allowWidthGrowth)
+      {
+        var exactWidth = ResolveExactDetachedContainerExtent(
+            resizeResult.Width,
+            snapshot.TextNodeOriginalX,
+            minimumSecondaryHorizontalPadding);
+        if (primaryContainerNode != null)
+        {
+          primaryContainerNode->SetWidth(exactWidth);
+        }
+
+        if (secondaryContainerNode != null)
+        {
+          secondaryContainerNode->SetWidth(exactWidth);
+        }
+
+        childWidth = exactWidth;
+      }
+
+      var exactHeight = ResolveExactDetachedContainerExtent(
+          resizeResult.Height,
+          snapshot.TextNodeOriginalY,
+          minimumSecondaryVerticalPadding);
+      if (primaryContainerNode != null)
+      {
+        primaryContainerNode->SetHeight(exactHeight);
+      }
+
+      if (secondaryContainerNode != null)
+      {
+        secondaryContainerNode->SetHeight(exactHeight);
       }
     }
 
@@ -789,7 +803,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
   ///     extent may still reflect stale plugin-applied growth.
   /// </param>
   /// <param name="preferExactDetachedContainerGeometry">
-  ///     Whether detached root and background extents should use measured text
+  ///     Whether resolved root and background extents should use measured text
   ///     geometry instead of recycled live-container baselines.
   /// </param>
   public static NativeTextNodeLayoutSnapshot? ApplyTextReplacementWithInferredReflow(

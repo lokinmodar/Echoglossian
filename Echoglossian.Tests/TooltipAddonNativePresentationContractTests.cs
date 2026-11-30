@@ -231,11 +231,19 @@ public sealed class TooltipAddonNativePresentationContractTests
             source,
             StringComparison.Ordinal);
         Assert.Contains(
-            "private const int MinimumTooltipBackgroundVerticalPadding = 0;",
+            "private const int MinimumTooltipBackgroundVerticalPadding = 5;",
             source,
             StringComparison.Ordinal);
         Assert.Contains(
             "containerNode = backgroundNode->AtkResNode.ParentNode;",
+            helperSource,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "primaryContainerNode->SetHeight(exactHeight);",
+            helperSource,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "secondaryContainerNode->SetHeight(exactHeight);",
             helperSource,
             StringComparison.Ordinal);
     }

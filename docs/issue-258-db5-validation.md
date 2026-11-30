@@ -110,3 +110,11 @@ The probe after auto-adjust suspension captured 142 states and 115 visible state
 The native Tooltip exposes no `RootNode`; its root-like res node is the parent of the nine-grid. The shared resolver previously returned only the nine-grid, so compact detached-container handling never ran. The resolver now uses the nine-grid parent when the formal root is absent. Tooltip translation also reclamps the live text-node height to its compact draw height and rebuilds both detached root and nine-grid deterministically from measured text, the text node's live leading inset, and required trailing padding. Other addon families retain the existing baseline-preserving formulas.
 
 The deterministic-geometry follow-up passes 1,838 unit tests and 37 Mock/DalaMock tests. The database hot-path audit remains unchanged at 154 findings, including 87 DB-7 findings. Mock/DalaMock does not reproduce the live rootless Tooltip payload, so root, nine-grid, and text-node synchronization remains an explicit in-game gate.
+
+## Exact root and background synchronization follow-up
+
+The probe from `2026-11-30T18:36:14-03:00` through `18:37:10-03:00` captured 228 Tooltip states and 174 visible states. All 106 visible plugin-applied states kept the text inside the nine-grid, confirming that clipping was resolved. Only 33 of those 106 states kept the root-like res node and nine-grid at the same extent. Compact text measured 19 pixels while the nine-grid retained recycled heights of 42, 60, 78, and 132 pixels in 18-pixel steps.
+
+The exact-geometry opt-in was still applied only by the detached-primary branch. In the rootless Tooltip, the nine-grid parent also appears in the text ancestor chain, so that branch was skipped and the secondary background preserved its stale baseline. Exact synchronization now runs after both ancestor and detached baseline handling and overwrites both resolved containers from one measured extent. The Tooltip preserves the native one-line five-pixel bottom padding, while other addon families remain on the baseline-preserving path.
+
+The revised branch passes 1,838 unit tests and 37 Mock/DalaMock tests. The database hot-path audit remains unchanged at 154 findings, including 87 DB-7 findings.
