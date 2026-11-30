@@ -120,15 +120,19 @@ public partial class Echoglossian
         continue;
       }
 
-      if (overlayRegistration.SyncBeforeDraw is not null &&
-          !overlayRegistration.SyncBeforeDraw())
+      if (!overlayRegistration.Overlay.TryReadDisplay(out var shouldDisplay))
       {
         continue;
       }
 
-      overlayRegistration.Overlay.Semaphore.Wait();
-      var shouldDisplay = overlayRegistration.Overlay.Display;
-      overlayRegistration.Overlay.Semaphore.Release();
+      if (overlayRegistration.ShouldSynchronizeBeforeDraw(shouldDisplay))
+      {
+        if (!overlayRegistration.SyncBeforeDraw!() ||
+            !overlayRegistration.Overlay.TryReadDisplay(out shouldDisplay))
+        {
+          continue;
+        }
+      }
 
       if (!shouldDisplay)
       {

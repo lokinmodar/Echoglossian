@@ -100,3 +100,40 @@ not a controlled before/after performance capture.
 The manual lifecycle regression is therefore closed for the final DB-2 code.
 The controlled performance measurements listed under **Required capture**
 remain pending, and this session makes no performance claim.
+
+## DB-7A idle-overlay investigation - November 30, 2026 BRT
+
+The user observed an approximately 100 FPS to 75 FPS drop with Echoglossian
+enabled while no explicit translated window was open. This was also observed
+before `_AreaText` support, so the Area Toast consumer was not treated as the
+cause without evidence.
+
+Read-only inspection established:
+
+- `maptexts` contained 4,612 complete rows and zero incomplete rows for the
+  active English to Brazilian Portuguese Google scope;
+- the map rows were last populated between November 29 at 23:31 and November
+  30 at 02:41 BRT, so the idle-session drop was not concurrent with continuous
+  MapText persistence;
+- `Echoglossian.log` contained 2,677 reference translation calls across the
+  inspected period, but only one call in the final short session before the
+  plugin was disabled;
+- the active configuration selected overlay presentation for several surfaces
+  even while their addons were absent.
+
+The per-frame `BuildUi` path called each enabled registration's
+`SyncBeforeDraw` before checking whether that overlay had published content.
+For absent Talk-family addons, `TrySyncOverlayToAddon` fell back to scanning
+the complete loaded-addon list. Toast fallbacks could scan that list twice per
+surface. With multiple hidden overlay surfaces enabled, this repeated many
+full addon-list traversals on every draw frame.
+
+The correction checks the atomically published display flag first and skips
+ordinary hidden-overlay synchronization. NamePlate has an explicit exception
+because its distance-aware synchronization can itself publish a new frame.
+The UI thread also no longer waits on the overlay semaphore merely to inspect
+the display flag.
+
+This is a code-level root-cause correction, not yet a controlled performance
+claim. The exact same-scene enabled/disabled in-game comparison remains the
+required gate for median, p95 and p99 frame time and observed FPS range.

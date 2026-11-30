@@ -8,9 +8,18 @@ using Echoglossian.UIOverlays.TextPresentation;
 namespace Echoglossian.UIOverlays.TranslationOverlay;
 internal class TranslationOverlay : IDisposable
 {
+  private int display;
+
   public bool IsDisposed { get; private set; }
 
-  public bool Display { get; set; }
+  /// <summary>
+  /// Gets or sets whether the overlay currently owns displayable content.
+  /// </summary>
+  public bool Display
+  {
+    get => Volatile.Read(ref this.display) != 0;
+    set => Volatile.Write(ref this.display, value ? 1 : 0);
+  }
 
   public string CurrentText { get; set; } = string.Empty;
 
@@ -104,6 +113,27 @@ internal class TranslationOverlay : IDisposable
   {
     this.RenderScale = 1f;
     this.RenderAlpha = 1f;
+  }
+
+  /// <summary>
+  /// Tries to read whether this overlay currently owns displayable content
+  /// without blocking the UI thread behind a concurrent publication.
+  /// </summary>
+  /// <param name="display">The captured display state.</param>
+  /// <returns>
+  /// <see langword="true" /> when the state was captured; otherwise,
+  /// <see langword="false" />.
+  /// </returns>
+  internal bool TryReadDisplay(out bool display)
+  {
+    if (this.IsDisposed)
+    {
+      display = false;
+      return false;
+    }
+
+    display = this.Display;
+    return true;
   }
 
   public void Dispose()
