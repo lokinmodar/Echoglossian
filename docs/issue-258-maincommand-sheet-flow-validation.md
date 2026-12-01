@@ -2,17 +2,18 @@
 
 ## Scope
 
-This branch is a focused companion to DB-7B. It converts the canonical
-`_MainCommand` category payload from live-text and `GameWindow` ownership to
-the `MainCommandCategory` sheet while preserving the existing `MainCommand`
-command table and shared reference-text persistence pipeline.
+This focused gate is consolidated into DB-7B PR #305. It converts the
+canonical `_MainCommand` category payload from live-text and `GameWindow`
+ownership to the `MainCommandCategory` sheet while preserving the existing
+`MainCommand` command table and shared reference-text persistence pipeline.
 
 Base at implementation start:
 
-- branch: `issue-258-maincommand-sheet-flow`
+- implementation branch: `issue-258-maincommand-sheet-flow`
 - base: `origin/v4-series`
 - base commit: `a2ac7b3bf248a8397fd3bb9d09a978b7b3a200e1`
-- DB-7B remains independently reviewable on PR #305
+- consolidated delivery branch: `issue-258-db7b-async-persistence`
+- delivery PR: #305
 
 ## Instruction-source gap
 
@@ -62,8 +63,8 @@ button parameter is the `MainCommandCategory.RowId`:
 
 ### Automated tests
 
-- focused MainCommand and reference-text tests: 65 passed, 0 failed.
-- full `Echoglossian.Tests`: 1,852 passed, 0 failed.
+- focused MainCommand and reference-text tests: 66 passed, 0 failed.
+- full consolidated `Echoglossian.Tests`: 1,861 passed, 0 failed.
 - `Echoglossian.Mock.Tests`: 37 passed, 0 failed.
 
 The focused regressions cover stable index-to-RowId mapping, category source
@@ -80,10 +81,11 @@ post-commit cache publication.
 
 ### Synchronous database audit
 
-The audit is unchanged from the branch baseline:
+The MainCommand work introduces no audit delta. In the consolidated DB-7B
+delivery, the audit remains at the DB-7B result:
 
-- total findings: 154 before, 154 after
-- DB-7 findings: 87 before, 87 after
+- total findings: 154 before DB-7B, 134 after consolidation
+- DB-7 findings: 87 before DB-7B, 67 after consolidation
 - DB-2: 10
 - DB-3: 2
 - DB-4: 42
@@ -111,5 +113,5 @@ be checked in game for:
 5. no redundant `_MainCommand` `GameWindow` rows;
 6. no callback-time database work or frame-time regression.
 
-Issue #258 remains open after this gate. This branch does not authorize merge,
-release, tag, or a DalamudPluginsD17 change.
+Issue #258 remains open after this gate for DB-7C and DB-7D. This consolidated
+branch does not authorize merge, release, tag, or a DalamudPluginsD17 change.
