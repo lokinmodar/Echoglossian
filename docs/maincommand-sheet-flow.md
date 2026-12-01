@@ -13,7 +13,9 @@ presentation state. They are not the semantic source for sheet-covered rows.
 
 `MainCommand.SortID` is signed. `MainCommandText.SortOrder` preserves that
 signed value for deterministic command ordering. The older nullable `SortId`
-column remains for compatibility with existing databases.
+column remains for compatibility with existing databases. `SortOrder` is
+structural metadata and does not participate in the source-content hash, so
+rows translated before this column existed remain reusable after upgrade.
 
 ## Persistence and cache ownership
 

@@ -669,8 +669,6 @@ public class MainCommandTextPersistenceTests
             .Append('|')
             .Append(payload.SortId?.ToString() ?? string.Empty)
             .Append('|')
-            .Append(payload.SortOrder?.ToString() ?? string.Empty)
-            .Append('|')
             .Append(payload.Name)
             .Append('|')
             .Append(payload.Description ?? string.Empty);
