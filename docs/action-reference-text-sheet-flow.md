@@ -19,6 +19,7 @@ the source of truth.
 - `MountActionText`
 - `EurekaMagiaActionText`
 - `MainCommandText`
+- `MainCommandCategoryText`
 - `DeepDungeonItemText`
 
 ## Code paths
@@ -49,10 +50,15 @@ Excel sheet rows
   -> consumers such as ActionMenu, ActionDetail, and ItemDetail
 ```
 
-## `MainCommand` placement
+## `MainCommand` and `MainCommandCategory` placement
 
 - `MainCommand` belongs to this sheet-backed canonical flow as `MainCommandText`.
-- That does not migrate the live `_MainCommand` addon runtime.
+- `MainCommandCategory` belongs to this flow as `MainCommandCategoryText`.
+- The live `_MainCommand` addon now resolves its seven category payload slots
+  by stable `MainCommandCategory.RowId`; the addon remains responsible only for
+  capture, geometry, presentation, and restoration.
+- `AddonContextMenuTitle` and `SystemMenu` keep their dynamic `GameWindow`
+  fallback until they expose a stable command identity.
 - `EventItem` and `DeepDungeonItem` also live in dedicated sheet-backed tables.
 - `ActionDetail` and `ItemDetail` may now consume this flow by stable
   identity (`id + lang + engine + gameVersion`) when the dedicated

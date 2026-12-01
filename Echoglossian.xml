@@ -994,6 +994,11 @@
                 Gets the specific MainCommand sheet cache.
             </summary>
         </member>
+        <member name="P:Echoglossian.Cache.ReferenceTextCacheRegistry.MainCommandCategoryTexts">
+            <summary>
+                Gets the specific MainCommandCategory sheet cache.
+            </summary>
+        </member>
         <member name="P:Echoglossian.Cache.ReferenceTextCacheRegistry.MapTexts">
             <summary>
                 Gets the canonical map-domain sheet-text cache.
@@ -1224,6 +1229,16 @@
             <param name="scope">The required translation reuse scope.</param>
             <param name="gameVersion">The current game version.</param>
             <returns>The best translated row, or <see langword="null" />.</returns>
+        </member>
+        <member name="M:Echoglossian.Cache.ReferenceTextCacheStore`1.TryFindSourceIdentityMatch(System.UInt32,Echoglossian.TranslationReuseScope,System.String)">
+            <summary>
+                Tries to find the best canonical source row by stable identity,
+                including rows whose translation is still pending.
+            </summary>
+            <param name="referenceId">The sheet-row identifier.</param>
+            <param name="scope">The required translation reuse scope.</param>
+            <param name="gameVersion">The current game version.</param>
+            <returns>The best source row, or <see langword="null" />.</returns>
         </member>
         <member name="M:Echoglossian.Cache.ReferenceTextCacheStore`1.TryFindTranslatedText(Echoglossian.TranslationReuseScope,System.String,System.String,System.String@)">
             <summary>
@@ -8035,6 +8050,13 @@
             <param name="referenceIds">The collected row identifiers.</param>
             <returns>True when identifiers were collected successfully.</returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.TryCollectMainCommandCategoryIds(System.Collections.Generic.List{System.UInt32}@)">
+            <summary>
+                Tries to collect MainCommandCategory row identifiers.
+            </summary>
+            <param name="referenceIds">The collected row identifiers.</param>
+            <returns>True when identifiers were collected successfully.</returns>
+        </member>
         <member name="M:Echoglossian.Echoglossian.TryCollectEurekaMagiaActionIds(System.Collections.Generic.List{System.UInt32}@)">
             <summary>
                 Tries to collect EurekaMagiaAction row identifiers.
@@ -8142,6 +8164,17 @@
                 Tries to build one canonical MainCommand payload from sheets.
             </summary>
             <param name="referenceId">The MainCommand row identifier.</param>
+            <param name="payload">The resolved payload.</param>
+            <returns>True when the payload resolved successfully.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryBuildMainCommandCategoryPayload(System.UInt32,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload@)">
+            <summary>
+                Tries to build one canonical MainCommandCategory payload from
+                sheets.
+            </summary>
+            <param name="referenceId">
+                The MainCommandCategory row identifier.
+            </param>
             <param name="payload">The resolved payload.</param>
             <returns>True when the payload resolved successfully.</returns>
         </member>
@@ -11020,6 +11053,11 @@
                 Gets or sets the canonical MainCommand sheet text rows.
             </summary>
         </member>
+        <member name="P:Echoglossian.EFCoreSqlite.EchoglossianDbContext.MainCommandCategoryTexts">
+            <summary>
+                Gets or sets the canonical MainCommandCategory sheet text rows.
+            </summary>
+        </member>
         <member name="P:Echoglossian.EFCoreSqlite.EchoglossianDbContext.MapTexts">
             <summary>
                 Gets or sets canonical map-domain sheet text rows.
@@ -11494,6 +11532,18 @@
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddMapTextPrepositionalNames.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="T:Echoglossian.EFCoreSqlite.Migrations.AddMainCommandCategoryTexts">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddMainCommandCategoryTexts.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddMainCommandCategoryTexts.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddMainCommandCategoryTexts.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
             <inheritdoc />
         </member>
         <member name="T:Echoglossian.EFCoreSqlite.Models.ActionTooltip">
@@ -13036,6 +13086,19 @@
             <param name="createdDate">The date the location name was created.</param>
             <param name="updatedDate">The date the location name was last updated.</param>
         </member>
+        <member name="T:Echoglossian.EFCoreSqlite.Models.MainCommandCategoryText">
+            <summary>
+                Represents one canonical DB-first MainCommandCategory sheet payload.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.EFCoreSqlite.Models.MainCommandCategoryText.MainCommandCategoryId">
+            <summary>
+                Gets or sets the MainCommandCategory row identifier.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Models.MainCommandCategoryText.ToString">
+            <inheritdoc />
+        </member>
         <member name="T:Echoglossian.EFCoreSqlite.Models.MainCommandText">
             <summary>
                 Represents one canonical DB-first MainCommand sheet payload.
@@ -13069,6 +13132,11 @@
         <member name="P:Echoglossian.EFCoreSqlite.Models.MainCommandText.SortId">
             <summary>
                 Gets or sets the sheet sort identifier.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.EFCoreSqlite.Models.MainCommandText.SortOrder">
+            <summary>
+                Gets or sets the signed MainCommand sheet sort order.
             </summary>
         </member>
         <member name="M:Echoglossian.EFCoreSqlite.Models.MainCommandText.ToString">
@@ -18149,6 +18217,17 @@
                 this addon; otherwise <see langword="false" />.
             </returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ShouldPreferSupplementalPayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <summary>
+                Gets whether one live payload should resolve through the handler's
+                canonical supplemental source before consulting GameWindow rows.
+            </summary>
+            <param name="payload">The captured live payload.</param>
+            <returns>
+                <see langword="true" /> when the supplemental source owns this
+                payload identity; otherwise <see langword="false" />.
+            </returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ShouldPersistNewGameWindowPayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
             <summary>
                 Determines whether one newly resolved payload pair should be
@@ -20476,7 +20555,19 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ShouldReuseCompatiblePayloads">
             <inheritdoc />
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ShouldPreferSupplementalPayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ShouldPersistNewGameWindowPayload(Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ShouldQueueNewGameWindowTranslation(Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstSourceOperation,Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.Boolean)">
+            <inheritdoc />
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.OnLifecycleEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.OnPreDrawEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ShouldCaptureAtkValue(System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,System.String)">
@@ -31945,6 +32036,62 @@
                 sheet-backed <see cref="T:Echoglossian.EFCoreSqlite.Models.MainCommandText" /> cache.
             </summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.MainCommandCanonicalTextResolver.IsCanonicalCategoryPayload(System.Collections.Generic.SortedDictionary{System.Int32,System.String})">
+            <summary>
+                Gets whether one live <c>_MainCommand</c> payload is fully covered
+                by the stable MainCommandCategory row-id mapping.
+            </summary>
+            <param name="sourceValues">The captured live payload.</param>
+            <returns>
+                <see langword="true" /> when every captured index maps to one
+                MainCommandCategory row identifier; otherwise
+                <see langword="false" />.
+            </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.MainCommandCanonicalTextResolver.TryResolveTranslatedCategoryIntMap(System.Collections.Generic.SortedDictionary{System.Int32,System.String},Echoglossian.TranslationReuseScope,System.String,System.Collections.Generic.SortedDictionary{System.Int32,System.String}@)">
+            <summary>
+                Resolves translated <c>_MainCommand</c> category labels by the
+                payload index's stable MainCommandCategory row identifier.
+            </summary>
+            <param name="sourceValues">The live category labels.</param>
+            <param name="scope">The required translation reuse scope.</param>
+            <param name="gameVersion">The current game version.</param>
+            <param name="translatedValues">
+                Receives canonical translated labels and source fallbacks.
+            </param>
+            <returns>
+                <see langword="true" /> when at least one category translation is
+                ready; otherwise <see langword="false" />.
+            </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.MainCommandCanonicalTextResolver.TryResolveOriginalCategoryIntMap(System.Collections.Generic.SortedDictionary{System.Int32,System.String},Echoglossian.TranslationReuseScope,System.String,System.Collections.Generic.SortedDictionary{System.Int32,System.String}@)">
+            <summary>
+                Recovers original <c>_MainCommand</c> category labels by the
+                payload index's stable MainCommandCategory row identifier.
+            </summary>
+            <param name="sourceValues">The currently visible category labels.</param>
+            <param name="scope">The required translation reuse scope.</param>
+            <param name="gameVersion">The current game version.</param>
+            <param name="originalValues">
+                Receives canonical source labels and live fallbacks.
+            </param>
+            <returns>
+                <see langword="true" /> when at least one canonical category source
+                row resolves; otherwise <see langword="false" />.
+            </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.MainCommandCanonicalTextResolver.TryMapCategoryId(System.Int32,System.UInt32@)">
+            <summary>
+                Maps one <c>_MainCommand</c> category payload index to the stable
+                MainCommandCategory row identifier used by the native button.
+            </summary>
+            <param name="payloadIndex">The live ATK payload index.</param>
+            <param name="categoryId">The mapped MainCommandCategory row identifier.</param>
+            <returns>
+                <see langword="true" /> when the index belongs to a category
+                button; otherwise <see langword="false" />.
+            </returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.Helpers.MainCommandCanonicalTextResolver.TryResolveTranslatedIntMap(System.Collections.Generic.SortedDictionary{System.Int32,System.String},Echoglossian.TranslationReuseScope,System.String,System.Collections.Generic.SortedDictionary{System.Int32,System.String}@)">
             <summary>
                 Tries to translate one integer-keyed MainCommand payload map from
@@ -33989,6 +34136,12 @@
         <member name="P:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.SortId">
             <summary>
                 Gets or sets the optional sheet sort identifier.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.SortOrder">
+            <summary>
+                Gets or sets the optional signed sheet sort order used by
+                <c>MainCommand</c>.
             </summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.Name">
@@ -48621,7 +48774,7 @@
              so the inner service can still be resolved. The replacement descriptor preserves the original lifetime.
              Calling a decoration method multiple times stacks decorators, with the last call becoming the outermost layer.
              </para>
-             <para><b>Usage example — decorating with a factory:</b></para>
+             <para><b>Usage example - decorating with a factory:</b></para>
              <code>
              // Register the original service
              services.AddScoped&lt;INotificationService, EmailNotificationService&gt;();
@@ -48636,7 +48789,7 @@
             
              // Resolution chain: Retry → Logging → Email
              </code>
-             <para><b>Usage example — decorating open generics:</b></para>
+             <para><b>Usage example - decorating open generics:</b></para>
              <code>
              // Register closed-generic implementations
              services.AddScoped&lt;IRepository&lt;Order&gt;, OrderRepository&gt;();
