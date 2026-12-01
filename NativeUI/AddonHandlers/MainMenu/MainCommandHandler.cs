@@ -3,6 +3,7 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.Cache;
 using Echoglossian.NativeUI.AddonHandlers.Common;
 using Echoglossian.NativeUI.Helpers;
 using FFXIVClientStructs.FFXIV.Component.GUI;
@@ -17,10 +18,9 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
 {
     private const int FirstMainCommandButtonNodeId = 2;
     private const int LastMainCommandButtonNodeId = 8;
-    private const int FirstMainCommandPayloadIndex = 3;
-    private const int LastMainCommandPayloadIndex = 9;
 
     private readonly Config config;
+    private long observedCategoryCacheRevision = -1;
 
     /// <summary>
     ///     Initializes a new instance of the
@@ -55,6 +55,36 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
     }
 
     /// <inheritdoc />
+    private protected override bool ShouldPreferSupplementalPayload(
+        DbFirstGameWindowPayload payload)
+    {
+        return MainCommandCanonicalTextResolver.IsCanonicalCategoryPayload(
+            payload.AtkValues);
+    }
+
+    /// <inheritdoc />
+    private protected override bool ShouldPersistNewGameWindowPayload(
+        SourceClientLanguage sourceLanguage,
+        DbFirstGameWindowPayload originalPayload,
+        DbFirstGameWindowPayload translatedPayload)
+    {
+        return !MainCommandCanonicalTextResolver.IsCanonicalCategoryPayload(
+            originalPayload.AtkValues);
+    }
+
+    /// <inheritdoc />
+    private protected override bool ShouldQueueNewGameWindowTranslation(
+        TranslationReuseScope scope,
+        DbFirstSourceOperation sourceOperation,
+        SourceClientLanguage sourceLanguage,
+        DbFirstGameWindowPayload originalPayload,
+        bool retryCoolingDown)
+    {
+        return !MainCommandCanonicalTextResolver.IsCanonicalCategoryPayload(
+            originalPayload.AtkValues);
+    }
+
+    /// <inheritdoc />
     protected override void OnLifecycleEvent(AddonEvent evt, AddonArgs args)
     {
         if (evt == AddonEvent.PreRefresh)
@@ -66,13 +96,29 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
     }
 
     /// <inheritdoc />
+    protected override void OnPreDrawEvent(AddonEvent evt, AddonArgs args)
+    {
+        var categoryCacheRevision =
+            ReferenceTextCacheRegistry.MainCommandCategoryTexts.Revision;
+        if (categoryCacheRevision != this.observedCategoryCacheRevision)
+        {
+            this.observedCategoryCacheRevision = categoryCacheRevision;
+            this.RequestPreDrawRefresh();
+        }
+
+        base.OnPreDrawEvent(evt, args);
+    }
+
+    /// <inheritdoc />
     protected override bool ShouldCaptureAtkValue(
         int index,
         in AtkValue value,
         string visibleText)
     {
-        return index >= FirstMainCommandPayloadIndex &&
-               index <= LastMainCommandPayloadIndex;
+        return index >=
+                   MainCommandCanonicalTextResolver.FirstCategoryPayloadIndex &&
+               index <=
+                   MainCommandCanonicalTextResolver.LastCategoryPayloadIndex;
     }
 
     /// <inheritdoc />
@@ -89,7 +135,8 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
             this.GetOperationTranslationEngineId(),
             this.config.TranslateAlreadyTranslatedTexts);
 
-        if (!MainCommandCanonicalTextResolver.TryResolveTranslatedIntMap(
+        if (!MainCommandCanonicalTextResolver
+                .TryResolveTranslatedCategoryIntMap(
                 originalPayload.AtkValues,
                 scope,
                 GetGameVersion(),
@@ -119,7 +166,8 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
             this.GetOperationTranslationEngineId(),
             this.config.TranslateAlreadyTranslatedTexts);
 
-        if (!MainCommandCanonicalTextResolver.TryResolveOriginalIntMap(
+        if (!MainCommandCanonicalTextResolver
+                .TryResolveOriginalCategoryIntMap(
                 livePayload.AtkValues,
                 scope,
                 GetGameVersion(),
@@ -155,7 +203,9 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
 
         for (var offset = 0; offset < payloadCount; offset++)
         {
-            var payloadIndex = FirstMainCommandPayloadIndex + offset;
+            var payloadIndex =
+                MainCommandCanonicalTextResolver.FirstCategoryPayloadIndex +
+                offset;
             if (!originalPayload.AtkValues.TryGetValue(
                     payloadIndex,
                     out var originalText) ||
@@ -234,7 +284,8 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
             args is not AddonRefreshArgs refreshArgs ||
             args.Addon.Address == IntPtr.Zero ||
             refreshArgs.AtkValues == IntPtr.Zero ||
-            refreshArgs.AtkValueCount <= FirstMainCommandPayloadIndex)
+            refreshArgs.AtkValueCount <=
+                MainCommandCanonicalTextResolver.FirstCategoryPayloadIndex)
         {
             return;
         }
@@ -245,10 +296,10 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
             return;
         }
 
-        var originalPayload = CaptureRefreshPayload(
+        var livePayload = CaptureRefreshPayload(
             atkValues,
             refreshArgs.AtkValueCount);
-        if (originalPayload.IsEmpty)
+        if (livePayload.IsEmpty)
         {
             return;
         }
@@ -259,14 +310,28 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
             return;
         }
 
-        if (!this.TryResolveExactPersistedGameWindowPayload(
+        var originalPayload = livePayload;
+        if (this.TryResolveSupplementalOriginalPayload(
+                sourceLanguage,
+                livePayload,
+                out var canonicalOriginalPayload))
+        {
+            originalPayload = canonicalOriginalPayload;
+        }
+
+        var isCanonicalCategoryPayload =
+            MainCommandCanonicalTextResolver.IsCanonicalCategoryPayload(
+                originalPayload.AtkValues);
+        var resolved = isCanonicalCategoryPayload
+            ? this.TryResolveSupplementalTranslatedPayload(
                 sourceLanguage,
                 originalPayload,
-                out var translatedPayload) &&
-            !this.TryResolveSupplementalTranslatedPayload(
+                out var translatedPayload)
+            : this.TryResolveExactPersistedGameWindowPayload(
                 sourceLanguage,
                 originalPayload,
-                out translatedPayload))
+                out translatedPayload);
+        if (!resolved)
         {
             return;
         }
@@ -344,8 +409,11 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
     {
         var capturedAtkValues = new SortedDictionary<int, string>();
 
-        for (var index = FirstMainCommandPayloadIndex;
-             index <= LastMainCommandPayloadIndex && index < atkValueCount;
+        for (var index =
+                 MainCommandCanonicalTextResolver.FirstCategoryPayloadIndex;
+             index <=
+                 MainCommandCanonicalTextResolver.LastCategoryPayloadIndex &&
+             index < atkValueCount;
              index++)
         {
             ref var value = ref atkValues[index];
@@ -387,8 +455,10 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
     {
         foreach (var (index, translatedText) in translatedPayload.AtkValues)
         {
-            if (index < FirstMainCommandPayloadIndex ||
-                index > LastMainCommandPayloadIndex ||
+            if (index <
+                    MainCommandCanonicalTextResolver.FirstCategoryPayloadIndex ||
+                index >
+                    MainCommandCanonicalTextResolver.LastCategoryPayloadIndex ||
                 index >= atkValueCount)
             {
                 continue;

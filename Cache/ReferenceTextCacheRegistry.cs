@@ -37,7 +37,6 @@ public static class ReferenceTextCacheRegistry
             hash.Add(PvPActionTexts.Revision);
             hash.Add(MountActionTexts.Revision);
             hash.Add(MainCommandTexts.Revision);
-            hash.Add(MainCommandCategoryTexts.Revision);
             hash.Add(EurekaMagiaActionTexts.Revision);
             return hash.ToHashCode();
         }
