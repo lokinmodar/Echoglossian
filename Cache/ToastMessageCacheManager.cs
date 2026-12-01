@@ -201,9 +201,9 @@ internal static class ToastMessageCacheManager
         int? engine)
     {
         var normalizedSource = RuntimeLanguageHelper.NormalizeLanguage(
-            sourceLanguage);
+            sourceLanguage).ToLowerInvariant();
         var normalizedTarget = RuntimeLanguageHelper.NormalizeLanguage(
-            targetLanguage);
+            targetLanguage).ToLowerInvariant();
         var engineIdentity = engine?.ToString(CultureInfo.InvariantCulture) ??
                              "null";
         return $"{toastType}|{normalizedSource}|{normalizedTarget}|{engineIdentity}|{originalText}";

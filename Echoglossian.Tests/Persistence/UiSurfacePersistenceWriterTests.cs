@@ -79,6 +79,50 @@ public sealed class UiSurfacePersistenceWriterTests
             Scope));
     }
 
+    /// <summary>
+    ///     Cache identities preserve the historical case-insensitive language
+    ///     matching contract without weakening content identity.
+    /// </summary>
+    [Fact]
+    public async Task CacheKeysMatchLanguageCodesCaseInsensitively()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var toast = ToastRow();
+        toast.OriginalLang = "EN";
+        toast.TranslationLang = "pt-br";
+        var namePlate = NamePlateRow();
+        namePlate.OriginalLang = "EN";
+        namePlate.TranslationLang = "pt-br";
+        var contextMenu = ContextMenuRow();
+        contextMenu.OriginalLang = "EN";
+        contextMenu.TranslationLang = "pt-br";
+
+        Assert.Equal(
+            PersistenceCompletionStatus.Succeeded,
+            (await harness.Writer.PersistToastAsync(toast)).Status);
+        Assert.Equal(
+            PersistenceCompletionStatus.Succeeded,
+            (await harness.Writer.PersistNamePlateAsync(namePlate)).Status);
+        Assert.Equal(
+            PersistenceCompletionStatus.Succeeded,
+            (await harness.Writer.PersistContextMenuAsync(contextMenu)).Status);
+
+        Assert.NotNull(ToastMessageCacheManager.TryFindMatch(ToastRow(), Scope));
+        Assert.NotNull(NamePlateCacheManager.TryFindMatch(
+            NamePlateKind.EventObject,
+            "Treasure Coffer",
+            Scope));
+        Assert.NotNull(ContextMenuTextCacheManager.TryFindMatch(
+            ContextMenuRow(),
+            Scope));
+
+        var contentCaseVariant = ContextMenuRow();
+        contentCaseVariant.AddonName = "contextmenu";
+        Assert.Null(ContextMenuTextCacheManager.TryFindMatch(
+            contentCaseVariant,
+            Scope));
+    }
+
     /// <summary>Equivalent rows do not emit a second database mutation.</summary>
     [Fact]
     public async Task EquivalentWritesAreUnchanged()

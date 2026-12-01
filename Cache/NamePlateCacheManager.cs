@@ -203,9 +203,9 @@ public static class NamePlateCacheManager
       int? engine)
   {
     var normalizedSourceLanguage = RuntimeLanguageHelper.NormalizeLanguage(
-        sourceLanguage);
+        sourceLanguage).ToLowerInvariant();
     var normalizedTargetLanguage = RuntimeLanguageHelper.NormalizeLanguage(
-        targetLanguage);
+        targetLanguage).ToLowerInvariant();
     var engineIdentity = engine?.ToString(CultureInfo.InvariantCulture) ?? "null";
     return $"{kind?.ToString(CultureInfo.InvariantCulture) ?? string.Empty}|{normalizedSourceLanguage}|{normalizedTargetLanguage}|{engineIdentity}|{originalText ?? string.Empty}";
   }
