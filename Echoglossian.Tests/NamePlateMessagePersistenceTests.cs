@@ -85,6 +85,23 @@ public class NamePlateMessagePersistenceTests
     }
 
     /// <summary>
+    ///     Ensures nameplate provider prefetch waits for the committed startup
+    ///     projection instead of treating an incomplete cache as a DB miss.
+    /// </summary>
+    [Fact]
+    public void Prefetch_GatesProviderWorkOnCommittedPreload()
+    {
+        var root = FindRepositoryRoot();
+        var source = File.ReadAllText(Path.Combine(
+            root.FullName,
+            "NativeUI",
+            "Helpers",
+            "NamePlatePrefetchRuntime.cs"));
+
+        Assert.Contains("NamePlateCacheManager.IsPreloaded", source);
+    }
+
+    /// <summary>
     ///     Ensures migrations create the dedicated nameplate table and the
     ///     context can read persisted rows through its DbSet.
     /// </summary>
@@ -145,5 +162,21 @@ public class NamePlateMessagePersistenceTests
             translationEngine,
             DateTime.Now,
             DateTime.Now);
+    }
+
+    private static DirectoryInfo FindRepositoryRoot()
+    {
+        var current = new DirectoryInfo(Directory.GetCurrentDirectory());
+        while (current is not null)
+        {
+            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.sln")))
+            {
+                return current;
+            }
+
+            current = current.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Unable to locate repository root.");
     }
 }

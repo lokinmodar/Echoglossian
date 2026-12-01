@@ -52,6 +52,7 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
   private readonly Dictionary<AddonEvent, List<LocalAddonHandlerDelegate>> eventHandlers = new();
   private readonly Func<ToastMessage, ToastMessage?>? findToastMessage;
   private readonly Func<Config, bool> isTypeEnabled;
+  private readonly Func<bool> isToastCachePreloaded;
   private readonly Func<ToastMessage, Task<string>>? insertToastMessageAsync;
   private readonly Func<Config, JournalTranslationDisplayMode> modeSelector;
   private readonly Func<string, string> normalizeReplacementText;
@@ -110,6 +111,9 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
   ///     Delegate used to determine how the concrete toast type should present
   ///     translated text.
   /// </param>
+  /// <param name="isToastCachePreloaded">
+  ///     Reports whether committed toast rows are available for DB-first lookup.
+  /// </param>
   protected AddonTextToastHandler(
       Config config,
       string addonName,
@@ -123,7 +127,8 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
       ResolveToastTextNodeDelegate resolveToastTextNode,
       Func<string, string> normalizeReplacementText,
       Func<Config, bool> isTypeEnabled,
-      Func<Config, JournalTranslationDisplayMode> modeSelector)
+      Func<Config, JournalTranslationDisplayMode> modeSelector,
+      Func<bool>? isToastCachePreloaded = null)
   {
     this.config = config;
     this.addonName = addonName;
@@ -139,6 +144,7 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
     this.normalizeReplacementText = normalizeReplacementText;
     this.isTypeEnabled = isTypeEnabled;
     this.modeSelector = modeSelector;
+    this.isToastCachePreloaded = isToastCachePreloaded ?? (() => true);
 
     this.RegisterLifecycleHandlers();
   }
@@ -199,6 +205,7 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
     this.normalizeReplacementText = normalizeReplacementText;
     this.isTypeEnabled = isTypeEnabled;
     this.modeSelector = modeSelector;
+    this.isToastCachePreloaded = static () => true;
 
     this.RegisterLifecycleHandlers();
   }
@@ -475,6 +482,11 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
           storedToast.TranslatedToastMessage!,
           trigger);
       return true;
+    }
+
+    if (!this.isToastCachePreloaded())
+    {
+      return false;
     }
 
     if (this.TryQueueTranslation(originalText, out var requestId))

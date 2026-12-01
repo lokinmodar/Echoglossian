@@ -3,6 +3,7 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using global::Echoglossian.Cache;
 using global::Echoglossian.NativeUI.AddonHandlers.Common;
 
 namespace Echoglossian;
@@ -82,7 +83,8 @@ public partial class Echoglossian
                   this.hoverTooltipManager,
                   TranslationService,
                   this.FindContextMenuText,
-                  row => this.InsertContextMenuTextData(row))));
+                  row => this.InsertContextMenuTextData(row),
+                  static () => ContextMenuTextCacheManager.IsPreloaded)));
     }
 
     if (this.configuration.TranslateActionMenuWindow)
@@ -465,8 +467,7 @@ public partial class Echoglossian
                   this.configuration,
                   TranslationService,
                   this.FindAndReturnToastMessage,
-                  toastMessage => Task.Run(
-                      () => this.InsertToastMessageData(toastMessage)),
+                  toastMessage => this.InsertToastMessageData(toastMessage),
                   (translatedName, translatedText, originalName) =>
                       this.UpdateOverlayContent(
                           this.toastOverlay,
@@ -477,7 +478,8 @@ public partial class Echoglossian
                   this.SyncWideTextToastOverlayBounds,
                   text => this.RemoveDiacritics(
                       text,
-                      this.SpecialCharsSupportedByGameFont))));
+                      this.SpecialCharsSupportedByGameFont),
+                  static () => ToastMessageCacheManager.IsPreloaded)));
     }
 
     if (!NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastPolicy.UseSupportedErrorToastRuntime(
@@ -491,8 +493,7 @@ public partial class Echoglossian
                   this.configuration,
                   TranslationService,
                   this.FindAndReturnToastMessage,
-                  toastMessage => Task.Run(
-                      () => this.InsertToastMessageData(toastMessage)),
+                  toastMessage => this.InsertToastMessageData(toastMessage),
                   (translatedName, translatedText, originalName) =>
                       this.UpdateOverlayContent(
                           this.errorToastOverlay,
@@ -505,7 +506,8 @@ public partial class Echoglossian
                   this.SyncErrorToastOverlayBounds,
                   text => this.RemoveDiacritics(
                       text,
-                      this.SpecialCharsSupportedByGameFont))));
+                      this.SpecialCharsSupportedByGameFont),
+                  static () => ToastMessageCacheManager.IsPreloaded)));
     }
 
     if (!NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastPolicy.UseSupportedNormalToastRuntime(
@@ -544,8 +546,7 @@ public partial class Echoglossian
                   this.configuration,
                   TranslationService,
                   this.FindAndReturnToastMessage,
-                  toastMessage => Task.Run(
-                      () => this.InsertToastMessageData(toastMessage)),
+                  toastMessage => this.InsertToastMessageData(toastMessage),
                   (translatedName, translatedText, originalName) =>
                       this.UpdateOverlayContent(
                           this.classChangeToastOverlay,
@@ -558,7 +559,8 @@ public partial class Echoglossian
                   this.SyncClassChangeToastOverlayBounds,
                   text => this.RemoveDiacritics(
                       text,
-                      this.SpecialCharsSupportedByGameFont))));
+                      this.SpecialCharsSupportedByGameFont),
+                  static () => ToastMessageCacheManager.IsPreloaded)));
     }
 
     if (this.configuration.TranslateTextGimmickHint)

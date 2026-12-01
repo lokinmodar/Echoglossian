@@ -8839,24 +8839,6 @@
             <param name="overlay">Overlay to clear.</param>
             <param name="clearText">Whether to clear the translated text.</param>
         </member>
-        <member name="M:Echoglossian.Echoglossian.TryEnterOverlaySemaphore(System.Threading.SemaphoreSlim)">
-            <summary>
-            Attempts to enter an overlay semaphore without throwing when the overlay
-            has already been disposed during plugin unload.
-            </summary>
-            <param name="semaphore">The overlay semaphore.</param>
-            <returns>
-            <see langword="true" /> when the semaphore was entered successfully;
-            otherwise, <see langword="false" />.
-            </returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.TryReleaseOverlaySemaphore(System.Threading.SemaphoreSlim)">
-            <summary>
-            Releases an overlay semaphore without throwing when it has already been
-            disposed during plugin unload.
-            </summary>
-            <param name="semaphore">The overlay semaphore.</param>
-        </member>
         <member name="M:Echoglossian.Echoglossian.UpdateMiniTalkBubbleOverlayContent(System.IntPtr,System.String,System.String,System.String)">
             <summary>
             Updates or creates the overlay content for a single MiniTalk bubble.
@@ -20323,7 +20305,7 @@
                 Handles DB-first translation for the ContextMenu addon.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.ContextMenuHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.HoverTooltipManager,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ContextMenuText,Echoglossian.EFCoreSqlite.Models.ContextMenuText},System.Func{Echoglossian.EFCoreSqlite.Models.ContextMenuText,System.Threading.Tasks.Task{System.String}})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.ContextMenuHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.HoverTooltipManager,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ContextMenuText,Echoglossian.EFCoreSqlite.Models.ContextMenuText},System.Func{Echoglossian.EFCoreSqlite.Models.ContextMenuText,System.Threading.Tasks.Task{System.String}},System.Func{System.Boolean})">
             <summary>
                 Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.MainMenu.ContextMenuHandler" />
                 class.
@@ -20337,6 +20319,13 @@
             <param name="insertContextMenuTextAsync">
                 Persists a dedicated ContextMenu payload asynchronously.
             </param>
+            <param name="isContextMenuCachePreloaded">
+                Reports whether committed dedicated rows are available for DB-first
+                lookup.
+            </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.ContextMenuHandler.ShouldQueueNewGameWindowTranslation(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <inheritdoc />
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.ContextMenuHandler.TryResolveSupplementalTranslatedPayload(Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
             <inheritdoc />
@@ -28231,7 +28220,7 @@
                 supply a cache-only presentation resolver.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.#ctor(Echoglossian.Config,System.String,System.String,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,Echoglossian.NativeUI.AddonHandlers.Toasts.ResolveToastTextNodeDelegate,System.Func{System.String,System.String},System.Func{Echoglossian.Config,System.Boolean},System.Func{Echoglossian.Config,Echoglossian.JournalTranslationDisplayMode})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.#ctor(Echoglossian.Config,System.String,System.String,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,Echoglossian.NativeUI.AddonHandlers.Toasts.ResolveToastTextNodeDelegate,System.Func{System.String,System.String},System.Func{Echoglossian.Config,System.Boolean},System.Func{Echoglossian.Config,Echoglossian.JournalTranslationDisplayMode},System.Func{System.Boolean})">
             <summary>
                 Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler" />
                 class.
@@ -28268,6 +28257,9 @@
             <param name="modeSelector">
                 Delegate used to determine how the concrete toast type should present
                 translated text.
+            </param>
+            <param name="isToastCachePreloaded">
+                Reports whether committed toast rows are available for DB-first lookup.
             </param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.#ctor(Echoglossian.Config,System.String,System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,Echoglossian.NativeUI.AddonHandlers.Toasts.ResolveToastTextNodeDelegate,System.Func{System.String,System.String},Echoglossian.NativeUI.AddonHandlers.Toasts.ResolveCachedToastPresentationDelegate,System.Func{Echoglossian.Config,System.Boolean},System.Func{Echoglossian.Config,Echoglossian.JournalTranslationDisplayMode})">
@@ -28696,7 +28688,7 @@
                 model.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.ClassChangeToastHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,System.Func{System.String,System.String})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.ClassChangeToastHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,System.Func{System.String,System.String},System.Func{System.Boolean})">
             <summary>
                 Initializes a new instance of the
                 <see cref="T:Echoglossian.NativeUI.AddonHandlers.Toasts.ClassChangeToastHandler" /> class.
@@ -28724,13 +28716,16 @@
             <param name="normalizeReplacementText">
                 Delegate used to normalize translated text before native replacement.
             </param>
+            <param name="isToastCachePreloaded">
+                Reports whether committed toast rows are available for DB-first lookup.
+            </param>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Toasts.ErrorToastHandler">
             <summary>
                 Handles the "_TextError" toast runtime inside the new addon-handler model.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.ErrorToastHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,System.Func{System.String,System.String})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.ErrorToastHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,System.Func{System.String,System.String},System.Func{System.Boolean})">
             <summary>
                 Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Toasts.ErrorToastHandler" />
                 class.
@@ -28756,6 +28751,9 @@
             <param name="normalizeReplacementText">
                 Delegate used to normalize translated text before native replacement.
             </param>
+            <param name="isToastCachePreloaded">
+                Reports whether committed toast rows are available for DB-first lookup.
+            </param>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Toasts.QuestToastRuntime">
             <summary>
@@ -28766,7 +28764,7 @@
                 lifetime tracking instead of relying on the legacy toast handler partial.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.QuestToastRuntime.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,System.Func{System.String,System.String})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.QuestToastRuntime.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,System.Func{System.String,System.String},System.Func{System.Boolean})">
             <summary>
                 Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Toasts.QuestToastRuntime" />
                 class.
@@ -28787,6 +28785,9 @@
             </param>
             <param name="normalizeReplacementText">
                 Delegate used to normalize translated text before native replacement.
+            </param>
+            <param name="isToastCachePreloaded">
+                Reports whether committed toast rows are available for DB-first lookup.
             </param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.QuestToastRuntime.HandleQuestToast(Dalamud.Game.Text.SeStringHandling.SeString@,Dalamud.Game.Gui.Toast.QuestToastOptions@,System.Boolean@)">
@@ -29306,7 +29307,7 @@
                 live node that may already be mutated.
             </remarks>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.ToastGuiCaptureRuntime.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.ToastGuiCaptureRuntime.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Func{System.Boolean})">
             <summary>
                 Initializes a new instance of the
                 <see cref="T:Echoglossian.NativeUI.AddonHandlers.Toasts.ToastGuiCaptureRuntime" /> class.
@@ -29318,6 +29319,9 @@
             </param>
             <param name="insertToastMessageAsync">
                 Delegate used to persist translated toast rows.
+            </param>
+            <param name="isToastCachePreloaded">
+                Reports whether committed toast rows are available for DB-first lookup.
             </param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.ToastGuiCaptureRuntime.HandleNormalToast(Dalamud.Game.Text.SeStringHandling.SeString@,Dalamud.Game.Gui.Toast.ToastOptions@,System.Boolean@)">
@@ -29567,7 +29571,7 @@
                 mutation or overlay anchoring.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastRuntime.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,System.Action{System.String,System.String,System.String},System.Action,System.Func{System.String,System.String})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastRuntime.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,System.Action{System.String,System.String,System.String},System.Action,System.Func{System.String,System.String},System.Func{System.Boolean})">
             <summary>
                 Initializes a new instance of the
                 <see cref="T:Echoglossian.NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastRuntime" /> class.
@@ -29594,6 +29598,9 @@
             <param name="normalizeReplacementText">
                 Delegate used to normalize text before native replacement when the
                 game font requires it.
+            </param>
+            <param name="isToastCachePreloaded">
+                Reports whether committed toast rows are available for DB-first lookup.
             </param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastRuntime.HandleNormalToast(Dalamud.Game.Text.SeStringHandling.SeString@,Dalamud.Game.Gui.Toast.ToastOptions@,System.Boolean@)">
@@ -29985,7 +29992,7 @@
                 Handles the "_WideText" toast runtime inside the new addon-handler model.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.WideTextToastHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,System.Func{System.String,System.String})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.WideTextToastHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Func{Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,System.Func{System.String,System.String},System.Func{System.Boolean})">
             <summary>
                 Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Toasts.WideTextToastHandler" />
                 class.
@@ -30010,6 +30017,9 @@
             </param>
             <param name="normalizeReplacementText">
                 Delegate used to normalize translated text before native replacement.
+            </param>
+            <param name="isToastCachePreloaded">
+                Reports whether committed toast rows are available for DB-first lookup.
             </param>
         </member>
         <member name="T:Echoglossian.NativeUI.Handlers.CombinedTranslationData">
