@@ -410,6 +410,42 @@
                 otherwise <see langword="false" />.
             </returns>
         </member>
+        <member name="T:Echoglossian.Cache.ContextMenuTextCacheManager">
+            <summary>
+                Owns the committed in-memory projection of dedicated context-menu rows.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Cache.ContextMenuTextCacheManager.IsPreloaded">
+            <summary>Gets whether the startup database projection was published.</summary>
+        </member>
+        <member name="P:Echoglossian.Cache.ContextMenuTextCacheManager.Generation">
+            <summary>Gets the active cache lifetime.</summary>
+        </member>
+        <member name="P:Echoglossian.Cache.ContextMenuTextCacheManager.Revision">
+            <summary>Gets the committed projection revision.</summary>
+        </member>
+        <member name="M:Echoglossian.Cache.ContextMenuTextCacheManager.PublishPreloaded(System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.ContextMenuText},System.Int64)">
+            <summary>
+                Publishes a startup snapshot without overwriting rows committed after
+                the read began.
+            </summary>
+            <param name="rows">The detached database rows.</param>
+            <param name="expectedGeneration">The cache lifetime captured by the read.</param>
+        </member>
+        <member name="M:Echoglossian.Cache.ContextMenuTextCacheManager.Update(Echoglossian.EFCoreSqlite.Models.ContextMenuText,System.Int64)">
+            <summary>Publishes one committed row for the active cache lifetime.</summary>
+            <param name="row">The detached committed row.</param>
+            <param name="expectedGeneration">The cache lifetime captured by the write.</param>
+        </member>
+        <member name="M:Echoglossian.Cache.ContextMenuTextCacheManager.TryFindMatch(Echoglossian.EFCoreSqlite.Models.ContextMenuText,Echoglossian.TranslationReuseScope)">
+            <summary>Finds one dedicated context-menu row using historical semantics.</summary>
+            <param name="lookup">The requested persisted identity.</param>
+            <param name="scope">The captured translation reuse policy.</param>
+            <returns>The matching row, or <see langword="null" />.</returns>
+        </member>
+        <member name="M:Echoglossian.Cache.ContextMenuTextCacheManager.Clear">
+            <summary>Clears the current plugin-lifetime projection.</summary>
+        </member>
         <member name="T:Echoglossian.Cache.GameWindowCacheManager">
             <summary>
                 Manages an in-memory cache of <see cref="T:Echoglossian.EFCoreSqlite.Models.GameWindow"/> records to reduce redundant DB access.
@@ -739,22 +775,40 @@
                 does not query SQLite during frequent nameplate redraws.
             </summary>
         </member>
+        <member name="P:Echoglossian.Cache.NamePlateCacheManager.IsPreloaded">
+            <summary>
+                Gets whether the startup database projection was published.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Cache.NamePlateCacheManager.Generation">
+            <summary>
+                Gets the cache lifetime used to reject late publications.
+            </summary>
+        </member>
         <member name="P:Echoglossian.Cache.NamePlateCacheManager.Revision">
             <summary>
                 Gets the cache revision, incremented after every cache mutation.
             </summary>
         </member>
-        <member name="M:Echoglossian.Cache.NamePlateCacheManager.Preload(System.String)">
+        <member name="M:Echoglossian.Cache.NamePlateCacheManager.PublishPreloaded(System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.NamePlateMessage},System.Int64)">
             <summary>
-                Loads all nameplate translation rows into memory.
+                Publishes all nameplate translation rows loaded for this cache lifetime.
             </summary>
-            <param name="configDir">The plugin configuration directory.</param>
+            <param name="rows">The detached committed rows.</param>
+            <param name="expectedGeneration">The cache lifetime captured by the read.</param>
         </member>
         <member name="M:Echoglossian.Cache.NamePlateCacheManager.Update(Echoglossian.EFCoreSqlite.Models.NamePlateMessage)">
             <summary>
                 Updates or inserts one cached nameplate translation row.
             </summary>
             <param name="newRecord">The row to cache.</param>
+        </member>
+        <member name="M:Echoglossian.Cache.NamePlateCacheManager.Update(Echoglossian.EFCoreSqlite.Models.NamePlateMessage,System.Int64)">
+            <summary>
+                Updates one row only while its originating cache lifetime is active.
+            </summary>
+            <param name="newRecord">The detached committed row.</param>
+            <param name="expectedGeneration">The cache lifetime captured by the write.</param>
         </member>
         <member name="M:Echoglossian.Cache.NamePlateCacheManager.TryFindMatch(Dalamud.Game.Gui.NamePlate.NamePlateKind,System.String,Echoglossian.TranslationReuseScope)">
             <summary>
@@ -1450,6 +1504,47 @@
             <summary>Finds one row with the same canonical cache identity.</summary>
             <param name="record">The identity to match.</param>
             <returns>The matching row, or <see langword="null" />.</returns>
+        </member>
+        <member name="T:Echoglossian.Cache.ToastMessageCacheManager">
+            <summary>
+                Owns the committed in-memory projection of historical toast rows.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Cache.ToastMessageCacheManager.IsPreloaded">
+            <summary>Gets whether the startup database projection was published.</summary>
+        </member>
+        <member name="P:Echoglossian.Cache.ToastMessageCacheManager.Generation">
+            <summary>Gets the active cache lifetime.</summary>
+        </member>
+        <member name="P:Echoglossian.Cache.ToastMessageCacheManager.Revision">
+            <summary>Gets the committed projection revision.</summary>
+        </member>
+        <member name="M:Echoglossian.Cache.ToastMessageCacheManager.PublishPreloaded(System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.ToastMessage},System.Int64)">
+            <summary>
+                Publishes a startup snapshot without overwriting rows committed after
+                the read began.
+            </summary>
+            <param name="rows">The detached database rows.</param>
+            <param name="expectedGeneration">The cache lifetime captured by the read.</param>
+        </member>
+        <member name="M:Echoglossian.Cache.ToastMessageCacheManager.Update(Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Int64)">
+            <summary>Publishes one committed row for the active cache lifetime.</summary>
+            <param name="row">The detached committed row.</param>
+            <param name="expectedGeneration">The cache lifetime captured by the write.</param>
+        </member>
+        <member name="M:Echoglossian.Cache.ToastMessageCacheManager.TryFindMatch(Echoglossian.EFCoreSqlite.Models.ToastMessage,Echoglossian.TranslationReuseScope)">
+            <summary>Finds one committed toast row using the historical lookup rules.</summary>
+            <param name="lookup">The requested toast identity.</param>
+            <param name="scope">The captured translation reuse policy.</param>
+            <returns>The matching row, or <see langword="null" />.</returns>
+        </member>
+        <member name="M:Echoglossian.Cache.ToastMessageCacheManager.GetSnapshot(System.String)">
+            <summary>Returns a detached snapshot for compatibility diagnostics.</summary>
+            <param name="toastType">The historical toast type.</param>
+            <returns>The matching committed rows.</returns>
+        </member>
+        <member name="M:Echoglossian.Cache.ToastMessageCacheManager.Clear">
+            <summary>Clears the current plugin-lifetime projection.</summary>
         </member>
         <member name="T:Echoglossian.Cache.TooltipTextCacheManager">
             <summary>
@@ -3682,21 +3777,21 @@
             <param name="publishIfCurrent">The optional atomic owner guard for committed cache publication.</param>
             <returns>A status message describing the persistence result.</returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.InsertErrorToastMessageData(Echoglossian.EFCoreSqlite.Models.ToastMessage)">
+        <member name="M:Echoglossian.Echoglossian.InsertErrorToastMessageData(Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.CancellationToken)">
             <summary>
              Inserts a ToastMessage record into the database.
             </summary>
             <param name="toastMessage">Formatted ToastMessage to be inserted into the database</param>
             <returns></returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.InsertOtherToastMessageData(Echoglossian.EFCoreSqlite.Models.ToastMessage)">
+        <member name="M:Echoglossian.Echoglossian.InsertOtherToastMessageData(Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.CancellationToken)">
             <summary>
              Inserts a ToastMessage record into the database.
             </summary>
             <param name="toastMessage">Formatted ToastMessage to be inserted into the database</param>
             <returns></returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.InsertNamePlateMessageData(Echoglossian.EFCoreSqlite.Models.NamePlateMessage)">
+        <member name="M:Echoglossian.Echoglossian.InsertNamePlateMessageData(Echoglossian.EFCoreSqlite.Models.NamePlateMessage,System.Threading.CancellationToken)">
             <summary>
                 Inserts a world-object nameplate translation record into the database
                 and updates the in-memory nameplate cache.
@@ -3871,13 +3966,23 @@
         </member>
         <member name="M:Echoglossian.Echoglossian.LoadAllErrorToasts">
             <summary>
-            Loads all error toast messages from the database.
+                Requests the asynchronous committed toast, nameplate, and context-menu
+                startup projection.
             </summary>
+            <returns>A task completed after all UI-surface caches are preloaded.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.LoadAllOtherToasts">
             <summary>
-            Loads all other toast messages from the database.
+                Requests the asynchronous committed toast, nameplate, and context-menu
+                startup projection.
             </summary>
+            <returns>A task completed after all UI-surface caches are preloaded.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FormatUiSurfacePersistenceResult(Echoglossian.Persistence.PersistenceWriteResult,System.String)">
+            <summary>Formats one coordinated UI-surface persistence result.</summary>
+            <param name="result">The terminal coordinator result.</param>
+            <param name="tableName">The historical table name.</param>
+            <returns>A compatibility status message.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.ShouldSaveToDB(System.String)">
             <summary>
@@ -8569,7 +8674,7 @@
             <param name="onResolved">Optional callback invoked with the translated array.</param>
             <returns>True when the request is queued.</returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.InsertToastMessageData(Echoglossian.EFCoreSqlite.Models.ToastMessage)">
+        <member name="M:Echoglossian.Echoglossian.InsertToastMessageData(Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.CancellationToken)">
             <summary>
             Persists a toast row into the correct historical cache/table according to
             its toast type.
@@ -9561,6 +9666,107 @@
         </member>
         <member name="M:Echoglossian.DBHelpers.TranslationFailurePersistenceWriter.TryPersist(System.String,System.String,System.String,System.Int32,System.String,System.String,System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceWriteResult}@)">
             <summary>Schedules a coalesced background upsert without blocking a caller.</summary>
+        </member>
+        <member name="T:Echoglossian.DBHelpers.UiSurfacePersistenceOperations">
+            <summary>
+                Applies retry-safe toast, nameplate, and context-menu mutations in
+                coordinator-leased database contexts.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceOperations.LoadToastMessagesAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Threading.CancellationToken)">
+            <summary>Loads the complete historical toast projection.</summary>
+            <param name="context">The coordinator-leased context.</param>
+            <param name="cancellationToken">The operation cancellation token.</param>
+            <returns>The detached toast rows.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceOperations.LoadNamePlateMessagesAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Threading.CancellationToken)">
+            <summary>Loads the complete nameplate projection.</summary>
+            <param name="context">The coordinator-leased context.</param>
+            <param name="cancellationToken">The operation cancellation token.</param>
+            <returns>The detached nameplate rows.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceOperations.LoadContextMenuTextsAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Threading.CancellationToken)">
+            <summary>Loads the complete dedicated context-menu projection.</summary>
+            <param name="context">The coordinator-leased context.</param>
+            <param name="cancellationToken">The operation cancellation token.</param>
+            <returns>The detached context-menu rows.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceOperations.UpsertToastAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.CancellationToken)">
+            <summary>Inserts one toast row when its historical identity is absent.</summary>
+            <param name="context">The coordinator-leased context.</param>
+            <param name="row">The detached requested row.</param>
+            <param name="cancellationToken">The operation cancellation token.</param>
+            <returns>The row to publish and whether persistence changed.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceOperations.UpsertNamePlateAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.NamePlateMessage,System.Threading.CancellationToken)">
+            <summary>Inserts one nameplate row when its historical identity is absent.</summary>
+            <param name="context">The coordinator-leased context.</param>
+            <param name="row">The detached requested row.</param>
+            <param name="cancellationToken">The operation cancellation token.</param>
+            <returns>The row to publish and whether persistence changed.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceOperations.UpsertContextMenuAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.ContextMenuText,System.Threading.CancellationToken)">
+            <summary>Upserts one dedicated context-menu row.</summary>
+            <param name="context">The coordinator-leased context.</param>
+            <param name="row">The detached requested row.</param>
+            <param name="cancellationToken">The operation cancellation token.</param>
+            <returns>The row to publish and whether persistence changed.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceOperations.CloneToast(Echoglossian.EFCoreSqlite.Models.ToastMessage)">
+            <summary>Creates a detached toast copy.</summary>
+            <param name="row">The source row.</param>
+            <returns>The detached copy.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceOperations.CloneNamePlate(Echoglossian.EFCoreSqlite.Models.NamePlateMessage)">
+            <summary>Creates a detached nameplate copy.</summary>
+            <param name="row">The source row.</param>
+            <returns>The detached copy.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceOperations.CloneContextMenu(Echoglossian.EFCoreSqlite.Models.ContextMenuText)">
+            <summary>Creates a detached context-menu copy.</summary>
+            <param name="row">The source row.</param>
+            <returns>The detached copy.</returns>
+        </member>
+        <member name="T:Echoglossian.DBHelpers.UiSurfacePersistenceWriter">
+            <summary>
+                Adapts toast, nameplate, and context-menu persistence to the shared
+                bounded coordinator.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceWriter.#ctor(Echoglossian.Persistence.IPersistenceCoordinator)">
+            <summary>Initializes the plugin-lifetime writer.</summary>
+            <param name="coordinator">The shared bounded persistence coordinator.</param>
+        </member>
+        <member name="P:Echoglossian.DBHelpers.UiSurfacePersistenceWriter.ShutdownToken">
+            <summary>Gets cancellation for this plugin lifetime.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceWriter.DisablePublication">
+            <summary>Prevents late publication and retires preload retries.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceWriter.PreloadAsync">
+            <summary>
+                Retries all startup projections off the game thread until they are
+                committed to memory or shutdown begins.
+            </summary>
+            <returns>A task completed after all three projections publish.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceWriter.PersistToastAsync(Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.CancellationToken)">
+            <summary>Persists one toast row through the shared writer lane.</summary>
+            <param name="row">The caller-owned toast row.</param>
+            <param name="cancellationToken">The caller cancellation token.</param>
+            <returns>The terminal persistence result.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceWriter.PersistNamePlateAsync(Echoglossian.EFCoreSqlite.Models.NamePlateMessage,System.Threading.CancellationToken)">
+            <summary>Persists one nameplate row through the shared writer lane.</summary>
+            <param name="row">The caller-owned nameplate row.</param>
+            <param name="cancellationToken">The caller cancellation token.</param>
+            <returns>The terminal persistence result.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.UiSurfacePersistenceWriter.PersistContextMenuAsync(Echoglossian.EFCoreSqlite.Models.ContextMenuText,System.Threading.CancellationToken)">
+            <summary>Persists one context-menu row through the shared writer lane.</summary>
+            <param name="row">The caller-owned context-menu row.</param>
+            <param name="cancellationToken">The caller cancellation token.</param>
+            <returns>The terminal persistence result.</returns>
         </member>
         <member name="T:Echoglossian.ActionTooltipPersistenceHelper">
             <summary>
