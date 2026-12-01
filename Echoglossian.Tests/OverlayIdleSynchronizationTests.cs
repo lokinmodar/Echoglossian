@@ -4,6 +4,7 @@
 // </copyright>
 
 using System.Numerics;
+using System.IO;
 
 using Echoglossian.UIOverlays.TranslationOverlay;
 
@@ -79,6 +80,32 @@ public sealed class OverlayIdleSynchronizationTests
         Assert.True(publishing.ShouldSynchronizeBeforeDraw(isDisplayed: false));
     }
 
+    /// <summary>
+    ///     Ensures UI-frame overlay synchronization reads atomic publication
+    ///     state instead of waiting behind a background publisher.
+    /// </summary>
+    [Fact]
+    public void OverlaySynchronization_ContainsNoBlockingSemaphoreWait()
+    {
+        var root = FindRepositoryRoot();
+        var drawer = File.ReadAllText(Path.Combine(
+            root.FullName,
+            "UIOverlays",
+            "TranslationOverlay",
+            "TranslationOverlayDrawer.cs"));
+        var toastRuntime = File.ReadAllText(Path.Combine(
+            root.FullName,
+            "NativeUI",
+            "AddonHandlers",
+            "Toasts",
+            "ToastGuiSupportedToastRuntime.cs"));
+
+        Assert.DoesNotContain(".Semaphore.Wait(", drawer, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Semaphore.Wait(", toastRuntime, StringComparison.Ordinal);
+        Assert.Contains("TryReadDisplay", drawer);
+        Assert.Contains("TryReadDisplay", toastRuntime);
+    }
+
     /// <summary>Creates the minimal overlay configuration used by policy tests.</summary>
     /// <returns>The test overlay configuration.</returns>
     private static TranslationWindowConfig CreateWindowConfig()
@@ -91,5 +118,21 @@ public sealed class OverlayIdleSynchronizationTests
             1f,
             Vector4.One,
             Vector2.Zero);
+    }
+
+    private static DirectoryInfo FindRepositoryRoot()
+    {
+        var current = new DirectoryInfo(Directory.GetCurrentDirectory());
+        while (current is not null)
+        {
+            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.sln")))
+            {
+                return current;
+            }
+
+            current = current.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Unable to locate repository root.");
     }
 }

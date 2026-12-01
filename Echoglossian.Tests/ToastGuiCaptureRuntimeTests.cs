@@ -106,6 +106,53 @@ public class ToastGuiCaptureRuntimeTests
     }
 
     /// <summary>
+    ///     Ensures a cache miss cannot admit provider work before the committed
+    ///     startup projection is available.
+    /// </summary>
+    [Fact]
+    public void TryCaptureOrQueueToastSource_PreloadPending_DoesNotQueueTranslation()
+    {
+        var originalClientState = PluginEntry.ClientStateInterface;
+        var originalLanguageInt = PluginEntry.LanguageInt;
+        var originalLanguages = PluginEntry.LangDict;
+
+        try
+        {
+            PluginEntry.ClientStateInterface =
+                TranslationReuseScopeTests.CreateClientState(ClientLanguage.English);
+            PluginEntry.LanguageInt = 28;
+            PluginEntry.LangDict = new Dictionary<int, LanguageInfo>
+            {
+                [28] = new LanguageInfo(
+                    "pt-BR",
+                    "Portuguese",
+                    string.Empty,
+                    string.Empty,
+                    []),
+            };
+            var lookupCalls = 0;
+            var handler = new TestAddonTextToastHandler(
+                _ =>
+                {
+                    lookupCalls++;
+                    return null;
+                },
+                static () => false);
+
+            var handled = handler.TryCaptureSource("Preload pending toast");
+
+            Assert.False(handled);
+            Assert.Equal(1, lookupCalls);
+        }
+        finally
+        {
+            PluginEntry.ClientStateInterface = originalClientState;
+            PluginEntry.LanguageInt = originalLanguageInt;
+            PluginEntry.LangDict = originalLanguages;
+        }
+    }
+
+    /// <summary>
     ///     Exposes the shared addon-toast capture operation for source-language
     ///     guard regression coverage.
     /// </summary>
@@ -116,8 +163,12 @@ public class ToastGuiCaptureRuntimeTests
         ///     <see cref="TestAddonTextToastHandler" /> class.
         /// </summary>
         /// <param name="findToastMessage">The stored-toast lookup delegate.</param>
+        /// <param name="isToastCachePreloaded">
+        ///     Reports whether committed toast rows are available.
+        /// </param>
         public TestAddonTextToastHandler(
-            Func<ToastMessage, ToastMessage?> findToastMessage)
+            Func<ToastMessage, ToastMessage?> findToastMessage,
+            Func<bool>? isToastCachePreloaded = null)
             : base(
                 new Config(),
                 "_TestToast",
@@ -131,7 +182,8 @@ public class ToastGuiCaptureRuntimeTests
                 null!,
                 static text => text,
                 static _ => true,
-                static _ => default)
+                static _ => default,
+                isToastCachePreloaded)
         {
         }
 

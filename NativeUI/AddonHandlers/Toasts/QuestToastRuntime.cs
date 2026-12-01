@@ -21,6 +21,7 @@ internal sealed class QuestToastRuntime
   private readonly Config config;
   private readonly Func<ToastMessage, ToastMessage?> findToastMessage;
   private readonly Func<ToastMessage, Task<string>> insertToastMessageAsync;
+  private readonly Func<bool> isToastCachePreloaded;
   private readonly Func<string, string> normalizeReplacementText;
   private readonly object stateGate = new();
   private readonly TranslationService translationService;
@@ -52,6 +53,9 @@ internal sealed class QuestToastRuntime
   /// <param name="normalizeReplacementText">
   ///     Delegate used to normalize translated text before native replacement.
   /// </param>
+  /// <param name="isToastCachePreloaded">
+  ///     Reports whether committed toast rows are available for DB-first lookup.
+  /// </param>
   public QuestToastRuntime(
       Config config,
       TranslationService translationService,
@@ -59,7 +63,8 @@ internal sealed class QuestToastRuntime
       Func<ToastMessage, Task<string>> insertToastMessageAsync,
       Action<string, string, string> updateOverlay,
       Action clearOverlay,
-      Func<string, string> normalizeReplacementText)
+      Func<string, string> normalizeReplacementText,
+      Func<bool>? isToastCachePreloaded = null)
   {
     this.config = config;
     this.translationService = translationService;
@@ -68,6 +73,7 @@ internal sealed class QuestToastRuntime
     this.updateOverlay = updateOverlay;
     this.clearOverlay = clearOverlay;
     this.normalizeReplacementText = normalizeReplacementText;
+    this.isToastCachePreloaded = isToastCachePreloaded ?? (() => true);
   }
 
   /// <summary>
@@ -124,6 +130,11 @@ internal sealed class QuestToastRuntime
           originalText,
           storedToast.TranslatedToastMessage!,
           requestId);
+      return;
+    }
+
+    if (!this.isToastCachePreloaded())
+    {
       return;
     }
 

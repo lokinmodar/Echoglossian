@@ -138,6 +138,7 @@ public partial class Echoglossian
   {
     return this.configuration.Translate &&
            this.configuration.TranslateNamePlates &&
+           NamePlateCacheManager.IsPreloaded &&
            FrameworkAccessGuard.IsClientReadyForPlayerScopedFrameworkAccess();
   }
 
@@ -161,7 +162,7 @@ public partial class Echoglossian
                 capturedSource,
                 targetLanguage,
                 originContext: originContext),
-        row => this.InsertNamePlateMessageData(row),
+        row => _ = this.InsertNamePlateMessageData(row),
         out _,
         out _);
   }

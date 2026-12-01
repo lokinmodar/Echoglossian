@@ -3,6 +3,8 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.Cache;
+
 namespace Echoglossian;
 
 /// <summary>
@@ -24,7 +26,7 @@ public partial class Echoglossian
         this.configuration,
         TranslationService,
         this.FindAndReturnToastMessage,
-        toastMessage => Task.Run(() => this.InsertToastMessageData(toastMessage)),
+        toastMessage => this.InsertToastMessageData(toastMessage),
         (translatedName, translatedText, originalName) =>
             this.UpdateOverlayContent(
                 this.questToastOverlay,
@@ -34,7 +36,8 @@ public partial class Echoglossian
         () => this.ClearOverlay(this.questToastOverlay, clearText: true),
         text => this.RemoveDiacritics(
             text,
-            this.SpecialCharsSupportedByGameFont));
+            this.SpecialCharsSupportedByGameFont),
+        static () => ToastMessageCacheManager.IsPreloaded);
   }
 
   /// <summary>
