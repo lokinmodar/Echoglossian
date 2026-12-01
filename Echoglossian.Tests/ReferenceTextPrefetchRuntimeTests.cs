@@ -185,6 +185,68 @@ public class ReferenceTextPrefetchRuntimeTests
         Assert.NotNull(harness.Cache.TryFindCanonicalMatch(12, Harness.Scope, "7.3", harness.Probe.SourceContentHash!));
     }
 
+    /// <summary>
+    ///     A completed row created before signed SortOrder persistence must
+    ///     remain reusable without provider work or a duplicate insert.
+    /// </summary>
+    [Fact]
+    public async Task LegacyMainCommandHash_ReusesCompletedTranslationWithoutDuplicateOrProviderCall()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var legacyPayload = Harness.Payload();
+        legacyPayload.SortOrder = null;
+        var translatedPayload = Harness.TranslatedPayload(legacyPayload.ReferenceId);
+        translatedPayload.SortOrder = null;
+        var legacyRow = Harness.Row(
+            "en",
+            "pt",
+            0,
+            "7.3",
+            legacyPayload,
+            translatedPayload);
+        harness.Writer.TryPersist(
+            legacyRow,
+            static context => context.MainCommandTexts,
+            null,
+            out var seedCompletion);
+        Assert.Equal(
+            PersistenceCompletionStatus.Succeeded,
+            (await seedCompletion.WaitAsync(TimeSpan.FromSeconds(5))).Status);
+
+        var providerCalls = 0;
+        var writesBefore = harness.Coordinator.GetMetrics().CommittedWrites;
+        var currentPayload = Harness.Payload();
+        Assert.Equal(
+            legacyRow.SourceContentHash,
+            harness.Probe.SourceContentHash);
+
+        Assert.True(await harness.Start(
+                currentPayload,
+                (_, _, _, _, _) =>
+                {
+                    providerCalls++;
+                    return Task.FromResult(Harness.Translate([]));
+                })
+            .WaitAsync(TimeSpan.FromSeconds(5)));
+
+        Assert.Equal(0, providerCalls);
+        Assert.Equal(
+            writesBefore,
+            harness.Coordinator.GetMetrics().CommittedWrites);
+        await using var context = await harness.Factory.CreateDbContextAsync();
+        var persisted = await context.MainCommandTexts
+            .AsNoTracking()
+            .SingleAsync();
+        Assert.Equal(legacyRow.SourceContentHash, persisted.SourceContentHash);
+        Assert.Equal("Acoes", persisted.TranslatedName);
+        Assert.Equal("Abre acoes.", persisted.TranslatedDescription);
+        Assert.NotNull(harness.Cache.TryFindCanonicalMatch(
+            currentPayload.ReferenceId,
+            Harness.Scope,
+            "7.3",
+            harness.Probe.SourceContentHash!));
+    }
+
     /// <summary>A saturated background lane must leave the request retryable and allow interactive reads.</summary>
     [Fact]
     public async Task BackgroundCapacity_RejectedRequestRetries_InteractiveRequestIsAdmitted()
