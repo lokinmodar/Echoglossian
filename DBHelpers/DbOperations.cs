@@ -244,28 +244,9 @@ public partial class Echoglossian
         return false;
       }
 
-      var cache = this.OtherToastsCache;
-      if (cache == null || cache.Count == 0)
-      {
-        this.LoadAllOtherToasts();
-        cache = this.OtherToastsCache;
-
-        if (cache == null || cache.Count == 0)
-        {
-          return false;
-        }
-      }
-
-      var existingToastMessage = cache.Where(t =>
-          t.OriginalToastMessage == toastMessage.OriginalToastMessage &&
-          t.TranslationLang == toastMessage.TranslationLang &&
-          t.ToastType == toastMessage.ToastType).Where(t =>
-          scope.Matches(
-              t.OriginalLang,
-              t.TranslationLang,
-              t.TranslationEngine));
-
-      var localFoundToastMessage = existingToastMessage.FirstOrDefault();
+      var localFoundToastMessage = ToastMessageCacheManager.TryFindMatch(
+          toastMessage,
+          scope);
 
       PluginRuntimeLog.Debug($"localFoundToasMessage: {localFoundToastMessage}");
 
@@ -305,41 +286,10 @@ public partial class Echoglossian
         return null;
       }
 
-      var useErrorCache = string.Equals(
-          toastMessage.ToastType,
-          "Error",
-          StringComparison.OrdinalIgnoreCase);
-      var cache = useErrorCache ? this.ErrorToastsCache : this.OtherToastsCache;
-      if (cache == null || cache.Count == 0)
-      {
-        if (useErrorCache)
-        {
-          this.LoadAllErrorToasts();
-          cache = this.ErrorToastsCache;
-        }
-        else
-        {
-          this.LoadAllOtherToasts();
-          cache = this.OtherToastsCache;
-        }
-
-        if (cache == null || cache.Count == 0)
-        {
-          return null;
-        }
-      }
-
-      var existingToastMessage = cache.Where(t =>
-          t.OriginalToastMessage == toastMessage.OriginalToastMessage &&
-          t.TranslationLang == toastMessage.TranslationLang &&
-          t.ToastType == toastMessage.ToastType &&
-          !string.IsNullOrWhiteSpace(t.TranslatedToastMessage)).Where(t =>
-          scope.Matches(
-              t.OriginalLang,
-              t.TranslationLang,
-              t.TranslationEngine));
-
-      return existingToastMessage.FirstOrDefault();
+      var found = ToastMessageCacheManager.TryFindMatch(toastMessage, scope);
+      return !string.IsNullOrWhiteSpace(found?.TranslatedToastMessage)
+          ? found
+          : null;
     }
     catch (Exception e)
     {
@@ -402,28 +352,9 @@ public partial class Echoglossian
         return false;
       }
 
-      var cache = this.ErrorToastsCache;
-      if (cache == null || cache.Count == 0)
-      {
-        this.LoadAllErrorToasts();
-        cache = this.ErrorToastsCache;
-
-        if (cache == null || cache.Count == 0)
-        {
-          return false;
-        }
-      }
-
-      var existingToastMessage = cache.Where(t =>
-          t.OriginalToastMessage == toastMessage.OriginalToastMessage &&
-          t.TranslationLang == toastMessage.TranslationLang &&
-          t.ToastType == toastMessage.ToastType).Where(t =>
-          scope.Matches(
-              t.OriginalLang,
-              t.TranslationLang,
-              t.TranslationEngine));
-
-      var localFoundToastMessage = existingToastMessage.FirstOrDefault();
+      var localFoundToastMessage = ToastMessageCacheManager.TryFindMatch(
+          toastMessage,
+          scope);
 
       if (localFoundToastMessage == null ||
           localFoundToastMessage.OriginalToastMessage !=
@@ -1017,8 +948,6 @@ public partial class Echoglossian
   /// </returns>
   public ContextMenuText? FindContextMenuText(ContextMenuText contextMenuText)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
     try
     {
       if (string.IsNullOrWhiteSpace(contextMenuText.AddonName) ||
@@ -1029,27 +958,12 @@ public partial class Echoglossian
         return null;
       }
 
-      return context.ContextMenuTexts
-          .AsNoTracking()
-          .Where(t =>
-              t.AddonName == contextMenuText.AddonName &&
-              t.OriginalTextsAsText == contextMenuText.OriginalTextsAsText &&
-              t.GameVersion == contextMenuText.GameVersion &&
-              t.SourceContentHash == contextMenuText.SourceContentHash)
-          .AsEnumerable()
-          .Where(t =>
-              RuntimeLanguageHelper.LanguagesMatch(
-                  t.TranslationLang,
-                  contextMenuText.TranslationLang) &&
-              LegacyWriteSourceLanguagesMatch(
-                  t.OriginalLang,
-                  contextMenuText.OriginalLang) &&
-              (!this.configuration.TranslateAlreadyTranslatedTexts ||
-               t.TranslationEngine == contextMenuText.TranslationEngine) &&
-              ShouldSaveToDB(t.TranslatedTextsAsText))
-          .OrderByDescending(t => t.UpdatedDate ?? t.CreatedDate ?? DateTime.MinValue)
-          .ThenByDescending(t => t.Id)
-          .FirstOrDefault();
+      var scope = new TranslationReuseScope(
+          contextMenuText.OriginalLang!,
+          contextMenuText.TranslationLang!,
+          contextMenuText.TranslationEngine,
+          this.configuration.TranslateAlreadyTranslatedTexts);
+      return ContextMenuTextCacheManager.TryFindMatch(contextMenuText, scope);
     }
     catch (Exception e)
     {
@@ -1615,51 +1529,17 @@ public partial class Echoglossian
   public async Task<string> InsertContextMenuTextData(
       ContextMenuText contextMenuText)
   {
-    await using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    if (this.uiSurfacePersistenceWriter == null ||
+        !ShouldSaveToDB(contextMenuText.TranslatedTextsAsText))
     {
-      if (!ShouldSaveToDB(contextMenuText.TranslatedTextsAsText))
-      {
-        return "No data to save.";
-      }
-
-      contextMenuText.GameVersion ??= GetGameVersion();
-      var existingContextMenuText = context.ContextMenuTexts
-          .Where(t =>
-              t.AddonName == contextMenuText.AddonName &&
-              t.OriginalTextsAsText == contextMenuText.OriginalTextsAsText &&
-              t.GameVersion == contextMenuText.GameVersion &&
-              t.SourceContentHash == contextMenuText.SourceContentHash)
-          .AsEnumerable()
-          .Where(t =>
-              RuntimeLanguageHelper.LanguagesMatch(
-                  t.TranslationLang,
-                  contextMenuText.TranslationLang) &&
-              LegacyWriteSourceLanguagesMatch(
-                  t.OriginalLang,
-                  contextMenuText.OriginalLang) &&
-              t.TranslationEngine == contextMenuText.TranslationEngine)
-          .OrderByDescending(t => t.UpdatedDate ?? t.CreatedDate ?? DateTime.MinValue)
-          .ThenByDescending(t => t.Id)
-          .FirstOrDefault();
-      if (existingContextMenuText != null)
-      {
-        existingContextMenuText.TranslatedTextsAsText =
-            contextMenuText.TranslatedTextsAsText;
-        existingContextMenuText.UpdatedDate = DateTime.Now;
-        await context.SaveChangesAsync().ConfigureAwait(false);
-        return "Data updated in ContextMenuTexts table.";
-      }
-
-      context.ContextMenuTexts.Attach(contextMenuText);
-      await context.SaveChangesAsync().ConfigureAwait(false);
-      return "Data inserted to ContextMenuTexts table.";
+      return "No data to save.";
     }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
+
+    contextMenuText.GameVersion ??= GetGameVersion();
+    var result = await this.uiSurfacePersistenceWriter
+        .PersistContextMenuAsync(contextMenuText)
+        .ConfigureAwait(false);
+    return FormatUiSurfacePersistenceResult(result, "ContextMenuTexts");
   }
 
   /// <summary>
@@ -1789,55 +1669,20 @@ public partial class Echoglossian
   /// </summary>
   /// <param name="toastMessage">Formatted ToastMessage to be inserted into the database</param>
   /// <returns></returns>
-  public string InsertErrorToastMessageData(ToastMessage toastMessage)
+  public async Task<string> InsertErrorToastMessageData(
+      ToastMessage toastMessage,
+      CancellationToken cancellationToken = default)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    if (this.uiSurfacePersistenceWriter == null ||
+        !ShouldSaveToDB(toastMessage.TranslatedToastMessage))
     {
-      bool isInThere;
-      if (this.ErrorToastsCache != null &&
-          this.ErrorToastsCache.Count > 0)
-      {
-
-        PluginRuntimeLog.Debug(
-            $"Total ErrorToasts in cache: {this.ErrorToastsCache.Count}");
-
-        isInThere = this.ErrorToastsCache.Exists(t =>
-            toastMessage.ToastType == t.ToastType &&
-            RuntimeLanguageHelper.LanguagesMatch(
-                toastMessage.OriginalLang,
-                t.OriginalLang) &&
-            toastMessage.TranslationLang == t.TranslationLang &&
-            toastMessage.OriginalToastMessage ==
-            t.OriginalToastMessage && toastMessage.TranslationEngine ==
-            t.TranslationEngine);
-      }
-      else
-      {
-        isInThere = false;
-      }
-
-      if (isInThere)
-      {
-        return "Data already in the Db.";
-      }
-
-      context.ToastMessage.Attach(toastMessage);
-
-      context.SaveChanges();
-
-      if (this.ErrorToastsCache != null)
-      {
-        this.AppendToastToCache(this.ErrorToastsCache, toastMessage);
-      }
-
-      return "Data inserted to ToastMessages table.";
+      return "No data to save.";
     }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
+
+    var result = await this.uiSurfacePersistenceWriter.PersistToastAsync(
+        toastMessage,
+        cancellationToken).ConfigureAwait(false);
+    return FormatUiSurfacePersistenceResult(result, "ToastMessages");
   }
 
   /// <summary>
@@ -1845,55 +1690,20 @@ public partial class Echoglossian
   /// </summary>
   /// <param name="toastMessage">Formatted ToastMessage to be inserted into the database</param>
   /// <returns></returns>
-  public string InsertOtherToastMessageData(ToastMessage toastMessage)
+  public async Task<string> InsertOtherToastMessageData(
+      ToastMessage toastMessage,
+      CancellationToken cancellationToken = default)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    if (this.uiSurfacePersistenceWriter == null ||
+        !ShouldSaveToDB(toastMessage.TranslatedToastMessage))
     {
-      bool isInThere;
-      if (this.OtherToastsCache != null &&
-          this.OtherToastsCache.Count > 0)
-      {
-
-        PluginRuntimeLog.Debug(
-            $"Total ErrorToasts in cache: {this.OtherToastsCache.Count}");
-
-        isInThere = this.OtherToastsCache.Exists(t =>
-            toastMessage.ToastType == t.ToastType &&
-            RuntimeLanguageHelper.LanguagesMatch(
-                toastMessage.OriginalLang,
-                t.OriginalLang) &&
-            toastMessage.TranslationLang == t.TranslationLang &&
-            toastMessage.OriginalToastMessage ==
-            t.OriginalToastMessage && toastMessage.TranslationEngine ==
-            t.TranslationEngine);
-      }
-      else
-      {
-        isInThere = false;
-      }
-
-      if (isInThere)
-      {
-        return "Data already in the Db.";
-      }
-
-      context.ToastMessage.Attach(toastMessage);
-
-      context.SaveChanges();
-
-      if (this.OtherToastsCache != null)
-      {
-        this.AppendToastToCache(this.OtherToastsCache, toastMessage);
-      }
-
-      return "Data inserted to ToastMessages table.";
+      return "No data to save.";
     }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
+
+    var result = await this.uiSurfacePersistenceWriter.PersistToastAsync(
+        toastMessage,
+        cancellationToken).ConfigureAwait(false);
+    return FormatUiSurfacePersistenceResult(result, "ToastMessages");
   }
 
   /// <summary>
@@ -1902,41 +1712,20 @@ public partial class Echoglossian
   /// </summary>
   /// <param name="namePlateMessage">Formatted nameplate row to persist.</param>
   /// <returns>The persistence result message.</returns>
-  public string InsertNamePlateMessageData(NamePlateMessage namePlateMessage)
+  public async Task<string> InsertNamePlateMessageData(
+      NamePlateMessage namePlateMessage,
+      CancellationToken cancellationToken = default)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    if (this.uiSurfacePersistenceWriter == null ||
+        !ShouldSaveToDB(namePlateMessage.TranslatedNamePlateText))
     {
-      if (!ShouldSaveToDB(namePlateMessage.TranslatedNamePlateText))
-      {
-        return "No data to save.";
-      }
-
-      if (namePlateMessage.NamePlateKind != null &&
-          !string.IsNullOrWhiteSpace(namePlateMessage.OriginalNamePlateText) &&
-          TranslationReuseScope.TryCreate(
-              this.configuration,
-              namePlateMessage.TranslationEngine,
-              out var scope) &&
-          NamePlateCacheManager.TryFindMatch(
-              (NamePlateKind)namePlateMessage.NamePlateKind.Value,
-              namePlateMessage.OriginalNamePlateText,
-              scope) != null)
-      {
-        return "Data already in the Db.";
-      }
-
-      context.NamePlateMessages.Add(namePlateMessage);
-      context.SaveChanges();
-      NamePlateCacheManager.Update(namePlateMessage);
-
-      return "Data inserted to NamePlateMessages table.";
+      return "No data to save.";
     }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
+
+    var result = await this.uiSurfacePersistenceWriter.PersistNamePlateAsync(
+        namePlateMessage,
+        cancellationToken).ConfigureAwait(false);
+    return FormatUiSurfacePersistenceResult(result, "NamePlateMessages");
   }
 
   /// <summary>
@@ -2870,7 +2659,7 @@ public partial class Echoglossian
   /// <param name="left">The persisted source identity.</param>
   /// <param name="right">The incoming source identity.</param>
   /// <returns>True when both values identify the same write-side source.</returns>
-  private static bool LegacyWriteSourceLanguagesMatch(
+  internal static bool LegacyWriteSourceLanguagesMatch(
       string? left,
       string? right)
   {
@@ -3095,64 +2884,43 @@ public partial class Echoglossian
   }
 
   /// <summary>
-  /// Loads all error toast messages from the database.
+  ///     Requests the asynchronous committed toast, nameplate, and context-menu
+  ///     startup projection.
   /// </summary>
-  public void LoadAllErrorToasts()
+  /// <returns>A task completed after all UI-surface caches are preloaded.</returns>
+  public Task LoadAllErrorToasts()
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
-    {
-      this.ErrorToastsCache = context.ToastMessage
-          .AsNoTracking()
-          .Where(t => t.ToastType == "Error")
-          .ToList();
-    }
-    catch (Exception e)
-    {
-      this.ErrorToastsCache = new List<ToastMessage>();
-      PluginRuntimeLog.Debug("Could not find any Error Toasts in Database", e.Message);
-    }
+    return this.uiSurfacePersistenceWriter?.PreloadAsync() ?? Task.CompletedTask;
   }
 
   /// <summary>
-  /// Loads all other toast messages from the database.
+  ///     Requests the asynchronous committed toast, nameplate, and context-menu
+  ///     startup projection.
   /// </summary>
-  public void LoadAllOtherToasts()
+  /// <returns>A task completed after all UI-surface caches are preloaded.</returns>
+  public Task LoadAllOtherToasts()
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
-    {
-      this.OtherToastsCache = context.ToastMessage
-          .AsNoTracking()
-          .Where(t => t.ToastType == "NonError")
-          .ToList();
-    }
-    catch (Exception e)
-    {
-      this.OtherToastsCache = new List<ToastMessage>();
-      PluginRuntimeLog.Debug("Could not find any Other Toasts in Database", e.Message);
-    }
+    return this.uiSurfacePersistenceWriter?.PreloadAsync() ?? Task.CompletedTask;
   }
 
-  private void AppendToastToCache(
-      List<ToastMessage> cache,
-      ToastMessage toastMessage)
+  /// <summary>Formats one coordinated UI-surface persistence result.</summary>
+  /// <param name="result">The terminal coordinator result.</param>
+  /// <param name="tableName">The historical table name.</param>
+  /// <returns>A compatibility status message.</returns>
+  private static string FormatUiSurfacePersistenceResult(
+      PersistenceWriteResult result,
+      string tableName)
   {
-    if (cache.Exists(t =>
-            t.ToastType == toastMessage.ToastType &&
-            RuntimeLanguageHelper.LanguagesMatch(
-                t.OriginalLang,
-                toastMessage.OriginalLang) &&
-            t.TranslationLang == toastMessage.TranslationLang &&
-            t.OriginalToastMessage == toastMessage.OriginalToastMessage &&
-            t.TranslationEngine == toastMessage.TranslationEngine))
+    return result.Status switch
     {
-      return;
-    }
-
-    cache.Add(toastMessage);
+      PersistenceCompletionStatus.Succeeded =>
+          $"Data persisted in {tableName} table.",
+      PersistenceCompletionStatus.Unchanged => "Data already in the Db.",
+      PersistenceCompletionStatus.Cancelled => "Persistence cancelled.",
+      PersistenceCompletionStatus.Rejected => "Persistence rejected.",
+      PersistenceCompletionStatus.Failed => $"ErrorSavingData: {result.Error}",
+      _ => "Persistence rejected.",
+    };
   }
 
   /// <summary>

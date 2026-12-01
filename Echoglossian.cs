@@ -139,12 +139,14 @@ public partial class Echoglossian : IDalamudPlugin
   private ReferenceTextPersistenceWriter? referenceTextPersistenceWriter;
   private ActionItemTooltipPersistenceWriter? actionItemTooltipPersistenceWriter;
   private DialoguePersistenceWriter? dialoguePersistenceWriter;
+  private UiSurfacePersistenceWriter? uiSurfacePersistenceWriter;
 
   private GameWindowPersistenceWriter? gameWindowPersistenceWriter;
   private StringArrayDataPersistenceWriter? stringArrayDataPersistenceWriter;
 
   private Task? gameWindowPreloadTask;
   private Task? stringArrayDataPreloadTask;
+  private Task? uiSurfacePreloadTask;
   private TranslationFailurePersistenceWriter? translationFailurePersistenceWriter;
   private LlmCapabilityObservationWriter? capabilityObservationWriter;
   private Task? persistenceCompletionTask;
@@ -286,6 +288,7 @@ public partial class Echoglossian : IDalamudPlugin
       this.referenceTextPersistenceWriter = new ReferenceTextPersistenceWriter(this.persistenceCoordinator);
       this.actionItemTooltipPersistenceWriter = new ActionItemTooltipPersistenceWriter(this.persistenceCoordinator);
       this.dialoguePersistenceWriter = new DialoguePersistenceWriter(this.persistenceCoordinator);
+      this.uiSurfacePersistenceWriter = new UiSurfacePersistenceWriter(this.persistenceCoordinator);
       this.gameWindowPersistenceWriter = new GameWindowPersistenceWriter(this.persistenceCoordinator);
       this.stringArrayDataPersistenceWriter = new StringArrayDataPersistenceWriter(this.persistenceCoordinator);
       this.translationFailurePersistenceWriter = new TranslationFailurePersistenceWriter(this.persistenceCoordinator);
@@ -446,13 +449,10 @@ public partial class Echoglossian : IDalamudPlugin
 
     this.atkTextNodeBufferWrapper = new AtkTextNodeBufferWrapper();
 
-    this.LoadAllErrorToasts();
-    this.LoadAllOtherToasts();
-
     DbFirstGameWindowAddonHandler.ClearSessionCaches();
     this.gameWindowPreloadTask = this.gameWindowPersistenceWriter?.PreloadAsync();
     this.stringArrayDataPreloadTask = this.stringArrayDataPersistenceWriter?.PreloadAsync();
-    NamePlateCacheManager.Preload(ConfigDirectory);
+    this.uiSurfacePreloadTask = this.uiSurfacePersistenceWriter?.PreloadAsync();
     TranslationFailureCacheManager.Preload(ConfigDirectory);
     LlmCapabilityCacheManager.Initialize(ConfigDirectory);
     ActionTooltipCacheManager.Preload(ConfigDirectory);
@@ -585,11 +585,13 @@ public partial class Echoglossian : IDalamudPlugin
 
   public static LanguageInfo SelectedLanguage { get; set; }
 
-  public List<ToastMessage> ErrorToastsCache { get; set; }
+  public List<ToastMessage> ErrorToastsCache =>
+      ToastMessageCacheManager.GetSnapshot("Error");
 
   public List<ToastMessage> QuestToastsCache { get; set; }
 
-  public List<ToastMessage> OtherToastsCache { get; set; }
+  public List<ToastMessage> OtherToastsCache =>
+      ToastMessageCacheManager.GetSnapshot("NonError");
 
   /// <inheritdoc />
   public void Dispose()
@@ -612,6 +614,7 @@ public partial class Echoglossian : IDalamudPlugin
     this.referenceTextPersistenceWriter?.DisablePublication();
     this.actionItemTooltipPersistenceWriter?.DisablePublication();
     this.dialoguePersistenceWriter?.DisablePublication();
+    this.uiSurfacePersistenceWriter?.DisablePublication();
     this.gameWindowPersistenceWriter?.DisablePublication();
     this.stringArrayDataPersistenceWriter?.DisablePublication();
     if (this.translationFailurePersistenceWriter is not null)
@@ -645,6 +648,8 @@ public partial class Echoglossian : IDalamudPlugin
       QuestHoverTranslationCache.Clear();
       StringArrayDataCacheManager.Clear();
       GameWindowCacheManager.Clear();
+      ToastMessageCacheManager.Clear();
+      ContextMenuTextCacheManager.Clear();
       NamePlateCacheManager.Clear();
       TranslationFailureCacheManager.Clear();
       LlmCapabilityCacheManager.Clear();

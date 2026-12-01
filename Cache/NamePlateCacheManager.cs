@@ -5,7 +5,6 @@
 
 using Dalamud.Game.Gui.NamePlate;
 
-using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 
 namespace Echoglossian.Cache;
@@ -23,51 +22,59 @@ public static class NamePlateCacheManager
 
   private static long revision;
 
+  private static bool isPreloaded;
+
+  private static long generation;
+
+  /// <summary>
+  ///     Gets whether the startup database projection was published.
+  /// </summary>
+  public static bool IsPreloaded => Volatile.Read(ref isPreloaded);
+
+  /// <summary>
+  ///     Gets the cache lifetime used to reject late publications.
+  /// </summary>
+  internal static long Generation => Interlocked.Read(ref generation);
+
   /// <summary>
   ///     Gets the cache revision, incremented after every cache mutation.
   /// </summary>
   public static long Revision => Interlocked.Read(ref revision);
 
   /// <summary>
-  ///     Loads all nameplate translation rows into memory.
+  ///     Publishes all nameplate translation rows loaded for this cache lifetime.
   /// </summary>
-  /// <param name="configDir">The plugin configuration directory.</param>
-  public static void Preload(string configDir)
+  /// <param name="rows">The detached committed rows.</param>
+  /// <param name="expectedGeneration">The cache lifetime captured by the read.</param>
+  internal static void PublishPreloaded(
+      IReadOnlyList<NamePlateMessage> rows,
+      long expectedGeneration)
   {
-    try
+    lock (CacheLock)
     {
-      using var context = new EchoglossianDbContext(configDir);
-      var allRows = context.NamePlateMessages
-          .AsNoTracking()
-          .Where(row =>
-              row.NamePlateKind != null &&
-              !string.IsNullOrWhiteSpace(row.OriginalNamePlateText) &&
-              !string.IsNullOrWhiteSpace(row.OriginalLang) &&
-              !string.IsNullOrWhiteSpace(row.TranslationLang) &&
-              !string.IsNullOrWhiteSpace(row.TranslatedNamePlateText))
-          .OrderBy(row => row.Id)
-          .ToList();
-
-      lock (CacheLock)
+      if (generation != expectedGeneration)
       {
-        ExactCache.Clear();
-        foreach (var row in allRows)
-        {
-          ExactCache[BuildKey(row)] = row;
-        }
-
-        Interlocked.Increment(ref revision);
+        return;
       }
 
-      PluginRuntimeLog.Debug(
-          "NamePlateCacheManager",
-          $"Loaded {allRows.Count} nameplate translation rows.");
-    }
-    catch (Exception ex)
-    {
-      PluginRuntimeLog.Error(
-          "NamePlateCacheManager",
-          $"Failed to preload cache: {ex}");
+      var committedKeys = ExactCache.Keys.ToHashSet(StringComparer.Ordinal);
+      foreach (var row in rows.OrderBy(static row => row.Id))
+      {
+        if (row.NamePlateKind == null ||
+            string.IsNullOrWhiteSpace(row.OriginalNamePlateText) ||
+            string.IsNullOrWhiteSpace(row.OriginalLang) ||
+            string.IsNullOrWhiteSpace(row.TranslationLang) ||
+            string.IsNullOrWhiteSpace(row.TranslatedNamePlateText) ||
+            committedKeys.Contains(BuildKey(row)))
+        {
+          continue;
+        }
+
+        ExactCache[BuildKey(row)] = row;
+      }
+
+      isPreloaded = true;
+      Interlocked.Increment(ref revision);
     }
   }
 
@@ -76,6 +83,18 @@ public static class NamePlateCacheManager
   /// </summary>
   /// <param name="newRecord">The row to cache.</param>
   public static void Update(NamePlateMessage newRecord)
+  {
+    Update(newRecord, Generation);
+  }
+
+  /// <summary>
+  ///     Updates one row only while its originating cache lifetime is active.
+  /// </summary>
+  /// <param name="newRecord">The detached committed row.</param>
+  /// <param name="expectedGeneration">The cache lifetime captured by the write.</param>
+  internal static void Update(
+      NamePlateMessage newRecord,
+      long expectedGeneration)
   {
     if (newRecord == null ||
         newRecord.NamePlateKind == null ||
@@ -86,6 +105,11 @@ public static class NamePlateCacheManager
 
     lock (CacheLock)
     {
+      if (generation != expectedGeneration)
+      {
+        return;
+      }
+
       ExactCache[BuildKey(newRecord)] = newRecord;
       Interlocked.Increment(ref revision);
     }
@@ -151,6 +175,8 @@ public static class NamePlateCacheManager
     lock (CacheLock)
     {
       ExactCache.Clear();
+      isPreloaded = false;
+      Interlocked.Increment(ref generation);
       Interlocked.Increment(ref revision);
     }
 

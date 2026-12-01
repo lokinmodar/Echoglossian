@@ -240,13 +240,15 @@ public partial class Echoglossian
   /// </summary>
   /// <param name="toastMessage">The translated toast row to persist.</param>
   /// <returns>The persistence result message.</returns>
-  private string InsertToastMessageData(ToastMessage toastMessage)
+  private Task<string> InsertToastMessageData(
+      ToastMessage toastMessage,
+      CancellationToken cancellationToken = default)
   {
     return string.Equals(
             toastMessage.ToastType,
             "Error",
             StringComparison.OrdinalIgnoreCase)
-        ? this.InsertErrorToastMessageData(toastMessage)
-        : this.InsertOtherToastMessageData(toastMessage);
+        ? this.InsertErrorToastMessageData(toastMessage, cancellationToken)
+        : this.InsertOtherToastMessageData(toastMessage, cancellationToken);
   }
 }

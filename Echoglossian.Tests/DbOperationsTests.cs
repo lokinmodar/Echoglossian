@@ -1502,7 +1502,7 @@ public class DbOperationsTests
     ///     otherwise identical row from a different source client language.
     /// </summary>
     [Fact]
-    public void ToastAndQuestWrites_DifferentSource_PreserveSeparateRows()
+    public async Task ToastAndQuestWrites_DifferentSource_PreserveSeparateRows()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -1531,11 +1531,13 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
-            plugin.LoadAllErrorToasts();
-            plugin.LoadAllOtherToasts();
-            plugin.InsertErrorToastMessageData(
+            await using var persistence = UiSurfacePersistenceTestScope.Create(
+                plugin,
+                configDir);
+            await persistence.PreloadAsync();
+            await plugin.InsertErrorToastMessageData(
                 CreateToastMessage("Error", "de", 14, DateTime.Now));
-            plugin.InsertOtherToastMessageData(
+            await plugin.InsertOtherToastMessageData(
                 CreateToastMessage("NonError", "de", 14, DateTime.Now));
             plugin.InsertQuestPlate(CreateQuestPlate("de", 14, DateTime.Now));
 
@@ -1873,7 +1875,7 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
-            ReloadLegacyToastCache(plugin, retrieval);
+            ReloadLegacyToastCache(retrieval);
             return await InvokeLegacyRetrievalAsync(plugin, retrieval)
                 .ConfigureAwait(false);
         }
@@ -1962,22 +1964,20 @@ public class DbOperationsTests
     /// <summary>
     ///     Reloads a toast cache after the second staged row is persisted.
     /// </summary>
-    /// <param name="plugin">The plugin instance owning the cache.</param>
     /// <param name="retrieval">The legacy retrieval path under test.</param>
     private static void ReloadLegacyToastCache(
-        PluginEntry plugin,
         string retrieval)
     {
-        switch (retrieval)
+        if (retrieval is not ("Toast" or "ToastReturn" or "ErrorToast"))
         {
-            case "Toast":
-            case "ToastReturn":
-                plugin.LoadAllOtherToasts();
-                break;
-            case "ErrorToast":
-                plugin.LoadAllErrorToasts();
-                break;
+            return;
         }
+
+        ToastMessageCacheManager.Clear();
+        using var context = new EchoglossianDbContext(PluginEntry.ConfigDirectory);
+        ToastMessageCacheManager.PublishPreloaded(
+            context.ToastMessage.AsNoTracking().OrderBy(row => row.Id).ToList(),
+            ToastMessageCacheManager.Generation);
     }
 
     /// <summary>
