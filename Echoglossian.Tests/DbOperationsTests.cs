@@ -1859,6 +1859,7 @@ public class DbOperationsTests
                     preferredEngine,
                     newer);
                 context.SaveChanges();
+                ReloadLegacyToastCache(retrieval);
 
                 var rejectedResult = await InvokeLegacyRetrievalAsync(
                     plugin,
@@ -1881,6 +1882,7 @@ public class DbOperationsTests
         }
         finally
         {
+            ToastMessageCacheManager.Clear();
             activeInstanceField.SetValue(null, previousActiveInstance);
             PluginEntry.DManager = previousDataManager;
             PluginEntry.LangDict = previousLanguages;
