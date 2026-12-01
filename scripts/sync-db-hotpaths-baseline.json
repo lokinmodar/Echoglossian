@@ -107,20 +107,6 @@
       "evidence": ".Result [occurrence 4]"
     },
     {
-      "id": "blocking-wait|NativeUI/AddonHandlers/Toasts/ToastGuiSupportedToastRuntime.cs|.Wait( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "NativeUI/AddonHandlers/Toasts/ToastGuiSupportedToastRuntime.cs",
-      "evidence": ".Wait( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|NativeUI/AddonHandlers/Toasts/ToastGuiSupportedToastRuntime.cs|.Wait( [occurrence 2]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "NativeUI/AddonHandlers/Toasts/ToastGuiSupportedToastRuntime.cs",
-      "evidence": ".Wait( [occurrence 2]"
-    },
-    {
       "id": "blocking-wait|NativeUI/Helpers/ActionItemDetailUiRuntime.cs|.Wait( [occurrence 1]",
       "category": "blocking-wait",
       "stage": "DB-4",
@@ -261,20 +247,6 @@
       "evidence": ".Result [occurrence 1]"
     },
     {
-      "id": "blocking-wait|UIOverlays/TranslationOverlay/TranslationOverlayDrawer.cs|.Wait( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "UIOverlays/TranslationOverlay/TranslationOverlayDrawer.cs",
-      "evidence": ".Wait( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|UIOverlays/TranslationOverlay/TranslationOverlayDrawer.cs|.Wait( [occurrence 2]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "UIOverlays/TranslationOverlay/TranslationOverlayDrawer.cs",
-      "evidence": ".Wait( [occurrence 2]"
-    },
-    {
       "id": "direct-db-context|Cache/ActionTooltipCacheManager.cs|new EchoglossianDbContext( [occurrence 1]",
       "category": "direct-db-context",
       "stage": "DB-4",
@@ -293,13 +265,6 @@
       "category": "direct-db-context",
       "stage": "DB-7",
       "path": "Cache/LlmCapabilityCacheManager.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|Cache/NamePlateCacheManager.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "Cache/NamePlateCacheManager.cs",
       "evidence": "new EchoglossianDbContext( [occurrence 1]"
     },
     {
@@ -408,60 +373,11 @@
       "evidence": "new EchoglossianDbContext( [occurrence 17]"
     },
     {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 18]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 18]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 19]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 19]"
-    },
-    {
       "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 2]",
       "category": "direct-db-context",
       "stage": "DB-7",
       "path": "DBHelpers/DbOperations.cs",
       "evidence": "new EchoglossianDbContext( [occurrence 2]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 20]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 20]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 21]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 21]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 22]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 22]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 23]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 23]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 24]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 24]"
     },
     {
       "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 3]",
@@ -709,13 +625,6 @@
       "evidence": "ToList( [occurrence 2]"
     },
     {
-      "id": "sync-ef-query|Cache/NamePlateCacheManager.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "Cache/NamePlateCacheManager.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
       "id": "sync-ef-query|Cache/ReferenceTextCacheStore.cs|ToList( [occurrence 1]",
       "category": "sync-ef-query",
       "stage": "DB-2",
@@ -800,20 +709,6 @@
       "evidence": "FirstOrDefault( [occurrence 6]"
     },
     {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|FirstOrDefault( [occurrence 7]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "FirstOrDefault( [occurrence 7]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|FirstOrDefault( [occurrence 8]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "FirstOrDefault( [occurrence 8]"
-    },
-    {
       "id": "sync-ef-query|DBHelpers/DbOperations.cs|ToList( [occurrence 1]",
       "category": "sync-ef-query",
       "stage": "DB-7",
@@ -833,20 +728,6 @@
       "stage": "DB-7",
       "path": "DBHelpers/DbOperations.cs",
       "evidence": "ToList( [occurrence 3]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|ToList( [occurrence 4]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "ToList( [occurrence 4]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|ToList( [occurrence 5]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "ToList( [occurrence 5]"
     },
     {
       "id": "sync-ef-query|DBHelpers/ItemTooltipPersistenceHelper.cs|ToList( [occurrence 1]",
@@ -973,27 +854,6 @@
       "stage": "DB-7",
       "path": "DBHelpers/DbOperations.cs",
       "evidence": "SaveChanges( [occurrence 4]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/DbOperations.cs|SaveChanges( [occurrence 5]",
-      "category": "sync-ef-save",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "SaveChanges( [occurrence 5]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/DbOperations.cs|SaveChanges( [occurrence 6]",
-      "category": "sync-ef-save",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "SaveChanges( [occurrence 6]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/DbOperations.cs|SaveChanges( [occurrence 7]",
-      "category": "sync-ef-save",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "SaveChanges( [occurrence 7]"
     },
     {
       "id": "sync-ef-save|DBHelpers/ItemTooltipPersistenceHelper.cs|SaveChanges( [occurrence 1]",
