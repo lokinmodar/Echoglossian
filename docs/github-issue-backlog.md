@@ -23,7 +23,7 @@ release history belongs in [`CHANGELOG.md`](../CHANGELOG.md), not in this file.
 - Latest tagged and officially published runtime build on `v4-series`: `v4.2601.1128.2348` at `d8490cc6522df3ae7d40a5cfb1829a881311fce9`
 - The published release completed DB-1 through DB-6 and UI-A of [#258](https://github.com/lokinmodar/Echoglossian/issues/258). PR [#292](https://github.com/lokinmodar/Echoglossian/pull/292) delivered DB-5, and PR [#297](https://github.com/lokinmodar/Echoglossian/pull/297) delivered DB-6 after in-game validation.
 - DB-6 reduced the scripted audit from 206 to 189 findings and left zero DB-6 findings. Issue [#258](https://github.com/lokinmodar/Echoglossian/issues/258) remains open.
-- DB-7A dialogues on PR [#303](https://github.com/lokinmodar/Echoglossian/pull/303) are integrated. The current baseline is 154 findings with 87 in DB-7. DB-7B PR [#305](https://github.com/lokinmodar/Echoglossian/pull/305) reduces its branch audit to 134 findings with 67 in DB-7 and is pending exact-DLL in-game validation. DB-7C remains scoped to LLM capabilities, failures and translators, followed by DB-7D for residual helpers and DB-7 audit closure.
+- DB-7A dialogues on PR [#303](https://github.com/lokinmodar/Echoglossian/pull/303) are integrated. The current baseline is 154 findings with 87 in DB-7. DB-7B PR [#305](https://github.com/lokinmodar/Echoglossian/pull/305) now consolidates toast, nameplate and ContextMenu persistence with the MainCommand and MainCommandCategory sheet-first flow. Its audit is 134 findings with 67 in DB-7 and it is pending one exact-DLL in-game validation. DB-7C remains scoped to LLM capabilities, failures and translators, followed by DB-7D for residual helpers and DB-7 audit closure.
 - The current `v4-series` source includes the validated DB-7A runtime while DB-7B remains unmerged at its user-test gate.
 - Issue [#12](https://github.com/lokinmodar/Echoglossian/issues/12) remains the living known-issues tracker and should stay aligned with this document whenever focused issue state changes materially.
 - Publication of `v4.2601.1128.2348` completed the DB-5 and DB-6 persistence stages from [#258](https://github.com/lokinmodar/Echoglossian/issues/258) and shipped the reused Journal reward and HUD Gil tooltip geometry stabilization. The issue remains open for DB-7 and DB-8.
@@ -34,7 +34,7 @@ release history belongs in [`CHANGELOG.md`](../CHANGELOG.md), not in this file.
 - Publication of `v4.2601.0809.2000` completed the `_BattleTalk` and `_MiniTalk` stale native-layout stabilization from [#264](https://github.com/lokinmodar/Echoglossian/issues/264), including BattleTalk horizontal-geometry preservation plus the dialogue-family and `Translation Display Mode` label corrections that shipped with that pass.
 - Publication of `v4.2601.0809.0046` completed the plugin UI culture-loading correction from [PR #260](https://github.com/lokinmodar/Echoglossian/pull/260), including explicit locale selection and locale-specific resource fallback safeguards.
 - Publication of `v4.2601.0807.1730` completed the recycled `_MiniTalk` follow-up for [#246](https://github.com/lokinmodar/Echoglossian/issues/246).
-- Performance and persistence architecture work remains tracked in [#258](https://github.com/lokinmodar/Echoglossian/issues/258). DB-7B is at its in-game gate, and the MainCommand plus MainCommandCategory sheet-backed conversion is intentionally reserved for a separate reviewable PR before DB-7C and DB-7D continue.
+- Performance and persistence architecture work remains tracked in [#258](https://github.com/lokinmodar/Echoglossian/issues/258). DB-7B and the MainCommand plus MainCommandCategory sheet-backed conversion share the consolidated in-game gate on PR #305 before DB-7C and DB-7D continue.
 - Draft PR [#193](https://github.com/lokinmodar/Echoglossian/pull/193) remains open only as a separate follow-up if the narrower native `JournalDetail` translated-text reflow work is still wanted.
 - The open-issue inventory remains grouped by problem type instead of by workflow state so the remaining work is easier to prioritize by subsystem.
 
@@ -137,7 +137,7 @@ most relevant resolved fronts to reference during follow-up triage.
 
 | Issue | Current reason |
 | --- | --- |
-| [#258 Runtime DB access and prefetch architecture](https://github.com/lokinmodar/Echoglossian/issues/258) | DB-1 through DB-7A are integrated. DB-7B PR #305 is pending in-game validation at 134 total and 67 DB-7 findings. MainCommand sheet-backed canonicalization remains a separate bounded follow-up, then DB-7C and DB-7D complete the audit. |
+| [#258 Runtime DB access and prefetch architecture](https://github.com/lokinmodar/Echoglossian/issues/258) | DB-1 through DB-7A are integrated. DB-7B PR #305 now includes MainCommand sheet-backed canonicalization and is pending one in-game validation at 134 total and 67 DB-7 findings. DB-7C and DB-7D then complete the audit. |
 | [#290 Plan validated custom translation package support without a parallel pipeline](https://github.com/lokinmodar/Echoglossian/issues/290) | Design versioned, validated community translation packages that reuse the existing DB, cache, translation, native, and overlay paths without creating a second queue or persistence pipeline. |
 
 ## Complete Open-Issue Inventory
@@ -158,7 +158,7 @@ This table is the countable audit of all 24 open issues at the snapshot date, in
 
 ## Next Actions
 
-1. Validate the exact DB-7B artifact from [PR #305](https://github.com/lokinmodar/Echoglossian/pull/305), implement the MainCommand and MainCommandCategory sheet-backed follow-up as a separate reviewable PR, then execute DB-7C and DB-7D before closing the DB-7 audit.
+1. Validate the exact consolidated DB-7B and MainCommand artifact from [PR #305](https://github.com/lokinmodar/Echoglossian/pull/305), then execute DB-7C and DB-7D before closing the DB-7 audit.
 2. Triage the concrete runtime regressions in [#282](https://github.com/lokinmodar/Echoglossian/issues/282), [#293](https://github.com/lokinmodar/Echoglossian/issues/293), [#294](https://github.com/lokinmodar/Echoglossian/issues/294), and [#295](https://github.com/lokinmodar/Echoglossian/issues/295) with logs and focused reproduction evidence.
 3. Keep the resource-culture and Crowdin work in [#283](https://github.com/lokinmodar/Echoglossian/issues/283) separate from configured translation target and game-client language behavior.
 4. Bound the native LTR font research in [#286](https://github.com/lokinmodar/Echoglossian/issues/286) to a compatible fallback mechanism that does not alter overlay or RTL ownership.
