@@ -202,9 +202,9 @@ internal static class ContextMenuTextCacheManager
         int? engine)
     {
         var normalizedSource = RuntimeLanguageHelper.NormalizeLanguage(
-            sourceLanguage);
+            sourceLanguage).ToLowerInvariant();
         var normalizedTarget = RuntimeLanguageHelper.NormalizeLanguage(
-            targetLanguage);
+            targetLanguage).ToLowerInvariant();
         var engineIdentity = engine?.ToString(CultureInfo.InvariantCulture) ??
                              "null";
         return $"{row.AddonName}|{normalizedSource}|{normalizedTarget}|{engineIdentity}|{row.GameVersion}|{row.SourceContentHash}|{row.OriginalTextsAsText}";
