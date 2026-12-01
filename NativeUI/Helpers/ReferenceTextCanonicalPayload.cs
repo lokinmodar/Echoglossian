@@ -63,6 +63,12 @@ public sealed class ReferenceTextCanonicalPayload
     public uint? SortId { get; set; }
 
     /// <summary>
+    ///     Gets or sets the optional signed sheet sort order used by
+    ///     <c>MainCommand</c>.
+    /// </summary>
+    public int? SortOrder { get; set; }
+
+    /// <summary>
     ///     Gets or sets the original visible name.
     /// </summary>
     public string Name { get; set; } = string.Empty;

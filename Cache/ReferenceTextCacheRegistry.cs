@@ -37,6 +37,7 @@ public static class ReferenceTextCacheRegistry
             hash.Add(PvPActionTexts.Revision);
             hash.Add(MountActionTexts.Revision);
             hash.Add(MainCommandTexts.Revision);
+            hash.Add(MainCommandCategoryTexts.Revision);
             hash.Add(EurekaMagiaActionTexts.Revision);
             return hash.ToHashCode();
         }
@@ -115,6 +116,13 @@ public static class ReferenceTextCacheRegistry
         new("MainCommandCacheManager");
 
     /// <summary>
+    ///     Gets the specific MainCommandCategory sheet cache.
+    /// </summary>
+    public static ReferenceTextCacheStore<MainCommandCategoryText>
+        MainCommandCategoryTexts { get; } =
+            new("MainCommandCategoryCacheManager");
+
+    /// <summary>
     ///     Gets the canonical map-domain sheet-text cache.
     /// </summary>
     public static ReferenceTextCacheStore<MapText> MapTexts { get; } =
@@ -174,6 +182,9 @@ public static class ReferenceTextCacheRegistry
         MainCommandTexts.Preload(
             configDir,
             static context => context.MainCommandTexts);
+        MainCommandCategoryTexts.Preload(
+            configDir,
+            static context => context.MainCommandCategoryTexts);
         MapTexts.Preload(
             configDir,
             static context => context.MapTexts);
@@ -202,6 +213,7 @@ public static class ReferenceTextCacheRegistry
         PvPActionTexts.Clear();
         MountActionTexts.Clear();
         MainCommandTexts.Clear();
+        MainCommandCategoryTexts.Clear();
         MapTexts.Clear();
         MapSheetCatalogRegistry.Clear();
         EurekaMagiaActionTexts.Clear();

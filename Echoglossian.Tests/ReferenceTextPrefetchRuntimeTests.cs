@@ -25,6 +25,35 @@ public class ReferenceTextPrefetchRuntimeTests
     private static bool snapshotCallActive;
 
     /// <summary>
+    ///     MainCommandCategory rows must use the shared broker, coordinator,
+    ///     persistence writer, and post-commit cache publication path.
+    /// </summary>
+    [Fact]
+    public async Task MainCommandCategory_UsesSharedPersistencePath()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var payload = Harness.MainCommandCategoryPayload();
+
+        Assert.True(await harness.StartMainCommandCategory(payload)
+            .WaitAsync(TimeSpan.FromSeconds(5)));
+
+        await using var context = await harness.Factory.CreateDbContextAsync();
+        var row = await context.MainCommandCategoryTexts
+            .AsNoTracking()
+            .SingleAsync();
+        Assert.Equal((uint)7, row.MainCommandCategoryId);
+        Assert.Equal("System", row.OriginalName);
+        Assert.Equal("Sistema", row.TranslatedName);
+        Assert.Equal(
+            "Sistema",
+            harness.MainCommandCategoryCache.TryFindCanonicalMatch(
+                row.MainCommandCategoryId,
+                Harness.Scope,
+                "7.3",
+                row.SourceContentHash!)?.TranslatedName);
+    }
+
+    /// <summary>
     ///     PlaceName prepositional text must join the same shared broker batch
     ///     and committed MapText row as the other canonical name forms.
     /// </summary>
@@ -128,6 +157,8 @@ public class ReferenceTextPrefetchRuntimeTests
         Assert.Equal((uint)42, canonical.IconId);
         Assert.Equal((uint)7, persisted.CategoryId);
         Assert.Equal((uint)42, persisted.IconId);
+        Assert.Equal((uint)1, persisted.MainCommandCategoryId);
+        Assert.Equal(-5, persisted.SortOrder);
         Assert.Equal("7.3", persisted.GameVersion);
         Assert.Equal(0, persisted.TranslationEngine);
         Assert.Equal("Acoes", harness.Cache.TryFindCanonicalMatch(12, Harness.Scope, "7.3", harness.Probe.SourceContentHash!)!.TranslatedName);
@@ -1439,6 +1470,10 @@ public class ReferenceTextPrefetchRuntimeTests
         internal ReferenceTextPersistenceWriter Writer { get; }
         /// <summary>Gets the concurrent canonical cache.</summary>
         internal ReferenceTextCacheStore<MainCommandText> Cache { get; } = new("ReferenceTextOperationTest");
+        /// <summary>Gets the canonical MainCommandCategory cache.</summary>
+        internal ReferenceTextCacheStore<MainCommandCategoryText>
+            MainCommandCategoryCache { get; } =
+                new("MainCommandCategoryReferenceTextOperationTest");
         /// <summary>Gets the canonical MapText cache used by map operation tests.</summary>
         internal ReferenceTextCacheStore<MapText> MapCache { get; } = new("MapReferenceTextOperationTest");
         /// <summary>Gets the shared broker with test pacing.</summary>
@@ -1469,6 +1504,43 @@ public class ReferenceTextPrefetchRuntimeTests
             return ReferenceTextPrefetchOperation.Start(this.Writer, this.Broker, this.Cache,
                 static context => context.MainCommandTexts, Row, payload, "7.3", new SourceClientLanguage("en", "en"), Scope,
                 "ReferenceText/MainCommand/" + payload.ReferenceId, translate ?? ((fields, _, _, _, _) => Task.FromResult(Translate(fields))), cancellationToken, priority);
+        }
+
+        /// <summary>
+        ///     Admits one MainCommandCategory request through the production
+        ///     shared reference-text operation.
+        /// </summary>
+        /// <param name="payload">The canonical category payload.</param>
+        /// <returns>The terminal operation result.</returns>
+        internal Task<bool> StartMainCommandCategory(
+            ReferenceTextCanonicalPayload payload)
+        {
+            return ReferenceTextPrefetchOperation.Start(
+                this.Writer,
+                this.Broker,
+                this.MainCommandCategoryCache,
+                static context => context.MainCommandCategoryTexts,
+                static (source, target, engine, version, original, translated) =>
+                    ReferenceTextPersistenceHelper
+                        .CreateCanonicalRow<MainCommandCategoryText>(
+                            source,
+                            target,
+                            engine,
+                            version,
+                            original,
+                            translated),
+                payload,
+                "7.3",
+                new SourceClientLanguage("en", "en"),
+                Scope,
+                "ReferenceText/MainCommandCategory/" + payload.ReferenceId,
+                static (fields, _, _, _, _) => Task.FromResult(
+                    new TranslationFieldBatchResult(
+                        fields.Select(field => new TranslationField(
+                            field.Name,
+                            field.Name == "Name" ? "Sistema" : string.Empty)),
+                        false)),
+                CancellationToken.None);
         }
 
         /// <summary>Admits one captured PlaceName request through the production operation.</summary>
@@ -1507,6 +1579,15 @@ public class ReferenceTextPrefetchRuntimeTests
         internal static ReferenceTextCanonicalPayload Payload(uint referenceId = 12) => new()
         {
             ReferenceId = referenceId, Name = "Actions", Description = "Open actions.", IconId = 42, CategoryId = 7,
+            MainCommandCategoryId = 1, SortOrder = -5,
+        };
+
+        /// <summary>Creates one canonical MainCommandCategory payload.</summary>
+        internal static ReferenceTextCanonicalPayload MainCommandCategoryPayload() => new()
+        {
+            ReferenceKind = "MainCommandCategorySheet",
+            ReferenceId = 7,
+            Name = "System",
         };
 
         /// <summary>Creates a canonical three-form PlaceName payload.</summary>

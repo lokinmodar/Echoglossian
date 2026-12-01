@@ -26,6 +26,7 @@ using EurekaMagiaActionSheet = Lumina.Excel.Sheets.EurekaMagiaAction;
 using EventActionSheet = Lumina.Excel.Sheets.EventAction;
 using EventItemSheet = Lumina.Excel.Sheets.EventItem;
 using GeneralActionSheet = Lumina.Excel.Sheets.GeneralAction;
+using MainCommandCategorySheet = Lumina.Excel.Sheets.MainCommandCategory;
 using MainCommandSheet = Lumina.Excel.Sheets.MainCommand;
 using MountActionSheet = Lumina.Excel.Sheets.MountAction;
 using PetActionSheet = Lumina.Excel.Sheets.PetAction;
@@ -971,6 +972,13 @@ public unsafe partial class Echoglossian
                 static context => context.MainCommandTexts,
                 this.ShouldPrefetchMainCommandReferenceTexts,
                 CreateMainCommandTextRow),
+            this.CreateReferenceTextPrefetchRegistration<MainCommandCategoryText>(
+                "MainCommandCategoryPrefetch",
+                TryCollectMainCommandCategoryIds,
+                TryBuildMainCommandCategoryPayload,
+                ReferenceTextCacheRegistry.MainCommandCategoryTexts,
+                static context => context.MainCommandCategoryTexts,
+                this.ShouldPrefetchMainCommandReferenceTexts),
             this.CreateReferenceTextPrefetchRegistration<MapText>(
                 "MapPlaceNamePrefetch",
                 TryCollectMapPlaceNameIds,
@@ -1492,6 +1500,35 @@ public unsafe partial class Echoglossian
     }
 
     /// <summary>
+    ///     Tries to collect MainCommandCategory row identifiers.
+    /// </summary>
+    /// <param name="referenceIds">The collected row identifiers.</param>
+    /// <returns>True when identifiers were collected successfully.</returns>
+    private static bool TryCollectMainCommandCategoryIds(
+        out List<uint> referenceIds)
+    {
+        referenceIds = [];
+
+        var sheet =
+            DManager.GetExcelSheet<MainCommandCategorySheet>(
+                ClientStateInterface.ClientLanguage);
+        if (sheet == null)
+        {
+            return false;
+        }
+
+        referenceIds = sheet
+            .Where(row =>
+                row.RowId != 0 &&
+                !string.IsNullOrWhiteSpace(row.Name.ExtractText()))
+            .Select(row => row.RowId)
+            .Distinct()
+            .OrderBy(id => id)
+            .ToList();
+        return referenceIds.Count > 0;
+    }
+
+    /// <summary>
     ///     Tries to collect EurekaMagiaAction row identifiers.
     /// </summary>
     /// <param name="referenceIds">The collected row identifiers.</param>
@@ -1944,6 +1981,45 @@ public unsafe partial class Echoglossian
                 : null;
         payload.Unknown0 = NormalizeMainCommandUnknown0(row.Unknown0);
         payload.SortId = NormalizeMainCommandSortId(row.SortID);
+        payload.SortOrder = row.SortID;
+        return true;
+    }
+
+    /// <summary>
+    ///     Tries to build one canonical MainCommandCategory payload from
+    ///     sheets.
+    /// </summary>
+    /// <param name="referenceId">
+    ///     The MainCommandCategory row identifier.
+    /// </param>
+    /// <param name="payload">The resolved payload.</param>
+    /// <returns>True when the payload resolved successfully.</returns>
+    private static bool TryBuildMainCommandCategoryPayload(
+        uint referenceId,
+        out ReferenceTextCanonicalPayload payload)
+    {
+        payload = new ReferenceTextCanonicalPayload();
+
+        var sheet =
+            DManager.GetExcelSheet<MainCommandCategorySheet>(
+                ClientStateInterface.ClientLanguage);
+        if (sheet == null || !sheet.TryGetRow(referenceId, out var row))
+        {
+            return false;
+        }
+
+        if (!TryBuildDirectReferenceTextPayload(
+                row.RowId,
+                row.Name.ExtractText(),
+                description: null,
+                iconId: null,
+                actionId: null,
+                out payload))
+        {
+            return false;
+        }
+
+        payload.ReferenceKind = nameof(MainCommandCategorySheet);
         return true;
     }
 
@@ -2096,6 +2172,7 @@ public unsafe partial class Echoglossian
         row.MainCommandCategoryId = originalPayload.MainCommandCategoryId;
         row.Unknown0 = originalPayload.Unknown0;
         row.SortId = originalPayload.SortId;
+        row.SortOrder = originalPayload.SortOrder;
         row.SourceContentHash = ComputeMainCommandSourceContentHash(
             originalPayload);
         return row;
@@ -2123,6 +2200,8 @@ public unsafe partial class Echoglossian
             .Append(payload.Unknown0?.ToString() ?? string.Empty)
             .Append('|')
             .Append(payload.SortId?.ToString() ?? string.Empty)
+            .Append('|')
+            .Append(payload.SortOrder?.ToString() ?? string.Empty)
             .Append('|')
             .Append(payload.Name)
             .Append('|')
