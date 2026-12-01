@@ -171,6 +171,11 @@ public class EchoglossianDbContext : DbContext
   public DbSet<MainCommandText> MainCommandTexts { get; set; }
 
   /// <summary>
+  ///     Gets or sets the canonical MainCommandCategory sheet text rows.
+  /// </summary>
+  public DbSet<MainCommandCategoryText> MainCommandCategoryTexts { get; set; }
+
+  /// <summary>
   ///     Gets or sets canonical map-domain sheet text rows.
   /// </summary>
   public DbSet<MapText> MapTexts { get; set; }
@@ -525,6 +530,10 @@ public class EchoglossianDbContext : DbContext
         modelBuilder,
         "maincommandtexts",
         "IX_maincommandtexts_lookup");
+    ConfigureReferenceTextEntity<MainCommandCategoryText>(
+        modelBuilder,
+        "maincommandcategorytexts",
+        "IX_maincommandcategorytexts_lookup");
     modelBuilder.Entity<MapText>().ToTable(
         "maptexts",
         table => table.HasCheckConstraint(

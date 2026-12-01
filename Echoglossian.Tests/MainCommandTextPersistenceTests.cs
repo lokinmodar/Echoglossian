@@ -640,6 +640,7 @@ public class MainCommandTextPersistenceTests
         row.MainCommandCategoryId = originalPayload.MainCommandCategoryId;
         row.Unknown0 = originalPayload.Unknown0;
         row.SortId = originalPayload.SortId;
+        row.SortOrder = originalPayload.SortOrder;
         row.SourceContentHash = ComputeMainCommandSourceContentHash(
             originalPayload);
         return row;

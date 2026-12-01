@@ -209,6 +209,49 @@ public sealed class ReferenceTextCacheStore<TRow>
     }
 
     /// <summary>
+    ///     Tries to find the best canonical source row by stable identity,
+    ///     including rows whose translation is still pending.
+    /// </summary>
+    /// <param name="referenceId">The sheet-row identifier.</param>
+    /// <param name="scope">The required translation reuse scope.</param>
+    /// <param name="gameVersion">The current game version.</param>
+    /// <returns>The best source row, or <see langword="null" />.</returns>
+    public TRow? TryFindSourceIdentityMatch(
+        uint referenceId,
+        TranslationReuseScope scope,
+        string? gameVersion)
+    {
+        lock (this.cacheGate)
+        {
+            if (referenceId == 0)
+            {
+                return null;
+            }
+
+            if (!this.cache.TryGetValue(referenceId, out var rows) ||
+                rows.Count == 0)
+            {
+                return null;
+            }
+
+            return rows
+                .Where(row =>
+                    scope.Matches(
+                        row.OriginalLang,
+                        row.TranslationLang,
+                        row.TranslationEngine) &&
+                    GameVersionLookupHelper.MatchesStoredVersion(
+                        row.GameVersion,
+                        gameVersion))
+                .OrderByDescending(row => ComputeIdentityMatchScore(
+                    row,
+                    gameVersion))
+                .ThenByDescending(row => row.UpdatedDate)
+                .FirstOrDefault();
+        }
+    }
+
+    /// <summary>
     ///     Tries to resolve one exact translated text from this cache scope.
     /// </summary>
     /// <param name="scope">The required translation reuse scope.</param>
