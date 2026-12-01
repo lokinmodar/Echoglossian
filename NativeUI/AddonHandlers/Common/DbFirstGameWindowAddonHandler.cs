@@ -359,6 +359,21 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     }
 
     /// <summary>
+    ///     Gets whether one live payload should resolve through the handler's
+    ///     canonical supplemental source before consulting GameWindow rows.
+    /// </summary>
+    /// <param name="payload">The captured live payload.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the supplemental source owns this
+    ///     payload identity; otherwise <see langword="false" />.
+    /// </returns>
+    private protected virtual bool ShouldPreferSupplementalPayload(
+        DbFirstGameWindowPayload payload)
+    {
+        return false;
+    }
+
+    /// <summary>
     ///     Determines whether one newly resolved payload pair should be
     ///     persisted as a fresh <see cref="GameWindow" /> row when no exact
     ///     persisted row already exists.
@@ -1300,7 +1315,10 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         var payloadKey = this.BuildPayloadKey(operationScope, originalJson);
 
         var translatedPayload = DbFirstGameWindowPayload.Empty;
+        var prefersSupplementalPayload =
+            this.ShouldPreferSupplementalPayload(originalPayload);
         var hasExactTranslatedPayload =
+            !prefersSupplementalPayload &&
             this.TryFindGameWindow(
                 operationSourceLanguage,
                 originalPayload,
@@ -1324,7 +1342,8 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
 
         if (!hasExactTranslatedPayload)
         {
-            if (this.ShouldReuseCompatiblePayloads() &&
+            if (!prefersSupplementalPayload &&
+                this.ShouldReuseCompatiblePayloads() &&
                 this.TryResolveCompatibleGameWindowPayload(
                     operationSourceLanguage,
                     originalPayload,
@@ -1730,6 +1749,15 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
 
         if (this.runtimeState == null)
         {
+            if (this.ShouldPreferSupplementalPayload(livePayload) &&
+                this.TryResolveSupplementalOriginalPayload(
+                    sourceLanguage,
+                    livePayload,
+                    out var preferredSupplementalOriginalPayload))
+            {
+                return preferredSupplementalOriginalPayload;
+            }
+
             if (this.TryRecoverOriginalPayloadFromPersistedRows(
                     sourceLanguage,
                     livePayload,
@@ -1757,6 +1785,15 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         }
 
         this.runtimeState = null;
+        if (this.ShouldPreferSupplementalPayload(livePayload) &&
+            this.TryResolveSupplementalOriginalPayload(
+                sourceLanguage,
+                livePayload,
+                out var preferredFinalSupplementalOriginalPayload))
+        {
+            return preferredFinalSupplementalOriginalPayload;
+        }
+
         if (this.TryRecoverOriginalPayloadFromPersistedRows(
                 sourceLanguage,
                 livePayload,

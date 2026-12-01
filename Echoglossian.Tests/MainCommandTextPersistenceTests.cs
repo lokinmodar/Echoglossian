@@ -640,6 +640,7 @@ public class MainCommandTextPersistenceTests
         row.MainCommandCategoryId = originalPayload.MainCommandCategoryId;
         row.Unknown0 = originalPayload.Unknown0;
         row.SortId = originalPayload.SortId;
+        row.SortOrder = originalPayload.SortOrder;
         row.SourceContentHash = ComputeMainCommandSourceContentHash(
             originalPayload);
         return row;
@@ -667,6 +668,8 @@ public class MainCommandTextPersistenceTests
             .Append(payload.Unknown0?.ToString() ?? string.Empty)
             .Append('|')
             .Append(payload.SortId?.ToString() ?? string.Empty)
+            .Append('|')
+            .Append(payload.SortOrder?.ToString() ?? string.Empty)
             .Append('|')
             .Append(payload.Name)
             .Append('|')
