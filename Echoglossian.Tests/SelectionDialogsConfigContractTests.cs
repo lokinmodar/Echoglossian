@@ -93,6 +93,10 @@ public sealed class SelectionDialogsConfigContractTests
             "Resources.TranslateSelectIconStringLabel",
             source,
             StringComparison.Ordinal);
+        Assert.Contains(
+            "OverlayTab.DrawCutSceneSelectStringSettings(config)",
+            source,
+            StringComparison.Ordinal);
         Assert.DoesNotContain(
             "OverlayDisplayModeOverlayTranslationOnly",
             source,

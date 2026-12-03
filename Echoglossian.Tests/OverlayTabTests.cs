@@ -67,6 +67,7 @@ public sealed class OverlayTabTests
 
         Assert.Contains("Resources.SelectionDialogsTabTitle", source);
         Assert.Contains("changed |= SelectionDialogsTab.Draw(config);", source);
+        Assert.DoesNotContain("Resources.OverlayTabCutSceneSelectStringText", source);
     }
 
     /// <summary>

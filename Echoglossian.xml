@@ -38845,11 +38845,13 @@
                 configuration only controls style and placement.
             </summary>
         </member>
-        <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.DrawCutSceneSelectStringOverlay(Echoglossian.Config)">
+        <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.DrawCutSceneSelectStringSettings(Echoglossian.Config)">
             <summary>
                 Draws the CutSceneSelectString overlay settings. The question becomes
                 the title bar and the options are rendered as a multiline body.
             </summary>
+            <param name="config">The current plugin configuration.</param>
+            <returns><c>true</c> when a setting changed.</returns>
         </member>
         <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.DrawSubtitleOverlaySettings(System.Single@,System.Single@,System.Numerics.Vector2@,System.Numerics.Vector3@,System.String,System.Int64@)">
             <summary>
