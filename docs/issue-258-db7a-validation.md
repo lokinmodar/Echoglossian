@@ -12,7 +12,7 @@ Branch: `issue-258-db7a-async-persistence`, targeting `v4-series`.
 - Source request identifiers prevent stale asynchronous results from changing visible handler state. Writer generation and shutdown guards prevent late read or write completion from publishing into a retired session.
 - CutSceneSelectString and generic selection-dialog persistence now carry cancellation through the shared writer and no longer wrap asynchronous database work in a separate `Task.Run` pipeline.
 - Hidden translation overlays no longer synchronize native addon bounds or scan the loaded-addon list every frame. NamePlate retains an explicit hidden-sync opt-in because its synchronization step can publish a new distance-aware frame.
-- MapText-backed consumer settings now live in one top-level Maps tab: Area Map plus Mini Map, Aethernet Window and Area Toast.
+- MapText-backed consumer settings now live in one Maps category inside Whats, Whens and Hows: Area Map plus Mini Map, Aethernet Window and Area Toast.
 
 ## Audit attribution
 

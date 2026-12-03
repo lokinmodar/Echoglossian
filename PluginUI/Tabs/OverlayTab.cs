@@ -24,6 +24,7 @@ public static class OverlayTab
         Resources.OverlayTabCutSceneSelectStringText,
         Resources.ConfigTab4Name,
         Resources.QuestWindowsTabTitle,
+        Resources.MapsTabTitle,
         Resources.SelectionDialogsTabTitle,
         Resources.GameWindowsTabTitle,
         Resources.TooltipTabTitle,
@@ -107,15 +108,18 @@ public static class OverlayTab
                 changed |= QuestWindowsTab.Draw(config);
                 break;
             case 8:
-                changed |= SelectionDialogsTab.Draw(config);
+                changed |= MapsTab.Draw(config);
                 break;
             case 9:
-                changed |= GameWindowsTab.Draw(config);
+                changed |= SelectionDialogsTab.Draw(config);
                 break;
             case 10:
-                changed |= TooltipTab.Draw(config);
+                changed |= GameWindowsTab.Draw(config);
                 break;
             case 11:
+                changed |= TooltipTab.Draw(config);
+                break;
+            case 12:
                 changed |= DrawNamePlateOverlay(config);
                 break;
         }
