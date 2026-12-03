@@ -716,11 +716,24 @@
                 Maintains DB-free runtime snapshots of persisted LLM capability data.
             </summary>
         </member>
-        <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.Initialize(System.String)">
+        <member name="P:Echoglossian.Cache.LlmCapabilityCacheManager.Generation">
             <summary>
-                Hydrates the runtime cache from persisted capability tables.
+                Gets the current cache generation.
             </summary>
-            <param name="configDir">The plugin configuration directory.</param>
+        </member>
+        <member name="P:Echoglossian.Cache.LlmCapabilityCacheManager.IsPreloaded">
+            <summary>Gets whether the committed startup projection is available.</summary>
+        </member>
+        <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.WaitUntilPreloadedAsync(System.Threading.CancellationToken)">
+            <summary>Waits until the committed startup projection is available.</summary>
+            <param name="cancellationToken">The token that cancels the wait.</param>
+            <returns>A task completed when preload publishes.</returns>
+        </member>
+        <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.PublishPreloaded(System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.Capabilities.LlmCapabilityRuleDefinition},System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityObservation},System.Int64)">
+            <summary>Publishes the committed startup projection for one generation.</summary>
+            <param name="rules">The detached persisted rule definitions.</param>
+            <param name="observations">The detached persisted observations.</param>
+            <param name="expectedGeneration">The generation captured before the read.</param>
         </member>
         <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.GetRuleDefinitions">
             <summary>
@@ -739,12 +752,22 @@
             </summary>
             <param name="rule">The persisted rule definition to publish.</param>
         </member>
+        <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.PublishRules(System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.Capabilities.LlmCapabilityRuleDefinition},System.Int64)">
+            <summary>Publishes committed persisted rules for one cache generation.</summary>
+            <param name="rules">The committed rule definitions.</param>
+            <param name="expectedGeneration">The generation captured before persistence.</param>
+        </member>
         <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.PublishObservation(Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityObservation)">
             <summary>
                 Publishes one persisted provider-feedback observation to the bounded
                 runtime audit snapshot.
             </summary>
             <param name="observation">The observation to publish.</param>
+        </member>
+        <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.PublishObservation(Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityObservation,System.Int64)">
+            <summary>Publishes one committed observation for one cache generation.</summary>
+            <param name="observation">The committed observation.</param>
+            <param name="expectedGeneration">The generation captured before persistence.</param>
         </member>
         <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.Clear">
             <summary>
@@ -1988,17 +2011,34 @@
                 does not keep re-sending identical known-failing text requests.
             </summary>
         </member>
-        <member name="M:Echoglossian.Cache.TranslationFailureCacheManager.Preload(System.String)">
+        <member name="P:Echoglossian.Cache.TranslationFailureCacheManager.Generation">
             <summary>
-                Loads all persisted translation-failure rows into memory.
+                Gets the current cache generation.
             </summary>
-            <param name="configDir">The plugin configuration directory.</param>
+        </member>
+        <member name="P:Echoglossian.Cache.TranslationFailureCacheManager.IsPreloaded">
+            <summary>Gets whether the committed startup projection is available.</summary>
+        </member>
+        <member name="M:Echoglossian.Cache.TranslationFailureCacheManager.WaitUntilPreloadedAsync(System.Threading.CancellationToken)">
+            <summary>Waits until the committed startup projection is available.</summary>
+            <param name="cancellationToken">The token that cancels the wait.</param>
+            <returns>A task completed after preload publication.</returns>
+        </member>
+        <member name="M:Echoglossian.Cache.TranslationFailureCacheManager.PublishPreloaded(System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.TranslationFailure},System.Int64)">
+            <summary>Publishes the committed startup projection for one generation.</summary>
+            <param name="rows">The detached persistent failure rows.</param>
+            <param name="expectedGeneration">The generation captured before the read.</param>
         </member>
         <member name="M:Echoglossian.Cache.TranslationFailureCacheManager.Update(Echoglossian.EFCoreSqlite.Models.TranslationFailure)">
             <summary>
                 Updates or inserts one cached translation-failure row.
             </summary>
             <param name="newRecord">The row to cache.</param>
+        </member>
+        <member name="M:Echoglossian.Cache.TranslationFailureCacheManager.Update(Echoglossian.EFCoreSqlite.Models.TranslationFailure,System.Int64)">
+            <summary>Publishes one committed failure row for one cache generation.</summary>
+            <param name="newRecord">The committed detached row.</param>
+            <param name="expectedGeneration">The generation captured before persistence.</param>
         </member>
         <member name="M:Echoglossian.Cache.TranslationFailureCacheManager.Contains(System.String,System.String,System.String,System.Int32)">
             <summary>
@@ -9356,33 +9396,48 @@
             <summary>Serializes cache publication with the owning runtime shutdown gate.</summary>
             <param name="publish">The managed projection update.</param>
         </member>
-        <member name="T:Echoglossian.DBHelpers.LlmCapabilityObservationWriter">
-            <summary>Schedules capability observations through the exclusive runtime writer.</summary>
+        <member name="T:Echoglossian.DBHelpers.LlmCapabilityPersistenceWriter">
+            <summary>
+                Owns coordinated startup reads and writes for persisted LLM capability
+                rules and observations.
+            </summary>
         </member>
-        <member name="M:Echoglossian.DBHelpers.LlmCapabilityObservationWriter.#ctor(Echoglossian.Persistence.IPersistenceCoordinator)">
-            <summary>Initializes a new instance of the writer.</summary>
-            <param name="coordinator">The process-lifetime persistence coordinator.</param>
+        <member name="M:Echoglossian.DBHelpers.LlmCapabilityPersistenceWriter.#ctor(Echoglossian.Persistence.IPersistenceCoordinator)">
+            <summary>Initializes the process-lifetime capability writer.</summary>
+            <param name="coordinator">The shared bounded persistence coordinator.</param>
         </member>
-        <member name="M:Echoglossian.DBHelpers.LlmCapabilityObservationWriter.DisablePublication">
-            <summary>Stops post-commit projection publication.</summary>
+        <member name="P:Echoglossian.DBHelpers.LlmCapabilityPersistenceWriter.ShutdownToken">
+            <summary>Gets cancellation for the owning plugin lifetime.</summary>
         </member>
-        <member name="M:Echoglossian.DBHelpers.LlmCapabilityObservationWriter.TryRecord(Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityObservation,System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceWriteResult}@)">
+        <member name="M:Echoglossian.DBHelpers.LlmCapabilityPersistenceWriter.WaitUntilPreloadedAsync(System.Threading.CancellationToken)">
+            <summary>
+                Waits for the committed startup projection while observing both the
+                caller lifetime and writer retirement.
+            </summary>
+            <param name="cancellationToken">The caller cancellation token.</param>
+            <returns>A task completed after preload publication.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.LlmCapabilityPersistenceWriter.DisablePublication">
+            <summary>Prevents late publication and retires startup preload.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.LlmCapabilityPersistenceWriter.PreloadAsync">
+            <summary>
+                Retries the startup projection off the game thread until committed
+                capability data is available or shutdown begins.
+            </summary>
+            <returns>A task completed after projection publication or shutdown.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.LlmCapabilityPersistenceWriter.TryRecordObservation(Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityObservation,System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceWriteResult}@)">
             <summary>Schedules an immutable observation snapshot.</summary>
             <param name="observation">The observation to record.</param>
             <param name="completion">The completion for the scheduled work.</param>
             <returns>The non-blocking admission outcome.</returns>
         </member>
-        <member name="T:Echoglossian.DBHelpers.LlmCapabilityPersistenceHelper">
-            <summary>
-                Persists LLM capability overlays and provider-feedback observations.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBHelpers.LlmCapabilityPersistenceHelper.UpsertRules(System.String,System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityRule})">
-            <summary>
-                Inserts or updates capability rules by their scoped lookup identity.
-            </summary>
-            <param name="configDir">The plugin configuration directory.</param>
-            <param name="rules">The rules to persist.</param>
+        <member name="M:Echoglossian.DBHelpers.LlmCapabilityPersistenceWriter.PersistRulesAsync(System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityRule},System.Threading.CancellationToken)">
+            <summary>Persists one immutable rule batch after startup preload.</summary>
+            <param name="rules">The caller-owned rules to snapshot.</param>
+            <param name="cancellationToken">The token that cancels the operation.</param>
+            <returns>The terminal coordinated persistence result.</returns>
         </member>
         <member name="T:Echoglossian.DBHelpers.QuestPlatePersistenceWriter">
             <summary>
@@ -9648,36 +9703,51 @@
             <summary>Serializes cache publication with runtime shutdown.</summary>
             <param name="publish">The managed cache update.</param>
         </member>
-        <member name="T:Echoglossian.DBHelpers.TranslationFailurePersistenceHelper">
-            <summary>
-                Persists exact translation failures so the same request can be skipped
-                in later sessions.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.DBHelpers.TranslationFailurePersistenceHelper.RecordFailure(System.String,System.String,System.String,System.String,System.Int32,System.String,System.String,System.Action{Echoglossian.EFCoreSqlite.Models.TranslationFailure})">
-            <summary>
-                Inserts or updates one exact translation-failure row and refreshes
-                the in-memory cache.
-            </summary>
-            <param name="configDirectory">The plugin configuration directory.</param>
-            <param name="sourceText">The exact sanitized source text.</param>
-            <param name="sourcePersistenceLanguage">
-                The canonical persisted source identity, never a provider alias.
-            </param>
-            <param name="targetLanguage">The target language code.</param>
-            <param name="translationEngine">The translation engine identifier.</param>
-            <param name="failureReason">The failure reason to persist.</param>
-            <param name="originContext">The origin context that produced the request.</param>
-            <param name="cacheUpdate">The callback used to refresh the cache.</param>
-        </member>
         <member name="T:Echoglossian.DBHelpers.TranslationFailurePersistenceRuntime">
             <summary>Owns the process-lifetime coordinator-backed failure writer.</summary>
+        </member>
+        <member name="P:Echoglossian.DBHelpers.TranslationFailurePersistenceRuntime.IsPreloadReady">
+            <summary>
+                Gets a value indicating whether provider work may consume the
+                committed persistent-failure projection.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.TranslationFailurePersistenceRuntime.WaitUntilPreloadedAsync(System.Threading.CancellationToken)">
+            <summary>
+                Waits for the registered writer's committed startup projection.
+            </summary>
+            <param name="cancellationToken">The caller cancellation token.</param>
+            <returns>
+                A task completed immediately when no plugin runtime is registered,
+                or after the registered writer publishes preload data.
+            </returns>
         </member>
         <member name="T:Echoglossian.DBHelpers.TranslationFailurePersistenceWriter">
             <summary>Schedules exact persistent translation failures through the shared coordinator.</summary>
         </member>
         <member name="M:Echoglossian.DBHelpers.TranslationFailurePersistenceWriter.#ctor(Echoglossian.Persistence.IPersistenceCoordinator)">
             <summary>Initializes a new instance of the writer.</summary>
+        </member>
+        <member name="P:Echoglossian.DBHelpers.TranslationFailurePersistenceWriter.ShutdownToken">
+            <summary>Gets cancellation for the owning plugin lifetime.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.TranslationFailurePersistenceWriter.WaitUntilPreloadedAsync(System.Threading.CancellationToken)">
+            <summary>
+                Waits for the committed startup projection while observing both the
+                caller lifetime and writer retirement.
+            </summary>
+            <param name="cancellationToken">The caller cancellation token.</param>
+            <returns>A task completed after preload publication.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.TranslationFailurePersistenceWriter.DisablePublication">
+            <summary>Prevents late publication and retires startup preload.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.TranslationFailurePersistenceWriter.PreloadAsync">
+            <summary>
+                Retries the startup failure projection until committed data is
+                available or shutdown begins.
+            </summary>
+            <returns>A task completed after projection publication or shutdown.</returns>
         </member>
         <member name="M:Echoglossian.DBHelpers.TranslationFailurePersistenceWriter.TryPersist(System.String,System.String,System.String,System.Int32,System.String,System.String,System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceWriteResult}@)">
             <summary>Schedules a coalesced background upsert without blocking a caller.</summary>
@@ -42247,18 +42317,6 @@
         <member name="P:Echoglossian.Translators.Capabilities.LlmCapabilityFailureClassification.MessageExcerpt">
             <summary>The sanitized provider error excerpt.</summary>
         </member>
-        <member name="T:Echoglossian.Translators.Capabilities.LlmCapabilityObservationRuntime">
-            <summary>Owns registration of the one runtime capability observation writer.</summary>
-        </member>
-        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityObservationRuntime.Register(Echoglossian.DBHelpers.LlmCapabilityObservationWriter)">
-            <summary>Registers the process-lifetime writer.</summary>
-        </member>
-        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityObservationRuntime.Unregister(Echoglossian.DBHelpers.LlmCapabilityObservationWriter)">
-            <summary>Unregisters the supplied writer and disables late publication.</summary>
-        </member>
-        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityObservationRuntime.TryRecord(Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityObservation,System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceWriteResult}@)">
-            <summary>Schedules an observation if the runtime is available.</summary>
-        </member>
         <member name="T:Echoglossian.Translators.Capabilities.LlmCapabilityParameterDecision">
             <summary>
                 Describes the resolved policy for one LLM capability parameter.
@@ -42348,6 +42406,45 @@
                 Identifies structured tool calling support.
             </summary>
         </member>
+        <member name="T:Echoglossian.Translators.Capabilities.LlmCapabilityPersistenceRuntime">
+            <summary>Owns the process-lifetime coordinated capability writer.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.Capabilities.LlmCapabilityPersistenceRuntime.IsPreloadReady">
+            <summary>
+                Gets a value indicating whether provider work may consume the
+                committed capability projection.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityPersistenceRuntime.Register(Echoglossian.DBHelpers.LlmCapabilityPersistenceWriter)">
+            <summary>Registers the process-lifetime writer.</summary>
+            <param name="value">The writer to register.</param>
+        </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityPersistenceRuntime.Unregister(Echoglossian.DBHelpers.LlmCapabilityPersistenceWriter)">
+            <summary>Unregisters the supplied writer and disables late publication.</summary>
+            <param name="value">The writer to retire.</param>
+        </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityPersistenceRuntime.TryRecordObservation(Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityObservation,System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceWriteResult}@)">
+            <summary>Schedules one provider-feedback observation.</summary>
+            <param name="observation">The observation snapshot.</param>
+            <param name="completion">The terminal persistence completion.</param>
+            <returns>The bounded admission outcome.</returns>
+        </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityPersistenceRuntime.PersistRulesAsync(System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityRule},System.Threading.CancellationToken)">
+            <summary>Persists one rule batch through the registered writer.</summary>
+            <param name="rules">The rule snapshots.</param>
+            <param name="cancellationToken">The token that cancels the operation.</param>
+            <returns>The terminal persistence result.</returns>
+        </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityPersistenceRuntime.WaitUntilPreloadedAsync(System.Threading.CancellationToken)">
+            <summary>
+                Waits for the registered writer's committed startup projection.
+            </summary>
+            <param name="cancellationToken">The caller cancellation token.</param>
+            <returns>
+                A task completed immediately when no plugin runtime is registered,
+                or after the registered writer publishes preload data.
+            </returns>
+        </member>
         <member name="T:Echoglossian.Translators.Capabilities.LlmCapabilityPolicyService">
             <summary>
                 Provides the shared runtime policy path for LLM capability decisions.
@@ -42421,7 +42518,7 @@
                 overlays derived from known family policy.
             </summary>
         </member>
-        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityRefreshPromoter.PromoteDiscoveredModels(Echoglossian.Echoglossian.TransEngines,System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.DateTime)">
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(Echoglossian.Echoglossian.TransEngines,System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.DateTime,System.Threading.CancellationToken)">
             <summary>
                 Persists exact-model overlays for discovered models that match known
                 static family policy.
@@ -43065,7 +43162,7 @@
             <param name="baseUrl">The configured DeepSeek base URL.</param>
             <returns>The normalized DeepSeek models endpoint.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.DeepSeek.DeepSeekModelManager.ApplyRefreshSuccess(System.String,System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.OpenAI.LlmTextModel},System.DateTime)">
+        <member name="M:Echoglossian.Translators.DeepSeek.DeepSeekModelManager.ApplyRefreshSuccessAsync(System.String,System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.OpenAI.LlmTextModel},System.DateTime,System.Threading.CancellationToken)">
             <summary>
                 Applies a successful DeepSeek model discovery result and promotes
                 any known capability overlays without risking the discovered list.
@@ -43073,6 +43170,8 @@
             <param name="baseUrl">The configured DeepSeek base URL.</param>
             <param name="models">The discovered supported model list.</param>
             <param name="observedAtUtc">The UTC discovery observation time.</param>
+            <param name="cancellationToken">The token that cancels capability persistence.</param>
+            <returns>A task completed after capability persistence reaches a terminal state.</returns>
         </member>
         <member name="T:Echoglossian.Translators.DialogueTranslationContext">
             <summary>
@@ -44677,7 +44776,7 @@
             <param name="providerStateKey">The provider-profile state key.</param>
             <returns>The current live model refresh snapshot.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.OpenAI.OpenAIModelManager.ApplyRefreshSuccess(System.String,System.DateTime,System.String,System.String,System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.OpenAI.LlmTextModel})">
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAIModelManager.ApplyRefreshSuccessAsync(System.String,System.DateTime,System.String,System.String,System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.OpenAI.LlmTextModel},System.Threading.CancellationToken)">
             <summary>
                 Applies a successful live-model refresh result for one provider
                 profile.
@@ -44687,6 +44786,8 @@
             <param name="providerName">The provider label.</param>
             <param name="baseUrl">The normalized base URL.</param>
             <param name="models">The supported model list.</param>
+            <param name="cancellationToken">The token that cancels capability persistence.</param>
+            <returns>A task completed after capability persistence reaches a terminal state.</returns>
         </member>
         <member name="M:Echoglossian.Translators.OpenAI.OpenAIModelManager.ResetAllForTesting">
             <summary>
@@ -46223,6 +46324,24 @@
             </summary>
             <param name="engine">The engine to instantiate.</param>
             <returns>The created translator, or a safe unavailable translator.</returns>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.WaitForRuntimePersistencePreloadAsync(System.Threading.CancellationToken)">
+            <summary>
+                Waits for the DB-first runtime projections that govern provider
+                eligibility and known persistent failures.
+            </summary>
+            <param name="cancellationToken">The token that cancels the wait.</param>
+            <returns>A task completed when both committed projections are available.</returns>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.AreRuntimePersistencePreloadsReady">
+            <summary>
+                Determines whether the synchronous compatibility path may use the
+                DB-first runtime projections without blocking its caller.
+            </summary>
+            <returns>
+                <see langword="true" /> when no plugin runtime is registered or both
+                committed projections are ready; otherwise <see langword="false" />.
+            </returns>
         </member>
         <member name="T:Echoglossian.Translators.TranslationService.TranslatorResolution">
             <summary>
