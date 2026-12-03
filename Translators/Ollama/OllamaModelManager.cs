@@ -60,12 +60,13 @@ public static class OllamaModelManager
 
             if (CurrentModels.Count > 0)
             {
-                LlmCapabilityRefreshPromoter.PromoteDiscoveredModels(
+                await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
                     Echoglossian.TransEngines.Ollama,
                     "Ollama",
                     baseUrl,
                     CurrentModels.Select(static model => model.Id).ToArray(),
-                    DateTime.UtcNow);
+                    DateTime.UtcNow,
+                    cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)

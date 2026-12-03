@@ -119,7 +119,12 @@ public static class DeepSeekModelManager
             if (models.Count > 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ApplyRefreshSuccess(baseUrl, models, DateTime.UtcNow);
+                await ApplyRefreshSuccessAsync(
+                        baseUrl,
+                        models,
+                        DateTime.UtcNow,
+                        cancellationToken)
+                    .ConfigureAwait(false);
                 return;
             }
 
@@ -153,21 +158,26 @@ public static class DeepSeekModelManager
     /// <param name="baseUrl">The configured DeepSeek base URL.</param>
     /// <param name="models">The discovered supported model list.</param>
     /// <param name="observedAtUtc">The UTC discovery observation time.</param>
-    internal static void ApplyRefreshSuccess(
+    /// <param name="cancellationToken">The token that cancels capability persistence.</param>
+    /// <returns>A task completed after capability persistence reaches a terminal state.</returns>
+    internal static async Task ApplyRefreshSuccessAsync(
         string baseUrl,
         IReadOnlyList<LlmTextModel> models,
-        DateTime observedAtUtc)
+        DateTime observedAtUtc,
+        CancellationToken cancellationToken = default)
     {
         lock (SyncLock)
         {
             CurrentModelList = models.ToList();
         }
 
-        LlmCapabilityRefreshPromoter.PromoteDiscoveredModels(
-            Echoglossian.TransEngines.DeepSeek,
-            "DeepSeek",
-            baseUrl,
-            models.Select(static model => model.Id).ToArray(),
-            observedAtUtc);
+        await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
+                Echoglossian.TransEngines.DeepSeek,
+                "DeepSeek",
+                baseUrl,
+                models.Select(static model => model.Id).ToArray(),
+                observedAtUtc,
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 }

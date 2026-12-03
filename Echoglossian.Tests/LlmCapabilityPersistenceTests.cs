@@ -7,6 +7,7 @@ using Echoglossian.Cache;
 using Echoglossian.DBHelpers;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
+using Echoglossian.Persistence;
 using Echoglossian.Translators.Capabilities;
 
 using FluentAssertions;
@@ -28,31 +29,36 @@ public class LlmCapabilityPersistenceTests
     ///     available through the DB-free runtime cache.
     /// </summary>
     [Fact]
-    public void UpsertRule_ThenReload_PreservesExactModelLookup()
+    public async Task UpsertRule_ThenReload_PreservesExactModelLookup()
     {
         var configDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(configDir);
 
         try
         {
-            LlmCapabilityPersistenceHelper.UpsertRules(
-                configDir,
-                [
-                    LlmModelCapabilityRule.CreateExactModel(
-                        "ChatGPT",
-                        "OpenAI",
-                        "https://api.openai.com/v1",
-                        "gpt-5.6-terra",
-                        LlmCapabilityParameterName.Temperature,
-                        LlmCapabilitySupportState.Unsupported,
-                        omitWhenDefaultOnly: true,
-                        source: "Observed400",
-                        reason: "provider rejected non-default temperature"),
-                ]);
-            using (var context = new EchoglossianDbContext(configDir))
+            var factory = new EchoglossianDbContextRuntimeFactory(configDir);
+            await using var coordinator = new PersistenceCoordinator(factory);
+            var writer = new LlmCapabilityPersistenceWriter(coordinator);
+            await using (var context = await factory.CreateDbContextAsync())
             {
-                context.Database.Migrate();
-                context.LlmModelCapabilityObservations.Add(new LlmModelCapabilityObservation
+                await context.Database.MigrateAsync();
+            }
+
+            await writer.PreloadAsync();
+            var rule = LlmModelCapabilityRule.CreateExactModel(
+                "ChatGPT",
+                "OpenAI",
+                "https://api.openai.com/v1",
+                "gpt-5.6-terra",
+                LlmCapabilityParameterName.Temperature,
+                LlmCapabilitySupportState.Unsupported,
+                omitWhenDefaultOnly: true,
+                source: "Observed400",
+                reason: "provider rejected non-default temperature");
+            (await writer.PersistRulesAsync([rule])).Status.Should().Be(
+                PersistenceCompletionStatus.Succeeded);
+            writer.TryRecordObservation(
+                new LlmModelCapabilityObservation
                 {
                     Engine = "ChatGPT",
                     ProviderScope = "OpenAI",
@@ -62,11 +68,13 @@ public class LlmCapabilityPersistenceTests
                     StatusCode = 400,
                     ProviderErrorCode = "unsupported_parameter",
                     MessageExcerpt = "temperature is unsupported",
-                });
-                context.SaveChanges();
-            }
+                },
+                out var observationCompletion);
+            (await observationCompletion).Status.Should().Be(
+                PersistenceCompletionStatus.Succeeded);
 
-            LlmCapabilityCacheManager.Initialize(configDir);
+            LlmCapabilityCacheManager.Clear();
+            await writer.PreloadAsync();
 
             LlmCapabilityCacheManager.GetRuleDefinitions()
                 .Should()
@@ -75,10 +83,14 @@ public class LlmCapabilityPersistenceTests
                 .Should()
                 .NotBeOfType<List<LlmCapabilityRuleDefinition>>();
 
-            using (var context = new EchoglossianDbContext(configDir))
+            await using (var context = await factory.CreateDbContextAsync())
             {
-                context.LlmModelCapabilityObservations.Should().ContainSingle();
+                (await context.LlmModelCapabilityObservations.ToListAsync())
+                    .Should()
+                    .ContainSingle();
             }
+
+            writer.DisablePublication();
         }
         finally
         {

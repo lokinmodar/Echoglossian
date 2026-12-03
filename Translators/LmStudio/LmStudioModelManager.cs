@@ -89,12 +89,13 @@ public static class LmStudioModelManager
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 CurrentModelList = models;
-                LlmCapabilityRefreshPromoter.PromoteDiscoveredModels(
+                await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
                     Echoglossian.TransEngines.LmStudio,
                     "LmStudio",
                     baseUrl,
                     models.Select(static model => model.Id).ToArray(),
-                    DateTime.UtcNow);
+                    DateTime.UtcNow,
+                    cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)

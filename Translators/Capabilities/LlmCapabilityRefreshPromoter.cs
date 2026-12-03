@@ -3,9 +3,8 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-using Echoglossian.Cache;
-using Echoglossian.DBHelpers;
 using Echoglossian.EFCoreSqlite.Models;
+using Echoglossian.Persistence;
 
 namespace Echoglossian.Translators.Capabilities;
 
@@ -24,12 +23,13 @@ public static class LlmCapabilityRefreshPromoter
     /// <param name="endpointScope">The endpoint identity within the provider.</param>
     /// <param name="modelIds">The discovered model identifiers.</param>
     /// <param name="observedAtUtc">The UTC refresh observation time.</param>
-    public static void PromoteDiscoveredModels(
+    public static async Task PromoteDiscoveredModelsAsync(
         Echoglossian.TransEngines engine,
         string providerScope,
         string endpointScope,
         IReadOnlyList<string> modelIds,
-        DateTime observedAtUtc)
+        DateTime observedAtUtc,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -80,13 +80,20 @@ public static class LlmCapabilityRefreshPromoter
                 return;
             }
 
-            LlmCapabilityPersistenceHelper.UpsertRules(
-                Echoglossian.ConfigDirectory,
-                promotedRules);
-            foreach (var rule in promotedRules)
+            var result = await LlmCapabilityPersistenceRuntime.PersistRulesAsync(
+                    promotedRules,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (result.Status is not (
+                    PersistenceCompletionStatus.Succeeded or
+                    PersistenceCompletionStatus.Unchanged))
             {
-                LlmCapabilityCacheManager.PublishRule(rule.ToDefinition());
+                PluginRuntimeLog.Warning(
+                    $"[LlmCapabilityRefreshPromoter] Capability promotion persistence did not complete: {result.Status}");
             }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
         }
         catch (Exception ex)
         {

@@ -102,12 +102,13 @@ public static class OpenRouterModelManager
 
             if (models.Count > 0)
             {
-                LlmCapabilityRefreshPromoter.PromoteDiscoveredModels(
+                await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
                     Echoglossian.TransEngines.OpenRouter,
                     "OpenRouter",
                     baseUrl,
                     models.Select(static model => model.Id).ToArray(),
-                    DateTime.UtcNow);
+                    DateTime.UtcNow,
+                    cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)

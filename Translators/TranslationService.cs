@@ -5,6 +5,7 @@
 
 using Echoglossian.Cache;
 using Echoglossian.DBHelpers;
+using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.Helpers;
 using Echoglossian.Translators.OpenAI;
 using System.Collections.Concurrent;
@@ -35,6 +36,7 @@ public class TranslationService
   private readonly Func<string, SourceClientLanguage?> sourceLanguageResolver;
   private readonly int translationEngineId = -1;
   private readonly Func<TranslationSurfaceGroup, TranslatorResolution> translatorResolver;
+  private readonly bool waitForRuntimePersistencePreload;
 
   /// <summary>
   ///     Initializes a new instance of the <see cref="TranslationService" /> class.
@@ -53,6 +55,7 @@ public class TranslationService
     this.debugLog = message => PluginRuntimeLog.Debug(pluginLog, message);
     this.sanitizeText = sanitizer.Sanitize;
     this.sourceLanguageResolver = ResolveCurrentSourceLanguage;
+    this.waitForRuntimePersistencePreload = true;
     var chosenEngine = (Echoglossian.TransEngines)config.ChosenTransEngine;
     this.translationEngineId = (int)chosenEngine;
     this.isKnownFailedTranslation = (sourceText, sourceLanguage, targetLanguage, engine) =>
@@ -139,6 +142,7 @@ public class TranslationService
     this.reportTranslationFailure = reportTranslationFailure;
     this.sourceLanguageResolver = sourceLanguageResolver ??
                                   ResolveExplicitSourceLanguage;
+    this.waitForRuntimePersistencePreload = false;
     this.translatorResolver = translatorResolver ??
                               (_ => new TranslatorResolution(
                                   this.translationEngineId,
@@ -289,6 +293,8 @@ public class TranslationService
     }
 
     cancellationToken.ThrowIfCancellationRequested();
+    await this.WaitForRuntimePersistencePreloadAsync(cancellationToken)
+        .ConfigureAwait(false);
     if (requestedFields.Length == 0)
     {
       return new TranslationFieldBatchResult([], false);
@@ -442,6 +448,11 @@ public class TranslationService
     if (this.ShouldBypassTranslationDueToMissingLanguageAssets(
             surfaceGroup,
             resolvedOriginContext))
+    {
+      return sanitizedText;
+    }
+
+    if (!this.AreRuntimePersistencePreloadsReady())
     {
       return sanitizedText;
     }
@@ -1467,6 +1478,8 @@ public class TranslationService
       return new TranslationAcceptanceResult(sanitizedText, false, "missing-language-assets");
     }
 
+    await this.WaitForRuntimePersistencePreloadAsync(cancellationToken)
+        .ConfigureAwait(false);
     var startingEllipsis = string.Empty;
 
     var parsedText = sanitizedText;
@@ -2450,6 +2463,43 @@ public class TranslationService
           $"Failed to initialize translator for engine {engine}: {ex}");
       return new UnavailableTranslator();
     }
+  }
+
+  /// <summary>
+  ///     Waits for the DB-first runtime projections that govern provider
+  ///     eligibility and known persistent failures.
+  /// </summary>
+  /// <param name="cancellationToken">The token that cancels the wait.</param>
+  /// <returns>A task completed when both committed projections are available.</returns>
+  private async Task WaitForRuntimePersistencePreloadAsync(
+      CancellationToken cancellationToken)
+  {
+    if (!this.waitForRuntimePersistencePreload)
+    {
+      return;
+    }
+
+    await Task.WhenAll(
+            TranslationFailurePersistenceRuntime.WaitUntilPreloadedAsync(
+                cancellationToken),
+            LlmCapabilityPersistenceRuntime.WaitUntilPreloadedAsync(
+                cancellationToken))
+        .ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Determines whether the synchronous compatibility path may use the
+  ///     DB-first runtime projections without blocking its caller.
+  /// </summary>
+  /// <returns>
+  ///     <see langword="true" /> when no plugin runtime is registered or both
+  ///     committed projections are ready; otherwise <see langword="false" />.
+  /// </returns>
+  private bool AreRuntimePersistencePreloadsReady()
+  {
+    return !this.waitForRuntimePersistencePreload ||
+           (TranslationFailurePersistenceRuntime.IsPreloadReady &&
+            LlmCapabilityPersistenceRuntime.IsPreloadReady);
   }
 
   /// <summary>

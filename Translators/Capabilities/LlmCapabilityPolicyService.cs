@@ -136,7 +136,9 @@ public static class LlmCapabilityPolicyService
 
         try
         {
-            _ = LlmCapabilityObservationRuntime.TryRecord(observation, out var completion);
+            _ = LlmCapabilityPersistenceRuntime.TryRecordObservation(
+                observation,
+                out var completion);
             var observationResult = await completion.ConfigureAwait(false);
             if (observationResult.Status is not (global::Echoglossian.Persistence.PersistenceCompletionStatus.Succeeded or global::Echoglossian.Persistence.PersistenceCompletionStatus.Unchanged))
             {
@@ -162,10 +164,21 @@ public static class LlmCapabilityPolicyService
                 LlmCapabilitySupportState.Unsupported,
                 source: "Observed400",
                 reason: "Provider returned a classified unsupported parameter response.");
-            LlmCapabilityPersistenceHelper.UpsertRules(
-                Echoglossian.ConfigDirectory,
-                [rule]);
-            LlmCapabilityCacheManager.PublishRule(rule.ToDefinition());
+            var ruleResult = await LlmCapabilityPersistenceRuntime
+                .PersistRulesAsync([rule], cancellationToken)
+                .ConfigureAwait(false);
+            if (ruleResult.Status is not (
+                    global::Echoglossian.Persistence.PersistenceCompletionStatus.Succeeded or
+                    global::Echoglossian.Persistence.PersistenceCompletionStatus.Unchanged))
+            {
+                PluginRuntimeLog.Warning(
+                    $"[LlmCapabilityPolicyService] Capability rule persistence did not complete: {ruleResult.Status}");
+                return new LlmCapabilityLearningResult(
+                    true,
+                    false,
+                    "persistence-failed");
+            }
+
             return new LlmCapabilityLearningResult(
                 true,
                 true,

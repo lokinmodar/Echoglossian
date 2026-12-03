@@ -14,6 +14,7 @@ using Echoglossian.Translators.Capabilities;
 
 using DalaMock.Core.Plugin;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.IO;
 using System.Linq;
@@ -127,9 +128,10 @@ public class PluginStartupSmokeTests
             Guid.NewGuid().ToString("N")));
         var seedDirectory = stateRoot.CreateSubdirectory("seed");
         var seedDatabasePath = Path.Combine(seedDirectory.FullName, "Echoglossian.db");
-        LlmCapabilityPersistenceHelper.UpsertRules(
-            seedDirectory.FullName,
-            [
+        using (var seedContext = new EchoglossianDbContext(seedDirectory.FullName))
+        {
+            seedContext.Database.Migrate();
+            seedContext.LlmModelCapabilityRules.Add(
                 LlmModelCapabilityRule.CreateExactModel(
                     "ChatGPT",
                     "OpenAI",
@@ -139,8 +141,9 @@ public class PluginStartupSmokeTests
                     LlmCapabilitySupportState.Unsupported,
                     omitWhenDefaultOnly: true,
                     source: "Observed400",
-                    reason: "provider rejected non-default temperature"),
-                ]);
+                    reason: "provider rejected non-default temperature"));
+            seedContext.SaveChanges();
+        }
 
         try
         {
@@ -160,6 +163,8 @@ public class PluginStartupSmokeTests
                     new FileInfo(Path.Combine(stateRoot.FullName, "test.json")),
                     seedDatabasePath,
                     CreateWindow: false));
+            await LlmCapabilityCacheManager.WaitUntilPreloadedAsync(
+                CancellationToken.None);
 
             using (var context = new EchoglossianDbContext(
                 global::Echoglossian.Echoglossian.ConfigDirectory))
