@@ -26,6 +26,11 @@ The migrated flow reuses the process-wide `PersistenceCoordinator`:
 
 No table, migration, save format or lookup identity changes in this stage.
 
+The configuration follow-up keeps the MapText-backed controls under one owner
+while moving the Maps category inside `Whats, Whens and Hows`. Area Map and
+Mini Map continue to share one toggle, and the Aethernet Window and Area Toast
+controls retain their existing runtime semantics.
+
 ## Behavior and regression coverage
 
 SQLite-backed regressions cover:
@@ -88,6 +93,10 @@ access reintroduced by DB-7C.
   Echoglossian.EFCoreSqlite.EchoglossianDbContext`: no pending model changes.
 - `scripts\audit-sync-db-hotpaths.ps1`: passed with 119 findings and 52
   remaining DB-7 findings.
+- `MapsConfigTabContractTests`: 2 passed, proving that Maps is no longer a
+  top-level tab and remains the single owner of all MapText consumer settings.
+- Hosted Previewer capture of the configuration window: passed; the top-level
+  Maps tab is absent after rebuilding the Previewer against the updated plugin.
 
 The hosted Mock suite proves plugin startup, seeded capability preload and
 shutdown wiring. DalaMock does not invoke external translation providers or
@@ -122,6 +131,8 @@ Use the exact Debug DLL recorded in the PR delivery.
 8. Inspect `Echoglossian.log` for persistence rejection loops, repeated preload
    attempts after success, SQLite errors or provider calls that repeat only
    because the committed projection was unavailable.
+9. Open `Whats, Whens and Hows`, select the Maps category and confirm that Area
+   Map plus Mini Map, Aethernet Window and Area Toast controls are present.
 
 Stop after testing this exact Debug artifact. No merge, tag, release or
 `DalamudPluginsD17` change is authorized by this validation document. Issue
