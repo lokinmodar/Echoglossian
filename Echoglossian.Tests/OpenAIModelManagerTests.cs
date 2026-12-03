@@ -4,9 +4,13 @@
 // </copyright>
 
 using Echoglossian.Cache;
+using Echoglossian.DBHelpers;
+using Echoglossian.EFCoreSqlite;
+using Echoglossian.Persistence;
 using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.OpenAI;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Echoglossian.Tests;
@@ -23,13 +27,13 @@ public class OpenAIModelManagerTests
     ///     to exact-model capability overlays.
     /// </summary>
     [Fact]
-    public void ApplyRefreshSuccess_WithKnownFamilyModel_PromotesExactModelOverlay()
+    public async Task ApplyRefreshSuccess_WithKnownFamilyModel_PromotesExactModelOverlay()
     {
-        this.WithTemporaryConfigurationDirectory(_ =>
+        await this.WithTemporaryConfigurationDirectoryAsync(async _ =>
         {
             OpenAIModelManager.ResetAllForTesting();
 
-            OpenAIModelManager.ApplyRefreshSuccess(
+            await OpenAIModelManager.ApplyRefreshSuccessAsync(
                 "OpenAI",
                 new DateTime(2026, 8, 12, 12, 0, 0, DateTimeKind.Utc),
                 "OpenAI",
@@ -57,11 +61,11 @@ public class OpenAIModelManagerTests
     ///     not overwrite each other inside the shared manager.
     /// </summary>
     [Fact]
-    public void ApplyRefreshSuccess_WithDifferentProviders_KeepsListsIsolated()
+    public async Task ApplyRefreshSuccess_WithDifferentProviders_KeepsListsIsolated()
     {
         OpenAIModelManager.ResetAllForTesting();
 
-        OpenAIModelManager.ApplyRefreshSuccess(
+        await OpenAIModelManager.ApplyRefreshSuccessAsync(
             "OpenAI",
             new DateTime(2026, 7, 10, 15, 0, 0, DateTimeKind.Utc),
             "OpenAI",
@@ -78,7 +82,7 @@ public class OpenAIModelManagerTests
                     true,
                     "OpenAI"),
             });
-        OpenAIModelManager.ApplyRefreshSuccess(
+        await OpenAIModelManager.ApplyRefreshSuccessAsync(
             "OpenAI-Compatible",
             new DateTime(2026, 7, 10, 15, 1, 0, DateTimeKind.Utc),
             "OpenAI-Compatible",
@@ -111,11 +115,11 @@ public class OpenAIModelManagerTests
     ///     provider's retained live model list.
     /// </summary>
     [Fact]
-    public void ResetToDefault_WithSpecificProvider_LeavesOtherProviderStateIntact()
+    public async Task ResetToDefault_WithSpecificProvider_LeavesOtherProviderStateIntact()
     {
         OpenAIModelManager.ResetAllForTesting();
 
-        OpenAIModelManager.ApplyRefreshSuccess(
+        await OpenAIModelManager.ApplyRefreshSuccessAsync(
             "OpenAI",
             new DateTime(2026, 7, 10, 15, 2, 0, DateTimeKind.Utc),
             "OpenAI",
@@ -132,7 +136,7 @@ public class OpenAIModelManagerTests
                     true,
                     "OpenAI"),
             });
-        OpenAIModelManager.ApplyRefreshSuccess(
+        await OpenAIModelManager.ApplyRefreshSuccessAsync(
             "OpenAI-Compatible",
             new DateTime(2026, 7, 10, 15, 3, 0, DateTimeKind.Utc),
             "OpenAI-Compatible",
@@ -165,20 +169,32 @@ public class OpenAIModelManagerTests
     ///     Runs an action with an isolated persisted capability database.
     /// </summary>
     /// <param name="action">The action that exercises the model manager.</param>
-    private void WithTemporaryConfigurationDirectory(Action<string> action)
+    private async Task WithTemporaryConfigurationDirectoryAsync(
+        Func<string, Task> action)
     {
         var configDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var originalConfigDirectory = Echoglossian.ConfigDirectory;
         Directory.CreateDirectory(configDir);
         Echoglossian.ConfigDirectory = configDir;
         LlmCapabilityCacheManager.Clear();
+        var factory = new EchoglossianDbContextRuntimeFactory(configDir);
+        await using var coordinator = new PersistenceCoordinator(factory);
+        var writer = new LlmCapabilityPersistenceWriter(coordinator);
 
         try
         {
-            action(configDir);
+            await using (var context = await factory.CreateDbContextAsync())
+            {
+                await context.Database.MigrateAsync();
+            }
+
+            LlmCapabilityPersistenceRuntime.Register(writer);
+            await writer.PreloadAsync();
+            await action(configDir);
         }
         finally
         {
+            LlmCapabilityPersistenceRuntime.Unregister(writer);
             LlmCapabilityCacheManager.Clear();
             Echoglossian.ConfigDirectory = originalConfigDirectory;
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();

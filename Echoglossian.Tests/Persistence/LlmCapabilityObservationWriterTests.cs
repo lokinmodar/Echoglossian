@@ -33,7 +33,7 @@ public sealed class LlmCapabilityObservationWriterTests
     {
         await this.WithWriterAsync(async (writer, factory, _) =>
         {
-            writer.TryRecord(CreateObservation(), out var completion);
+            writer.TryRecordObservation(CreateObservation(), out var completion);
             (await completion).Status.Should().Be(PersistenceCompletionStatus.Succeeded);
             await using var context = await factory.CreateDbContextAsync();
             var row = await context.LlmModelCapabilityObservations.SingleAsync();
@@ -50,9 +50,9 @@ public sealed class LlmCapabilityObservationWriterTests
         await this.WithWriterAsync(async (writer, factory, _) =>
         {
             var first = CreateObservation(); first.ObservedAtUtc = DateTime.UnixEpoch;
-            writer.TryRecord(first, out var initial); await initial;
+            writer.TryRecordObservation(first, out var initial); await initial;
             var replacement = CreateObservation(); replacement.ProviderErrorCode = "new-code"; replacement.ObservedAtUtc = DateTime.UnixEpoch.AddMinutes(1);
-            writer.TryRecord(replacement, out var completion); await completion;
+            writer.TryRecordObservation(replacement, out var completion); await completion;
             await using var context = await factory.CreateDbContextAsync();
             var row = await context.LlmModelCapabilityObservations.SingleAsync();
             row.Engine.Should().Be(first.Engine); row.ProviderScope.Should().Be(first.ProviderScope);
@@ -73,9 +73,9 @@ public sealed class LlmCapabilityObservationWriterTests
         {
             var first = CreateObservation(); first.ObservedAtUtc = DateTime.UnixEpoch;
             var latest = CreateObservation(); latest.ProviderErrorCode = "latest"; latest.ObservedAtUtc = DateTime.UnixEpoch.AddMinutes(1);
-            writer.TryRecord(first, out var one).Should().Be(PersistenceAdmissionStatus.Accepted);
+            writer.TryRecordObservation(first, out var one).Should().Be(PersistenceAdmissionStatus.Accepted);
             await dequeued.Task;
-            writer.TryRecord(latest, out var two).Should().Be(PersistenceAdmissionStatus.Replaced);
+            writer.TryRecordObservation(latest, out var two).Should().Be(PersistenceAdmissionStatus.Replaced);
             ReferenceEquals(one, two).Should().BeTrue(); release.SetResult(true);
             await Task.WhenAll(one, two);
             await using var context = await factory.CreateDbContextAsync();
@@ -98,9 +98,9 @@ public sealed class LlmCapabilityObservationWriterTests
             latest.ProviderErrorCode = "latest";
             latest.ObservedAtUtc = DateTime.UnixEpoch.AddMinutes(1);
 
-            writer.TryRecord(first, out var one).Should().Be(PersistenceAdmissionStatus.Accepted);
+            writer.TryRecordObservation(first, out var one).Should().Be(PersistenceAdmissionStatus.Accepted);
             await collecting.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            writer.TryRecord(latest, out var two).Should().Be(PersistenceAdmissionStatus.Accepted);
+            writer.TryRecordObservation(latest, out var two).Should().Be(PersistenceAdmissionStatus.Accepted);
             ReferenceEquals(one, two).Should().BeFalse();
             releaseCollection.SetResult(true);
 
@@ -117,6 +117,132 @@ public sealed class LlmCapabilityObservationWriterTests
         });
     }
 
+    /// <summary>
+    ///     Ensures overlapping rule batches reuse a tracked insert when they
+    ///     are collected into the same coordinator transaction.
+    /// </summary>
+    [Fact]
+    public async Task PersistRulesAsync_OverlappingBatches_DoNotInsertDuplicateRows()
+    {
+        var collecting = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCollection = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        await this.WithWriterAsync(async (writer, factory, _) =>
+        {
+            await writer.PreloadAsync();
+            var firstRule = CreateRule(
+                "gpt-overlap",
+                LlmCapabilitySupportState.Supported,
+                "initial");
+            var otherRule = CreateRule(
+                "gpt-other",
+                LlmCapabilitySupportState.Supported,
+                "other");
+            var latestRule = CreateRule(
+                "gpt-overlap",
+                LlmCapabilitySupportState.Unsupported,
+                "latest");
+
+            var first = writer.PersistRulesAsync([firstRule, otherRule]);
+            await collecting.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var latest = writer.PersistRulesAsync([latestRule]);
+            releaseCollection.SetResult(true);
+
+            var results = await Task.WhenAll(first, latest)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            results.Should().OnlyContain(result =>
+                result.Status == PersistenceCompletionStatus.Succeeded ||
+                result.Status == PersistenceCompletionStatus.Unchanged);
+            await using var context = await factory.CreateDbContextAsync();
+            (await context.LlmModelCapabilityRules.CountAsync())
+                .Should()
+                .Be(2);
+            var persisted = await context.LlmModelCapabilityRules
+                .SingleAsync(rule => rule.MatchValue == "gpt-overlap");
+            persisted.SupportState.Should().Be(
+                LlmCapabilitySupportState.Unsupported.ToString());
+            persisted.Reason.Should().Be("latest");
+        }, delayAsync: async (_, cancellationToken) =>
+        {
+            collecting.TrySetResult(true);
+            await releaseCollection.Task.WaitAsync(cancellationToken);
+        });
+    }
+
+    /// <summary>
+    ///     Ensures a new cache generation can be rehydrated by the same
+    ///     process-lifetime writer after a live configuration refresh.
+    /// </summary>
+    [Fact]
+    public async Task PreloadAsync_AfterCacheClear_RehydratesNewGeneration()
+    {
+        await this.WithWriterAsync(async (writer, _, _) =>
+        {
+            await writer.PreloadAsync();
+            await writer.PersistRulesAsync([
+                CreateRule(
+                    "gpt-refresh",
+                    LlmCapabilitySupportState.Supported,
+                    "persisted"),
+            ]);
+
+            LlmCapabilityCacheManager.Clear();
+            LlmCapabilityCacheManager.IsPreloaded.Should().BeFalse();
+
+            await writer.PreloadAsync();
+
+            LlmCapabilityCacheManager.IsPreloaded.Should().BeTrue();
+            LlmCapabilityCacheManager.GetRuleDefinitions().Should().ContainSingle(
+                rule => rule.MatchValue == "gpt-refresh");
+        });
+    }
+
+    /// <summary>
+    ///     Ensures caller cancellation after admission does not abort a rule
+    ///     commit already owned by the shared persistence coordinator.
+    /// </summary>
+    [Fact]
+    public async Task PersistRulesAsync_AcceptedWriteDrainsAfterCallerCancellation()
+    {
+        var gate = new CommitGateInterceptor { Enabled = true };
+        await this.WithWriterAsync(async (writer, factory, _) =>
+        {
+            await writer.PreloadAsync();
+            using var cancellation = new CancellationTokenSource();
+            var completion = writer.PersistRulesAsync(
+                [
+                    CreateRule(
+                        "gpt-cancelled-caller",
+                        LlmCapabilitySupportState.Supported,
+                        "accepted"),
+                ],
+                cancellation.Token);
+
+            try
+            {
+                await gate.CommitEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                cancellation.Cancel();
+                gate.ReleaseCommit.SetResult(true);
+
+                (await completion).Status.Should().Be(
+                    PersistenceCompletionStatus.Succeeded);
+                await using var context = await factory.CreateDbContextAsync();
+                (await context.LlmModelCapabilityRules.CountAsync())
+                    .Should()
+                    .Be(1);
+                LlmCapabilityCacheManager.GetRuleDefinitions()
+                    .Should()
+                    .ContainSingle(rule =>
+                        rule.MatchValue == "gpt-cancelled-caller");
+            }
+            finally
+            {
+                gate.ReleaseCommit.TrySetResult(true);
+            }
+        }, interceptor: gate);
+    }
+
     /// <summary>Ensures committed writes publish the cache projection.</summary>
     [Fact]
     public async Task RecordAsync_DoesNotPublishBeforeCommit()
@@ -125,7 +251,7 @@ public sealed class LlmCapabilityObservationWriterTests
         await this.WithWriterAsync(async (writer, _, _) =>
         {
             LlmCapabilityCacheManager.Clear();
-            writer.TryRecord(CreateObservation(), out var completion);
+            writer.TryRecordObservation(CreateObservation(), out var completion);
             await gate.CommitEntered.Task;
             LlmCapabilityCacheManager.GetObservationDefinitions().Should().BeEmpty();
             completion.IsCompleted.Should().BeFalse(); gate.ReleaseCommit.SetResult(true);
@@ -141,7 +267,7 @@ public sealed class LlmCapabilityObservationWriterTests
         var gate = new CommitGateInterceptor { Enabled = true, ThrowOnCommit = true };
         await this.WithWriterAsync(async (writer, factory, _) =>
         {
-            LlmCapabilityCacheManager.Clear(); writer.TryRecord(CreateObservation(), out var completion);
+            LlmCapabilityCacheManager.Clear(); writer.TryRecordObservation(CreateObservation(), out var completion);
             var result = await completion; result.Status.Should().Be(PersistenceCompletionStatus.Failed);
             await using var context = await factory.CreateDbContextAsync();
             (await context.LlmModelCapabilityObservations.CountAsync()).Should().Be(0);
@@ -156,25 +282,25 @@ public sealed class LlmCapabilityObservationWriterTests
         await this.WithWriterAsync(async (writerA, factory, _) =>
         {
             await using var otherCoordinator = new PersistenceCoordinator(factory);
-            var writerB = new LlmCapabilityObservationWriter(otherCoordinator);
-            LlmCapabilityObservationRuntime.Register(writerA);
+            var writerB = new LlmCapabilityPersistenceWriter(otherCoordinator);
+            LlmCapabilityPersistenceRuntime.Register(writerA);
             try
             {
-                LlmCapabilityObservationRuntime.Unregister(writerB);
-                LlmCapabilityObservationRuntime.TryRecord(CreateObservation(), out var completion);
+                LlmCapabilityPersistenceRuntime.Unregister(writerB);
+                LlmCapabilityPersistenceRuntime.TryRecordObservation(CreateObservation(), out var completion);
                 await completion;
                 LlmCapabilityCacheManager.GetObservationDefinitions().Should().ContainSingle();
-                LlmCapabilityObservationRuntime.Unregister(writerA);
-                LlmCapabilityObservationRuntime.Register(writerB);
+                LlmCapabilityPersistenceRuntime.Unregister(writerA);
+                LlmCapabilityPersistenceRuntime.Register(writerB);
                 LlmCapabilityCacheManager.Clear();
-                LlmCapabilityObservationRuntime.TryRecord(CreateObservation(), out completion);
+                LlmCapabilityPersistenceRuntime.TryRecordObservation(CreateObservation(), out completion);
                 await completion;
                 LlmCapabilityCacheManager.GetObservationDefinitions().Should().ContainSingle();
             }
             finally
             {
-                LlmCapabilityObservationRuntime.Unregister(writerA);
-                LlmCapabilityObservationRuntime.Unregister(writerB);
+                LlmCapabilityPersistenceRuntime.Unregister(writerA);
+                LlmCapabilityPersistenceRuntime.Unregister(writerB);
             }
         });
     }
@@ -187,14 +313,17 @@ public sealed class LlmCapabilityObservationWriterTests
         await this.WithWriterAsync(async (writer, factory, _) =>
         {
             LlmCapabilityCacheManager.Clear();
-            LlmCapabilityObservationRuntime.Register(writer);
+            LlmCapabilityPersistenceRuntime.Register(writer);
             try
             {
-                LlmCapabilityObservationRuntime.TryRecord(CreateObservation(), out var completion);
+                LlmCapabilityPersistenceRuntime.TryRecordObservation(CreateObservation(), out var completion);
                 await gate.CommitEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                LlmCapabilityObservationRuntime.Unregister(writer);
+                LlmCapabilityPersistenceRuntime.Unregister(writer);
                 gate.ReleaseCommit.SetResult(true);
-                (await completion).Status.Should().Be(PersistenceCompletionStatus.Succeeded);
+                var result = await completion;
+                result.Status.Should().Be(
+                    PersistenceCompletionStatus.Succeeded,
+                    result.Error?.ToString());
                 await using var context = await factory.CreateDbContextAsync();
                 (await context.LlmModelCapabilityObservations.CountAsync()).Should().Be(1);
                 LlmCapabilityCacheManager.GetObservationDefinitions().Should().BeEmpty();
@@ -202,7 +331,7 @@ public sealed class LlmCapabilityObservationWriterTests
             finally
             {
                 gate.ReleaseCommit.TrySetResult(true);
-                LlmCapabilityObservationRuntime.Unregister(writer);
+                LlmCapabilityPersistenceRuntime.Unregister(writer);
             }
         }, interceptor: gate);
     }
@@ -210,8 +339,24 @@ public sealed class LlmCapabilityObservationWriterTests
     private static LlmModelCapabilityObservation CreateObservation() => new()
     { Engine = "ChatGPT", ProviderScope = "OpenAI", EndpointScope = "https://api.openai.com/v1", ModelId = "gpt-test", ParameterName = "Temperature", StatusCode = 400, ProviderErrorCode = "unsupported_parameter", MessageExcerpt = "unsupported temperature" };
 
+    private static LlmModelCapabilityRule CreateRule(
+        string modelId,
+        LlmCapabilitySupportState supportState,
+        string reason)
+    {
+        return LlmModelCapabilityRule.CreateExactModel(
+            "ChatGPT",
+            "OpenAI",
+            "https://api.openai.com/v1",
+            modelId,
+            LlmCapabilityParameterName.Temperature,
+            supportState,
+            source: "Test",
+            reason: reason);
+    }
+
     private async Task WithWriterAsync(
-        Func<LlmCapabilityObservationWriter, IDbContextFactory<EchoglossianDbContext>, string, Task> action,
+        Func<LlmCapabilityPersistenceWriter, IDbContextFactory<EchoglossianDbContext>, string, Task> action,
         DbTransactionInterceptor? interceptor = null,
         Func<Task>? writeDequeuedBeforeClaimAsync = null,
         Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
@@ -229,7 +374,7 @@ public sealed class LlmCapabilityObservationWriterTests
             if (interceptor is CommitGateInterceptor gate) { gate.Enabled = false; }
             await using (var context = await factory.CreateDbContextAsync()) { await context.Database.MigrateAsync(); }
             if (interceptor is CommitGateInterceptor enabledGate) { enabledGate.Enabled = true; }
-            await action(new LlmCapabilityObservationWriter(coordinator), factory, directory);
+            await action(new LlmCapabilityPersistenceWriter(coordinator), factory, directory);
         }
         finally { LlmCapabilityCacheManager.Clear(); SqliteConnection.ClearAllPools(); Directory.Delete(directory, true); }
     }

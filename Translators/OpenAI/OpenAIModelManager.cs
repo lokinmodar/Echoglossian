@@ -240,12 +240,14 @@ public static class OpenAIModelManager
       if (models.Count > 0)
       {
         cancellationToken.ThrowIfCancellationRequested();
-        ApplyRefreshSuccess(
-            providerStateKey,
-            observedAtUtc,
-            providerName,
-            normalizedBaseUrl,
-            models);
+        await ApplyRefreshSuccessAsync(
+                providerStateKey,
+                observedAtUtc,
+                providerName,
+                normalizedBaseUrl,
+                models,
+                cancellationToken)
+            .ConfigureAwait(false);
         return true;
       }
 
@@ -330,12 +332,15 @@ public static class OpenAIModelManager
   /// <param name="providerName">The provider label.</param>
   /// <param name="baseUrl">The normalized base URL.</param>
   /// <param name="models">The supported model list.</param>
-  internal static void ApplyRefreshSuccess(
+  /// <param name="cancellationToken">The token that cancels capability persistence.</param>
+  /// <returns>A task completed after capability persistence reaches a terminal state.</returns>
+  internal static async Task ApplyRefreshSuccessAsync(
       string providerStateKey,
       DateTime observedAtUtc,
       string providerName,
       string baseUrl,
-      IReadOnlyList<LlmTextModel> models)
+      IReadOnlyList<LlmTextModel> models,
+      CancellationToken cancellationToken = default)
   {
     lock (SyncLock)
     {
@@ -352,12 +357,14 @@ public static class OpenAIModelManager
       state.LastRefreshFailureDetail = null;
     }
 
-    LlmCapabilityRefreshPromoter.PromoteDiscoveredModels(
-        Echoglossian.TransEngines.ChatGPT,
-        providerName,
-        baseUrl,
-        models.Select(static model => model.Id).ToArray(),
-        observedAtUtc);
+    await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
+            Echoglossian.TransEngines.ChatGPT,
+            providerName,
+            baseUrl,
+            models.Select(static model => model.Id).ToArray(),
+            observedAtUtc,
+            cancellationToken)
+        .ConfigureAwait(false);
   }
 
   /// <summary>

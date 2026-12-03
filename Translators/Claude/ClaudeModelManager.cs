@@ -132,12 +132,13 @@ public static class ClaudeModelManager
                 CurrentModelList = ordered;
             }
 
-            LlmCapabilityRefreshPromoter.PromoteDiscoveredModels(
+            await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
                 Echoglossian.TransEngines.Claude,
                 "Anthropic",
                 baseUrl,
                 ordered.Select(static model => model.Id).ToArray(),
-                DateTime.UtcNow);
+                DateTime.UtcNow,
+                cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
             when (cancellationToken.IsCancellationRequested)

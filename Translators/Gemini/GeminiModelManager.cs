@@ -117,12 +117,13 @@ public static class GeminiModelManager
 
             if (models.Count > 0)
             {
-                LlmCapabilityRefreshPromoter.PromoteDiscoveredModels(
+                await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
                     Echoglossian.TransEngines.Gemini,
                     "Gemini",
                     "https://generativelanguage.googleapis.com",
                     models.Select(static model => model.Id).ToArray(),
-                    DateTime.UtcNow);
+                    DateTime.UtcNow,
+                    cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)

@@ -794,11 +794,11 @@ public sealed class LlmCapabilityPolicyServiceTests
     ///     exact-model persisted overlays.
     /// </summary>
     [Fact]
-    public void PromoteDiscoveredModels_WithStaticFamilyRule_PersistsExactModelOverlay()
+    public async Task PromoteDiscoveredModels_WithStaticFamilyRule_PersistsExactModelOverlay()
     {
-        this.WithTemporaryConfigurationDirectory(configDir =>
+        await this.WithTemporaryConfigurationDirectoryAsync(async configDir =>
         {
-            LlmCapabilityRefreshPromoter.PromoteDiscoveredModels(
+            await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
                 Echoglossian.TransEngines.ChatGPT,
                 "OpenAI",
                 "https://api.openai.com/v1",
@@ -819,11 +819,11 @@ public sealed class LlmCapabilityPolicyServiceTests
     ///     into an exact-model overlay.
     /// </summary>
     [Fact]
-    public void PromoteDiscoveredModels_WithGemini3Model_CreatesExactRuleFromFamilyDefault()
+    public async Task PromoteDiscoveredModels_WithGemini3Model_CreatesExactRuleFromFamilyDefault()
     {
-        this.WithTemporaryConfigurationDirectory(_ =>
+        await this.WithTemporaryConfigurationDirectoryAsync(async _ =>
         {
-            LlmCapabilityRefreshPromoter.PromoteDiscoveredModels(
+            await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
                 Echoglossian.TransEngines.Gemini,
                 "Gemini",
                 "https://generativelanguage.googleapis.com",
@@ -910,7 +910,7 @@ public sealed class LlmCapabilityPolicyServiceTests
         Echoglossian.ConfigDirectory = directory;
         var factory = new InterceptingFactory(Path.Combine(directory, "Echoglossian.db"), gate);
         var coordinator = new PersistenceCoordinator(factory);
-        var writer = new LlmCapabilityObservationWriter(coordinator);
+        var writer = new LlmCapabilityPersistenceWriter(coordinator);
         LlmCapabilityCacheManager.Clear();
         try
         {
@@ -920,7 +920,7 @@ public sealed class LlmCapabilityPolicyServiceTests
             }
 
             gate.Enabled = true;
-            LlmCapabilityObservationRuntime.Register(writer);
+            LlmCapabilityPersistenceRuntime.Register(writer);
             var learning = LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
                 new LlmCapabilityScope(Echoglossian.TransEngines.ChatGPT, "OpenAI", "https://api.openai.com/v1", "gpt-test"),
                 LlmCapabilityParameterName.Temperature,
@@ -948,7 +948,7 @@ public sealed class LlmCapabilityPolicyServiceTests
         finally
         {
             gate.ReleaseCommit.TrySetResult(true);
-            LlmCapabilityObservationRuntime.Unregister(writer);
+            LlmCapabilityPersistenceRuntime.Unregister(writer);
             await coordinator.DisposeAsync();
             PluginRuntimeFileLog.FlushForTests();
             PluginRuntimeFileLog.ResetForTests();
@@ -973,19 +973,20 @@ public sealed class LlmCapabilityPolicyServiceTests
         LlmCapabilityCacheManager.Clear();
         var factory = new EchoglossianDbContextRuntimeFactory(configDir);
         var coordinator = new PersistenceCoordinator(factory);
-        var writer = new LlmCapabilityObservationWriter(coordinator);
-        LlmCapabilityObservationRuntime.Register(writer);
+        var writer = new LlmCapabilityPersistenceWriter(coordinator);
+        LlmCapabilityPersistenceRuntime.Register(writer);
         try
         {
             await using (var context = await factory.CreateDbContextAsync())
             {
                 await context.Database.MigrateAsync();
             }
+            await writer.PreloadAsync();
             await action(configDir);
         }
         finally
         {
-            LlmCapabilityObservationRuntime.Unregister(writer);
+            LlmCapabilityPersistenceRuntime.Unregister(writer);
             await coordinator.DisposeAsync();
             LlmCapabilityCacheManager.Clear();
             PluginRuntimeFileLog.FlushForTests();

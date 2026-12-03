@@ -10,10 +10,12 @@ using Dalamud.Game;
 
 using Xunit;
 using Echoglossian.Cache;
+using Echoglossian.DBHelpers;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.EFCoreSqlite.Models.Journal;
 using Echoglossian.LanguagesHandling;
+using Echoglossian.Persistence;
 using Echoglossian.Translators;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
@@ -711,7 +713,7 @@ public class DbOperationsTests
     ///     and only loads failure reasons that are meant to persist.
     /// </summary>
     [Fact]
-    public void TranslationFailureCachePreload_LoadsOnlyPersistentFailures()
+    public async Task TranslationFailureCachePreload_LoadsOnlyPersistentFailures()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -752,7 +754,10 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
-            TranslationFailureCacheManager.Preload(configDir);
+            var factory = new EchoglossianDbContextRuntimeFactory(configDir);
+            await using var coordinator = new PersistenceCoordinator(factory);
+            var writer = new TranslationFailurePersistenceWriter(coordinator);
+            await writer.PreloadAsync();
 
             Assert.True(
                 TranslationFailureCacheManager.Contains(
@@ -766,6 +771,7 @@ public class DbOperationsTests
                     "en",
                     "pt-BR",
                     3));
+            writer.DisablePublication();
         }
         finally
         {

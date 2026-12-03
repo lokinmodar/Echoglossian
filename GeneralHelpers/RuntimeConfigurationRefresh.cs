@@ -384,6 +384,8 @@ public partial class Echoglossian
   private void ResetRuntimeTranslationPresentationState()
   {
     LlmCapabilityCacheManager.Clear();
+    this.capabilityPreloadTask =
+        this.capabilityPersistenceWriter?.PreloadAsync();
     this.hoverTooltipManager.Clear();
     this.rtlTexturePresentationService.Clear();
     this.ClearOverlay(this.talkOverlay, clearText: true);

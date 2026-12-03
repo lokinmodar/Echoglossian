@@ -147,8 +147,10 @@ public partial class Echoglossian : IDalamudPlugin
   private Task? gameWindowPreloadTask;
   private Task? stringArrayDataPreloadTask;
   private Task? uiSurfacePreloadTask;
+  private Task? translationFailurePreloadTask;
+  private Task? capabilityPreloadTask;
   private TranslationFailurePersistenceWriter? translationFailurePersistenceWriter;
-  private LlmCapabilityObservationWriter? capabilityObservationWriter;
+  private LlmCapabilityPersistenceWriter? capabilityPersistenceWriter;
   private Task? persistenceCompletionTask;
   private readonly HoverTooltipManager hoverTooltipManager;
   private readonly RtlTexturePresentationService rtlTexturePresentationService;
@@ -284,7 +286,7 @@ public partial class Echoglossian : IDalamudPlugin
           contextFactory,
           warningLog: PluginRuntimeLog.Warning,
           errorLog: PluginRuntimeLog.Error);
-      this.capabilityObservationWriter = new LlmCapabilityObservationWriter(this.persistenceCoordinator);
+      this.capabilityPersistenceWriter = new LlmCapabilityPersistenceWriter(this.persistenceCoordinator);
       this.referenceTextPersistenceWriter = new ReferenceTextPersistenceWriter(this.persistenceCoordinator);
       this.actionItemTooltipPersistenceWriter = new ActionItemTooltipPersistenceWriter(this.persistenceCoordinator);
       this.dialoguePersistenceWriter = new DialoguePersistenceWriter(this.persistenceCoordinator);
@@ -296,7 +298,7 @@ public partial class Echoglossian : IDalamudPlugin
       this.questPlatePersistenceWriter = new QuestPlatePersistenceWriter(
           this.persistenceCoordinator,
           this.questPlateRuntimeCache);
-      LlmCapabilityObservationRuntime.Register(this.capabilityObservationWriter);
+      LlmCapabilityPersistenceRuntime.Register(this.capabilityPersistenceWriter);
       this.startupAudit.Mark(PluginStartupStage.PersistenceCoordinatorStarted);
       PluginRuntimeLog.Debug("Eglo database created or used successfully.");
     }
@@ -453,8 +455,8 @@ public partial class Echoglossian : IDalamudPlugin
     this.gameWindowPreloadTask = this.gameWindowPersistenceWriter?.PreloadAsync();
     this.stringArrayDataPreloadTask = this.stringArrayDataPersistenceWriter?.PreloadAsync();
     this.uiSurfacePreloadTask = this.uiSurfacePersistenceWriter?.PreloadAsync();
-    TranslationFailureCacheManager.Preload(ConfigDirectory);
-    LlmCapabilityCacheManager.Initialize(ConfigDirectory);
+    this.translationFailurePreloadTask = this.translationFailurePersistenceWriter?.PreloadAsync();
+    this.capabilityPreloadTask = this.capabilityPersistenceWriter?.PreloadAsync();
     ActionTooltipCacheManager.Preload(ConfigDirectory);
     TraitCacheManager.Preload(ConfigDirectory);
     ReferenceTextCacheRegistry.PreloadAll(ConfigDirectory);
@@ -607,9 +609,9 @@ public partial class Echoglossian : IDalamudPlugin
   protected virtual void Dispose(bool disposing)
   {
     this.startupAudit.Mark(PluginStartupStage.DisposeStarted);
-    if (this.capabilityObservationWriter is not null)
+    if (this.capabilityPersistenceWriter is not null)
     {
-      LlmCapabilityObservationRuntime.Unregister(this.capabilityObservationWriter);
+      LlmCapabilityPersistenceRuntime.Unregister(this.capabilityPersistenceWriter);
     }
     this.referenceTextPersistenceWriter?.DisablePublication();
     this.actionItemTooltipPersistenceWriter?.DisablePublication();

@@ -3,7 +3,6 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.Translators.Capabilities;
 
@@ -15,49 +14,75 @@ namespace Echoglossian.Cache;
 public static class LlmCapabilityCacheManager
 {
     private static readonly object SyncLock = new();
+    private static TaskCompletionSource preloadCompletion = CreatePreloadCompletion();
     private static IReadOnlyList<LlmCapabilityRuleDefinition> cachedRules =
         Array.AsReadOnly(Array.Empty<LlmCapabilityRuleDefinition>());
     private static IReadOnlyList<LlmModelCapabilityObservation> cachedObservations =
         Array.AsReadOnly(Array.Empty<LlmModelCapabilityObservation>());
+    private static long generation;
+    private static bool isPreloaded;
 
     /// <summary>
-    ///     Hydrates the runtime cache from persisted capability tables.
+    ///     Gets the current cache generation.
     /// </summary>
-    /// <param name="configDir">The plugin configuration directory.</param>
-    public static void Initialize(string configDir)
+    internal static long Generation
     {
-        try
+        get
         {
-            using var context = new EchoglossianDbContext(configDir);
-            var rules = context.LlmModelCapabilityRules
-                .AsNoTracking()
-                .ToList()
-                .Select(static row => row.ToDefinition())
-                .ToList();
-            var observations = context.LlmModelCapabilityObservations
-                .AsNoTracking()
-                .OrderByDescending(static row => row.ObservedAtUtc)
-                .Take(128)
-                .ToList();
-
             lock (SyncLock)
             {
-                cachedRules = Array.AsReadOnly(rules.ToArray());
-                cachedObservations = Array.AsReadOnly(observations.ToArray());
+                return generation;
             }
         }
-        catch (Exception ex)
+    }
+
+    /// <summary>Gets whether the committed startup projection is available.</summary>
+    internal static bool IsPreloaded
+    {
+        get
         {
             lock (SyncLock)
             {
-                cachedRules = Array.AsReadOnly(
-                    Array.Empty<LlmCapabilityRuleDefinition>());
-                cachedObservations = Array.AsReadOnly(
-                    Array.Empty<LlmModelCapabilityObservation>());
+                return isPreloaded;
+            }
+        }
+    }
+
+    /// <summary>Waits until the committed startup projection is available.</summary>
+    /// <param name="cancellationToken">The token that cancels the wait.</param>
+    /// <returns>A task completed when preload publishes.</returns>
+    internal static Task WaitUntilPreloadedAsync(CancellationToken cancellationToken)
+    {
+        Task completion;
+        lock (SyncLock)
+        {
+            completion = preloadCompletion.Task;
+        }
+
+        return completion.WaitAsync(cancellationToken);
+    }
+
+    /// <summary>Publishes the committed startup projection for one generation.</summary>
+    /// <param name="rules">The detached persisted rule definitions.</param>
+    /// <param name="observations">The detached persisted observations.</param>
+    /// <param name="expectedGeneration">The generation captured before the read.</param>
+    internal static void PublishPreloaded(
+        IReadOnlyList<LlmCapabilityRuleDefinition> rules,
+        IReadOnlyList<LlmModelCapabilityObservation> observations,
+        long expectedGeneration)
+    {
+        lock (SyncLock)
+        {
+            if (generation != expectedGeneration)
+            {
+                return;
             }
 
-            PluginRuntimeLog.Error(
-                $"[LlmCapabilityCacheManager] Failed to initialize cache: {ex}");
+            cachedRules = Array.AsReadOnly(rules.ToArray());
+            cachedObservations = Array.AsReadOnly(
+                observations.Select(CloneObservation).ToArray());
+            isPreloaded = true;
+            _ = preloadCompletion.TrySetResult();
         }
     }
 
@@ -90,13 +115,32 @@ public static class LlmCapabilityCacheManager
     /// <param name="rule">The persisted rule definition to publish.</param>
     internal static void PublishRule(LlmCapabilityRuleDefinition rule)
     {
+        PublishRules([rule], Generation);
+    }
+
+    /// <summary>Publishes committed persisted rules for one cache generation.</summary>
+    /// <param name="rules">The committed rule definitions.</param>
+    /// <param name="expectedGeneration">The generation captured before persistence.</param>
+    internal static void PublishRules(
+        IReadOnlyList<LlmCapabilityRuleDefinition> rules,
+        long expectedGeneration)
+    {
         lock (SyncLock)
         {
-            var updatedRules = cachedRules
-                .Where(existing => !HasSameLookupIdentity(existing, rule))
-                .Append(rule)
-                .ToArray();
-            cachedRules = Array.AsReadOnly(updatedRules);
+            if (generation != expectedGeneration)
+            {
+                return;
+            }
+
+            var updatedRules = cachedRules.ToList();
+            foreach (var rule in rules)
+            {
+                updatedRules.RemoveAll(existing =>
+                    HasSameLookupIdentity(existing, rule));
+                updatedRules.Add(rule);
+            }
+
+            cachedRules = Array.AsReadOnly(updatedRules.ToArray());
         }
     }
 
@@ -108,11 +152,26 @@ public static class LlmCapabilityCacheManager
     internal static void PublishObservation(
         LlmModelCapabilityObservation observation)
     {
+        PublishObservation(observation, Generation);
+    }
+
+    /// <summary>Publishes one committed observation for one cache generation.</summary>
+    /// <param name="observation">The committed observation.</param>
+    /// <param name="expectedGeneration">The generation captured before persistence.</param>
+    internal static void PublishObservation(
+        LlmModelCapabilityObservation observation,
+        long expectedGeneration)
+    {
         lock (SyncLock)
         {
+            if (generation != expectedGeneration)
+            {
+                return;
+            }
+
             var updatedObservations = cachedObservations
                 .Where(existing => !HasSameObservationIdentity(existing, observation))
-                .Prepend(observation)
+                .Prepend(CloneObservation(observation))
                 .OrderByDescending(static row => row.ObservedAtUtc)
                 .Take(128)
                 .ToArray();
@@ -127,6 +186,9 @@ public static class LlmCapabilityCacheManager
     {
         lock (SyncLock)
         {
+            generation++;
+            isPreloaded = false;
+            preloadCompletion = CreatePreloadCompletion();
             cachedRules = Array.AsReadOnly(
                 Array.Empty<LlmCapabilityRuleDefinition>());
             cachedObservations = Array.AsReadOnly(
@@ -171,5 +233,29 @@ public static class LlmCapabilityCacheManager
             string.Equals(left.ParameterName, right.ParameterName, StringComparison.Ordinal) &&
             left.StatusCode == right.StatusCode &&
             string.Equals(left.MessageExcerpt, right.MessageExcerpt, StringComparison.Ordinal);
+    }
+
+    private static TaskCompletionSource CreatePreloadCompletion()
+    {
+        return new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private static LlmModelCapabilityObservation CloneObservation(
+        LlmModelCapabilityObservation value)
+    {
+        return new LlmModelCapabilityObservation
+        {
+            Id = value.Id,
+            Engine = value.Engine,
+            ProviderScope = value.ProviderScope,
+            EndpointScope = value.EndpointScope,
+            ModelId = value.ModelId,
+            ParameterName = value.ParameterName,
+            StatusCode = value.StatusCode,
+            ProviderErrorCode = value.ProviderErrorCode,
+            MessageExcerpt = value.MessageExcerpt,
+            ObservedAtUtc = value.ObservedAtUtc,
+        };
     }
 }

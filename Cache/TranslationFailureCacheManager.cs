@@ -3,7 +3,6 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 
 namespace Echoglossian.Cache;
@@ -19,46 +18,73 @@ public static class TranslationFailureCacheManager
         new(StringComparer.Ordinal);
     private static readonly Dictionary<string, List<TransientTranslationFailure>> TransientCache =
         new(StringComparer.Ordinal);
+    private static TaskCompletionSource preloadCompletion = CreatePreloadCompletion();
+    private static long generation;
+    private static bool isPreloaded;
 
     /// <summary>
-    ///     Loads all persisted translation-failure rows into memory.
+    ///     Gets the current cache generation.
     /// </summary>
-    /// <param name="configDir">The plugin configuration directory.</param>
-    public static void Preload(string configDir)
+    internal static long Generation
     {
-        try
+        get
         {
-            using var context = new EchoglossianDbContext(configDir);
-            var allRows = context.Set<TranslationFailure>()
-                .AsNoTracking()
-                .Where(row => !string.IsNullOrWhiteSpace(row.SourceTextHash))
-                .AsEnumerable()
-                .Where(row =>
-                    TranslationPersistenceGuard.IsPersistentFailureReason(
-                        row.FailureReason))
-                .ToList();
-
             lock (SyncLock)
             {
-                Cache.Clear();
-                foreach (var row in allRows)
-                {
-                    IndexRecord(row);
-                }
-
-                TransientCache.Clear();
+                return generation;
             }
         }
-        catch (Exception ex)
+    }
+
+    /// <summary>Gets whether the committed startup projection is available.</summary>
+    internal static bool IsPreloaded
+    {
+        get
         {
             lock (SyncLock)
             {
-                Cache.Clear();
-                TransientCache.Clear();
+                return isPreloaded;
+            }
+        }
+    }
+
+    /// <summary>Waits until the committed startup projection is available.</summary>
+    /// <param name="cancellationToken">The token that cancels the wait.</param>
+    /// <returns>A task completed after preload publication.</returns>
+    internal static Task WaitUntilPreloadedAsync(CancellationToken cancellationToken)
+    {
+        Task completion;
+        lock (SyncLock)
+        {
+            completion = preloadCompletion.Task;
+        }
+
+        return completion.WaitAsync(cancellationToken);
+    }
+
+    /// <summary>Publishes the committed startup projection for one generation.</summary>
+    /// <param name="rows">The detached persistent failure rows.</param>
+    /// <param name="expectedGeneration">The generation captured before the read.</param>
+    internal static void PublishPreloaded(
+        IReadOnlyList<TranslationFailure> rows,
+        long expectedGeneration)
+    {
+        lock (SyncLock)
+        {
+            if (generation != expectedGeneration)
+            {
+                return;
             }
 
-            PluginRuntimeLog.Error(
-                $"[TranslationFailureCacheManager] Failed to preload cache: {ex}");
+            Cache.Clear();
+            foreach (var row in rows)
+            {
+                IndexRecord(Clone(row));
+            }
+
+            TransientCache.Clear();
+            isPreloaded = true;
+            _ = preloadCompletion.TrySetResult();
         }
     }
 
@@ -67,6 +93,16 @@ public static class TranslationFailureCacheManager
     /// </summary>
     /// <param name="newRecord">The row to cache.</param>
     public static void Update(TranslationFailure newRecord)
+    {
+        Update(newRecord, Generation);
+    }
+
+    /// <summary>Publishes one committed failure row for one cache generation.</summary>
+    /// <param name="newRecord">The committed detached row.</param>
+    /// <param name="expectedGeneration">The generation captured before persistence.</param>
+    internal static void Update(
+        TranslationFailure newRecord,
+        long expectedGeneration)
     {
         if (newRecord == null ||
             string.IsNullOrWhiteSpace(newRecord.SourceText) ||
@@ -77,6 +113,11 @@ public static class TranslationFailureCacheManager
 
         lock (SyncLock)
         {
+            if (generation != expectedGeneration)
+            {
+                return;
+            }
+
             var bucket = GetBucket(
                 newRecord.SourceTextHash,
                 newRecord.SourceLanguage,
@@ -92,7 +133,7 @@ public static class TranslationFailureCacheManager
                 bucket.Remove(existing);
             }
 
-            bucket.Add(newRecord);
+            bucket.Add(Clone(newRecord));
         }
     }
 
@@ -278,6 +319,9 @@ public static class TranslationFailureCacheManager
     {
         lock (SyncLock)
         {
+            generation++;
+            isPreloaded = false;
+            preloadCompletion = CreatePreloadCompletion();
             Cache.Clear();
             TransientCache.Clear();
         }
@@ -362,6 +406,32 @@ public static class TranslationFailureCacheManager
         }
 
         return rows;
+    }
+
+    private static TaskCompletionSource CreatePreloadCompletion()
+    {
+        return new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private static TranslationFailure Clone(TranslationFailure value)
+    {
+        return new TranslationFailure
+        {
+            Id = value.Id,
+            SourceText = value.SourceText,
+            SourceTextHash = value.SourceTextHash,
+            SourceLanguage = value.SourceLanguage,
+            TargetLanguage = value.TargetLanguage,
+            TranslationEngine = value.TranslationEngine,
+            FailureReason = value.FailureReason,
+            FirstSeenOrigin = value.FirstSeenOrigin,
+            LastSeenOrigin = value.LastSeenOrigin,
+            FailureCount = value.FailureCount,
+            CreatedDate = value.CreatedDate,
+            UpdatedDate = value.UpdatedDate,
+            RowVersion = value.RowVersion?.ToArray(),
+        };
     }
 
     private sealed record TransientTranslationFailure(

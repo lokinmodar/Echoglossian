@@ -162,11 +162,13 @@ public sealed class RuntimeConfigurationRefreshContractTests
     }
 
     /// <summary>
-    ///     Ensures a translation runtime reset clears capability snapshots so a
-    ///     later configuration scope cannot reuse stale policy state.
+    ///     Ensures a translation runtime reset clears and asynchronously
+    ///     rehydrates capability snapshots so a later configuration scope
+    ///     cannot reuse stale policy state or remain blocked on DB-first
+    ///     readiness.
     /// </summary>
     [Fact]
-    public void Translation_refresh_clears_llm_capability_runtime_cache()
+    public void Translation_refresh_reloads_llm_capability_runtime_cache()
     {
         var root = FindRepositoryRoot();
         var source = File.ReadAllText(Path.Combine(
@@ -180,9 +182,13 @@ public sealed class RuntimeConfigurationRefreshContractTests
         var capabilityCacheClear = source.IndexOf(
             "LlmCapabilityCacheManager.Clear();",
             StringComparison.Ordinal);
+        var capabilityPreload = source.IndexOf(
+            "this.capabilityPersistenceWriter?.PreloadAsync();",
+            StringComparison.Ordinal);
 
         Assert.True(resetMethod >= 0);
         Assert.True(capabilityCacheClear > resetMethod);
+        Assert.True(capabilityPreload > capabilityCacheClear);
     }
 
     /// <summary>

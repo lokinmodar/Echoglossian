@@ -20,11 +20,11 @@ public class DeepSeekModelManagerTests
     ///     list while capability overlay promotion runs best-effort.
     /// </summary>
     [Fact]
-    public void ApplyRefreshSuccess_WithDiscoveredModels_RetainsDiscoveredModelList()
+    public async Task ApplyRefreshSuccess_WithDiscoveredModels_RetainsDiscoveredModelList()
     {
         DeepSeekModelManager.ResetToDefault();
 
-        DeepSeekModelManager.ApplyRefreshSuccess(
+        await DeepSeekModelManager.ApplyRefreshSuccessAsync(
             "https://api.deepseek.com/v1",
             [
                 new LlmTextModel(
