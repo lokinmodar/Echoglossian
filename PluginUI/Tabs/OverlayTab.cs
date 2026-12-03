@@ -21,7 +21,6 @@ public static class OverlayTab
         Resources.ToastTabTitle,
         Resources.SubtitleTabTitle,
         Resources.OverlayTabMiniTalkText,
-        Resources.OverlayTabCutSceneSelectStringText,
         Resources.ConfigTab4Name,
         Resources.QuestWindowsTabTitle,
         Resources.MapsTabTitle,
@@ -99,27 +98,24 @@ public static class OverlayTab
                 changed |= DrawMiniTalkOverlay(config);
                 break;
             case 5:
-                changed |= DrawCutSceneSelectStringOverlay(config);
-                break;
-            case 6:
                 changed |= JournalTab.Draw(config);
                 break;
-            case 7:
+            case 6:
                 changed |= QuestWindowsTab.Draw(config);
                 break;
-            case 8:
+            case 7:
                 changed |= MapsTab.Draw(config);
                 break;
-            case 9:
+            case 8:
                 changed |= SelectionDialogsTab.Draw(config);
                 break;
-            case 10:
+            case 9:
                 changed |= GameWindowsTab.Draw(config);
                 break;
-            case 11:
+            case 10:
                 changed |= TooltipTab.Draw(config);
                 break;
-            case 12:
+            case 11:
                 changed |= DrawNamePlateOverlay(config);
                 break;
         }
@@ -941,20 +937,11 @@ public static class OverlayTab
     ///     Draws the CutSceneSelectString overlay settings. The question becomes
     ///     the title bar and the options are rendered as a multiline body.
     /// </summary>
-    private static bool DrawCutSceneSelectStringOverlay(Config config)
+    /// <param name="config">The current plugin configuration.</param>
+    /// <returns><c>true</c> when a setting changed.</returns>
+    internal static bool DrawCutSceneSelectStringSettings(Config config)
     {
         var changed = false;
-
-        using var scrollingChildCutSceneSelectString = ImRaii.Child(
-            "CutSceneSelectStringOverlaySettings",
-            new Vector2(-1, -1),
-            false,
-            ImGuiWindowFlags.NoBackground);
-
-        if (!scrollingChildCutSceneSelectString)
-        {
-            return false;
-        }
 
         changed |= ImGui.Checkbox(
             Resources.TranslateCutSceneSelectStringLabel,

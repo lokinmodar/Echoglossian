@@ -31,6 +31,10 @@ while moving the Maps category inside `Whats, Whens and Hows`. Area Map and
 Mini Map continue to share one toggle, and the Aethernet Window and Area Toast
 controls retain their existing runtime semantics.
 
+`CutSceneSelectString` is no longer a separate navigation category. Its toggle,
+display mode and overlay styling now live inside Selection Dialogs beside the
+regular SelectString controls, without changing persisted settings.
+
 ## Behavior and regression coverage
 
 SQLite-backed regressions cover:
@@ -133,6 +137,9 @@ Use the exact Debug DLL recorded in the PR delivery.
    because the committed projection was unavailable.
 9. Open `Whats, Whens and Hows`, select the Maps category and confirm that Area
    Map plus Mini Map, Aethernet Window and Area Toast controls are present.
+10. Select Selection Dialogs and confirm that regular SelectString and
+    CutSceneSelectString settings are both present, while CutSceneSelectString
+    no longer appears as a separate category.
 
 Stop after testing this exact Debug artifact. No merge, tag, release or
 `DalamudPluginsD17` change is authorized by this validation document. Issue
