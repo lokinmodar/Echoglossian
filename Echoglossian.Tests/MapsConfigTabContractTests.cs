@@ -16,11 +16,11 @@ namespace Echoglossian.Tests;
 public sealed class MapsConfigTabContractTests
 {
     /// <summary>
-    ///     Ensures the top-level Maps tab owns Area Map, Mini Map, Aethernet
-    ///     Window and Area Toast settings.
+    ///     Ensures the Maps category inside Whats, Whens and Hows owns Area Map,
+    ///     Mini Map, Aethernet Window and Area Toast settings.
     /// </summary>
     [Fact]
-    public void MapsTab_OwnsEveryMapTextConsumerSetting()
+    public void WhatsWhensAndHowsMapsCategory_OwnsEveryMapTextConsumerSetting()
     {
         var root = FindRepositoryRoot();
         var rendererSource = File.ReadAllText(Path.Combine(
@@ -33,8 +33,15 @@ public sealed class MapsConfigTabContractTests
             "Tabs",
             "MapsTab.cs"));
 
-        Assert.Contains("Resources.MapsTabTitle", rendererSource, StringComparison.Ordinal);
-        Assert.Contains("MapsTab.Draw(context.Configuration)", rendererSource, StringComparison.Ordinal);
+        var overlaySource = File.ReadAllText(Path.Combine(
+            root.FullName,
+            "PluginUI",
+            "Tabs",
+            "OverlayTab.cs"));
+
+        Assert.DoesNotContain("Resources.MapsTabTitle", rendererSource, StringComparison.Ordinal);
+        Assert.Contains("Resources.MapsTabTitle", overlaySource, StringComparison.Ordinal);
+        Assert.Contains("MapsTab.Draw(config)", overlaySource, StringComparison.Ordinal);
         Assert.Contains("config.TranslateAreaMap", mapsSource, StringComparison.Ordinal);
         Assert.Contains("Resources.MapAreaAndMiniMapDescription", mapsSource, StringComparison.Ordinal);
         Assert.Contains("config.TranslateAethernetWindow", mapsSource, StringComparison.Ordinal);

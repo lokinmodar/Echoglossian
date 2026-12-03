@@ -21,7 +21,7 @@ public static class MapsTab
 
         using var scrollingChild = ImRaii.Child(
             "MapSettings",
-            new Vector2(-1, -100),
+            new Vector2(-1, -1),
             false,
             ImGuiWindowFlags.NoBackground);
         if (!scrollingChild)
