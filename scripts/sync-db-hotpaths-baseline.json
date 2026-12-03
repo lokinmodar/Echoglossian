@@ -261,13 +261,6 @@
       "evidence": "new EchoglossianDbContext( [occurrence 1]"
     },
     {
-      "id": "direct-db-context|Cache/LlmCapabilityCacheManager.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "Cache/LlmCapabilityCacheManager.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
       "id": "direct-db-context|Cache/ReferenceTextCacheStore.cs|new EchoglossianDbContext( [occurrence 1]",
       "category": "direct-db-context",
       "stage": "DB-2",
@@ -286,13 +279,6 @@
       "category": "direct-db-context",
       "stage": "DB-4",
       "path": "Cache/TraitCacheManager.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|Cache/TranslationFailureCacheManager.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "Cache/TranslationFailureCacheManager.cs",
       "evidence": "new EchoglossianDbContext( [occurrence 1]"
     },
     {
@@ -443,13 +429,6 @@
       "evidence": "new EchoglossianDbContext( [occurrence 2]"
     },
     {
-      "id": "direct-db-context|DBHelpers/LlmCapabilityPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/LlmCapabilityPersistenceHelper.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
       "id": "direct-db-context|DBHelpers/ReferenceTextPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 1]",
       "category": "direct-db-context",
       "stage": "DB-2",
@@ -476,13 +455,6 @@
       "stage": "DB-4",
       "path": "DBHelpers/TraitPersistenceHelper.cs",
       "evidence": "new EchoglossianDbContext( [occurrence 2]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/TranslationFailurePersistenceHelper.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/TranslationFailurePersistenceHelper.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
     },
     {
       "id": "direct-db-context|Echoglossian.cs|new EchoglossianDbContext( [occurrence 1]",
@@ -562,20 +534,6 @@
       "evidence": "ReferenceTextPersistenceHelper.InsertReferenceText( [occurrence 1]"
     },
     {
-      "id": "persistence-helper-call|Translators/Capabilities/LlmCapabilityPolicyService.cs|LlmCapabilityPersistenceHelper.UpsertRules( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-7",
-      "path": "Translators/Capabilities/LlmCapabilityPolicyService.cs",
-      "evidence": "LlmCapabilityPersistenceHelper.UpsertRules( [occurrence 1]"
-    },
-    {
-      "id": "persistence-helper-call|Translators/Capabilities/LlmCapabilityRefreshPromoter.cs|LlmCapabilityPersistenceHelper.UpsertRules( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-7",
-      "path": "Translators/Capabilities/LlmCapabilityRefreshPromoter.cs",
-      "evidence": "LlmCapabilityPersistenceHelper.UpsertRules( [occurrence 1]"
-    },
-    {
       "id": "sync-ef-bulk-write|DBHelpers/DbOperations.cs|ExecuteUpdate( [occurrence 1]",
       "category": "sync-ef-bulk-write",
       "stage": "DB-7",
@@ -587,13 +545,6 @@
       "category": "sync-ef-migrate",
       "stage": "DB-7",
       "path": "DBHelpers/DbOperations.cs",
-      "evidence": ".Database.Migrate( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-migrate|DBHelpers/LlmCapabilityPersistenceHelper.cs|.Database.Migrate( [occurrence 1]",
-      "category": "sync-ef-migrate",
-      "stage": "DB-7",
-      "path": "DBHelpers/LlmCapabilityPersistenceHelper.cs",
       "evidence": ".Database.Migrate( [occurrence 1]"
     },
     {
@@ -609,20 +560,6 @@
       "stage": "DB-4",
       "path": "Cache/ItemTooltipCacheManager.cs",
       "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|Cache/LlmCapabilityCacheManager.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "Cache/LlmCapabilityCacheManager.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|Cache/LlmCapabilityCacheManager.cs|ToList( [occurrence 2]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "Cache/LlmCapabilityCacheManager.cs",
-      "evidence": "ToList( [occurrence 2]"
     },
     {
       "id": "sync-ef-query|Cache/ReferenceTextCacheStore.cs|ToList( [occurrence 1]",
@@ -643,13 +580,6 @@
       "category": "sync-ef-query",
       "stage": "DB-4",
       "path": "Cache/TraitCacheManager.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|Cache/TranslationFailureCacheManager.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "Cache/TranslationFailureCacheManager.cs",
       "evidence": "ToList( [occurrence 1]"
     },
     {
@@ -744,13 +674,6 @@
       "evidence": "ToList( [occurrence 2]"
     },
     {
-      "id": "sync-ef-query|DBHelpers/LlmCapabilityPersistenceHelper.cs|FirstOrDefault( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/LlmCapabilityPersistenceHelper.cs",
-      "evidence": "FirstOrDefault( [occurrence 1]"
-    },
-    {
       "id": "sync-ef-query|DBHelpers/ReferenceTextPersistenceHelper.cs|FirstOrDefault( [occurrence 1]",
       "category": "sync-ef-query",
       "stage": "DB-2",
@@ -777,13 +700,6 @@
       "stage": "DB-4",
       "path": "DBHelpers/TraitPersistenceHelper.cs",
       "evidence": "ToList( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/TranslationFailurePersistenceHelper.cs|FirstOrDefault( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/TranslationFailurePersistenceHelper.cs",
-      "evidence": "FirstOrDefault( [occurrence 1]"
     },
     {
       "id": "sync-ef-query|DBManagerUI/DBEditorWindow.cs|FirstOrDefault( [occurrence 1]",
@@ -870,13 +786,6 @@
       "evidence": "SaveChanges( [occurrence 2]"
     },
     {
-      "id": "sync-ef-save|DBHelpers/LlmCapabilityPersistenceHelper.cs|SaveChanges( [occurrence 1]",
-      "category": "sync-ef-save",
-      "stage": "DB-7",
-      "path": "DBHelpers/LlmCapabilityPersistenceHelper.cs",
-      "evidence": "SaveChanges( [occurrence 1]"
-    },
-    {
       "id": "sync-ef-save|DBHelpers/ReferenceTextPersistenceHelper.cs|SaveChanges( [occurrence 1]",
       "category": "sync-ef-save",
       "stage": "DB-2",
@@ -902,20 +811,6 @@
       "category": "sync-ef-save",
       "stage": "DB-4",
       "path": "DBHelpers/TraitPersistenceHelper.cs",
-      "evidence": "SaveChanges( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/TranslationFailurePersistenceHelper.cs|SaveChanges( [occurrence 1]",
-      "category": "sync-ef-save",
-      "stage": "DB-7",
-      "path": "DBHelpers/TranslationFailurePersistenceHelper.cs",
-      "evidence": "SaveChanges( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/TranslationFailurePersistenceHelper.cs|SaveChanges( [occurrence 2]",
-      "category": "sync-ef-save",
-      "stage": "DB-7",
-      "path": "DBHelpers/TranslationFailurePersistenceHelper.cs",
       "evidence": "SaveChanges( [occurrence 2]"
     },
     {
