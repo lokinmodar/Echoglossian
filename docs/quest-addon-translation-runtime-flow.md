@@ -16,7 +16,7 @@ subfamilies:
   dedicated popup rows otherwise
 - `_ToDoList` remains the canonical quest-backed objective list, while `ToDo`
   is now a separate dedicated runtime with its own table and timer-node guard
-- `AreaMap`, `_NaviMap`, and `TelepotTown` map labels now run through
+- `AreaMap`, `_NaviMap`, `Teleport`, and `TelepotTown` map labels now run through
   `MapSurfaceStringArrayHandler`, not the older standalone `AreaMapHandler`
 
 `ScenarioTree` and `RecommendList` remain registered, but they are not the
@@ -37,7 +37,8 @@ stay warm.
 | `ScenarioTree` | `TranslateScenarioTree` | `ScenarioTreeHandler` | `AddonHandlerWiring.cs` |
 | `AreaMap` | `TranslateAreaMap` | `MapSurfaceStringArrayHandler` | `AddonHandlerWiring.cs` |
 | `_NaviMap` | `TranslateAreaMap` | `MapSurfaceStringArrayHandler` | `AddonHandlerWiring.cs` |
-| `TelepotTown` | `TranslateAreaMap` | `MapSurfaceStringArrayHandler` | `AddonHandlerWiring.cs` |
+| `Teleport` | `TranslateTeleportWindow` | `MapSurfaceStringArrayHandler` | `AddonHandlerWiring.cs` |
+| `TelepotTown` | `TranslateAethernetWindow` | `MapSurfaceStringArrayHandler` | `AddonHandlerWiring.cs` |
 | `_ToDoList` | `TranslateToDoList` | `ToDoListHandler` | `AddonHandlerWiring.cs` |
 | `ToDo` | `TranslateToDo` | `ToDoHandler` | `AddonHandlerWiring.cs` |
 
@@ -440,7 +441,7 @@ pointers directly. The content source, however, is now DB-only.
 
 ---
 
-### `AreaMap` / `_NaviMap` / `TelepotTown` (map-domain labels)
+### `AreaMap` / `_NaviMap` / `Teleport` / `TelepotTown` (map-domain labels)
 
 **Trigger events:**
 - `AddonEvent.PreRefresh` → `MapSurfaceStringArrayHandler.OnMapSurfaceEvent`
@@ -456,6 +457,8 @@ pointers directly. The content source, however, is now DB-only.
 1. The handler resolves a stable sheet context:
    - `AreaMap` uses `AgentMap.SelectedMapId`
    - `_NaviMap` uses `AgentMap.CurrentMapId` or `ClientState.MapId`
+   - `Teleport` uses stable Aetheryte RowIds from
+     `AgentTeleport.AetheryteList`
    - `TelepotTown` uses `AgentTelepotTownData.Entries`, with current map and
      territory only as fallback
 2. `MapSheetCatalog` converts that context into typed `PlaceName` and `Weather`
@@ -602,7 +605,7 @@ Key patterns per addon:
 | JournalAccept | `JournalAccept-QuestName-{ptr:X}`, `JournalAccept-QuestBody-{ptr:X}`, fallback `JournalAccept-{addonPtr:X}` | text node or addon |
 | JournalResult | `JournalResult-QuestName-{ptr:X}`, fallback `JournalResult-{addonPtr:X}` | text node or addon |
 | ScenarioTree | `ScenarioTree-{addonPtr:X}`                            | `AtkUnitBase*`        |
-| AreaMap / _NaviMap / TelepotTown | `MapSurface-{addonName}-TextNode-{ptr:X}`, optional aggregate for non-AreaMap consumers | text node or addon |
+| AreaMap / _NaviMap / Teleport / TelepotTown | `MapSurface-{addonName}-TextNode-{ptr:X}`, optional aggregate for non-AreaMap consumers | text node or addon |
 | ToDoList     | `ToDoList-{progressKey}-{i}-{j}-{nodeId}` | explicit row bounds |
 | ToDo         | `ToDo-{nodeKey}` | per text node |
 | RecommendList | `RecommendList-{questNameNodePtr:X}`                 | `AtkTextNode*`          |

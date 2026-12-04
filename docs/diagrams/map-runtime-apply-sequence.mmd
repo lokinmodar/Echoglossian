@@ -5,7 +5,7 @@
 sequenceDiagram
     participant lifecycle as Addon lifecycle
     participant context as Map context resolver
-    participant agent as AgentMap, AgentTelepotTown, and ClientState
+    participant agent as AgentMap, AgentTeleport, AgentTelepotTown, and ClientState
     participant catalog as MapSheetCatalog
     participant mapCache as MapText cache
     participant questSheet as QuestLuminaResolver
@@ -25,6 +25,11 @@ sequenceDiagram
     else Consumer is MiniMap or _NaviMap
         context->>agent: Read CurrentMapId or ClientState.MapId
         agent-->>context: Current territory map identity
+    else Consumer is Teleport Window
+        context->>agent: Read AgentTeleport.AetheryteList
+        agent-->>context: Stable Aetheryte RowIds
+        context->>catalog: Resolve Aetheryte, map, and territory PlaceName identities
+        catalog-->>context: Typed PlaceName identities only
     else Consumer is TeleportTown
         context->>agent: Read AgentTelepotTownData.Entries
         agent-->>context: Aetheryte, map, territory, and PlaceName identities
@@ -44,4 +49,4 @@ sequenceDiagram
         lifecycle->>surface: Leave game-owned text unchanged
     end
 
-    Note over lifecycle,surface: Quest titles stay in QuestPlate. Geographic text stays in MapText. No synchronous database or provider call is allowed here.
+    Note over lifecycle,surface: Quest titles stay in QuestPlate. Geographic text stays in MapText. Addon-sheet labels and numeric fees stay game-owned. No synchronous database or provider call is allowed here.

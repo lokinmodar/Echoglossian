@@ -10,6 +10,7 @@ flowchart TD
     lookupIdentity[Canonical lookup identity]
     mapTexts[(maptexts row)]
     catalog[MapSheetCatalog context]
+    aetheryteId[Optional Teleport context<br/>Aetheryte RowId]
     visibleText[Visible native text]
     uniqueMatch{Unique committed match?}
     apply[Apply configured presentation]
@@ -22,6 +23,7 @@ flowchart TD
     sourceHash --> lookupIdentity
     reuseScope --> lookupIdentity
     lookupIdentity --> mapTexts
+    aetheryteId --> catalog
     catalog --> uniqueMatch
     mapTexts --> uniqueMatch
     visibleText --> uniqueMatch
@@ -33,7 +35,7 @@ flowchart TD
     classDef store fill:#10b981,stroke:#047857,color:#ffffff
     classDef warning fill:#f59e0b,stroke:#d97706,color:#ffffff
     classDef surface fill:#f8fafc,stroke:#94a3b8,color:#334155
-    class sheetIdentity,canonicalText,sourceHash,reuseScope,lookupIdentity,catalog identity
+    class sheetIdentity,canonicalText,sourceHash,reuseScope,lookupIdentity,catalog,aetheryteId identity
     class mapTexts store
     class uniqueMatch,legacy warning
     class visibleText,apply,untouched surface
