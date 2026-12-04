@@ -17,7 +17,7 @@ public sealed class MapsConfigTabContractTests
 {
     /// <summary>
     ///     Ensures the Maps category inside Whats, Whens and Hows owns Area Map,
-    ///     Mini Map, Aethernet Window and Area Toast settings.
+    ///     Mini Map, Aethernet Window, Teleport Window and Area Toast settings.
     /// </summary>
     [Fact]
     public void WhatsWhensAndHowsMapsCategory_OwnsEveryMapTextConsumerSetting()
@@ -45,6 +45,7 @@ public sealed class MapsConfigTabContractTests
         Assert.Contains("config.TranslateAreaMap", mapsSource, StringComparison.Ordinal);
         Assert.Contains("Resources.MapAreaAndMiniMapDescription", mapsSource, StringComparison.Ordinal);
         Assert.Contains("config.TranslateAethernetWindow", mapsSource, StringComparison.Ordinal);
+        Assert.Contains("config.TranslateTeleportWindow", mapsSource, StringComparison.Ordinal);
         Assert.Contains("DrawAreaToastSettings(config)", mapsSource, StringComparison.Ordinal);
     }
 
@@ -74,6 +75,7 @@ public sealed class MapsConfigTabContractTests
 
         Assert.DoesNotContain("TranslateAreaMap", questSource, StringComparison.Ordinal);
         Assert.DoesNotContain("TranslateAethernetWindow", questSource, StringComparison.Ordinal);
+        Assert.DoesNotContain("TranslateTeleportWindow", questSource, StringComparison.Ordinal);
         Assert.DoesNotContain("ToastOverlayTabAreaText", toastTabSource, StringComparison.Ordinal);
     }
 

@@ -188,7 +188,7 @@ public unsafe partial class Echoglossian
                (this.configuration.TranslateActionMenuWindow ||
                 this.configuration.TranslateMainCommandWindow ||
                  this.configuration.TranslateTooltips ||
-                 this.configuration.TranslateAreaMap);
+                 this.ShouldPrefetchMapReferenceTexts());
     }
 
     /// <summary>

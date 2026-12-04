@@ -59,10 +59,14 @@ internal sealed class MapSheetCatalog
         identitiesByMap;
     private readonly IReadOnlyDictionary<uint, IReadOnlyList<MapTextIdentity>>
         identitiesByTerritory;
+    private readonly IReadOnlyDictionary<uint, IReadOnlyList<MapTextIdentity>>
+        identitiesByAetheryte;
     private readonly IReadOnlyDictionary<uint, IReadOnlyList<uint>>
         mapsByTerritory;
     private readonly IReadOnlyDictionary<uint, IReadOnlyList<uint>>
         territoriesByMap;
+    private readonly IReadOnlyDictionary<uint, (uint MapId, uint TerritoryId)>
+        contextsByAetheryte;
     private readonly IReadOnlySet<MapTextIdentity> globalIdentities;
     private readonly IReadOnlyDictionary<MapTextIdentity, MapTextCanonicalSource>
         sources;
@@ -75,8 +79,10 @@ internal sealed class MapSheetCatalog
         string? gameVersion,
         IReadOnlyDictionary<uint, IReadOnlyList<MapTextIdentity>> identitiesByMap,
         IReadOnlyDictionary<uint, IReadOnlyList<MapTextIdentity>> identitiesByTerritory,
+        IReadOnlyDictionary<uint, IReadOnlyList<MapTextIdentity>> identitiesByAetheryte,
         IReadOnlyDictionary<uint, IReadOnlyList<uint>> mapsByTerritory,
         IReadOnlyDictionary<uint, IReadOnlyList<uint>> territoriesByMap,
+        IReadOnlyDictionary<uint, (uint MapId, uint TerritoryId)> contextsByAetheryte,
         IReadOnlySet<MapTextIdentity> globalIdentities,
         IReadOnlyDictionary<MapTextIdentity, MapTextCanonicalSource> sources)
     {
@@ -84,8 +90,10 @@ internal sealed class MapSheetCatalog
         this.GameVersion = gameVersion;
         this.identitiesByMap = identitiesByMap;
         this.identitiesByTerritory = identitiesByTerritory;
+        this.identitiesByAetheryte = identitiesByAetheryte;
         this.mapsByTerritory = mapsByTerritory;
         this.territoriesByMap = territoriesByMap;
+        this.contextsByAetheryte = contextsByAetheryte;
         this.globalIdentities = globalIdentities;
         this.sources = sources;
     }
@@ -167,6 +175,34 @@ internal sealed class MapSheetCatalog
     }
 
     /// <summary>
+    ///     Gets the canonical PlaceName identities owned by one teleport
+    ///     destination and its map and territory context.
+    /// </summary>
+    /// <param name="aetheryteId">The stable Aetheryte RowId.</param>
+    /// <returns>The sorted PlaceName identities for the destination.</returns>
+    internal IReadOnlyList<MapTextIdentity> GetAetheryteIdentities(
+        uint aetheryteId)
+    {
+        var identities = new HashSet<MapTextIdentity>();
+        AddValues(this.identitiesByAetheryte, aetheryteId, identities);
+        if (this.contextsByAetheryte.TryGetValue(
+                aetheryteId,
+                out var context))
+        {
+            identities.UnionWith(this.GetContextIdentities(
+                context.MapId,
+                context.TerritoryId));
+        }
+
+        return identities
+            .Where(identity =>
+                identity.SourceKind == MapTextSourceKind.PlaceName &&
+                this.sources.ContainsKey(identity))
+            .OrderBy(identity => identity.ReferenceId)
+            .ToArray();
+    }
+
+    /// <summary>
     ///     Tries to get one canonical sheet source.
     /// </summary>
     /// <param name="identity">The typed sheet identity.</param>
@@ -223,9 +259,11 @@ internal sealed class MapSheetCatalogBuilder
 {
     private readonly Dictionary<uint, HashSet<MapTextIdentity>> identitiesByMap = [];
     private readonly Dictionary<uint, HashSet<MapTextIdentity>> identitiesByTerritory = [];
+    private readonly Dictionary<uint, HashSet<MapTextIdentity>> identitiesByAetheryte = [];
     private readonly Dictionary<uint, HashSet<uint>> mapsByTerritory = [];
     private readonly Dictionary<uint, HashSet<uint>> territoriesByMap = [];
-    private readonly Dictionary<uint, MapSheetContext> aetheryteContexts = [];
+    private readonly Dictionary<uint, (uint MapId, uint TerritoryId)>
+        aetheryteContexts = [];
     private readonly Dictionary<uint, HashSet<uint>> territoriesByWeatherRate = [];
     private readonly HashSet<MapTextIdentity> globalIdentities = [];
     private readonly Dictionary<MapTextIdentity, MapTextCanonicalSource> sources = [];
@@ -267,12 +305,14 @@ internal sealed class MapSheetCatalogBuilder
     {
         if (aetheryteId != 0)
         {
-            this.aetheryteContexts[aetheryteId] = new MapSheetContext(
-                mapId,
-                territoryId);
+            this.aetheryteContexts[aetheryteId] = (mapId, territoryId);
         }
 
         this.LinkMapAndTerritory(mapId, territoryId);
+        this.AddPlaceNames(
+            this.identitiesByAetheryte,
+            aetheryteId,
+            placeNameIds);
         this.AddPlaceNames(this.identitiesByMap, mapId, placeNameIds);
         this.AddPlaceNames(
             this.identitiesByTerritory,
@@ -409,8 +449,10 @@ internal sealed class MapSheetCatalogBuilder
             gameVersion,
             Freeze(this.identitiesByMap),
             Freeze(this.identitiesByTerritory),
+            Freeze(this.identitiesByAetheryte),
             Freeze(this.mapsByTerritory),
             Freeze(this.territoriesByMap),
+            this.aetheryteContexts.ToDictionary(),
             this.globalIdentities.ToHashSet(),
             this.sources.ToDictionary());
     }
@@ -473,10 +515,6 @@ internal sealed class MapSheetCatalogBuilder
             pair => pair.Key,
             pair => (IReadOnlyList<TValue>)pair.Value.ToArray());
     }
-
-    private readonly record struct MapSheetContext(
-        uint MapId,
-        uint TerritoryId);
 }
 
 /// <summary>

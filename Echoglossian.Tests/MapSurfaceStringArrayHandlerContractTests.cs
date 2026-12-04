@@ -38,8 +38,9 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
     }
 
     /// <summary>
-    ///     Ensures full map, MiniMap, and TeleportTown resolve their intended
-    ///     native identities while sharing the same catalog/cache consumer.
+    ///     Ensures full map, MiniMap, Teleport, and TeleportTown resolve their
+    ///     intended native identities while sharing the same catalog/cache
+    ///     consumer.
     /// </summary>
     [Fact]
     public void MapSurface_UsesStableContextForEveryMapConsumer()
@@ -53,6 +54,9 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
         Assert.Contains("AgentTelepotTown.Instance()", source);
         Assert.Contains("data->Entries", source);
         Assert.Contains("entry.PlaceNameId2", source);
+        Assert.Contains("AgentTeleport.Instance()", source);
+        Assert.Contains("agent->AetheryteList", source);
+        Assert.Contains("catalog.GetAetheryteIdentities", source);
     }
 
     /// <summary>
@@ -134,6 +138,10 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
         {
             TranslateAethernetWindow = true,
         };
+        var teleportOnly = new Config
+        {
+            TranslateTeleportWindow = true,
+        };
 
         Assert.True(MapSurfaceStringArrayHandler.IsTranslationEnabled(
             MapSurfaceStringArrayHandler.AreaMapAddonName,
@@ -150,6 +158,15 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
         Assert.True(MapSurfaceStringArrayHandler.IsTranslationEnabled(
             MapSurfaceStringArrayHandler.TeleportTownAddonName,
             aethernetOnly));
+        Assert.False(MapSurfaceStringArrayHandler.IsTranslationEnabled(
+            MapSurfaceStringArrayHandler.TeleportAddonName,
+            aethernetOnly));
+        Assert.True(MapSurfaceStringArrayHandler.IsTranslationEnabled(
+            MapSurfaceStringArrayHandler.TeleportAddonName,
+            teleportOnly));
+        Assert.False(MapSurfaceStringArrayHandler.IsTranslationEnabled(
+            MapSurfaceStringArrayHandler.TeleportTownAddonName,
+            teleportOnly));
     }
 
     /// <summary>
@@ -175,6 +192,32 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
             displayMode,
             MapSurfaceStringArrayHandler.ResolveDisplayMode(
                 MapSurfaceStringArrayHandler.TeleportTownAddonName,
+                config));
+    }
+
+    /// <summary>
+    ///     Ensures the Teleport Window consumes its own configured mode for
+    ///     native, tooltip-only, and swap presentation.
+    /// </summary>
+    /// <param name="displayMode">The configured Teleport Window mode.</param>
+    [Theory]
+    [InlineData(JournalTranslationDisplayMode.NativeUiTranslation)]
+    [InlineData(JournalTranslationDisplayMode.TooltipTranslation)]
+    [InlineData(JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips)]
+    public void TeleportWindow_UsesEveryConfiguredPresentationMode(
+        JournalTranslationDisplayMode displayMode)
+    {
+        var config = new Config
+        {
+            AreaMapTranslationDisplayMode =
+                JournalTranslationDisplayMode.NativeUiTranslation,
+            TeleportWindowTranslationDisplayMode = displayMode,
+        };
+
+        Assert.Equal(
+            displayMode,
+            MapSurfaceStringArrayHandler.ResolveDisplayMode(
+                MapSurfaceStringArrayHandler.TeleportAddonName,
                 config));
     }
 

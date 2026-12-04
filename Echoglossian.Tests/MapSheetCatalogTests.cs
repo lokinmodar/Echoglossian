@@ -103,6 +103,36 @@ public sealed class MapSheetCatalogTests
     }
 
     /// <summary>
+    ///     Ensures a world-teleport destination resolves its stable Aetheryte
+    ///     row plus the related map and territory PlaceName identities.
+    /// </summary>
+    [Fact]
+    public void GetAetheryteIdentities_UsesStableSheetRelations()
+    {
+        var builder = new MapSheetCatalogBuilder();
+        builder.AddMap(100, 10, 1);
+        builder.AddTerritory(10, 100, 0, 2, 3);
+        builder.AddAetheryte(20, 100, 10, 4, 5);
+        foreach (var referenceId in Enumerable.Range(1, 5)
+                     .Select(static value => (uint)value))
+        {
+            builder.AddSource(
+                MapTextSourceKind.PlaceName,
+                referenceId,
+                $"Place {referenceId}",
+                null);
+        }
+
+        var catalog = builder.Build("en", "7.4");
+
+        Assert.Equal(
+            Enumerable.Range(1, 5).Select(static value => (uint)value),
+            catalog.GetAetheryteIdentities(20)
+                .Select(identity => identity.ReferenceId));
+        Assert.Empty(catalog.GetAetheryteIdentities(999));
+    }
+
+    /// <summary>
     ///     Ensures the third PlaceName string is canonical input only when the
     ///     original game client language is German.
     /// </summary>
@@ -135,6 +165,8 @@ public sealed class MapSheetCatalogTests
             new Config { TranslateAreaMap = true }));
         Assert.True(PluginEntry.ShouldPrefetchMapReferenceTexts(
             new Config { TranslateAethernetWindow = true }));
+        Assert.True(PluginEntry.ShouldPrefetchMapReferenceTexts(
+            new Config { TranslateTeleportWindow = true }));
         Assert.True(PluginEntry.ShouldPrefetchMapReferenceTexts(
             new Config { TranslateAreaToast = true }));
     }

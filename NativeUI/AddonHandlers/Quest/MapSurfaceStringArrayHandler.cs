@@ -8,12 +8,14 @@ using Echoglossian.NativeUI.AddonHandlers.Common;
 
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 
+using System.Globalization;
+
 namespace Echoglossian.NativeUI.AddonHandlers.Quest;
 
 /// <summary>
 ///     Applies committed sheet-first map translations to AreaMap, MiniMap,
-///     and TeleportTown without calling persistence or a translation provider
-///     from addon lifecycle callbacks.
+///     Teleport, and TeleportTown without calling persistence or a translation
+///     provider from addon lifecycle callbacks.
 /// </summary>
 internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
 {
@@ -25,6 +27,9 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
 
   /// <summary>The game's historically misspelled TeleportTown addon name.</summary>
   internal const string TeleportTownAddonName = "TelepotTown";
+
+  /// <summary>The world teleport destination-list addon runtime name.</summary>
+  internal const string TeleportAddonName = "Teleport";
 
   private static readonly TimeSpan StablePreDrawRescanInterval =
       TimeSpan.FromSeconds(2);
@@ -622,11 +627,19 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   internal static bool IsTranslationEnabled(string addonName, Config config)
   {
     ArgumentNullException.ThrowIfNull(config);
+    if (string.Equals(
+            addonName,
+            TeleportTownAddonName,
+            StringComparison.Ordinal))
+    {
+      return config.TranslateAethernetWindow;
+    }
+
     return string.Equals(
         addonName,
-        TeleportTownAddonName,
+        TeleportAddonName,
         StringComparison.Ordinal)
-        ? config.TranslateAethernetWindow
+        ? config.TranslateTeleportWindow
         : config.TranslateAreaMap;
   }
 
@@ -639,11 +652,19 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
       Config config)
   {
     ArgumentNullException.ThrowIfNull(config);
+    if (string.Equals(
+            addonName,
+            TeleportTownAddonName,
+            StringComparison.Ordinal))
+    {
+      return config.AethernetWindowTranslationDisplayMode;
+    }
+
     return string.Equals(
         addonName,
-        TeleportTownAddonName,
+        TeleportAddonName,
         StringComparison.Ordinal)
-        ? config.AethernetWindowTranslationDisplayMode
+        ? config.TeleportWindowTranslationDisplayMode
         : config.AreaMapTranslationDisplayMode;
   }
 
@@ -663,21 +684,43 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
     {
       $"{context.MapId}:{context.TerritoryId}",
     };
-    if (!string.Equals(
+    if (string.Equals(
             this.addonName,
             TeleportTownAddonName,
             StringComparison.Ordinal))
     {
-      return CreateIdentityScope(identities, signatureParts);
+      this.AddTeleportTownIdentityScope(
+          catalog,
+          identities,
+          signatureParts);
+    }
+    else if (string.Equals(
+                 this.addonName,
+                 TeleportAddonName,
+                 StringComparison.Ordinal))
+    {
+      this.AddTeleportIdentityScope(catalog, identities, signatureParts);
     }
 
+    return CreateIdentityScope(identities, signatureParts);
+  }
+
+  /// <summary>Adds stable Aethernet entry identities to one scope.</summary>
+  /// <param name="catalog">The immutable sheet relation catalog.</param>
+  /// <param name="identities">The destination identity set.</param>
+  /// <param name="signatureParts">The native context signature parts.</param>
+  private unsafe void AddTeleportTownIdentityScope(
+      MapSheetCatalog catalog,
+      ISet<MapTextIdentity> identities,
+      ICollection<string> signatureParts)
+  {
     try
     {
       var agent = AgentTelepotTown.Instance();
       var data = agent == null ? null : agent->Data;
       if (data == null)
       {
-        return CreateIdentityScope(identities, signatureParts);
+        return;
       }
 
       var entries = data->Entries;
@@ -701,8 +744,49 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
     {
       // Native teleport data can be unavailable during login or transitions.
     }
+  }
 
-    return CreateIdentityScope(identities, signatureParts);
+  /// <summary>Adds stable world-teleport destination identities to one scope.</summary>
+  /// <param name="catalog">The immutable sheet relation catalog.</param>
+  /// <param name="identities">The destination identity set.</param>
+  /// <param name="signatureParts">The native context signature parts.</param>
+  private unsafe void AddTeleportIdentityScope(
+      MapSheetCatalog catalog,
+      ISet<MapTextIdentity> identities,
+      ICollection<string> signatureParts)
+  {
+    try
+    {
+      var agent = AgentTeleport.Instance();
+      var aetheryteList = agent == null ? null : agent->AetheryteList;
+      if (agent == null || aetheryteList == null)
+      {
+        return;
+      }
+
+      var entryCount = Math.Min(
+          Math.Max(agent->AetheryteCount, 0),
+          aetheryteList->Count);
+      var aetheryteIds = new HashSet<uint>();
+      foreach (var entry in aetheryteList->AsSpan()[..entryCount])
+      {
+        if (entry.AetheryteId != 0)
+        {
+          aetheryteIds.Add(entry.AetheryteId);
+        }
+      }
+
+      signatureParts.Add($"aetherytes:{aetheryteIds.Count}");
+      foreach (var aetheryteId in aetheryteIds.Order())
+      {
+        identities.UnionWith(catalog.GetAetheryteIdentities(aetheryteId));
+        signatureParts.Add(aetheryteId.ToString(CultureInfo.InvariantCulture));
+      }
+    }
+    catch (InvalidOperationException)
+    {
+      // Native teleport data can be unavailable during login or transitions.
+    }
   }
 
   /// <summary>Adds one direct PlaceName sheet identity when present.</summary>

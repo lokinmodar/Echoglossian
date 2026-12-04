@@ -30,6 +30,7 @@ public sealed class RuntimeConfigurationRefreshContractTests
     [InlineData(nameof(Config.TranslateRecommendList))]
     [InlineData(nameof(Config.TranslateAreaMap))]
     [InlineData(nameof(Config.TranslateAethernetWindow))]
+    [InlineData(nameof(Config.TranslateTeleportWindow))]
     public void AddonHandlerRegistrationSignature_ChangesWhenQuestSurfaceToggleChanges(
         string fieldName)
     {

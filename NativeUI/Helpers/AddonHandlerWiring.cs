@@ -430,6 +430,15 @@ public partial class Echoglossian
                   questAddonDependencies)));
     }
 
+    if (this.configuration.TranslateTeleportWindow)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: MapSurfaceStringArrayHandler.TeleportAddonName,
+              Handler: new MapSurfaceStringArrayHandler(
+                  MapSurfaceStringArrayHandler.TeleportAddonName,
+                  questAddonDependencies)));
+    }
+
     if (this.configuration.TranslateToDoList)
     {
       this.registeredAddonHandlers.Add(

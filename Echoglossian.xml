@@ -2902,6 +2902,9 @@
         <member name="F:Echoglossian.Config.TranslateAethernetWindow">
             <summary>Translate the Aethernet Window.</summary>
         </member>
+        <member name="F:Echoglossian.Config.TranslateTeleportWindow">
+            <summary>Translate map-domain names in the Teleport Window.</summary>
+        </member>
         <member name="F:Echoglossian.Config.TranslateScenarioTree">
             <summary>Translate entries in the scenario tree (progress graph).</summary>
         </member>
@@ -2979,6 +2982,9 @@
         </member>
         <member name="F:Echoglossian.Config.AethernetWindowTranslationDisplayMode">
             <summary>Display mode for the Aethernet Window.</summary>
+        </member>
+        <member name="F:Echoglossian.Config.TeleportWindowTranslationDisplayMode">
+            <summary>Display mode for the Teleport Window.</summary>
         </member>
         <member name="F:Echoglossian.Config.TranslateTooltips">
             <summary>Translate UI tooltips.</summary>
@@ -22894,8 +22900,8 @@
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler">
             <summary>
                 Applies committed sheet-first map translations to AreaMap, MiniMap,
-                and TeleportTown without calling persistence or a translation provider
-                from addon lifecycle callbacks.
+                Teleport, and TeleportTown without calling persistence or a translation
+                provider from addon lifecycle callbacks.
             </summary>
         </member>
         <member name="F:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.AreaMapAddonName">
@@ -22906,6 +22912,9 @@
         </member>
         <member name="F:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.TeleportTownAddonName">
             <summary>The game's historically misspelled TeleportTown addon name.</summary>
+        </member>
+        <member name="F:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.TeleportAddonName">
+            <summary>The world teleport destination-list addon runtime name.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.#ctor(System.String,Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerDependencies)">
             <summary>
@@ -22990,6 +22999,18 @@
             <param name="catalog">The active immutable sheet catalog.</param>
             <param name="context">The base map and territory context.</param>
             <returns>The identities and their native-context signature.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.AddTeleportTownIdentityScope(Echoglossian.MapSheetCatalog,System.Collections.Generic.ISet{Echoglossian.MapTextIdentity},System.Collections.Generic.ICollection{System.String})">
+            <summary>Adds stable Aethernet entry identities to one scope.</summary>
+            <param name="catalog">The immutable sheet relation catalog.</param>
+            <param name="identities">The destination identity set.</param>
+            <param name="signatureParts">The native context signature parts.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.AddTeleportIdentityScope(Echoglossian.MapSheetCatalog,System.Collections.Generic.ISet{Echoglossian.MapTextIdentity},System.Collections.Generic.ICollection{System.String})">
+            <summary>Adds stable world-teleport destination identities to one scope.</summary>
+            <param name="catalog">The immutable sheet relation catalog.</param>
+            <param name="identities">The destination identity set.</param>
+            <param name="signatureParts">The native context signature parts.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.AddPlaceNameIdentity(System.Collections.Generic.ISet{Echoglossian.MapTextIdentity},System.UInt32)">
             <summary>Adds one direct PlaceName sheet identity when present.</summary>
@@ -36150,7 +36171,7 @@
                 from the active client-language sheets.
             </summary>
         </member>
-        <member name="M:Echoglossian.MapSheetCatalog.#ctor(System.String,System.String,System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.Collections.Generic.IReadOnlyList{Echoglossian.MapTextIdentity}},System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.Collections.Generic.IReadOnlyList{Echoglossian.MapTextIdentity}},System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.Collections.Generic.IReadOnlyList{System.UInt32}},System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.Collections.Generic.IReadOnlyList{System.UInt32}},System.Collections.Generic.IReadOnlySet{Echoglossian.MapTextIdentity},System.Collections.Generic.IReadOnlyDictionary{Echoglossian.MapTextIdentity,Echoglossian.MapTextCanonicalSource})">
+        <member name="M:Echoglossian.MapSheetCatalog.#ctor(System.String,System.String,System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.Collections.Generic.IReadOnlyList{Echoglossian.MapTextIdentity}},System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.Collections.Generic.IReadOnlyList{Echoglossian.MapTextIdentity}},System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.Collections.Generic.IReadOnlyList{Echoglossian.MapTextIdentity}},System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.Collections.Generic.IReadOnlyList{System.UInt32}},System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.Collections.Generic.IReadOnlyList{System.UInt32}},System.Collections.Generic.IReadOnlyDictionary{System.UInt32,System.ValueTuple{System.UInt32,System.UInt32}},System.Collections.Generic.IReadOnlySet{Echoglossian.MapTextIdentity},System.Collections.Generic.IReadOnlyDictionary{Echoglossian.MapTextIdentity,Echoglossian.MapTextCanonicalSource})">
             <summary>
                 Initializes one immutable catalog snapshot.
             </summary>
@@ -36176,6 +36197,14 @@
             <param name="mapId">The selected or current Map RowId.</param>
             <param name="territoryId">The current TerritoryType RowId, when applicable.</param>
             <returns>The stable typed identities for the requested context.</returns>
+        </member>
+        <member name="M:Echoglossian.MapSheetCatalog.GetAetheryteIdentities(System.UInt32)">
+            <summary>
+                Gets the canonical PlaceName identities owned by one teleport
+                destination and its map and territory context.
+            </summary>
+            <param name="aetheryteId">The stable Aetheryte RowId.</param>
+            <returns>The sorted PlaceName identities for the destination.</returns>
         </member>
         <member name="M:Echoglossian.MapSheetCatalog.TryGetSource(Echoglossian.MapTextIdentity,Echoglossian.MapTextCanonicalSource@)">
             <summary>
@@ -41157,6 +41186,11 @@
         <member name="P:Echoglossian.Properties.Resources.TranslateAreaToastToggleText">
             <summary>
                 Pesquisa uma cadeia de caracteres localizada semelhante a Translate in-game Area name Toast Messages.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.TranslateTeleportWindowToggle">
+            <summary>
+                Pesquisa uma cadeia de caracteres localizada semelhante a Teleport Window.
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.TransLateBattletalkToggle">
