@@ -42,6 +42,12 @@ public static class MapsTab
             null,
             ref config.TranslateAethernetWindow,
             ref config.AethernetWindowTranslationDisplayMode);
+        changed |= DrawMapSurfaceSection(
+            config,
+            Resources.TranslateTeleportWindowToggle,
+            null,
+            ref config.TranslateTeleportWindow,
+            ref config.TeleportWindowTranslationDisplayMode);
         changed |= OverlayTab.DrawAreaToastSettings(config);
 
         if (changed)

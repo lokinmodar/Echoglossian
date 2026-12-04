@@ -988,6 +988,9 @@
   <data name="TranslateAethernetWindowToggle" xml:space="preserve">
     <value>Aethernet Window</value>
   </data>
+  <data name="TranslateTeleportWindowToggle" xml:space="preserve">
+    <value>Teleport Window</value>
+  </data>
   <data name="TranslateScenarioTreeToggle" xml:space="preserve">
     <value>Translate ScenarioTree</value>
   </data>

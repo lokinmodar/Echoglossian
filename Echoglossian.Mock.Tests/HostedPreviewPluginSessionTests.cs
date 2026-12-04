@@ -147,6 +147,7 @@ public sealed class HostedPreviewPluginSessionTests
                 TranslateRecommendList = true,
                 TranslateAreaMap = true,
                 TranslateAethernetWindow = true,
+                TranslateTeleportWindow = true,
             });
 
         await using var session = await HostedPreviewPluginSessionFactory.StartAsync(
@@ -170,6 +171,9 @@ public sealed class HostedPreviewPluginSessionTests
             entry.Handler is MapSurfaceStringArrayHandler);
         registeredHandlers.Should().Contain(entry =>
             entry.AddonName == "TelepotTown" &&
+            entry.Handler is MapSurfaceStringArrayHandler);
+        registeredHandlers.Should().Contain(entry =>
+            entry.AddonName == "Teleport" &&
             entry.Handler is MapSurfaceStringArrayHandler);
     }
 
@@ -198,6 +202,34 @@ public sealed class HostedPreviewPluginSessionTests
             entry.Handler is MapSurfaceStringArrayHandler);
         registeredHandlers.Should().NotContain(entry =>
             entry.AddonName == "AreaMap" || entry.AddonName == "_NaviMap");
+    }
+
+    /// <summary>
+    /// Verifies that the Teleport Window can be enabled without AreaMap,
+    /// MiniMap, or Aethernet Window registration.
+    /// </summary>
+    /// <returns>A task that completes after hosted startup wires the addon handler.</returns>
+    [Fact]
+    public async Task StartAsync_registers_teleport_window_independently()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create(
+            config: new global::Echoglossian.Config
+            {
+                Translate = true,
+                TranslateTeleportWindow = true,
+            });
+
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(
+            fixture.Options);
+
+        var registeredHandlers = GetRegisteredAddonHandlers(session.Plugin);
+        registeredHandlers.Should().Contain(entry =>
+            entry.AddonName == "Teleport" &&
+            entry.Handler is MapSurfaceStringArrayHandler);
+        registeredHandlers.Should().NotContain(entry =>
+            entry.AddonName == "AreaMap" ||
+            entry.AddonName == "_NaviMap" ||
+            entry.AddonName == "TelepotTown");
     }
 
     /// <summary>

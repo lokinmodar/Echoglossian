@@ -1156,6 +1156,9 @@ public class Config : IPluginConfiguration
   /// <summary>Translate the Aethernet Window.</summary>
   [DefaultValue(false)] public bool TranslateAethernetWindow = false;
 
+  /// <summary>Translate map-domain names in the Teleport Window.</summary>
+  [DefaultValue(false)] public bool TranslateTeleportWindow = false;
+
   /// <summary>Translate entries in the scenario tree (progress graph).</summary>
   [DefaultValue(false)] public bool TranslateScenarioTree = false;
 
@@ -1244,6 +1247,11 @@ public class Config : IPluginConfiguration
   /// <summary>Display mode for the Aethernet Window.</summary>
   [DefaultValue(JournalTranslationDisplayMode.NativeUiTranslation)]
   public JournalTranslationDisplayMode AethernetWindowTranslationDisplayMode =
+      JournalTranslationDisplayMode.NativeUiTranslation;
+
+  /// <summary>Display mode for the Teleport Window.</summary>
+  [DefaultValue(JournalTranslationDisplayMode.NativeUiTranslation)]
+  public JournalTranslationDisplayMode TeleportWindowTranslationDisplayMode =
       JournalTranslationDisplayMode.NativeUiTranslation;
 
   /// <summary>Translate UI tooltips.</summary>

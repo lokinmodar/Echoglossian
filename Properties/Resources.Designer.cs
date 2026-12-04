@@ -4113,6 +4113,17 @@ namespace Echoglossian.Properties
                 return ResourceManager.GetString("TranslateAreaToastToggleText", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Teleport Window.
+        /// </summary>
+        public static string TranslateTeleportWindowToggle
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslateTeleportWindowToggle", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///     Pesquisa uma cadeia de caracteres localizada semelhante a Translate battle talk.
