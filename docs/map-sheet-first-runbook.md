@@ -7,10 +7,10 @@ Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 
 
 ## Purpose
 
-Use this runbook to diagnose `AreaMap`, MiniMap, `_NaviMap`, and TeleportTown
-translation behavior after the sheet-first migration. It preserves the
-expected ownership boundaries, evidence sources, database checks, and
-user-test gate.
+Use this runbook to diagnose `AreaMap`, MiniMap, `_NaviMap`, the full Teleport
+Window, and TeleportTown translation behavior after the sheet-first migration.
+It preserves the expected ownership boundaries, evidence sources, database
+checks, and user-test gate.
 
 Read the [map sheet-first architecture](map-sheet-first-flow.md) before changing
 the entity, cache, prefetch runtime, or native presentation handler.
@@ -24,6 +24,10 @@ the entity, cache, prefetch runtime, or native presentation handler.
 - Opening a different full map does not change the MiniMap context.
 - TeleportTown uses the destination identities in `AgentTelepotTown`, including
   destinations outside the player's current map.
+- The full Teleport Window uses `AgentTeleport.AetheryteList` and resolves each
+  stable Aetheryte RowId through the map catalog.
+- Teleport fees, gil totals, ticket counts, estate labels, and fixed `Addon`
+  sheet UI labels remain game-owned when they do not match a PlaceName.
 - MiniMap weather resolves from `WeatherRate` and `Weather` for the current
   territory.
 - A completed translation appears after its `maptexts` row commits and the
@@ -41,8 +45,9 @@ Inspect evidence in this order:
 1. Read `<PluginConfigDirectory>\Echoglossian.log`.
 2. Query `<PluginConfigDirectory>\Echoglossian.db`.
 3. Use the map sheet audit for source coverage.
-4. Use `/egloaddonprobe AreaMap`, `/egloaddonprobe _NaviMap`, or
-   `/egloaddonprobe TelepotTown` only when native discovery remains unclear.
+4. Use `/egloaddonprobe AreaMap`, `/egloaddonprobe _NaviMap`,
+   `/egloaddonprobe Teleport`, or `/egloaddonprobe TelepotTown` only when
+   native discovery remains unclear.
 5. Read `dalamud.log` only for cross-plugin, launcher, or native crash context.
 
 Do not add permanent per-frame logs. Any temporary map diagnostic must use
@@ -64,6 +69,7 @@ The following origins indicate an architectural regression after migration:
 AreaMap provider call
 _NaviMap provider call
 TelepotTown provider call
+Teleport provider call
 MapSurface translation queued from addon lifecycle
 ```
 
@@ -202,6 +208,8 @@ delete or rewrite user rows as part of diagnosis without explicit approval.
 | Provider calls repeat while panning | Viewport or node content entered the canonical identity | Compare `SourceContentHash` and provider origin across the same `SourceKind + RowId` |
 | Full-map labels apply only sometimes | Wrong selected-map context or cache revision is not triggering reapply | Log `SelectedMapId`, catalog identity count, and map-cache revision once per change |
 | MiniMap follows a browsed remote map | MiniMap used `SelectedMapId` | Confirm it uses `CurrentMapId` or `ClientState.MapId` |
+| Teleport translates only the current territory | Consumer ignored `AgentTeleport.AetheryteList` | Check the stable Aetheryte RowIds and catalog joins in the identity scope |
+| Teleport mutates fees or fixed labels | Non-PlaceName text escaped the canonical lookup | Confirm only complete `MapText` pairs are applied and numeric or `Addon` sheet text has no match |
 | TeleportTown translates only current-map destinations | Consumer ignored cross-map `AgentTelepotTownData.Entries` | Check entry map, territory, and PlaceName identities in the lookup scope |
 | TeleportTown never registers | The user-facing name was used instead of the runtime typo | Confirm the registered addon name is `TelepotTown` |
 | Weather never translates | `WeatherRate` references were not collected | Check the current `TerritoryType.WeatherRate` and cached `Weather` IDs |
@@ -215,7 +223,7 @@ delete or rewrite user rows as part of diagnosis without explicit approval.
 When limited diagnostics are necessary, capture one record only when the
 identity or cache revision changes. Include:
 
-- consumer: `AreaMap`, `_NaviMap`, or `TelepotTown`
+- consumer: `AreaMap`, `_NaviMap`, `Teleport`, or `TelepotTown`
 - selected map ID
 - current map ID
 - client-state map ID
@@ -252,6 +260,9 @@ Required focused coverage:
 - generation cancellation blocks stale publication
 - `AreaMap` selects `SelectedMapId`
 - MiniMap selects `CurrentMapId` or `ClientState.MapId`
+- Teleport scopes lookup from `AgentTeleport.AetheryteList`
+- Teleport startup wiring uses the exact `Teleport` runtime name
+- Teleport leaves fees and non-PlaceName labels unchanged
 - TeleportTown scopes lookup from `AgentTelepotTownData.Entries`
 - TeleportTown startup wiring uses the exact `TelepotTown` runtime name
 - ambiguous text remains untouched
@@ -270,12 +281,15 @@ Use the exact Debug DLL reported for the tested commit.
 6. Check region, zone, subarea, aetheryte, marker, and service labels.
 7. Check MiniMap labels while a remote full map is open.
 8. Check at least two MiniMap weather states.
-9. Open TeleportTown at a city Aetheryte and check destination labels.
-10. Check a town Aethernet whose destinations span more than one map.
-11. Reload the plugin while translated map text is visible.
-12. Confirm that provider-call counts do not increase from map interaction.
-13. Confirm that no new `stringarraydatas` rows are created by map interaction.
-14. Confirm that `maptexts` growth corresponds only to bounded sheet prefetch.
+9. Open the full Teleport Window and check area, Aetheryte, and region labels.
+10. Change Teleport tabs, favorites, and scroll position, then confirm fees,
+    balances, ticket counts, and fixed labels remain unchanged.
+11. Open TeleportTown at a city Aetheryte and check destination labels.
+12. Check a town Aethernet whose destinations span more than one map.
+13. Reload the plugin while translated map text is visible.
+14. Confirm that provider-call counts do not increase from map interaction.
+15. Confirm that no new `stringarraydatas` rows are created by map interaction.
+16. Confirm that `maptexts` growth corresponds only to bounded sheet prefetch.
 
 Stop at this gate. Do not merge, tag, release, or update
 `DalamudPluginsD17` without explicit authorization.
@@ -292,6 +306,8 @@ Before changing this flow, answer each question in the pull request:
 - Which generation and shutdown token owns the operation?
 - Does `AreaMap` still use the selected map?
 - Does MiniMap still use the current map?
+- Does Teleport use stable Aetheryte RowIds and leave non-PlaceName values
+  untouched?
 - Does TeleportTown use the native Aethernet entry identities across maps?
 - What happens when a visible value is missing or ambiguous?
 - Which automated and in-game checks prove the change?

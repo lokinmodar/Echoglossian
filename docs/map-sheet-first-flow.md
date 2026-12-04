@@ -8,10 +8,10 @@ Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 
 ## Goal
 
 Make game sheets the canonical source for map text. `AreaMap`, `_NaviMap`, the
-game's internally named `TelepotTown` addon, and the `_AreaText` Area Toast must
-be cache-only presentation consumers. No map consumer callback may call a
-translation provider, query the database, or persist text captured from the
-visible UI.
+world destination-list `Teleport` addon, the game's internally named
+`TelepotTown` addon, and the `_AreaText` Area Toast must be cache-only
+presentation consumers. No map consumer callback may call a translation
+provider, query the database, or persist text captured from the visible UI.
 
 The native `Tooltip` opened by a quest marker belongs to the same runtime
 experience but not to the `MapText` domain. Its geographic context remains
@@ -26,8 +26,8 @@ create new canonical rows or translation requests.
 
 - The canonical original text always comes from the active client-language
   game sheets.
-- `AreaMap`, `_NaviMap`, `TelepotTown`, and `_AreaText` consume the same persisted entity
-  and cache.
+- `AreaMap`, `_NaviMap`, `Teleport`, `TelepotTown`, and `_AreaText` consume the
+  same persisted entity and cache for geographic text.
 - Native quest-marker Tooltips consume `QuestPlate.TranslatedQuestName`; quest
   titles are never copied into `MapText` or translated through `TooltipText`.
 - The database remains the source of truth for completed translations.
@@ -78,8 +78,10 @@ database confirms the commit.
 [Edit the Mermaid runtime source](diagrams/map-runtime-apply-sequence.mmd).
 
 This sequence is the callback contract. `AreaMap` resolves the browsed map.
-MiniMap resolves the current territory map. `TelepotTown` resolves the stable
-Aetheryte, map, territory, and PlaceName identities in `AgentTelepotTown`.
+MiniMap resolves the current territory map. `Teleport` resolves stable
+Aetheryte RowIds from `AgentTeleport.AetheryteList`. `TelepotTown` resolves the
+stable Aetheryte, map, territory, and PlaceName identities in
+`AgentTelepotTown`.
 `_AreaText` resolves the player's current map and territory, then treats its
 visible node text as presentation input only. A native quest-marker `Tooltip`
 separates its visual level prefix, confirms the title against the active
@@ -106,6 +108,7 @@ the source hash or persistent key.
 | Cache publication | `ReferenceTextCacheRegistry.MapTexts` | Publish detached rows after commit | Publish speculative or uncommitted translations |
 | Full-map context | `AreaMap` consumer | Resolve `AgentMap.SelectedMapId` | Assume the current territory is the browsed map |
 | MiniMap context | `_NaviMap` consumer | Resolve `CurrentMapId` or `ClientState.MapId` | Follow `SelectedMapId` from the full map |
+| Teleport Window context | `Teleport` consumer | Resolve `AgentTeleport.AetheryteList` to stable `Aetheryte` RowIds and related PlaceName identities | Treat visible destination or area text as canonical identity |
 | TeleportTown context | `TelepotTown` consumer | Resolve `AgentTelepotTownData.Entries` plus current-map fallback | Limit a cross-map Aethernet list to only the current map |
 | Area Toast context | `_AreaText` consumer | Resolve current map and territory and match one unambiguous cached `PlaceName` | Persist or translate the visible toast text |
 | Quest marker Tooltip | `TooltipHandler` plus `QuestLuminaResolver` | Preserve the level prefix and apply committed `QuestPlate.TranslatedQuestName` | Store quest titles in `MapText` or fall through to generic `TooltipText` translation |
@@ -117,13 +120,15 @@ For diagnosis, database checks, and the in-game gate, use the
 
 ## Configuration ownership
 
-The top-level `Maps` configuration tab is the canonical owner for every
-MapText-backed consumer:
+The `Maps` category inside `Whats, Whens and Hows` is the canonical owner for
+every MapText-backed consumer:
 
 - `TranslateAreaMap` controls both `AreaMap` and `_NaviMap` and exposes their
   shared display mode.
 - `TranslateAethernetWindow` controls `TelepotTown` and exposes its independent
   display mode under the user-facing name `Aethernet Window`.
+- `TranslateTeleportWindow` controls `Teleport` and exposes its independent
+  display mode under the user-facing name `Teleport Window`.
 - `TranslateAreaToast` controls `_AreaText`, including its display mode and
   overlay styling. The existing `TranslateToast` master toggle remains a
   required parent gate.
@@ -227,8 +232,8 @@ in every database, cache, coordinator, and in-flight identity.
 `MapText` is one row per translatable sheet value, not one row per viewport and
 not one duplicated payload per `Map.RowId`. The map-to-text relationship is
 rebuilt from the installed game sheets and held in a read-only catalog. This
-keeps the database normalized and allows `AreaMap`, `_NaviMap`, `TelepotTown`,
-and `_AreaText` to reuse the same committed translation.
+keeps the database normalized and allows `AreaMap`, `_NaviMap`, `Teleport`,
+`TelepotTown`, and `_AreaText` to reuse the same committed translation.
 
 For `PlaceName`, the generic secondary description fields carry the canonical
 `NameNoArticle` source and translation when it differs from `Name`. For
@@ -288,6 +293,7 @@ It contains:
 - `Map.RowId` to `TerritoryType.RowId`
 - `Map.RowId` to related `MapTextIdentity` values
 - `TerritoryType.RowId` to related `MapTextIdentity` values
+- `Aetheryte.RowId` to its direct, map, and territory PlaceName identities
 - marker `DataType` and `DataKey` resolution rules
 - canonical normalized text to one or more typed identities
 
@@ -320,6 +326,25 @@ Use `AgentMap.CurrentMapId` or `ClientState.MapId`. MiniMap must not follow
 Both consumers resolve the same `MapTextIdentity` values and read the same
 cache. They differ only in context selection, native value discovery, and
 presentation ownership.
+
+### `Teleport` Window
+
+The full world destination list is the runtime addon `Teleport`, separate from
+the town Aethernet addon `TelepotTown`. The consumer reads the stable
+`AetheryteId` values from `AgentTeleport.AetheryteList`. `MapSheetCatalog`
+joins each ID to its `Aetheryte`, `Map`, `TerritoryType`, and `PlaceName`
+relations before live text is considered.
+
+The visible destination and area columns are presentation input only. Fee
+values, gil totals, ticket counts, and empty-state or column labels never enter
+the canonical identity. Probe evidence identifies the fixed labels `Area`,
+`Aetheryte`, `Fee`, and `There are no aetherytes to display.` as `Addon` sheet
+rows 8510, 8511, 8512, and 8507. Those rows are outside `MapText` and remain
+game-owned until a dedicated sheet-backed `Addon` text flow owns them.
+
+Estate destinations can expose a geographic PlaceName plus a dynamic estate
+label. The geographic value can resolve through `MapText`; the dynamic estate
+label remains unchanged when no canonical PlaceName identity matches it.
 
 ### Native `Tooltip` from quest markers
 
@@ -411,20 +436,24 @@ Reference: <https://github.com/harbingerftw/Mappy>
 3. Add bounded prefetch and post-commit publication using the shared runtime.
 4. Convert `AreaMap` to cache-only `MapText` application.
 5. Convert `_NaviMap` to the same cache-only application.
-6. Convert `TelepotTown` to the same cache-only application using stable agent
+6. Convert `Teleport` to the same cache-only application using stable
+   `AgentTeleport.AetheryteList` identities.
+7. Convert `TelepotTown` to the same cache-only application using stable agent
    entry identities.
-7. Convert `_AreaText` to the same cache-only application using current map and
+8. Convert `_AreaText` to the same cache-only application using current map and
    territory identities while preserving its native, overlay, and swap modes.
-8. Route native quest-marker `Tooltip` titles through the cache-first
+9. Route native quest-marker `Tooltip` titles through the cache-first
    `QuestPlate` reader without changing geographic `MapText` ownership.
-9. Disable live map translation and persistence through `StringArrayDatas`.
-10. Validate migration compatibility, build, unit tests, Mock/DalaMock startup,
+10. Disable live map translation and persistence through `StringArrayDatas`.
+11. Validate migration compatibility, build, unit tests, Mock/DalaMock startup,
    the synchronous database audit, and repeated in-game map transitions.
 
 The in-game gate must verify repeated open and close cycles, selected-map
 changes, panning, zooming, adjacent-area transitions, aetheryte labels, marker
 subtext, region and subarea labels, MiniMap weather, and TeleportTown destination
-lists across multi-map Aethernet networks. Quest-marker Tooltips must preserve
-their level prefix, use the matching `QuestPlate` title, remain compact for a
-single line, and never create generic Tooltip translations. Provider logs must
-show no calls originating from any map addon callback.
+lists across multi-map Aethernet networks. The full Teleport Window must apply
+area, destination, and region PlaceNames while leaving fees, balances, tickets,
+and `Addon` sheet labels unchanged. Quest-marker Tooltips must preserve their
+level prefix, use the matching `QuestPlate` title, remain compact for a single
+line, and never create generic Tooltip translations. Provider logs must show no
+calls originating from any map addon callback.

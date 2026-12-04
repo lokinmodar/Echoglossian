@@ -49,15 +49,11 @@ These surfaces persist translated structured payloads through the canonical
 - `Hud`
 - `Hud2`
 - `OperationGuide`
-- `AreaMap`
-- `_NaviMap`
 
 ### Runtime owners
 
 - `NativeUI/AddonHandlers/Common/DbFirstGameWindowAddonHandler.cs`
   for `Character*`, `Hud*`, and `OperationGuide`
-- `NativeUI/AddonHandlers/Quest/MapSurfaceStringArrayHandler.cs`
-  for `AreaMap` and `_NaviMap`
 
 ### Persistence backend
 
@@ -90,7 +86,34 @@ For the `Character*` surfaces specifically, original recovery can still be
 contaminated by already-visible translated payloads. Until that is made
 stricter, these windows may still persist non-canonical originals.
 
-## 2. Active `GameWindow`-family runtimes
+## 2. Active `MapText` cache-only runtimes
+
+`AreaMap`, `_NaviMap`, `Teleport`, and `TelepotTown` may expose presentation
+through native string arrays or text nodes, but they do not persist those live
+payloads in `stringarraydatas`.
+
+### Active surfaces
+
+- `AreaMap`
+- `_NaviMap`
+- `Teleport`
+- `TelepotTown`
+
+### Runtime owner
+
+- `NativeUI/AddonHandlers/Quest/MapSurfaceStringArrayHandler.cs`
+
+### Persistence backend
+
+- canonical sheet-backed `maptexts`
+- immutable `MapSheetCatalog`
+- committed `ReferenceTextCacheRegistry.MapTexts`
+
+The callbacks use live strings only as presentation targets. Full Teleport
+scope comes from stable `AgentTeleport.AetheryteList` IDs. No map callback may
+query the database, call a translation provider, or persist visible UI text.
+
+## 3. Active `GameWindow`-family runtimes
 
 These surfaces use the shared DB-first GameWindow base but do not belong to the
 canonical `StringArrayDatas` ownership path.
@@ -118,7 +141,7 @@ string-array schemas.
 `MainCommandText` remains a sheet-backed canonical lookup source. It is not the
 authoritative live runtime owner for these windows.
 
-## 3. Active quest-backed runtimes
+## 4. Active quest-backed runtimes
 
 These surfaces do not belong to the generic `StringArrayData` migration wave.
 They are listed here because they are active text runtimes with their own
@@ -147,7 +170,7 @@ DB-first ownership.
   otherwise.
 - `_ToDoList` remains separate from the dedicated `ToDo` addon runtime.
 
-## 4. Active dedicated-table runtimes
+## 5. Active dedicated-table runtimes
 
 These surfaces use specialized handlers and specialized tables or entity
 shapes.
@@ -169,7 +192,7 @@ Examples:
 
 These are not part of the canonical `StringArrayData` migration map.
 
-## 5. Current answer to "Does it react automatically?"
+## 6. Current answer to "Does it react automatically?"
 
 ### For migrated structured string-array surfaces
 
@@ -193,7 +216,7 @@ react to all mutations in one place.
 That global-hook idea was researched, but it is not the current production
 approach.
 
-## 6. Presentation rule for migrated string-array surfaces
+## 7. Presentation rule for migrated string-array surfaces
 
 For migrated `StringArrayData` surfaces, non-native presentation should prefer
 plugin hover tooltips per translated text:
@@ -207,7 +230,7 @@ plugin hover tooltips per translated text:
 This rule should continue to guide future migrations so we do not reintroduce
 direct array-write contention just to support overlay-like presentation.
 
-## 7. #139 source contract
+## 8. #139 source contract
 
 Canonical structured rows carry the captured source persistence identity.
 Structured helpers receive `SourceClientLanguage`; translation selects the
