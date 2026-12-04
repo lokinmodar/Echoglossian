@@ -210,6 +210,7 @@ delete or rewrite user rows as part of diagnosis without explicit approval.
 | MiniMap follows a browsed remote map | MiniMap used `SelectedMapId` | Confirm it uses `CurrentMapId` or `ClientState.MapId` |
 | Teleport translates only the current territory | Consumer ignored `AgentTeleport.AetheryteList` | Check the stable Aetheryte RowIds and catalog joins in the identity scope |
 | Teleport mutates fees or fixed labels | Non-PlaceName text escaped the canonical lookup | Confirm only complete `MapText` pairs are applied and numeric or `Addon` sheet text has no match |
+| FPS collapses while Teleport is open | A refresh callback entered global string-array or full node-tree scanning | Confirm `PreSetup` and `PreRefresh` use the local AtkValue fast path and steady-state `PreDraw` returns without a pending payload or cache change |
 | TeleportTown translates only current-map destinations | Consumer ignored cross-map `AgentTelepotTownData.Entries` | Check entry map, territory, and PlaceName identities in the lookup scope |
 | TeleportTown never registers | The user-facing name was used instead of the runtime typo | Confirm the registered addon name is `TelepotTown` |
 | Weather never translates | `WeatherRate` references were not collected | Check the current `TerritoryType.WeatherRate` and cached `Weather` IDs |
@@ -263,6 +264,7 @@ Required focused coverage:
 - Teleport scopes lookup from `AgentTeleport.AetheryteList`
 - Teleport startup wiring uses the exact `Teleport` runtime name
 - Teleport leaves fees and non-PlaceName labels unchanged
+- Teleport uses setup and refresh `AtkValues` without a steady-state node scan
 - TeleportTown scopes lookup from `AgentTelepotTownData.Entries`
 - TeleportTown startup wiring uses the exact `TelepotTown` runtime name
 - ambiguous text remains untouched
@@ -284,12 +286,15 @@ Use the exact Debug DLL reported for the tested commit.
 9. Open the full Teleport Window and check area, Aetheryte, and region labels.
 10. Change Teleport tabs, favorites, and scroll position, then confirm fees,
     balances, ticket counts, and fixed labels remain unchanged.
-11. Open TeleportTown at a city Aetheryte and check destination labels.
-12. Check a town Aethernet whose destinations span more than one map.
-13. Reload the plugin while translated map text is visible.
-14. Confirm that provider-call counts do not increase from map interaction.
-15. Confirm that no new `stringarraydatas` rows are created by map interaction.
-16. Confirm that `maptexts` growth corresponds only to bounded sheet prefetch.
+11. Compare FPS before opening Teleport, while it is idle, while scrolling, and
+    while changing tabs. Steady-state FPS must remain near the closed-window
+    baseline.
+12. Open TeleportTown at a city Aetheryte and check destination labels.
+13. Check a town Aethernet whose destinations span more than one map.
+14. Reload the plugin while translated map text is visible.
+15. Confirm that provider-call counts do not increase from map interaction.
+16. Confirm that no new `stringarraydatas` rows are created by map interaction.
+17. Confirm that `maptexts` growth corresponds only to bounded sheet prefetch.
 
 Stop at this gate. Do not merge, tag, release, or update
 `DalamudPluginsD17` without explicit authorization.

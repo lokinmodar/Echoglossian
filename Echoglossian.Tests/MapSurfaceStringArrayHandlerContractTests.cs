@@ -247,9 +247,40 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
 
         Assert.Contains("MapSurfaceArrayMutation", source);
         Assert.Contains("MapSurfaceTextNodeMutation", source);
+        Assert.Contains("MapSurfaceAtkValueMutation", source);
         Assert.Contains("NativeMutationOwnership.TryRestore", source);
         Assert.Contains("mutation.AppliedText", source);
         Assert.Contains("mutation.OriginalText", source);
+    }
+
+    /// <summary>
+    ///     Ensures the dense Teleport window applies sheet-backed names through
+    ///     its lifecycle AtkValues and does not enter the global string-array
+    ///     and native-node scan on every refresh or steady-state frame.
+    /// </summary>
+    [Fact]
+    public void TeleportWindow_UsesAtkValueFastPathWithoutPerFrameTreeScan()
+    {
+        var source = ReadMapSurfaceHandlerSource();
+        var eventStart = source.IndexOf(
+            "private unsafe void OnMapSurfaceEvent",
+            StringComparison.Ordinal);
+        var fastPath = source.IndexOf(
+            "this.ProcessTeleportAtkValueEvent(args);",
+            eventStart,
+            StringComparison.Ordinal);
+        var genericScan = source.IndexOf(
+            "this.ProcessMapSurface();",
+            eventStart,
+            StringComparison.Ordinal);
+
+        Assert.True(fastPath >= 0 && fastPath < genericScan);
+        Assert.Contains("AddonEvent.PreSetup", source);
+        Assert.Contains("AddonSetupArgs setupArgs", source);
+        Assert.Contains("AddonRefreshArgs refreshArgs", source);
+        Assert.Contains("value.SetManagedString(appliedText)", source);
+        Assert.Contains("if (!this.IsTeleportWindow)", source);
+        Assert.Contains("if (!this.teleportPreDrawScanPending)", source);
     }
 
     /// <summary>
