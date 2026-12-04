@@ -10,6 +10,8 @@ using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 
 using System.Globalization;
 
+using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType;
+
 namespace Echoglossian.NativeUI.AddonHandlers.Quest;
 
 /// <summary>
@@ -47,6 +49,12 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   private readonly Dictionary<nint, MapSurfaceTextNodeMutation>
       textNodeMutations = [];
 
+  private readonly Dictionary<int, MapSurfaceAtkValueMutation>
+      teleportAtkValueMutations = [];
+
+  private readonly Dictionary<string, HashSet<string>>
+      teleportOriginalsByAppliedText = new(StringComparer.Ordinal);
+
   private MapTextPresentationLookup? presentationLookup;
 
   private string? presentationLookupSignature;
@@ -56,6 +64,22 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   private DateTime lastStablePreDrawProcessUtc = DateTime.MinValue;
 
   private DateTime preDrawRefreshUntilUtc = DateTime.MinValue;
+
+  private long observedTeleportMapCacheRevision = -1;
+
+  private bool teleportPreDrawScanPending;
+
+  private string? lastTeleportAtkValuePayloadSignature;
+
+  private MapSurfaceIdentityScope? cachedTeleportIdentityScope;
+
+  private MapSheetCatalog? cachedTeleportIdentityCatalog;
+
+  private nint cachedTeleportAetheryteListAddress;
+
+  private int cachedTeleportAetheryteCount = -1;
+
+  private MapSurfaceContext cachedTeleportMapContext;
 
   /// <summary>
   ///     Initializes a new instance of the
@@ -72,6 +96,11 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
 
     this.addonName = addonName;
     this.hoverPrefix = $"MapSurface-{addonName}-";
+    if (this.IsTeleportWindow)
+    {
+      this.RegisterHandler(AddonEvent.PreSetup, this.OnMapSurfaceEvent);
+    }
+
     this.RegisterHandler(AddonEvent.PreRefresh, this.OnMapSurfaceEvent);
     this.RegisterHandler(
         AddonEvent.PreRequestedUpdate,
@@ -122,6 +151,12 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
           this.Config.RemoveDiacriticsWhenUsingReplacementQuest,
           this.Config.OverlayOnlyLanguage);
 
+  private bool IsTeleportWindow =>
+      string.Equals(
+          this.addonName,
+          TeleportAddonName,
+          StringComparison.Ordinal);
+
   private int EffectiveTranslationEngineId =>
       this.TranslationService.GetEffectiveTranslationEngineId(
           TranslationSurfaceGroup.Default);
@@ -136,6 +171,16 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
       return;
     }
 
+    if (this.IsTeleportWindow)
+    {
+      if (type is AddonEvent.PreSetup or AddonEvent.PreRefresh)
+      {
+        this.ProcessTeleportAtkValueEvent(args);
+      }
+
+      return;
+    }
+
     this.ProcessMapSurface();
     this.ArmPreDrawRefreshWindow();
   }
@@ -145,10 +190,18 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   /// <param name="args">The addon lifecycle arguments.</param>
   private unsafe void OnMapSurfacePreDrawEvent(AddonEvent type, AddonArgs args)
   {
-    if (this.IsOwnAddonEvent(args))
+    if (!this.IsOwnAddonEvent(args))
     {
-      this.ProcessMapSurface(isPreDraw: true);
+      return;
     }
+
+    if (this.IsTeleportWindow)
+    {
+      this.ProcessTeleportPreDraw();
+      return;
+    }
+
+    this.ProcessMapSurface(isPreDraw: true);
   }
 
   /// <summary>Clears exact plugin-owned state when the addon closes.</summary>
@@ -162,9 +215,211 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
     }
   }
 
+  /// <summary>
+  ///     Applies committed map translations directly to the Teleport lifecycle
+  ///     payload instead of traversing the complete addon tree on every native
+  ///     refresh.
+  /// </summary>
+  /// <param name="args">The setup or refresh lifecycle arguments.</param>
+  private unsafe void ProcessTeleportAtkValueEvent(AddonArgs args)
+  {
+    if (!this.TranslationEnabled ||
+        this.DisableTranslationAccordingToState() ||
+        !TryGetTeleportAtkValuePayload(
+            args,
+            out var atkValues,
+            out var atkValueCount) ||
+        !this.TryResolveCurrentPresentationLookup(
+            out var lookup,
+            out var cacheRevision))
+    {
+      return;
+    }
+
+    this.observedTeleportMapCacheRevision = cacheRevision;
+    var payloadHash = default(HashCode);
+    payloadHash.Add(atkValueCount);
+    var matchedValueCount = 0;
+    for (var index = 0U; index < atkValueCount; index++)
+    {
+      ref var value = ref atkValues[index];
+      if (value.Type is not
+          (ValueType.String or ValueType.ConstString or ValueType.ManagedString))
+      {
+        continue;
+      }
+
+      var currentText = ReadAtkValueText(in value);
+      if (!lookup.TryResolve(currentText, out var pair))
+      {
+        continue;
+      }
+
+      matchedValueCount++;
+      payloadHash.Add(index);
+      payloadHash.Add(pair.OriginalText, StringComparer.Ordinal);
+      if (!this.WritesNativeTranslation)
+      {
+        continue;
+      }
+
+      var translatedText = this.ResolveNativeVisibleMapText(
+          pair.TranslatedText);
+      var appliedText = FormatStringArrayTranslation(
+          currentText,
+          translatedText);
+      if (!string.Equals(
+              MapTextPresentationLookup.NormalizeComparableText(currentText),
+              MapTextPresentationLookup.NormalizeComparableText(
+                  pair.OriginalText),
+              StringComparison.Ordinal) ||
+          string.Equals(currentText, appliedText, StringComparison.Ordinal))
+      {
+        continue;
+      }
+
+      value.SetManagedString(appliedText);
+      var mutation = new MapSurfaceAtkValueMutation(
+          (int)index,
+          currentText,
+          appliedText,
+          pair);
+      this.teleportAtkValueMutations[(int)index] = mutation;
+      if (!this.teleportOriginalsByAppliedText.TryGetValue(
+              appliedText,
+              out var originals))
+      {
+        originals = new HashSet<string>(StringComparer.Ordinal);
+        this.teleportOriginalsByAppliedText[appliedText] = originals;
+      }
+
+      originals.Add(currentText);
+    }
+
+    var payloadSignature = string.Create(
+        CultureInfo.InvariantCulture,
+        $"{atkValueCount}:{matchedValueCount}:{payloadHash.ToHashCode()}");
+    if (this.UsesHoverTooltips &&
+        !string.Equals(
+            this.lastTeleportAtkValuePayloadSignature,
+            payloadSignature,
+            StringComparison.Ordinal))
+    {
+      this.teleportPreDrawScanPending = true;
+    }
+
+    this.lastTeleportAtkValuePayloadSignature = payloadSignature;
+  }
+
+  /// <summary>
+  ///     Performs a Teleport node scan only after a real payload or committed
+  ///     map-cache change. Native-only steady-state frames do no tree work.
+  /// </summary>
+  private unsafe void ProcessTeleportPreDraw()
+  {
+    if (!this.TranslationEnabled ||
+        this.DisableTranslationAccordingToState())
+    {
+      this.ClearMapSurfaceState();
+      return;
+    }
+
+    var cacheRevision = ReferenceTextCacheRegistry.MapTexts.Revision;
+    if (cacheRevision != this.observedTeleportMapCacheRevision)
+    {
+      this.observedTeleportMapCacheRevision = cacheRevision;
+      this.teleportPreDrawScanPending = true;
+    }
+
+    if (!this.teleportPreDrawScanPending)
+    {
+      return;
+    }
+
+    this.teleportPreDrawScanPending = false;
+    this.ProcessMapSurface(isPreDraw: true, forcePreDraw: true);
+  }
+
+  /// <summary>Resolves one Teleport setup or refresh value buffer.</summary>
+  /// <param name="args">The lifecycle arguments.</param>
+  /// <param name="atkValues">The native value buffer.</param>
+  /// <param name="atkValueCount">The number of values in the buffer.</param>
+  /// <returns>True when a non-empty value buffer is available.</returns>
+  private static unsafe bool TryGetTeleportAtkValuePayload(
+      AddonArgs args,
+      out AtkValue* atkValues,
+      out uint atkValueCount)
+  {
+    if (args is AddonSetupArgs setupArgs)
+    {
+      atkValues = (AtkValue*)setupArgs.AtkValues;
+      atkValueCount = setupArgs.AtkValueCount;
+    }
+    else if (args is AddonRefreshArgs refreshArgs)
+    {
+      atkValues = (AtkValue*)refreshArgs.AtkValues;
+      atkValueCount = refreshArgs.AtkValueCount;
+    }
+    else
+    {
+      atkValues = null;
+      atkValueCount = 0;
+    }
+
+    return atkValues != null && atkValueCount > 0;
+  }
+
+  /// <summary>
+  ///     Resolves the current immutable Teleport lookup without accessing a
+  ///     provider, persistence, or game sheet from the lifecycle callback.
+  /// </summary>
+  /// <param name="lookup">The committed cache-only presentation lookup.</param>
+  /// <param name="cacheRevision">The captured MapText cache revision.</param>
+  /// <returns>True when the current map scope is ready for presentation.</returns>
+  private bool TryResolveCurrentPresentationLookup(
+      out MapTextPresentationLookup lookup,
+      out long cacheRevision)
+  {
+    lookup = null!;
+    cacheRevision = ReferenceTextCacheRegistry.MapTexts.Revision;
+    if (!FrameworkAccessGuard.IsClientReadyForPlayerScopedFrameworkAccess() ||
+        !RuntimeLanguageHelper.TryResolveCurrentSourceLanguage(
+            out var sourceLanguage) ||
+        !this.TryResolveMapContext(out var context))
+    {
+      return false;
+    }
+
+    var gameVersion = GetGameVersion();
+    if (!MapSheetCatalogRegistry.TryGet(
+            sourceLanguage.PersistenceCode,
+            gameVersion,
+            out var catalog))
+    {
+      return false;
+    }
+
+    var scope = this.CreateReuseScope(sourceLanguage);
+    var identityScope = this.ResolveIdentityScope(catalog, context);
+    lookup = this.GetOrBuildPresentationLookup(
+        catalog,
+        context,
+        identityScope,
+        scope,
+        gameVersion,
+        cacheRevision);
+    return true;
+  }
+
   /// <summary>Resolves context and applies only committed cache pairs.</summary>
   /// <param name="isPreDraw">Whether this pass originated from PreDraw.</param>
-  private unsafe void ProcessMapSurface(bool isPreDraw = false)
+  /// <param name="forcePreDraw">
+  ///     Whether an explicitly scheduled PreDraw pass must bypass the stable
+  ///     rescan interval.
+  /// </param>
+  private unsafe void ProcessMapSurface(
+      bool isPreDraw = false,
+      bool forcePreDraw = false)
   {
     if (!this.TranslationEnabled ||
         this.DisableTranslationAccordingToState())
@@ -202,7 +457,9 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
         scope,
         gameVersion,
         cacheRevision);
-    if (isPreDraw && this.ShouldSkipStablePreDraw(processingSignature))
+    if (isPreDraw &&
+        !forcePreDraw &&
+        this.ShouldSkipStablePreDraw(processingSignature))
     {
       return;
     }
@@ -223,11 +480,14 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
     var retainedArrayMutations = new HashSet<MapSurfaceArraySlotKey>();
     var retainedTextNodeMutations = new HashSet<nint>();
     var aggregatePairs = new HashSet<MapTextPresentationPair>();
-    this.ProcessSubscribedStringArrays(
-        addon,
-        lookup,
-        retainedArrayMutations,
-        aggregatePairs);
+    if (!this.IsTeleportWindow)
+    {
+      this.ProcessSubscribedStringArrays(
+          addon,
+          lookup,
+          retainedArrayMutations,
+          aggregatePairs);
+    }
     var registeredTextNodeTooltips = this.ProcessReadableTextNodes(
         addon,
         lookup,
@@ -678,6 +938,19 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
       MapSheetCatalog catalog,
       MapSurfaceContext context)
   {
+    if (this.IsTeleportWindow &&
+        this.TryGetTeleportIdentityScopeKey(
+            out var aetheryteListAddress,
+            out var aetheryteCount) &&
+        ReferenceEquals(this.cachedTeleportIdentityCatalog, catalog) &&
+        this.cachedTeleportIdentityScope != null &&
+        this.cachedTeleportAetheryteListAddress == aetheryteListAddress &&
+        this.cachedTeleportAetheryteCount == aetheryteCount &&
+        this.cachedTeleportMapContext == context)
+    {
+      return this.cachedTeleportIdentityScope;
+    }
+
     var identities = new HashSet<MapTextIdentity>(
         catalog.GetContextIdentities(context.MapId, context.TerritoryId));
     var signatureParts = new List<string>
@@ -702,7 +975,54 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
       this.AddTeleportIdentityScope(catalog, identities, signatureParts);
     }
 
-    return CreateIdentityScope(identities, signatureParts);
+    var identityScope = CreateIdentityScope(identities, signatureParts);
+    if (this.IsTeleportWindow &&
+        this.TryGetTeleportIdentityScopeKey(
+            out aetheryteListAddress,
+            out aetheryteCount))
+    {
+      this.cachedTeleportIdentityCatalog = catalog;
+      this.cachedTeleportIdentityScope = identityScope;
+      this.cachedTeleportAetheryteListAddress = aetheryteListAddress;
+      this.cachedTeleportAetheryteCount = aetheryteCount;
+      this.cachedTeleportMapContext = context;
+    }
+
+    return identityScope;
+  }
+
+  /// <summary>
+  ///     Captures the stable Teleport list address and count used to invalidate
+  ///     the cached canonical identity scope without walking every entry.
+  /// </summary>
+  /// <param name="aetheryteListAddress">The native list address.</param>
+  /// <param name="aetheryteCount">The bounded destination count.</param>
+  /// <returns>True when the current list is available.</returns>
+  private unsafe bool TryGetTeleportIdentityScopeKey(
+      out nint aetheryteListAddress,
+      out int aetheryteCount)
+  {
+    aetheryteListAddress = 0;
+    aetheryteCount = 0;
+    try
+    {
+      var agent = AgentTeleport.Instance();
+      var aetheryteList = agent == null ? null : agent->AetheryteList;
+      if (agent == null || aetheryteList == null)
+      {
+        return false;
+      }
+
+      aetheryteListAddress = (nint)aetheryteList;
+      aetheryteCount = Math.Min(
+          Math.Max(agent->AetheryteCount, 0),
+          aetheryteList->Count);
+      return true;
+    }
+    catch (InvalidOperationException)
+    {
+      return false;
+    }
   }
 
   /// <summary>Adds stable Aethernet entry identities to one scope.</summary>
@@ -824,9 +1144,88 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   /// <summary>Restores and drops all exact plugin-owned mutations.</summary>
   private void RestoreOwnedMutations()
   {
+    this.RestoreTeleportAtkValueMutations();
     this.RestoreStaleArrayMutations(
         new HashSet<MapSurfaceArraySlotKey>());
     this.RestoreStaleTextNodeMutations(new HashSet<nint>());
+  }
+
+  /// <summary>
+  ///     Restores only Teleport AtkValues and visible node text still equal to
+  ///     the exact plugin-applied value.
+  /// </summary>
+  private unsafe void RestoreTeleportAtkValueMutations()
+  {
+    if (this.teleportAtkValueMutations.Count == 0 &&
+        this.teleportOriginalsByAppliedText.Count == 0)
+    {
+      return;
+    }
+
+    if (this.TryGetVisibleAddon(out var addon))
+    {
+      if (addon->AtkValues != null)
+      {
+        foreach (var mutation in this.teleportAtkValueMutations.Values)
+        {
+          if ((uint)mutation.Index >= addon->AtkValuesCount)
+          {
+            continue;
+          }
+
+          ref var value = ref addon->AtkValues[mutation.Index];
+          if (value.Type is not
+              (ValueType.String or
+               ValueType.ConstString or
+               ValueType.ManagedString))
+          {
+            continue;
+          }
+
+          var currentText = ReadAtkValueText(in value);
+          var addonAddress = (nint)addon;
+          var valueIndex = mutation.Index;
+          NativeMutationOwnership.TryRestore(
+              currentText,
+              mutation.AppliedText,
+              mutation.OriginalText,
+              restoredText =>
+                  ((AtkUnitBase*)addonAddress)->AtkValues[valueIndex]
+                  .SetManagedString(restoredText));
+        }
+      }
+
+      foreach (var textNodeAddress in
+               AddonTextNodeResolvers.ResolveReadableTextNodes(addon))
+      {
+        var textNode = (AtkTextNode*)textNodeAddress;
+        if (textNode == null || !textNode->IsVisible())
+        {
+          continue;
+        }
+
+        var currentText = ReadTextNodeText(textNode);
+        if (!this.teleportOriginalsByAppliedText.TryGetValue(
+                currentText,
+                out var originals) ||
+            originals.Count != 1)
+        {
+          continue;
+        }
+
+        var originalText = originals.Single();
+        NativeMutationOwnership.TryRestore(
+            currentText,
+            currentText,
+            originalText,
+            restoredText =>
+                ((AtkTextNode*)textNodeAddress)->NodeText.SetString(
+                    restoredText));
+      }
+    }
+
+    this.teleportAtkValueMutations.Clear();
+    this.teleportOriginalsByAppliedText.Clear();
   }
 
   /// <summary>Restores array slots not retained by the current pass.</summary>
@@ -916,11 +1315,21 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
     this.RestoreOwnedMutations();
     this.arrayMutations.Clear();
     this.textNodeMutations.Clear();
+    this.teleportAtkValueMutations.Clear();
+    this.teleportOriginalsByAppliedText.Clear();
     this.presentationLookup = null;
     this.presentationLookupSignature = null;
     this.lastProcessedSignature = null;
     this.lastStablePreDrawProcessUtc = DateTime.MinValue;
     this.preDrawRefreshUntilUtc = DateTime.MinValue;
+    this.observedTeleportMapCacheRevision = -1;
+    this.teleportPreDrawScanPending = false;
+    this.lastTeleportAtkValuePayloadSignature = null;
+    this.cachedTeleportIdentityScope = null;
+    this.cachedTeleportIdentityCatalog = null;
+    this.cachedTeleportAetheryteListAddress = 0;
+    this.cachedTeleportAetheryteCount = -1;
+    this.cachedTeleportMapContext = default;
     this.RemoveHoverTooltipsByPrefix(this.hoverPrefix);
   }
 
@@ -1114,6 +1523,30 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
     }
   }
 
+  /// <summary>Reads one string-compatible AtkValue as plain text.</summary>
+  /// <param name="value">The native value to read.</param>
+  /// <returns>The extracted visible text, or an empty string.</returns>
+  private static unsafe string ReadAtkValueText(in AtkValue value)
+  {
+    if (value.Type is not
+        (ValueType.String or ValueType.ConstString or ValueType.ManagedString) ||
+        !value.String.HasValue)
+    {
+      return string.Empty;
+    }
+
+    try
+    {
+      return MemoryHelper.ReadSeStringAsString(
+          out _,
+          (nint)value.String.Value);
+    }
+    catch
+    {
+      return string.Empty;
+    }
+  }
+
   /// <summary>Reads visible plain text from one native text node.</summary>
   private static unsafe string ReadTextNodeText(AtkTextNode* textNode)
   {
@@ -1155,6 +1588,13 @@ internal sealed class MapSurfaceStringArrayHandler : QuestAddonHandlerBase
   /// <summary>Tracks one exact native text-node mutation.</summary>
   private sealed record MapSurfaceTextNodeMutation(
       nint TextNodeAddress,
+      string OriginalText,
+      string AppliedText,
+      MapTextPresentationPair Pair);
+
+  /// <summary>Tracks one exact Teleport lifecycle AtkValue mutation.</summary>
+  private sealed record MapSurfaceAtkValueMutation(
+      int Index,
       string OriginalText,
       string AppliedText,
       MapTextPresentationPair Pair);

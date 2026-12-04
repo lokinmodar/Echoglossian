@@ -22942,9 +22942,43 @@
             <param name="type">The addon lifecycle event.</param>
             <param name="args">The addon lifecycle arguments.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ProcessMapSurface(System.Boolean)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ProcessTeleportAtkValueEvent(Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <summary>
+                Applies committed map translations directly to the Teleport lifecycle
+                payload instead of traversing the complete addon tree on every native
+                refresh.
+            </summary>
+            <param name="args">The setup or refresh lifecycle arguments.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ProcessTeleportPreDraw">
+            <summary>
+                Performs a Teleport node scan only after a real payload or committed
+                map-cache change. Native-only steady-state frames do no tree work.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.TryGetTeleportAtkValuePayload(Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*@,System.UInt32@)">
+            <summary>Resolves one Teleport setup or refresh value buffer.</summary>
+            <param name="args">The lifecycle arguments.</param>
+            <param name="atkValues">The native value buffer.</param>
+            <param name="atkValueCount">The number of values in the buffer.</param>
+            <returns>True when a non-empty value buffer is available.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.TryResolveCurrentPresentationLookup(Echoglossian.MapTextPresentationLookup@,System.Int64@)">
+            <summary>
+                Resolves the current immutable Teleport lookup without accessing a
+                provider, persistence, or game sheet from the lifecycle callback.
+            </summary>
+            <param name="lookup">The committed cache-only presentation lookup.</param>
+            <param name="cacheRevision">The captured MapText cache revision.</param>
+            <returns>True when the current map scope is ready for presentation.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ProcessMapSurface(System.Boolean,System.Boolean)">
             <summary>Resolves context and applies only committed cache pairs.</summary>
             <param name="isPreDraw">Whether this pass originated from PreDraw.</param>
+            <param name="forcePreDraw">
+                Whether an explicitly scheduled PreDraw pass must bypass the stable
+                rescan interval.
+            </param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.GetOrBuildPresentationLookup(Echoglossian.MapSheetCatalog,Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceContext,Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceIdentityScope,Echoglossian.TranslationReuseScope,System.String,System.Int64)">
             <summary>Gets or rebuilds one context-specific cache lookup.</summary>
@@ -23000,6 +23034,15 @@
             <param name="context">The base map and territory context.</param>
             <returns>The identities and their native-context signature.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.TryGetTeleportIdentityScopeKey(System.IntPtr@,System.Int32@)">
+            <summary>
+                Captures the stable Teleport list address and count used to invalidate
+                the cached canonical identity scope without walking every entry.
+            </summary>
+            <param name="aetheryteListAddress">The native list address.</param>
+            <param name="aetheryteCount">The bounded destination count.</param>
+            <returns>True when the current list is available.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.AddTeleportTownIdentityScope(Echoglossian.MapSheetCatalog,System.Collections.Generic.ISet{Echoglossian.MapTextIdentity},System.Collections.Generic.ICollection{System.String})">
             <summary>Adds stable Aethernet entry identities to one scope.</summary>
             <param name="catalog">The immutable sheet relation catalog.</param>
@@ -23025,6 +23068,12 @@
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.RestoreOwnedMutations">
             <summary>Restores and drops all exact plugin-owned mutations.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.RestoreTeleportAtkValueMutations">
+            <summary>
+                Restores only Teleport AtkValues and visible node text still equal to
+                the exact plugin-applied value.
+            </summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.RestoreStaleArrayMutations(System.Collections.Generic.IReadOnlySet{Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceArraySlotKey})">
             <summary>Restores array slots not retained by the current pass.</summary>
@@ -23074,6 +23123,11 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ReadStringArrayValue(FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*,System.Int32)">
             <summary>Reads one string-array value as plain text.</summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ReadAtkValueText(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@)">
+            <summary>Reads one string-compatible AtkValue as plain text.</summary>
+            <param name="value">The native value to read.</param>
+            <returns>The extracted visible text, or an empty string.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.ReadTextNodeText(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
             <summary>Reads visible plain text from one native text node.</summary>
         </member>
@@ -23094,6 +23148,12 @@
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceTextNodeMutation.#ctor(System.IntPtr,System.String,System.String,Echoglossian.MapTextPresentationPair)">
             <summary>Tracks one exact native text-node mutation.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceAtkValueMutation">
+            <summary>Tracks one exact Teleport lifecycle AtkValue mutation.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceAtkValueMutation.#ctor(System.Int32,System.String,System.String,Echoglossian.MapTextPresentationPair)">
+            <summary>Tracks one exact Teleport lifecycle AtkValue mutation.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.MapSurfaceStringArrayHandler.MapSurfaceContext">
             <summary>Holds stable map and territory context identities.</summary>

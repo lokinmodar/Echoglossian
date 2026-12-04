@@ -38,6 +38,9 @@ create new canonical rows or translation requests.
   pipeline is introduced.
 - Native UI callbacks only resolve a stable map context and apply committed
   cache values.
+- The full `Teleport` window applies matching PlaceNames through its local
+  setup or refresh `AtkValue` buffer. It must not scan every global string
+  array or the complete 502-node addon tree on steady-state frames.
 - An unmatched or ambiguous visible value remains game-owned and unchanged.
 - Overlay-only mode never mutates native nodes, `AtkValue` values, or
   `StringArrayData` slots.
@@ -341,6 +344,20 @@ the canonical identity. Probe evidence identifies the fixed labels `Area`,
 `Aetheryte`, `Fee`, and `There are no aetherytes to display.` as `Addon` sheet
 rows 8510, 8511, 8512, and 8507. Those rows are outside `MapText` and remain
 game-owned until a dedicated sheet-backed `Addon` text flow owns them.
+
+`Teleport` is a dense, continuously refreshed addon. Its native presentation
+path compares only string-compatible `AtkValue` entries from `PreSetup` and
+`PreRefresh` against the already-built `MapTextPresentationLookup`. Exact
+PlaceName matches are replaced in that local payload before the game renders
+the rows. The Aetheryte identity scope is reused while the agent-list address,
+destination count, map context, and catalog remain unchanged.
+
+Native-only steady-state `PreDraw` performs no node traversal. A node pass is
+scheduled only for a changed payload that needs hover presentation or for a
+new committed map-cache revision that was not consumed by a setup or refresh
+payload. The Teleport consumer also skips global `StringArrayData` discovery;
+the subscribed Teleport array observed by the probe contains balances rather
+than geographic text.
 
 Estate destinations can expose a geographic PlaceName plus a dynamic estate
 label. The geographic value can resolve through `MapText`; the dynamic estate
