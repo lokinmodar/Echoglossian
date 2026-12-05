@@ -70,21 +70,21 @@ internal sealed class QuestPlatePersistenceWriter
             return PersistenceAdmissionStatus.Joined;
         }
 
-        var readRevision = this.cache.WriteRevision;
         var status = this.coordinator.TryScheduleRead(
             new PersistenceWorkKey(ReadDomain, key.Value),
             priority,
             async (context, token) =>
             {
-                readRevision = this.cache.WriteRevision;
+                var revision = this.cache.WriteRevision;
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, this.cancellation.Token);
                 var candidates = await QuestPlatePersistencePolicy.LoadReadCandidatesAsync(context, capturedProbe, scope, linked.Token).ConfigureAwait(false);
-                return QuestPlatePersistencePolicy.SelectForRead(candidates, capturedProbe, scope, byName)?.Clone();
+                var projection = QuestPlatePersistencePolicy.SelectForRead(candidates, capturedProbe, scope, byName)?.Clone();
+                return (Revision: revision, Projection: projection);
             },
             publish: null,
             out var readCompletion);
 
-        _ = this.CompleteReadAsync(readCompletion, key, generation, readRevision, gate);
+        _ = this.CompleteReadAsync(readCompletion, key, generation, gate);
         completion = ConvertReadCompletionAsync(gate.Task);
         return status;
     }
@@ -230,20 +230,22 @@ internal sealed class QuestPlatePersistenceWriter
         return new PersistenceWriteResult(result.Status, 0, null);
     }
 
+    /// <summary>Publishes a read against the revision captured by the executing query.</summary>
     private async Task CompleteReadAsync(
-        Task<PersistenceReadResult<QuestPlate?>> completion,
+        Task<PersistenceReadResult<(long Revision, QuestPlate? Projection)>> completion,
         QuestPlateRuntimeKey key,
         long generation,
-        long readRevision,
         TaskCompletionSource<QuestPlateRuntimeResult> gate)
     {
         var result = await completion.ConfigureAwait(false);
-        var projection = result.Status == PersistenceCompletionStatus.Succeeded
-            ? result.Value?.Clone()
-            : null;
+        var succeeded = result.Status == PersistenceCompletionStatus.Succeeded;
+        var projection = succeeded ? result.Value.Projection?.Clone() : null;
         var terminal = new QuestPlateRuntimeResult(result.Status, projection);
-        if (Volatile.Read(ref this.publicationEnabled) == 0 ||
-            !this.cache.CompleteRead(key, generation, readRevision, terminal))
+        var published = Volatile.Read(ref this.publicationEnabled) != 0 &&
+            (succeeded
+                ? this.cache.CompleteRead(key, generation, result.Value.Revision, terminal)
+                : this.cache.Complete(key, generation, terminal));
+        if (!published)
         {
             terminal = new QuestPlateRuntimeResult(PersistenceCompletionStatus.Cancelled, null);
         }

@@ -9413,6 +9413,9 @@
                 committing by admitting it after that owner reaches a terminal state.
             </summary>
         </member>
+        <member name="M:Echoglossian.DBHelpers.QuestPlatePersistenceWriter.CompleteReadAsync(System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{System.ValueTuple{System.Int64,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate}}},Echoglossian.NativeUI.Helpers.QuestPlateRuntimeKey,System.Int64,System.Threading.Tasks.TaskCompletionSource{Echoglossian.NativeUI.Helpers.QuestPlateRuntimeResult})">
+            <summary>Publishes a read against the revision captured by the executing query.</summary>
+        </member>
         <member name="T:Echoglossian.DBHelpers.QuestPlatePersistencePolicy">
             <summary>Contains pure QuestPlate read candidate and selection policy.</summary>
         </member>

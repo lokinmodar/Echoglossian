@@ -427,6 +427,74 @@ public sealed class QuestPlatePersistenceWriterTests
         }
     }
 
+    /// <summary>Verifies a read queued before a write uses the revision at execution.</summary>
+    [Fact]
+    public async Task TryFind_WriteCommitsWhileReadIsQueued_PublishesFreshProjection()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "EchoglossianTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var factory = new EchoglossianDbContextRuntimeFactory(directory);
+            var probe = CreatePlate();
+            await using (var context = await factory.CreateDbContextAsync())
+            {
+                await context.Database.MigrateAsync();
+                context.QuestPlate.Add(probe.Clone());
+                await context.SaveChangesAsync();
+            }
+
+            var timeout = TimeSpan.FromSeconds(5);
+            await using var coordinator = new PersistenceCoordinator(factory, CreateOptions());
+            var cache = new QuestPlateRuntimeCache();
+            var writer = new QuestPlatePersistenceWriter(coordinator, cache);
+            var scope = new TranslationReuseScope("en", "pt-BR", 1, true);
+            var readerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseReader = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            try
+            {
+                Assert.Equal(PersistenceAdmissionStatus.Accepted, coordinator.TryScheduleRead(
+                    new PersistenceWorkKey("test-reader", "hold"),
+                    PersistencePriority.Interactive,
+                    async (_, token) =>
+                    {
+                        readerStarted.SetResult();
+                        await releaseReader.Task.WaitAsync(token);
+                        return true;
+                    },
+                    publish: null,
+                    out _));
+                await readerStarted.Task.WaitAsync(timeout);
+
+                Assert.Equal(PersistenceAdmissionStatus.Accepted,
+                    writer.TryFind(probe, scope, PersistencePriority.Interactive, out var queuedRead));
+                var otherQuest = CreatePlate();
+                otherQuest.QuestId = "43";
+                otherQuest.QuestName = "Other quest";
+                otherQuest.SourceContentHash = "hash-43";
+                Assert.Equal(PersistenceAdmissionStatus.Accepted,
+                    writer.TryPersist(otherQuest, scope, PersistencePriority.Interactive, out var write));
+                Assert.Equal(PersistenceCompletionStatus.Succeeded, (await write.WaitAsync(timeout)).Status);
+
+                releaseReader.SetResult();
+                var result = await queuedRead.WaitAsync(timeout);
+                Assert.Equal(PersistenceCompletionStatus.Succeeded, result.Status);
+                Assert.Equal(probe.TranslatedQuestName, result.Value?.TranslatedQuestName);
+                Assert.True(cache.TryGet(probe, scope, out _));
+            }
+            finally
+            {
+                releaseReader.TrySetResult();
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     /// <summary>Creates a stable canonical QuestPlate fixture.</summary>
     /// <returns>The requested quest plate.</returns>
     private static QuestPlate CreatePlate()
