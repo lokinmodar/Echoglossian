@@ -6,6 +6,7 @@
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.NativeUI.AddonHandlers.Toasts;
 using Echoglossian.NativeUI.Helpers;
+using Echoglossian.Persistence;
 using Newtonsoft.Json;
 
 namespace Echoglossian.NativeUI.AddonHandlers.Quest;
@@ -24,14 +25,14 @@ internal sealed class ToDoHandler :
     private readonly Config configuration;
     private readonly Dictionary<AddonEvent, List<LocalAddonHandlerDelegate>>
         eventHandlers = [];
-    private readonly Func<ToDoText, ToDoText?> findToDoText;
+    private readonly Func<ToDoText, Task<ToDoText?>> findToDoTextAsync;
     private readonly HoverTooltipManager hoverTooltipManager;
-    private readonly Func<ToDoText, Task<string>> insertToDoTextAsync;
+    private readonly Func<ToDoText, Task<PersistenceWriteResult>> insertToDoTextAsync;
     private readonly Dictionary<string, ToDoNativeMutation> nativeMutations = [];
     private readonly ToDoRuntimeRequestState runtimeRequestState = new();
     private readonly TranslationService translationService;
 
-    private ToDoPresentationSnapshot? currentPresentation;
+    private volatile ToDoPresentationSnapshot? currentPresentation;
     private ToDoStablePreDrawSnapshot? stablePreDrawSnapshot;
 
     /// <summary>
@@ -39,19 +40,19 @@ internal sealed class ToDoHandler :
     /// </summary>
     /// <param name="configuration">The plugin configuration.</param>
     /// <param name="translationService">The shared translation service.</param>
-    /// <param name="findToDoText">Resolves persisted dedicated ToDo payloads.</param>
+    /// <param name="findToDoTextAsync">Resolves persisted dedicated ToDo payloads.</param>
     /// <param name="insertToDoTextAsync">Persists translated ToDo payloads.</param>
     /// <param name="hoverTooltipManager">The shared hover-tooltip manager.</param>
     public ToDoHandler(
         Config configuration,
         TranslationService translationService,
-        Func<ToDoText, ToDoText?> findToDoText,
-        Func<ToDoText, Task<string>> insertToDoTextAsync,
+        Func<ToDoText, Task<ToDoText?>> findToDoTextAsync,
+        Func<ToDoText, Task<PersistenceWriteResult>> insertToDoTextAsync,
         HoverTooltipManager hoverTooltipManager)
     {
         this.configuration = configuration;
         this.translationService = translationService;
-        this.findToDoText = findToDoText;
+        this.findToDoTextAsync = findToDoTextAsync;
         this.insertToDoTextAsync = insertToDoTextAsync;
         this.hoverTooltipManager = hoverTooltipManager;
 
@@ -210,19 +211,6 @@ internal sealed class ToDoHandler :
                 operation,
                 currentPayload,
                 null,
-                resolvedNodes);
-            return;
-        }
-
-        if (this.TryFindPersistedPresentation(
-                currentPayload,
-                operation,
-                out var presentation))
-        {
-            this.currentPresentation = presentation;
-            this.ApplyCurrentToDoPresentation(
-                addon,
-                presentation,
                 resolvedNodes);
             return;
         }
@@ -491,35 +479,6 @@ internal sealed class ToDoHandler :
     }
 
     /// <summary>
-    ///     Tries to resolve a complete dedicated ToDo translation from SQLite.
-    /// </summary>
-    /// <param name="payload">The source-facing ToDo payload.</param>
-    /// <param name="operation">The immutable operation for the payload.</param>
-    /// <param name="presentation">Receives the resolved presentation.</param>
-    /// <returns><c>true</c> when a complete persisted translation exists.</returns>
-    private bool TryFindPersistedPresentation(
-        ToDoPayload payload,
-        ToDoTranslationOperation operation,
-        out ToDoPresentationSnapshot presentation)
-    {
-        presentation = null!;
-        var lookup = this.CreateToDoText(payload, operation.Scope, null);
-        var stored = this.findToDoText(lookup);
-        if (stored == null ||
-            !TryDeserializeTranslatedTexts(payload, stored.TranslatedTextsAsText,
-                out var translatedTexts))
-        {
-            return false;
-        }
-
-        presentation = new ToDoPresentationSnapshot(
-            operation,
-            payload,
-            translatedTexts);
-        return true;
-    }
-
-    /// <summary>
     ///     Translates and persists one uncached ToDo payload without blocking a
     ///     lifecycle callback.
     /// </summary>
@@ -536,6 +495,23 @@ internal sealed class ToDoHandler :
     {
         try
         {
+            var probe = this.CreateToDoText(payload, operation.Scope, null);
+            var stored = await this.findToDoTextAsync(probe).ConfigureAwait(false);
+            if (stored != null && TryDeserializeTranslatedTexts(
+                    payload, stored.TranslatedTextsAsText, out var savedTexts))
+            {
+                _ = this.runtimeRequestState.TryComplete(
+                    operation, generation, () => this.currentPresentation =
+                        new ToDoPresentationSnapshot(operation, payload, savedTexts));
+
+                return;
+            }
+
+            if (!this.runtimeRequestState.IsInFlight(operation, generation))
+            {
+                return;
+            }
+
             List<string> translatedTexts = [];
             foreach (var text in payload.GetTranslatableTexts())
             {
@@ -553,20 +529,18 @@ internal sealed class ToDoHandler :
                 translatedTexts.Add(translatedText);
             }
 
-            var row = this.CreateToDoText(
-                payload,
-                operation.Scope,
-                translatedTexts);
-            _ = await this.insertToDoTextAsync(row).ConfigureAwait(false);
-            if (!this.runtimeRequestState.TryComplete(operation, generation))
+            probe.TranslatedTextsAsText = JsonConvert.SerializeObject(translatedTexts);
+            var result = await this.insertToDoTextAsync(probe).ConfigureAwait(false);
+            if (result.Status is not (PersistenceCompletionStatus.Succeeded or
+                                      PersistenceCompletionStatus.Unchanged))
             {
+                this.runtimeRequestState.MarkFailed(operation, generation);
                 return;
             }
 
-            this.currentPresentation = new ToDoPresentationSnapshot(
-                operation,
-                payload,
-                translatedTexts);
+            _ = this.runtimeRequestState.TryComplete(
+                operation, generation, () => this.currentPresentation =
+                    new ToDoPresentationSnapshot(operation, payload, translatedTexts));
         }
         catch
         {
