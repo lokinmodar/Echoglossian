@@ -267,7 +267,7 @@ internal sealed class AreaMapHandler : QuestAddonHandlerBase
     this.nextAreaMapRetryUtc = DateTime.UtcNow + AreaMapRetryInterval;
     if (queueMissingTranslation)
     {
-      this.QueueAreaMapTranslation(sourceLanguage, originalQuestText);
+      this.QueueAreaMapTranslation(sourceLanguage, originalQuestText, visibleQuestText.QuestName);
     }
 
     this.ApplyAreaMapPresentation(questNameNode);
@@ -519,36 +519,21 @@ internal sealed class AreaMapHandler : QuestAddonHandlerBase
   /// <param name="questText">The original AreaMap quest text.</param>
   private void QueueAreaMapTranslation(
       SourceClientLanguage sourceLanguage,
-      string questText)
+      string questText,
+      string visibleText)
   {
     if (string.IsNullOrWhiteSpace(questText))
     {
       return;
     }
 
+    var probe = this.CreateQuestPlate(sourceLanguage, questText, string.Empty);
+    var alternate = string.Equals(questText, visibleText, StringComparison.Ordinal)
+        ? null
+        : this.CreateQuestPlate(sourceLanguage, visibleText, string.Empty);
     this.QueueTranslation(
         BuildAreaMapCacheKey(questText),
-        () => this.TranslateAsync(questText, sourceLanguage),
-        translatedQuestText =>
-        {
-          if (!IsTranslatedPayloadReady(translatedQuestText))
-          {
-            return;
-          }
-
-          var translatedQuestPlate = this.CreateTranslatedQuestPlate(
-              sourceLanguage,
-              questText,
-              string.Empty,
-              translatedQuestText,
-              string.Empty);
-
-          var result = this.InsertQuestPlate(translatedQuestPlate);
-#if DEBUG
-          PluginRuntimeLog.Debug(
-              $"Using QuestPlate Replace - QuestPlate DB Insert operation result: {result}");
-#endif
-        });
+        () => this.ResolveQuestNameAsync(probe, alternate, sourceLanguage));
   }
 
   /// <summary>

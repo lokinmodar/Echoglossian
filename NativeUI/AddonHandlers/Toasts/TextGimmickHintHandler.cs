@@ -16,6 +16,7 @@ namespace Echoglossian.NativeUI.AddonHandlers.Toasts;
 /// </summary>
 internal sealed class TextGimmickHintHandler :
     IAddonTranslationHandler,
+    IPluginUnloadAwareAddonHandler,
     IVisibleDialogueRetranslationHandler
 {
   private const string TextGimmickHintAddonName = "_TextGimmickHint";
@@ -212,56 +213,20 @@ internal sealed class TextGimmickHintHandler :
       var persistenceResult = await this.insertTextGimmickHintMessageAsync(
               translatedGimmickHint)
           .ConfigureAwait(false);
-      var persistenceSucceeded = !persistenceResult.StartsWith(
-          "ErrorSavingData:",
-          StringComparison.Ordinal) &&
-                                 !string.Equals(
-                                     persistenceResult,
-                                     "No data to save.",
-                                     StringComparison.Ordinal);
-      var replacementText = this.NormalizeForReplacement(translatedText);
-      var sourceChangedBeforeApply = false;
-      lock (this.stateGate)
+      if (!persistenceResult.StartsWith("Data persisted", StringComparison.Ordinal))
       {
-        sourceChangedBeforeApply = requestId != this.activeRequestId;
-        if (!sourceChangedBeforeApply)
-        {
-          this.currentTranslatedText = translatedText;
-          this.currentReplacementText = replacementText;
-          this.translationInFlight = false;
-          this.lastFailedOriginalText = string.Empty;
-        }
-      }
-
-      if (!sourceChangedBeforeApply)
-      {
-        this.RecordDiagnosticsSnapshot(
-            VisibleStorySurfaceProvenanceKind.FreshLiveTranslation,
-            originalText,
-            translatedText,
-            dialogueTranslationEngine);
-        this.PublishOverlay(originalText, translatedText, "explicit-retranslate");
-        if (!this.ShouldApplyNativeText())
-        {
-          ToastTranslationDebugLog.Skip(
-              this.GetSurfaceIdentity(),
-              "explicit-retranslate",
-              "native-disabled");
-        }
-      }
-
-      if (!persistenceSucceeded)
-      {
+        this.FailHintRequest(originalText, requestId);
         return new VisibleDialogueRetranslationResult(
             true,
             false,
             surface,
             surfaceName,
-            VisibleStorySurfaceText.GetPersistenceFailedMessage(
-                surface,
-                persistenceResult));
+            VisibleStorySurfaceText.GetPersistenceFailedMessage(surface, persistenceResult));
       }
 
+      var sourceChangedBeforeApply = !this.CompleteResolvedHint(
+          originalText, translatedText, requestId, dialogueTranslationEngine,
+          VisibleStorySurfaceProvenanceKind.FreshLiveTranslation, "explicit-retranslate");
       if (sourceChangedBeforeApply)
       {
         ToastTranslationDebugLog.Skip(
@@ -487,7 +452,12 @@ internal sealed class TextGimmickHintHandler :
   /// <param name="args">The addon arguments associated with the reset.</param>
   private void OnResetState(AddonEvent type, AddonArgs args)
   {
-    // PluginRuntimeLog.Debug($"[{TextGimmickHintAddonName}] trigger={type} resetting toast state");
+    this.OnPluginUnload();
+  }
+
+  /// <inheritdoc />
+  public void OnPluginUnload()
+  {
     NativeTextNodeLayoutSnapshot? layoutSnapshot = null;
     string layoutOriginalText = string.Empty;
     lock (this.stateGate)
@@ -716,7 +686,7 @@ internal sealed class TextGimmickHintHandler :
 
       if (!string.IsNullOrWhiteSpace(stored?.TranslatedText))
       {
-        this.CompleteResolvedHint(
+        _ = this.CompleteResolvedHint(
             originalText, stored.TranslatedText, requestId,
             stored.TranslationEngine ?? dialogueTranslationEngine,
             VisibleStorySurfaceProvenanceKind.DbReuse);
@@ -728,6 +698,8 @@ internal sealed class TextGimmickHintHandler :
           sourceLanguage,
           targetLang,
           TranslationSurfaceGroup.Dialogue,
+          this.translationService.CaptureTranslatorResolution(
+              dialogueTranslationEngine, TranslationSurfaceGroup.Dialogue),
           originContext: this.GetSurfaceIdentity()).ConfigureAwait(false) ??
                        string.Empty;
     }
@@ -793,7 +765,7 @@ internal sealed class TextGimmickHintHandler :
       return;
     }
 
-    this.CompleteResolvedHint(
+    _ = this.CompleteResolvedHint(
         originalText, translatedText, requestId, dialogueTranslationEngine,
         VisibleStorySurfaceProvenanceKind.FreshLiveTranslation);
   }
@@ -812,39 +784,37 @@ internal sealed class TextGimmickHintHandler :
   }
 
   /// <summary>Publishes an asynchronously resolved hint only for its visible request.</summary>
-  private void CompleteResolvedHint(
+  private bool CompleteResolvedHint(
       string originalText,
       string translatedText,
       int requestId,
       int engine,
-      VisibleStorySurfaceProvenanceKind provenance)
+      VisibleStorySurfaceProvenanceKind provenance,
+      string trigger = "async-resolve")
   {
     var replacementText = this.NormalizeForReplacement(translatedText);
     lock (this.stateGate)
     {
       if (requestId != this.activeRequestId)
       {
-        return;
+        return false;
       }
 
       this.currentTranslatedText = translatedText;
       this.currentReplacementText = replacementText;
       this.translationInFlight = false;
       this.lastFailedOriginalText = string.Empty;
-    }
+      this.RecordDiagnosticsSnapshot(provenance, originalText, translatedText, engine);
+      this.PublishOverlay(originalText, translatedText, trigger);
+      if (!this.ShouldApplyNativeText())
+      {
+        ToastTranslationDebugLog.Skip(
+            this.GetSurfaceIdentity(),
+            trigger,
+            "native-disabled");
+      }
 
-    this.RecordDiagnosticsSnapshot(
-        provenance,
-        originalText,
-        translatedText,
-        engine);
-    this.PublishOverlay(originalText, translatedText, "async-resolve");
-    if (!this.ShouldApplyNativeText())
-    {
-      ToastTranslationDebugLog.Skip(
-          this.GetSurfaceIdentity(),
-          "async-resolve",
-          "native-disabled");
+      return true;
     }
   }
 

@@ -380,6 +380,53 @@ public sealed class QuestPlatePersistenceWriterTests
         }
     }
 
+    /// <summary>Verifies name fallback and cache invalidation across committed writes.</summary>
+    [Fact]
+    public async Task NameLookup_ReusesLegacyRowAndRefreshesAfterCanonicalCommit()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "EchoglossianTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var factory = new EchoglossianDbContextRuntimeFactory(directory);
+            var legacy = CreatePlate();
+            legacy.QuestId = null;
+            await using (var context = await factory.CreateDbContextAsync())
+            {
+                await context.Database.MigrateAsync();
+                context.QuestPlate.Add(legacy);
+                await context.SaveChangesAsync();
+            }
+
+            await using var coordinator = new PersistenceCoordinator(factory, CreateOptions());
+            var cache = new QuestPlateRuntimeCache();
+            var writer = new QuestPlatePersistenceWriter(coordinator, cache);
+            var scope = new TranslationReuseScope("en", "pt-BR", 1, true);
+            var name = CreatePlate();
+            name.OriginalQuestMessage = string.Empty;
+            _ = writer.TryFind(name, scope, PersistencePriority.Interactive, out var full);
+            Assert.Null((await full.WaitAsync(TimeSpan.FromSeconds(5))).Value);
+            _ = writer.TryFind(name, scope, PersistencePriority.Interactive, out var byName, byName: true);
+            Assert.Equal(legacy.Id, (await byName.WaitAsync(TimeSpan.FromSeconds(5))).Value?.Id);
+
+            var canonical = CreatePlate();
+            canonical.TranslatedQuestName = "Nome atualizado";
+            _ = writer.TryPersist(canonical, scope, PersistencePriority.Interactive, out var write);
+            Assert.Equal(PersistenceCompletionStatus.Succeeded, (await write.WaitAsync(TimeSpan.FromSeconds(5))).Status);
+            Assert.False(cache.TryGet(name, scope, out _, byName: true));
+
+            _ = writer.TryFind(name, scope, PersistencePriority.Interactive, out byName, byName: true);
+            var refreshed = (await byName.WaitAsync(TimeSpan.FromSeconds(5))).Value;
+            Assert.Equal(legacy.Id, refreshed?.Id);
+            Assert.Equal("Nome atualizado", refreshed?.TranslatedQuestName);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     /// <summary>Creates a stable canonical QuestPlate fixture.</summary>
     /// <returns>The requested quest plate.</returns>
     private static QuestPlate CreatePlate()

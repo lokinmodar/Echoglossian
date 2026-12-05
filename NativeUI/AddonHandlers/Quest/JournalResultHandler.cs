@@ -391,15 +391,6 @@ internal sealed class JournalResultHandler : QuestAddonHandlerBase
         string.Empty,
         questId);
 
-    if (!string.IsNullOrWhiteSpace(questId))
-    {
-      var foundQuestPlate = this.FindQuestPlate(questPlate);
-      if (foundQuestPlate != null)
-      {
-        return foundQuestPlate;
-      }
-    }
-
     return this.FindQuestPlateByName(questPlate);
   }
 
@@ -491,43 +482,50 @@ internal sealed class JournalResultHandler : QuestAddonHandlerBase
       string questNameText,
       string? questId)
   {
+    var canonical = this.CreateQuestPlate(sourceLanguage, questNameText, string.Empty, questId);
+    var popup = string.IsNullOrWhiteSpace(questId)
+        ? this.CreateQuestPopupText(JournalResultAddonName, sourceLanguage, questNameText, string.Empty)
+        : null;
     this.QueueTranslation(
         cacheKey,
-        () => this.TranslateAsync(questNameText, sourceLanguage),
-        translatedNameText =>
+        async () =>
         {
-          if (!IsTranslatedPayloadReady(translatedNameText))
+          var found = await this.FindQuestPlateAsync(canonical, byName: true).ConfigureAwait(false);
+          if (IsTranslatedPayloadReady(found?.TranslatedQuestName))
           {
-            return;
+            return found!.TranslatedQuestName!;
           }
 
-          if (!string.IsNullOrWhiteSpace(questId))
+          if (popup is not null)
           {
-            var translatedQuestPlate = this.CreateTranslatedQuestPlate(
-                sourceLanguage,
-                questNameText,
-                string.Empty,
-                translatedNameText,
-                string.Empty,
-                questId);
-
-            var result = this.InsertQuestPlate(translatedQuestPlate);
-#if DEBUG
-            PluginRuntimeLog.Debug(
-                $"Using QuestPlate Replace - QuestPlate DB Insert operation result: {result}");
-#endif
-            return;
+            var stored = await this.FindQuestPopupTextAsync(popup).ConfigureAwait(false);
+            if (IsTranslatedPayloadReady(stored?.TranslatedTitle))
+            {
+              return stored!.TranslatedTitle!;
+            }
           }
 
-          var translatedQuestPopupText = this.CreateQuestPopupText(
-              JournalResultAddonName,
-              sourceLanguage,
-              questNameText,
-              string.Empty,
-              translatedNameText,
-              string.Empty);
-          _ = Task.Run(
-              () => this.InsertQuestPopupTextAsync(translatedQuestPopupText));
+          var translated = await this.TranslateCapturedQuestTextAsync(
+              questNameText, sourceLanguage, canonical.TranslationLang, canonical.TranslationEngine)
+              .ConfigureAwait(false);
+          if (!IsTranslatedPayloadReady(translated))
+          {
+            return string.Empty;
+          }
+
+          string result;
+          if (popup is not null)
+          {
+            popup.TranslatedTitle = translated;
+            result = await this.InsertQuestPopupTextAsync(popup).ConfigureAwait(false);
+          }
+          else
+          {
+            canonical.TranslatedQuestName = translated;
+            result = await this.InsertQuestPlate(canonical).ConfigureAwait(false);
+          }
+
+          return QuestWriteSucceeded(result) ? translated : string.Empty;
         });
   }
 
@@ -569,8 +567,7 @@ internal sealed class JournalResultHandler : QuestAddonHandlerBase
       translatedPayloadReady = true;
     }
 
-    if (!translatedPayloadReady &&
-        string.IsNullOrWhiteSpace(state.QuestId))
+    if (string.IsNullOrWhiteSpace(state.QuestId))
     {
       foundQuestPopupText = this.FindQuestPopupText(
           this.CreateQuestPopupText(
@@ -578,7 +575,7 @@ internal sealed class JournalResultHandler : QuestAddonHandlerBase
               state.SourceLanguage,
               state.OriginalQuestName,
               string.Empty));
-      if (foundQuestPopupText != null &&
+      if (!translatedPayloadReady && foundQuestPopupText != null &&
           IsTranslatedPayloadReady(foundQuestPopupText.TranslatedTitle))
       {
         translatedNameText =

@@ -281,7 +281,9 @@ public partial class Echoglossian
   /// <summary>Reads a stored hint using the existing dialogue reuse scope.</summary>
   internal Task<TextGimmickHintMessage?> FindGimmickHintAsync(TextGimmickHintMessage probe)
   {
-    if (!TranslationReuseScope.TryCreate(this.configuration, probe.TranslationEngine, out var scope))
+    if (!TranslationReuseScope.TryCreateForPersistedRow(
+            this.configuration, probe.OriginalLang, probe.TranslationLang,
+            probe.TranslationEngine, out var scope))
     {
       return Task.FromResult<TextGimmickHintMessage?>(null);
     }
@@ -350,17 +352,23 @@ public partial class Echoglossian
   {
     var coordinator = this.persistenceCoordinator ??
         throw new InvalidOperationException("Persistence is unavailable.");
-    _ = coordinator.TryScheduleRead(
-        new PersistenceWorkKey(domain, JsonConvert.SerializeObject(identity)),
-        PersistencePriority.Interactive,
-        read,
-        publish: null,
-        out var completion);
-    var result = await completion.ConfigureAwait(false);
-    return result.Status == PersistenceCompletionStatus.Succeeded
-        ? result.Value!
-        : throw new InvalidOperationException(
-            $"Persistence read {domain} ended with {result.Status}.", result.Error);
+    var key = new PersistenceWorkKey(domain, JsonConvert.SerializeObject(identity));
+    while (true)
+    {
+      var admission = coordinator.TryScheduleRead(
+          key, PersistencePriority.Interactive, read, publish: null, out var completion);
+      if (admission == PersistenceAdmissionStatus.RejectedCapacity)
+      {
+        await Task.Delay(25).ConfigureAwait(false);
+        continue;
+      }
+
+      var result = await completion.ConfigureAwait(false);
+      return result.Status == PersistenceCompletionStatus.Succeeded
+          ? result.Value!
+          : throw new InvalidOperationException(
+              $"Persistence read {domain} ended with {result.Status}.", result.Error);
+    }
   }
 
   /// <summary>Executes a retry-safe mutation through the process-wide SQLite writer.</summary>
@@ -375,14 +383,22 @@ public partial class Echoglossian
       return new PersistenceWriteResult(PersistenceCompletionStatus.Rejected, 0, null);
     }
 
-    _ = coordinator.TryScheduleWrite(
-        new PersistenceWriteRequest(
-            new PersistenceWorkKey(domain, JsonConvert.SerializeObject(identity)),
-            PersistencePriority.Interactive,
-            async (context, token) =>
-                new PersistenceWriteMutation(await mutate(context, token).ConfigureAwait(false)),
-            publish ?? (static () => { })),
-        out var completion);
-    return await completion.ConfigureAwait(false);
+    var request = new PersistenceWriteRequest(
+        new PersistenceWorkKey(domain, JsonConvert.SerializeObject(identity)),
+        PersistencePriority.Interactive,
+        async (context, token) =>
+            new PersistenceWriteMutation(await mutate(context, token).ConfigureAwait(false)),
+        publish ?? (static () => { }));
+    while (true)
+    {
+      var admission = coordinator.TryScheduleWrite(request, out var completion);
+      if (admission == PersistenceAdmissionStatus.RejectedCapacity)
+      {
+        await Task.Delay(25).ConfigureAwait(false);
+        continue;
+      }
+
+      return await completion.ConfigureAwait(false);
+    }
   }
 }

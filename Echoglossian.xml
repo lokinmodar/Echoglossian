@@ -3558,54 +3558,6 @@
                 The database lookup is cancelled.
             </exception>
         </member>
-        <member name="M:Echoglossian.Echoglossian.FindQuestPlate(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate)">
-             <summary>
-                 Finds and returns a QuestPlate from the database.
-            
-                 Lookup is content-aware: GameVersion is not used as a filter so that
-                 existing translations survive game patches. When a row is found and its
-                 <see cref="P:Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate.SourceContentHash" /> matches the hash on the
-                 incoming plate, the translation is still valid. In that case the caller
-                 should call <see cref="M:Echoglossian.Echoglossian.UpdateQuestPlateGameVersion(System.Int32,System.String)" /> to bump the
-                 GameVersion field without retranslating. When the hashes differ (content
-                 changed in a patch), this method returns null, signalling that
-                 retranslation is needed.
-                 Rows with no stored hash (legacy rows) are treated as hash-mismatch and
-                 will be retranslated once so they gain a hash on the next save.
-             </summary>
-             <param name="questPlate">Formatted QuestPlate to be found in the database.</param>
-             <returns>
-                 The matching plate when translation is still valid, or null when a new
-                 translation run is required.
-             </returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.UpdateQuestPlateGameVersion(System.Int32,System.String)">
-            <summary>
-                Updates only the <see cref="P:Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate.GameVersion" /> and
-                <see cref="P:Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate.UpdatedDate" /> of an existing row without touching
-                any translated content. Call this when
-                <see cref="M:Echoglossian.Echoglossian.FindQuestPlate(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate)" /> returned a non-null plate (content hash
-                matched), meaning the existing translation is still valid but was stored
-                under an older game version.
-            </summary>
-            <param name="id">Primary key of the row to update.</param>
-            <param name="newGameVersion">Current game version string.</param>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.FindQuestPlateByName(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate)">
-            <summary>
-                Finds a QuestPlate by its name and translation language.
-            </summary>
-            <param name="questPlate">Formatted QuestPlate to be found in the database</param>
-            <returns></returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.FindQuestPopupText(Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText)">
-            <summary>
-                Finds dedicated quest-popup text without requiring a canonical quest
-                row to exist.
-            </summary>
-            <param name="questPopupText">The popup row to look up.</param>
-            <returns>The matching popup row, if one exists.</returns>
-        </member>
         <member name="M:Echoglossian.Echoglossian.FindAndReturnTalkSubtitleMessage(Echoglossian.EFCoreSqlite.Models.TalkSubtitleMessage)">
             <summary>
             Finds and returns a TalkSubtitleMessage from the database.
@@ -3631,13 +3583,6 @@
             <param name="miniTalkMessage">The requested MiniTalk identity.</param>
             <param name="cancellationToken">The operation cancellation token.</param>
             <returns>A matching row, or <see langword="null" />.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.FindAndReturnTextGimmickHintMessage(Echoglossian.EFCoreSqlite.Models.TextGimmickHintMessage)">
-            <summary>
-            Finds and returns a TextGimmickHintMessage from the database.
-            </summary>
-            <param name="textGimmickHintMessage">Formatted TextGimmickHintMessage to be found in the database</param>
-            <returns></returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.FindAndReturnCutSceneSelectStringMessage(Echoglossian.EFCoreSqlite.Models.SelectString)">
             <summary>
@@ -3807,37 +3752,6 @@
             <param name="namePlateMessage">Formatted nameplate row to persist.</param>
             <returns>The persistence result message.</returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.InsertQuestPlate(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate)">
-            <summary>
-            Inserts a QuestPlate record into the database.
-            </summary>
-            <param name="questPlate">Formatted QuestPlate to be inserted into the database</param>
-            <returns></returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.InsertQuestPopupTextData(Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText)">
-            <summary>
-                Inserts or merges dedicated quest-popup text without blocking the
-                caller's UI lifecycle path.
-            </summary>
-            <param name="questPopupText">The popup row to persist.</param>
-            <returns>The persistence result.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.UpdateQuestPlate(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate)">
-            <summary>
-             Updates an existing QuestPlate record in the database.
-            </summary>
-            <param name="questPlate">QuestPlate to be updated</param>
-            <returns></returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.TryFindQuestPlateForSave(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate)">
-            <summary>
-                Finds a quest plate for save/merge operations using QuestId first
-                and falling back to the existing name-based keys.
-            </summary>
-            <param name="context">The active DB context.</param>
-            <param name="questPlate">The quest plate being saved.</param>
-            <returns>The existing quest plate if one should be merged; otherwise null.</returns>
-        </member>
         <member name="M:Echoglossian.Echoglossian.SelectPreferredQuestPlate(System.Collections.Generic.IEnumerable{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate},Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope)">
             <summary>
                 Selects the preferred persisted quest plate for runtime reads,
@@ -3895,14 +3809,6 @@
                 <see langword="true" /> when the candidate may be reused; otherwise,
                 <see langword="false" />.
             </returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.TryFindQuestPopupTextForSave(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText)">
-            <summary>
-                Finds an existing popup row to merge into during save operations.
-            </summary>
-            <param name="context">The active DB context.</param>
-            <param name="questPopupText">The incoming popup row.</param>
-            <returns>The preferred existing popup row, if one exists.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.SelectPreferredQuestPopupTextForSave(System.Collections.Generic.IEnumerable{Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText},Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText)">
             <summary>
@@ -4270,6 +4176,48 @@
             <param name="row">The captured payload.</param>
             <param name="admitIfCurrent">The optional atomic operation-ownership guard.</param>
             <returns>The committed persistence status.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FindQuestPlateForRuntime(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.Boolean)">
+            <summary>Reads a committed QuestPlate snapshot and schedules a bounded miss.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FindQuestPlateAsync(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.Boolean)">
+            <summary>Awaits the committed QuestPlate lookup under the requested fallback policy.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryPrepareQuestLookup(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope@)">
+            <summary>Captures the legacy quest lookup scope and resolves the canonical identity.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.PersistInteractiveQuestPlateAsync(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate)">
+            <summary>Persists a quest merge using the existing coordinator-backed QuestPlate writer.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.UpdateQuestPlateGameVersion(System.Int32,System.String)">
+            <summary>Promotes only the game version of a reused quest row.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.PromoteQuestPlateVersionAsync(System.Int32,System.String)">
+            <summary>Checks and updates the game version in the shared writer transaction.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FindQuestPopupTextForRuntime(Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText)">
+            <summary>Returns a cached quest popup or starts its coordinated read.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FindQuestPopupTextAsync(Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText)">
+            <summary>Waits for the database-first quest popup result before translation.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.InsertQuestPopupTextData(Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText)">
+            <summary>Inserts or merges one dedicated quest popup through the coordinator.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ReadQuestPopupAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText,Echoglossian.TranslationReuseScope,System.Threading.CancellationToken)">
+            <summary>Finds a popup by canonical quest id first, then its exact original title and body.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ApplyQuestPopupAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText,System.Threading.CancellationToken)">
+            <summary>Merges a popup in the owning transaction, including rows added earlier in its batch.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.PopupCandidates(System.Linq.IQueryable{Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText},Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText)">
+            <summary>Bounds both popup queries to candidates that can match by id or source text.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.SamePopupSource(Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText,Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText,System.Boolean)">
+            <summary>Checks exact source text and legacy compatibility for a canonical quest id.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CloneQuestPopupText(Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText)">
+            <summary>Copies a quest popup without retaining EF tracking state.</summary>
         </member>
         <member name="M:Echoglossian.Echoglossian.FindReferenceText``1(``0,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}})">
             <summary>
@@ -9213,6 +9161,18 @@
             <param name="scope">The captured reuse scope.</param>
             <returns>A detached cached row, or <see langword="null" />.</returns>
         </member>
+        <member name="M:Echoglossian.DBHelpers.DialoguePersistenceWriter.TryFindCached(Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText,Echoglossian.TranslationReuseScope)">
+            <summary>Returns a committed quest popup without blocking a lifecycle callback.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.DialoguePersistenceWriter.FindAsync(Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText,Echoglossian.TranslationReuseScope,System.Boolean)">
+            <summary>Finds a popup on a bounded reader using its captured lookup policy.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.DialoguePersistenceWriter.PersistPopupAsync(Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText,Echoglossian.TranslationReuseScope)">
+            <summary>Persists a popup using the writer and publishes an exact projection after commit.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.DialoguePersistenceWriter.BuildPopupKey(Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText,Echoglossian.TranslationReuseScope)">
+            <summary>Identifies a popup lookup including its legacy fallback inputs.</summary>
+        </member>
         <member name="M:Echoglossian.DBHelpers.DialoguePersistenceWriter.FindAsync(Echoglossian.EFCoreSqlite.Models.TalkMessage,Echoglossian.TranslationReuseScope,System.Threading.CancellationToken)">
             <summary>Finds one Talk row on a bounded reader.</summary>
             <param name="row">The requested Talk identity.</param>
@@ -9436,7 +9396,7 @@
         <member name="M:Echoglossian.DBHelpers.QuestPlatePersistenceWriter.DisablePublication">
             <summary>Stops cache publication for the owning runtime generation.</summary>
         </member>
-        <member name="M:Echoglossian.DBHelpers.QuestPlatePersistenceWriter.TryFind(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope,Echoglossian.Persistence.PersistencePriority,System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate}}@)">
+        <member name="M:Echoglossian.DBHelpers.QuestPlatePersistenceWriter.TryFind(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope,Echoglossian.Persistence.PersistencePriority,System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate}}@,System.Boolean)">
             <summary>Attempts a non-blocking cache-first QuestPlate lookup.</summary>
             <param name="probe">A game-thread-captured managed lookup payload.</param>
             <param name="scope">The captured translation reuse scope.</param>
@@ -9456,7 +9416,7 @@
         <member name="T:Echoglossian.DBHelpers.QuestPlatePersistencePolicy">
             <summary>Contains pure QuestPlate read candidate and selection policy.</summary>
         </member>
-        <member name="M:Echoglossian.DBHelpers.QuestPlatePersistencePolicy.SelectForRead(System.Collections.Generic.IEnumerable{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate},Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope)">
+        <member name="M:Echoglossian.DBHelpers.QuestPlatePersistencePolicy.SelectForRead(System.Collections.Generic.IEnumerable{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate},Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope,System.Boolean)">
             <summary>Selects a runtime row with the legacy QuestId/message/name fallback order.</summary>
         </member>
         <member name="M:Echoglossian.DBHelpers.QuestPlatePersistencePolicy.LoadReadCandidatesAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope,System.Threading.CancellationToken)">
@@ -9464,6 +9424,9 @@
         </member>
         <member name="M:Echoglossian.DBHelpers.QuestPlatePersistencePolicy.LoadSaveCandidatesAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.Threading.CancellationToken)">
             <summary>Loads the complete finite candidate set used by legacy save lookup.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.QuestPlatePersistencePolicy.FilterSaveCandidates(System.Linq.IQueryable{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate},Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate)">
+            <summary>Uses the same save-candidate filter for persisted and pending batch rows.</summary>
         </member>
         <member name="M:Echoglossian.DBHelpers.QuestPlatePersistencePolicy.SelectForSave(System.Collections.Generic.IEnumerable{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate},Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate)">
             <summary>Selects a row using the established QuestId, message, name order.</summary>
@@ -11156,6 +11119,12 @@
             <param name="modelBuilder">The active model builder.</param>
             <param name="tableName">The physical table name.</param>
             <param name="indexName">The lookup index name.</param>
+        </member>
+        <member name="T:Echoglossian.EFCoreSqlite.EchoglossianDbContextFactory">
+            <summary>Supplies the required synchronous factory entry point for EF migration tooling.</summary>
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.EchoglossianDbContextFactory.CreateDbContext(System.String[])">
+            <inheritdoc />
         </member>
         <member name="T:Echoglossian.EFCoreSqlite.Migrations.EchoglossianDBupd">
             <inheritdoc />
@@ -14572,7 +14541,7 @@
             </summary>
             <param name="languageInfo">The language that may require downloaded assets.</param>
         </member>
-        <member name="M:Echoglossian.AssetsManager.DownloadAssets(System.Int32)">
+        <member name="M:Echoglossian.AssetsManager.DownloadAssetsAsync(System.Int32)">
             <summary>
             Downloads a plugin font asset by index with bounded retry behavior.
             </summary>
@@ -21149,7 +21118,7 @@
             </summary>
             <returns><c>true</c> when translated text became available.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.AreaMapHandler.QueueAreaMapTranslation(Echoglossian.SourceClientLanguage,System.String)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.AreaMapHandler.QueueAreaMapTranslation(Echoglossian.SourceClientLanguage,System.String,System.String)">
             <summary>
                 Enqueues one AreaMap quest text through the shared quest broker.
             </summary>
@@ -23528,6 +23497,21 @@
             <param name="questPopupText">The popup row to look up.</param>
             <returns>The matching popup row, if one exists.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerBase.FindQuestPlateAsync(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.Boolean)">
+            <summary>Awaits the authoritative QuestPlate lookup before provider admission.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerBase.FindQuestPopupTextAsync(Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText)">
+            <summary>Awaits the authoritative popup lookup before provider admission.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerBase.ResolveQuestNameAsync(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.SourceClientLanguage)">
+            <summary>Resolves a queued quest title before allowing broker publication.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerBase.TranslateCapturedQuestTextAsync(System.String,Echoglossian.SourceClientLanguage,System.String,System.Nullable{System.Int32})">
+            <summary>Uses the destination and engine captured before a persistence wait.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerBase.QuestWriteSucceeded(System.String)">
+            <summary>Checks whether the writer committed or confirmed the requested state.</summary>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerBase.InsertQuestPlate(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate)">
             <summary>
                 Persists a quest plate insert into the database.
@@ -23838,8 +23822,14 @@
                 used by callback-reachable quest surfaces.
             </summary>
         </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerDependencies.FindQuestPlateAsync">
+            <summary>Gets the bounded authoritative lookup for a queued quest operation.</summary>
+        </member>
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerDependencies.FindQuestPopupText">
             <summary>Gets or sets the dedicated popup-text lookup delegate.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerDependencies.FindQuestPopupTextAsync">
+            <summary>Gets the bounded authoritative lookup for a queued popup operation.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerDependencies.InsertQuestPlate">
             <summary>Gets or sets the quest insert delegate.</summary>
@@ -24205,7 +24195,7 @@
             <param name="translatedQuestName">The resolved translated title.</param>
             <returns><c>true</c> when a translated title exists.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.RecommendListHandler.QueueRecommendListTranslation(Echoglossian.SourceClientLanguage,System.String)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.RecommendListHandler.QueueRecommendListTranslation(Echoglossian.SourceClientLanguage,System.String,System.String)">
             <summary>
                 Enqueues one RecommendList title through the shared quest broker.
             </summary>
@@ -29218,6 +29208,9 @@
             <param name="type">The lifecycle event that triggered the reset.</param>
             <param name="args">The addon arguments associated with the reset.</param>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.OnPluginUnload">
+            <inheritdoc />
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.RestoreTrackedNativeLayoutIfNeeded(System.String)">
             <summary>
                 Restores any tracked native gimmick-hint mutation when the source
@@ -29277,7 +29270,7 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.FailHintRequest(System.String,System.Int32)">
             <summary>Marks the active hint as failed without changing a newer request.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.CompleteResolvedHint(System.String,System.String,System.Int32,System.Int32,Echoglossian.NativeUI.Helpers.VisibleStorySurfaceProvenanceKind)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.CompleteResolvedHint(System.String,System.String,System.Int32,System.Int32,Echoglossian.NativeUI.Helpers.VisibleStorySurfaceProvenanceKind,System.String)">
             <summary>Publishes an asynchronously resolved hint only for its visible request.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.TryGetCachedTranslation(System.String,System.String@,System.String@)">
@@ -33451,13 +33444,13 @@
         <member name="M:Echoglossian.NativeUI.Helpers.QuestPlateRuntimeCache.IsCurrentGeneration(System.Int64)">
             <summary>Gets whether an operation still belongs to the active generation.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.QuestPlateRuntimeCache.CreateKey(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope)">
+        <member name="M:Echoglossian.NativeUI.Helpers.QuestPlateRuntimeCache.CreateKey(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope,System.Boolean)">
             <summary>Builds the collision-safe identity for one runtime lookup.</summary>
             <param name="plate">The immutable lookup payload.</param>
             <param name="scope">The captured translation reuse scope.</param>
             <returns>The canonical runtime key.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.QuestPlateRuntimeCache.TryGet(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate@)">
+        <member name="M:Echoglossian.NativeUI.Helpers.QuestPlateRuntimeCache.TryGet(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate@,System.Boolean)">
             <summary>Attempts to get a committed immutable projection.</summary>
             <param name="plate">The lookup payload.</param>
             <param name="scope">The lookup scope.</param>
@@ -33492,6 +33485,18 @@
             <summary>Publishes a projection after its database operation succeeds.</summary>
             <param name="key">The operation key.</param>
             <param name="projection">The completed projection.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.QuestPlateRuntimeCache.WriteRevision">
+            <summary>Gets the ordering revision for coordinated QuestPlate publications.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.QuestPlateRuntimeCache.CompleteRead(Echoglossian.NativeUI.Helpers.QuestPlateRuntimeKey,System.Int64,System.Int64,Echoglossian.NativeUI.Helpers.QuestPlateRuntimeResult)">
+            <summary>Rejects a read snapshot if a writer committed after it was admitted.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.QuestPlateRuntimeCache.InvalidateAliases(Echoglossian.NativeUI.Helpers.QuestPlateRuntimeKey,System.Int64,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate)">
+            <summary>Invalidates other projections that could have selected the changed row.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.QuestPlateRuntimeCache.PromoteVersion(System.Int32,System.String,System.Int64)">
+            <summary>Updates version metadata on projections of the committed row.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.QuestPlateRuntimeCache.RemoveOperation(Echoglossian.NativeUI.Helpers.QuestPlateRuntimeKey,System.Int64)">
             <summary>Removes a non-successful operation so a later cooldown owner can retry.</summary>
@@ -45140,13 +45145,6 @@
             <summary>
                 Clears the retained glossary rows and snapshot state.
             </summary>
-        </member>
-        <member name="M:Echoglossian.Translators.StructuredDialogueGlossaryStore.Refresh(System.String)">
-            <summary>
-                Refreshes the glossary rows from one operator-provided file path.
-            </summary>
-            <param name="filePath">The glossary file path.</param>
-            <returns>Whether the refresh succeeded.</returns>
         </member>
         <member name="M:Echoglossian.Translators.StructuredDialogueGlossaryStore.RefreshAsync(System.String,System.Threading.CancellationToken)">
             <summary>

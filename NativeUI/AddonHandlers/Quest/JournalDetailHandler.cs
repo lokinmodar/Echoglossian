@@ -506,7 +506,7 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
         questPlateToUpdate,
         questProgressSnapshot);
     questPlateToUpdate.UpdatedDate = DateTime.Now;
-    this.UpdateQuestPlate(questPlateToUpdate);
+    _ = this.UpdateQuestPlate(questPlateToUpdate);
 
     this.ApplyQuestProgressMetadata(
         questPlate,

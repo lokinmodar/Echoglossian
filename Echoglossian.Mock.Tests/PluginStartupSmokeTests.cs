@@ -300,6 +300,39 @@ public class PluginStartupSmokeTests
         (await completion).Status.Should().Be(PersistenceCompletionStatus.Rejected);
     }
 
+    /// <summary>Exercises the production ToDo reader and writer under the hosted plugin lifetime.</summary>
+    [Fact]
+    public async Task Hosted_ToDoReaderAndWriter_RoundTripAndRejectAfterShutdown()
+    {
+        using var started = await new TestBoot().StartPluginAsync();
+        var original = new ToDoText
+        {
+            AddonName = "ToDo",
+            OriginalTextsAsText = """["Hosted objective"]""",
+            OriginalLang = "en",
+            TranslationLang = "pt-BR",
+            TranslationEngine = 0,
+            GameVersion = "hosted-db7d",
+            SourceContentHash = "hosted-todo",
+        };
+
+        var plugin = started.Plugin;
+        Assert.Null(await plugin.FindToDoTextAsync(original).WaitAsync(TimeSpan.FromSeconds(5)));
+
+        original.TranslatedTextsAsText = """["Objetivo hospedado"]""";
+        var written = await plugin.PersistToDoTextAsync(original).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(PersistenceCompletionStatus.Succeeded, written.Status);
+
+        var read = await plugin.FindToDoTextAsync(original).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.NotNull(read);
+        Assert.Equal(original.TranslatedTextsAsText, read.TranslatedTextsAsText);
+        Assert.True(read.Id > 0);
+
+        started.Dispose();
+        var rejected = await plugin.PersistToDoTextAsync(original).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(PersistenceCompletionStatus.Rejected, rejected.Status);
+    }
+
     [Fact]
     public async Task Dispose_marks_expected_shutdown_stages()
     {

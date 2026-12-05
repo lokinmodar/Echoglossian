@@ -796,7 +796,7 @@ public class QuestAddonHandlerLifecycleTests
                 [new SourceClientLanguage("en", "en"), "Quest title", "42"]);
 
             Assert.Same(knownRow, resolved);
-            Assert.Equal(["id:42", "title:Quest title"], calls);
+            Assert.Equal(["title:Quest title"], calls);
         }
         finally
         {
@@ -1597,9 +1597,9 @@ public class QuestAddonHandlerLifecycleTests
             FindQuestPlate = findQuestPlate ?? (_ => null),
             FindQuestPlateByName = findQuestPlateByName ?? (_ => null),
             FindQuestPopupText = _ => null,
-            InsertQuestPlate = _ => string.Empty,
+            InsertQuestPlate = _ => Task.FromResult(string.Empty),
             InsertQuestPopupTextAsync = _ => Task.FromResult(string.Empty),
-            UpdateQuestPlate = _ => string.Empty,
+            UpdateQuestPlate = _ => Task.FromResult(string.Empty),
             UpdateQuestPlateGameVersion = (_, _) => { },
             NormalizeText = text => text,
             DisableTranslationAccordingToState = static () => false,

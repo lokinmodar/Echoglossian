@@ -53,16 +53,6 @@ public static class StructuredDialogueGlossaryStore
     }
 
     /// <summary>
-    ///     Refreshes the glossary rows from one operator-provided file path.
-    /// </summary>
-    /// <param name="filePath">The glossary file path.</param>
-    /// <returns>Whether the refresh succeeded.</returns>
-    public static bool Refresh(string? filePath)
-    {
-        return RefreshAsync(filePath, CancellationToken.None).GetAwaiter().GetResult();
-    }
-
-    /// <summary>
     ///     Refreshes the glossary rows from one operator-provided file path
     ///     without blocking the caller thread.
     /// </summary>

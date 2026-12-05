@@ -9,6 +9,7 @@ using Dalamud.Game;
 
 using Echoglossian.DBHelpers;
 using Echoglossian.LanguagesHandling;
+using Echoglossian.NativeUI.Helpers;
 using Echoglossian.Persistence;
 
 using PluginEntry = Echoglossian.Echoglossian;
@@ -37,6 +38,8 @@ internal sealed class DialoguePersistenceTestScope : IAsyncDisposable
 
     private readonly PersistenceCoordinator coordinator;
     private readonly DialoguePersistenceWriter writer;
+    private readonly QuestPlatePersistenceWriter questWriter;
+    private readonly QuestPlateRuntimeCache questCache;
     private readonly object? previousActiveInstance;
     private readonly Dalamud.Plugin.Services.IClientState? previousClientState;
     private readonly Dictionary<int, LanguageInfo>? previousLanguages;
@@ -54,6 +57,14 @@ internal sealed class DialoguePersistenceTestScope : IAsyncDisposable
             new EchoglossianDbContextRuntimeFactory(configDirectory));
         this.writer = new DialoguePersistenceWriter(this.coordinator);
         DialogueWriterField.SetValue(plugin, this.writer);
+        this.questCache = new QuestPlateRuntimeCache();
+        this.questWriter = new QuestPlatePersistenceWriter(this.coordinator, this.questCache);
+        typeof(PluginEntry).GetField("persistenceCoordinator", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(plugin, this.coordinator);
+        typeof(PluginEntry).GetField("questPlateRuntimeCache", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(plugin, this.questCache);
+        typeof(PluginEntry).GetField("questPlatePersistenceWriter", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(plugin, this.questWriter);
         this.previousActiveInstance = ActiveInstanceField.GetValue(null);
         ActiveInstanceField.SetValue(null, plugin);
 
@@ -70,7 +81,7 @@ internal sealed class DialoguePersistenceTestScope : IAsyncDisposable
                                  !this.previousLanguages.ContainsKey(28);
         if (this.replacedLanguages)
         {
-            PluginEntry.LangDict = new Dictionary<int, LanguageInfo>
+            PluginEntry.LangDict = new Dictionary<int, LanguageInfo>(this.previousLanguages ?? [])
             {
                 [28] = new LanguageInfo(
                     "pt-BR",
@@ -96,10 +107,14 @@ internal sealed class DialoguePersistenceTestScope : IAsyncDisposable
         return new DialoguePersistenceTestScope(plugin, configDirectory);
     }
 
+    /// <summary>Marks test fixtures seeded outside the runtime writer as changed.</summary>
+    internal void InvalidateQuestLookups() => this.questCache.AdvanceGeneration();
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
         this.writer.DisablePublication();
+        this.questWriter.DisablePublication();
         ActiveInstanceField.SetValue(null, this.previousActiveInstance);
         await this.coordinator.DisposeAsync().ConfigureAwait(false);
         if (this.replacedLanguages)

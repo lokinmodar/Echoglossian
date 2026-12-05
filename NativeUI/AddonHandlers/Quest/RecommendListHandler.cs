@@ -423,7 +423,8 @@ internal sealed class RecommendListHandler : QuestAddonHandlerBase
         {
           this.QueueRecommendListTranslation(
               sourceLanguage,
-              originalQuestNameText);
+              originalQuestNameText,
+              questNameText);
         }
 #if DEBUG
         // PluginRuntimeLog.Debug(
@@ -515,37 +516,21 @@ internal sealed class RecommendListHandler : QuestAddonHandlerBase
   /// <param name="questNameText">The original quest title.</param>
   private void QueueRecommendListTranslation(
       SourceClientLanguage sourceLanguage,
-      string questNameText)
+      string questNameText,
+      string visibleText)
   {
     if (string.IsNullOrWhiteSpace(questNameText))
     {
       return;
     }
 
+    var probe = this.CreateQuestPlate(sourceLanguage, questNameText, string.Empty);
+    var alternate = string.Equals(questNameText, visibleText, StringComparison.Ordinal)
+        ? null
+        : this.CreateQuestPlate(sourceLanguage, visibleText, string.Empty);
     this.QueueTranslation(
         BuildRecommendListCacheKey(questNameText),
-        () => this.TranslateAsync(questNameText, sourceLanguage),
-        translatedNameText =>
-        {
-          if (!IsTranslatedPayloadReady(translatedNameText))
-          {
-            return;
-          }
-
-          var translatedQuestPlate = this.CreateTranslatedQuestPlate(
-              sourceLanguage,
-              questNameText,
-              string.Empty,
-              translatedNameText,
-              string.Empty,
-              string.Empty);
-
-          var result = this.InsertQuestPlate(translatedQuestPlate);
-#if DEBUG
-          // PluginRuntimeLog.Debug(
-          //     $"Using QuestPlate Replace - QuestPlate DB Insert operation result: {result}");
-#endif
-        });
+        () => this.ResolveQuestNameAsync(probe, alternate, sourceLanguage));
   }
 
   /// <summary>

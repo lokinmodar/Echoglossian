@@ -93,6 +93,38 @@ internal sealed class DialoguePersistenceWriter
   internal SelectionDialogText? TryFindCached(SelectionDialogText row, TranslationReuseScope scope) =>
       this.TryGetCached<SelectionDialogText>(BuildSelectionDialogKey(row, scope), Echoglossian.CloneSelectionDialogText);
 
+  /// <summary>Returns a committed quest popup without blocking a lifecycle callback.</summary>
+  internal QuestPopupText? TryFindCached(QuestPopupText row, TranslationReuseScope scope) =>
+      this.TryGetCached<QuestPopupText>(BuildPopupKey(row, scope), Echoglossian.CloneQuestPopupText);
+
+  /// <summary>Finds a popup on a bounded reader using its captured lookup policy.</summary>
+  internal Task<QuestPopupText?> FindAsync(
+      QuestPopupText row, TranslationReuseScope scope, bool requireSuccessfulRead) =>
+      this.FindAsync<QuestPopupText>(
+          BuildPopupKey(row, scope),
+          (context, token) => Echoglossian.ReadQuestPopupAsync(context, row, scope, token),
+          Echoglossian.CloneQuestPopupText,
+          CancellationToken.None,
+          requireSuccessfulRead,
+          retryOnCapacity: requireSuccessfulRead);
+
+  /// <summary>Persists a popup using the writer and publishes an exact projection after commit.</summary>
+  internal Task<PersistenceWriteResult> PersistPopupAsync(QuestPopupText row, TranslationReuseScope scope) =>
+      this.PersistAsync<QuestPopupText>(
+          BuildPopupKey(row, scope),
+          (context, token) => Echoglossian.ApplyQuestPopupAsync(context, row, token),
+          Echoglossian.CloneQuestPopupText,
+          CancellationToken.None,
+          alternateCacheKey: BuildPopupKey(row, BuildAlternateLookupScope(scope)));
+
+  /// <summary>Identifies a popup lookup including its legacy fallback inputs.</summary>
+  private static PersistenceWorkKey BuildPopupKey(QuestPopupText row, TranslationReuseScope scope) =>
+      BuildKey("quest-popup", new
+      {
+        row.SurfaceName, row.QuestId, row.OriginalTitle, row.OriginalBody,
+        row.SourceContentHash, row.GameVersion, scope,
+      });
+
   /// <summary>Finds one Talk row on a bounded reader.</summary>
   /// <param name="row">The requested Talk identity.</param>
   /// <param name="scope">The captured reuse scope.</param>
@@ -488,7 +520,9 @@ internal sealed class DialoguePersistenceWriter
       PersistenceWorkKey key,
       Func<EchoglossianDbContext, CancellationToken, Task<T?>> readAsync,
       Func<T, T> clone,
-      CancellationToken cancellationToken)
+      CancellationToken cancellationToken,
+      bool requireSuccessfulRead = false,
+      bool retryOnCapacity = true)
       where T : class
   {
     var cached = this.TryGetCached(key, clone);
@@ -535,11 +569,21 @@ internal sealed class DialoguePersistenceWriter
 
       if (admission == PersistenceAdmissionStatus.RejectedCapacity)
       {
+        if (!retryOnCapacity)
+        {
+          return null;
+        }
+
         await Task.Delay(25, cancellationToken).ConfigureAwait(false);
         continue;
       }
 
       var result = await completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+      if (requireSuccessfulRead && result.Status != PersistenceCompletionStatus.Succeeded)
+      {
+        throw new InvalidOperationException($"Persistence read {key.Domain} ended with {result.Status}.", result.Error);
+      }
+
       return result.Status == PersistenceCompletionStatus.Succeeded && result.Value != null
           ? clone(result.Value)
           : null;
