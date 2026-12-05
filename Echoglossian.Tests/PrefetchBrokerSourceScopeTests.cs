@@ -456,8 +456,12 @@ public class PrefetchBrokerSourceScopeTests : IDisposable
                     sourceLanguageResolver,
                     configuration,
                     tryGetTranslation,
-                    queueTranslation,
-                    Translate,
+                    (key, resolver, onResolved) => queueTranslation(
+                        key,
+                        () => resolver().GetAwaiter().GetResult(),
+                        onResolved),
+                    (text, source, target, origin) =>
+                        Task.FromResult(Translate(text, source, target, origin)),
                     row => persistRow(row),
                     out capturedSourceLanguage,
                     out capturedScope),

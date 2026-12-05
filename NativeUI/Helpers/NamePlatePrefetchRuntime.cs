@@ -157,7 +157,7 @@ public partial class Echoglossian
         this.TryGetQueuedTranslation,
         this.QueueTranslation,
         (sourceText, capturedSource, targetLanguage, originContext) =>
-            translationService.Translate(
+            translationService.TranslateAsync(
                 sourceText,
                 capturedSource,
                 targetLanguage,
@@ -187,8 +187,8 @@ public partial class Echoglossian
           Func<SourceClientLanguage?> sourceLanguageResolver,
           Config configuration,
           TryGetPrefetchTranslationDelegate tryGetTranslation,
-          QueuePrefetchTranslationDelegate queueTranslation,
-          ResolvePrefetchTranslationDelegate translate,
+          Func<string, Func<Task<string>>, Action<string>?, bool> queueTranslation,
+          Func<string, SourceClientLanguage, string, string, Task<string>> translate,
           Action<NamePlateMessage> persistRow,
           out SourceClientLanguage sourceLanguage,
           out TranslationReuseScope scope)
@@ -219,33 +219,37 @@ public partial class Echoglossian
     }
 
     var surfaceIdentity = BuildNamePlateOriginContext(candidate.Kind);
-    return DispatchScopedPrefetchTranslation(
-        BuildNamePlatePrefetchScopedTranslationKey(
-            $"NamePlatePrefetch|{(int)candidate.Kind}|Name|{originalText}",
-            capturedScope),
-        capturedSourceLanguage,
-        capturedScope,
-        tryGetTranslation,
-        queueTranslation,
+    var key = BuildNamePlatePrefetchScopedTranslationKey(
+        $"NamePlatePrefetch|{(int)candidate.Kind}|Name|{originalText}",
+        capturedScope);
+    if (tryGetTranslation(key, out var cachedTranslation))
+    {
+      PersistTranslation(cachedTranslation);
+      return PrefetchTranslationDispatchResult.Cached;
+    }
+
+    return queueTranslation(
+        key,
         () => translate(
             originalText,
             capturedSourceLanguage,
             capturedScope.TargetLanguageCode,
             surfaceIdentity),
-        (translatedName, capturedScope, _) =>
-        {
-          if (string.IsNullOrWhiteSpace(translatedName))
-          {
-            return;
-          }
+        PersistTranslation)
+        ? PrefetchTranslationDispatchResult.Queued
+        : PrefetchTranslationDispatchResult.AlreadyPending;
 
-          persistRow(
-              CreateTranslatedNamePlateMessage(
-                  candidate.Kind,
-                  originalText,
-                  translatedName,
-                  capturedScope));
-        });
+    void PersistTranslation(string translatedName)
+    {
+      if (!string.IsNullOrWhiteSpace(translatedName))
+      {
+        persistRow(CreateTranslatedNamePlateMessage(
+            candidate.Kind,
+            originalText,
+            translatedName,
+            capturedScope));
+      }
+    }
   }
 
   /// <summary>

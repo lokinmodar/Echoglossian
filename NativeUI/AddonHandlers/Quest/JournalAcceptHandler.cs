@@ -727,9 +727,9 @@ internal sealed class JournalAcceptHandler : QuestAddonHandlerBase
   {
     this.QueueTranslation(
         cacheKey,
-        () => SerializeTranslationPair(
-            this.Translate(questName, sourceLanguage),
-            this.Translate(questMessage, sourceLanguage)),
+        async () => SerializeTranslationPair(
+            await this.TranslateAsync(questName, sourceLanguage).ConfigureAwait(false),
+            await this.TranslateAsync(questMessage, sourceLanguage).ConfigureAwait(false)),
         translatedPayload =>
         {
           if (!TryDeserializeTranslationPair(

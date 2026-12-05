@@ -5210,7 +5210,7 @@
             <param name="fieldName">The translated field name.</param>
             <returns>The diagnostic surface identity.</returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.DispatchAcceptedQuestPrefetchTranslationAsync(System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.Func{System.String},System.Func{System.String,Echoglossian.TranslationReuseScope,System.Boolean,System.Threading.Tasks.Task})">
+        <member name="M:Echoglossian.Echoglossian.DispatchAcceptedQuestPrefetchTranslationAsync(System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.Func{System.Threading.Tasks.Task{System.String}},System.Func{System.String,Echoglossian.TranslationReuseScope,System.Boolean,System.Threading.Tasks.Task})">
             <summary>
                 Dispatches one accepted-quest translation and retains its completion
                 through the broker callback and the resulting persistence terminal.
@@ -7253,7 +7253,7 @@
             </summary>
             <param name="candidate">The observed nameplate candidate.</param>
         </member>
-        <member name="M:Echoglossian.Echoglossian.RunNamePlatePrefetchOperationEntry(Echoglossian.NativeUI.AddonHandlers.NamePlates.NamePlatePrefetchCandidate,System.Func{System.Nullable{Echoglossian.SourceClientLanguage}},Echoglossian.Config,Echoglossian.TryGetPrefetchTranslationDelegate,Echoglossian.QueuePrefetchTranslationDelegate,Echoglossian.ResolvePrefetchTranslationDelegate,System.Action{Echoglossian.EFCoreSqlite.Models.NamePlateMessage},Echoglossian.SourceClientLanguage@,Echoglossian.TranslationReuseScope@)">
+        <member name="M:Echoglossian.Echoglossian.RunNamePlatePrefetchOperationEntry(Echoglossian.NativeUI.AddonHandlers.NamePlates.NamePlatePrefetchCandidate,System.Func{System.Nullable{Echoglossian.SourceClientLanguage}},Echoglossian.Config,Echoglossian.TryGetPrefetchTranslationDelegate,System.Func{System.String,System.Func{System.Threading.Tasks.Task{System.String}},System.Action{System.String},System.Boolean},System.Func{System.String,Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.Tasks.Task{System.String}},System.Action{Echoglossian.EFCoreSqlite.Models.NamePlateMessage},Echoglossian.SourceClientLanguage@,Echoglossian.TranslationReuseScope@)">
             <summary>
                 Captures live scope and routes one nameplate prefetch through the
                 shared broker and persistence.
@@ -8859,15 +8859,6 @@
             Draws the toggle button and handles one frame of pointer interaction.
             </summary>
             <param name="buttonSize">The square HUD button size.</param>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.Translate(System.String,Echoglossian.SourceClientLanguage)">
-            <summary>
-            Translates the sentences passed to it using the selected engine.
-            </summary>
-            <param name="text">Text to be translated.</param>
-            <param name="sourceLanguage">The captured source client language.</param>
-            <returns>Returns the translated text passed in the call parameter.</returns>
-            <exception cref="T:System.Exception">Returns exception in case something goes wrong in the translation steps.</exception>
         </member>
         <member name="M:Echoglossian.Echoglossian.TranslateAsync(System.String,Echoglossian.SourceClientLanguage)">
             <summary>
@@ -23240,14 +23231,6 @@
             <param name="questId">The optional canonical quest id.</param>
             <returns>A dedicated quest-popup row.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerBase.Translate(System.String,Echoglossian.SourceClientLanguage)">
-            <summary>
-                Translates the given text using the shared translation service.
-            </summary>
-            <param name="text">Text to translate.</param>
-            <param name="sourceLanguage">The operation-captured source identity.</param>
-            <returns>The translated text.</returns>
-        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerBase.TranslateAsync(System.String,Echoglossian.SourceClientLanguage)">
             <summary>
                 Translates the given text asynchronously using the shared translation
@@ -23265,7 +23248,7 @@
             <param name="translatedText">The cached translated text, if any.</param>
             <returns>True when a cached translation exists.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerBase.QueueTranslation(System.String,System.Func{System.String},System.Action{System.String})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerBase.QueueTranslation(System.String,System.Func{System.Threading.Tasks.Task{System.String}},System.Action{System.String})">
             <summary>
                 Enqueues a translation request on the shared broker without blocking
                 the addon lifecycle callback.
@@ -48984,7 +48967,7 @@
              so the inner service can still be resolved. The replacement descriptor preserves the original lifetime.
              Calling a decoration method multiple times stacks decorators, with the last call becoming the outermost layer.
              </para>
-             <para><b>Usage example - decorating with a factory:</b></para>
+             <para><b>Usage example — decorating with a factory:</b></para>
              <code>
              // Register the original service
              services.AddScoped&lt;INotificationService, EmailNotificationService&gt;();
@@ -48999,7 +48982,7 @@
             
              // Resolution chain: Retry → Logging → Email
              </code>
-             <para><b>Usage example - decorating open generics:</b></para>
+             <para><b>Usage example — decorating open generics:</b></para>
              <code>
              // Register closed-generic implementations
              services.AddScoped&lt;IRepository&lt;Order&gt;, OrderRepository&gt;();

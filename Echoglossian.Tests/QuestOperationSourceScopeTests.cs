@@ -32,7 +32,7 @@ public class QuestOperationSourceScopeTests
     /// captured when the owning operation began.
     /// </summary>
     [Fact]
-    public void QueuedOperation_ClientLanguageChanges_UsesCapturedSourceIdentity()
+    public async Task QueuedOperation_ClientLanguageChanges_UsesCapturedSourceIdentity()
     {
         var originalClientState = PluginEntry.ClientStateInterface;
         var originalDataManager = PluginEntry.DManager;
@@ -55,7 +55,7 @@ public class QuestOperationSourceScopeTests
 
             PluginEntry.ClientStateInterface =
                 TranslationReuseScopeTests.CreateClientState((ClientLanguage)4);
-            var translatedText = recorder.ExecuteResolver();
+            var translatedText = await recorder.ExecuteResolverAsync();
 
             PluginEntry.ClientStateInterface =
                 TranslationReuseScopeTests.CreateClientState(ClientLanguage.French);
@@ -388,8 +388,8 @@ public class QuestOperationSourceScopeTests
             _ = this.FindQuestPlateByName(questPlate);
             this.QueueTranslation(
                 $"QuestProbe|{questName}",
-                () => this.InvokeBaseMethod<string>(
-                    "Translate",
+                () => this.InvokeBaseMethod<Task<string>>(
+                    "TranslateAsync",
                     [typeof(string), typeof(SourceClientLanguage)],
                     questName,
                     sourceLanguage),
@@ -430,8 +430,8 @@ public class QuestOperationSourceScopeTests
             _ = this.FindQuestPlateByName(questPlate);
             this.QueueTranslation(
                 $"QuestProbe|{questName}",
-                () => this.InvokeBaseMethod<string>(
-                    "Translate",
+                () => this.InvokeBaseMethod<Task<string>>(
+                    "TranslateAsync",
                     [typeof(string)],
                     questName),
                 translatedQuestName =>
@@ -537,7 +537,7 @@ public class QuestOperationSourceScopeTests
     /// </summary>
     private sealed class QuestOperationRecorder
     {
-        private Func<string>? resolver;
+        private Func<Task<string>>? resolver;
         private Action<string>? completion;
 
         /// <summary>Gets the number of quest lookups.</summary>
@@ -572,7 +572,7 @@ public class QuestOperationSourceScopeTests
         /// <returns>True because the operation was accepted.</returns>
         public bool QueueTranslation(
             string key,
-            Func<string> resolver,
+            Func<Task<string>> resolver,
             Action<string>? onResolved)
         {
             this.QueueCalls++;
@@ -585,9 +585,9 @@ public class QuestOperationSourceScopeTests
         /// Executes the captured queued resolver.
         /// </summary>
         /// <returns>The translated payload.</returns>
-        public string ExecuteResolver()
+        public Task<string> ExecuteResolverAsync()
         {
-            return Assert.IsType<Func<string>>(this.resolver)();
+            return Assert.IsType<Func<Task<string>>>(this.resolver)();
         }
 
         /// <summary>
@@ -640,7 +640,7 @@ public class QuestOperationSourceScopeTests
             string sourceLanguage,
             string targetLanguage)
         {
-            return Task.FromResult<string?>($"translated:{text}");
+            return Task.FromResult<string?>(this.Translate(text, sourceLanguage, targetLanguage));
         }
     }
 }
