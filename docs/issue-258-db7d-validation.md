@@ -37,12 +37,20 @@ DB-2 remains at 10, DB-3 at 2, DB-4 at 42 and DB-8 at 13. These include pre-exis
 ## Automated validation
 
 - Debug solution, unit test project and Mock test project built with zero errors.
-- Unit tests: 1,880 passed. Targeted cases cover SQLite lookup and writes, canonical fallback and invalidation by committed changes, Tooltip recovery and guarded publication, ToDo row reuse and captured provider identity.
+- Unit tests: 1,884 passed. Targeted cases cover SQLite lookup and writes, canonical fallback and invalidation by committed changes, Tooltip recovery and guarded publication, ToDo row reuse and captured provider identity.
 - Mock/DalaMock: 39 passed. The hosted ToDo regression drives a real lookup miss, writer commit, lookup hit and rejection after disposal through the production plugin instance and its database. The hosted suite also exercises existing startup, handler registration and shutdown contracts.
 - `dotnet ef migrations has-pending-model-changes`: no pending model changes.
 - The checked-in audit passed with 89 findings and 22 in DB-7.
 
 The hosted ToDo test covers managed payload persistence. Live quest and tooltip addon nodes, TextGimmickHint pointer recovery, frame pacing and external provider timing still require in-game verification.
+
+## Follow-up from in-game testing
+
+The Journal list could discard a tracked original title during refresh when the native node still displayed its own translation. This was present before DB-7D. The list now keeps the original while it owns the matching native text and discards the snapshot when the row changes. JournalDetail restoration passed the initial in-game check.
+
+The focused suite exercises four Journal ownership cases. A separate review regression holds a reader in the coordinator, queues a quest lookup, and commits a different quest before letting the queued lookup run. The resulting projection is published using the revision captured by the executing query.
+
+For the Journal retest, open the list in native or swap mode, scroll or select another quest to trigger a refresh, then disable translation while the window stays open. Check that the visible list titles return to their original text. Repeat with the global toggle and the Journal-specific toggle.
 
 ## In-game verification
 
