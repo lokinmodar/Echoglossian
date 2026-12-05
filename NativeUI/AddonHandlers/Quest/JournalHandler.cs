@@ -176,48 +176,49 @@ internal sealed class JournalHandler : QuestAddonHandlerBase
             (nint)questName->NodeText.StringPtr.Value);
         var questNameNodeKey = (nint)questName;
         visibleJournalQuestNodeKeys.Add(questNameNodeKey);
-        var originalQuestName = liveQuestNameText;
+        var hasCurrentSnapshot = this.TryGetJournalListOriginalTextForLiveText(
+            questNameNodeKey,
+            liveQuestNameText,
+            out var cachedOriginalQuestName);
+        var originalQuestName = hasCurrentSnapshot
+            ? cachedOriginalQuestName
+            : liveQuestNameText;
         var foundQuestPlate = default(QuestPlate?);
         var questId = 0U;
+        bool questResolved;
 
         if (hasAcceptedJournalQuestEntries)
         {
-          if (!TryResolveAcceptedJournalQuestEntry(
-                  acceptedJournalQuestEntries,
-                  liveQuestNameText,
-                  out var acceptedJournalQuestEntry))
+          questResolved = TryResolveAcceptedJournalQuestEntry(
+              acceptedJournalQuestEntries,
+              originalQuestName,
+              out var acceptedJournalQuestEntry);
+          if (questResolved)
           {
-            this.ForgetJournalListNodeState(questNameNodeKey);
-            continue;
+            originalQuestName = acceptedJournalQuestEntry.OriginalQuestName;
+            foundQuestPlate = acceptedJournalQuestEntry.FoundQuestPlate;
+            questId = acceptedJournalQuestEntry.AcceptedQuestId;
+          }
+        }
+        else
+        {
+          questResolved = this.TryResolveJournalQuestPlate(
+              operationSourceLanguage,
+              originalQuestName,
+              out foundQuestPlate,
+              out questId);
+        }
+
+        if (!questResolved)
+        {
+          if (hasCurrentSnapshot &&
+              this.journalListNativeMutationNodeKeys.Contains(questNameNodeKey))
+          {
+            questName->SetText(cachedOriginalQuestName);
           }
 
-          originalQuestName = acceptedJournalQuestEntry.OriginalQuestName;
-          foundQuestPlate = acceptedJournalQuestEntry.FoundQuestPlate;
-          questId = acceptedJournalQuestEntry.AcceptedQuestId;
-        }
-        else if (!this.TryResolveJournalQuestPlate(
-                     operationSourceLanguage,
-                     liveQuestNameText,
-                     out foundQuestPlate,
-                     out questId))
-        {
-          if (this.TryGetJournalListOriginalTextForLiveText(
-                  questNameNodeKey,
-                  liveQuestNameText,
-                  out var cachedOriginalQuestName) &&
-              this.TryResolveJournalQuestPlate(
-                  operationSourceLanguage,
-                  cachedOriginalQuestName,
-                  out foundQuestPlate,
-                  out questId))
-          {
-            originalQuestName = cachedOriginalQuestName;
-          }
-          else
-          {
-            this.ForgetJournalListNodeState(questNameNodeKey);
-            continue;
-          }
+          this.ForgetJournalListNodeState(questNameNodeKey);
+          continue;
         }
 
         this.RememberJournalListOriginalText(
@@ -543,12 +544,11 @@ internal sealed class JournalHandler : QuestAddonHandlerBase
       return false;
     }
 
-    var translatedText = this.TryGetJournalListHover(
-            nodeKey,
-            out var snapshot)
+    var translatedText = this.journalListNativeMutationNodeKeys.Contains(nodeKey) &&
+                         this.TryGetJournalListHover(nodeKey, out var snapshot)
         ? snapshot.TranslatedText
-        : string.Empty;
-    if (MatchesJournalListOriginalSnapshot(
+        : null;
+    if (MatchesJournalListOwnedMutationSnapshot(
             liveText,
             originalText,
             translatedText))
@@ -559,22 +559,6 @@ internal sealed class JournalHandler : QuestAddonHandlerBase
     this.ForgetJournalListNodeState(nodeKey);
     originalText = string.Empty;
     return false;
-  }
-
-  /// <summary>
-  ///     Gets whether one live Journal list text still belongs to a cached
-  ///     source-and-translation snapshot for the same node.
-  /// </summary>
-  /// <param name="liveText">The text currently rendered by the game.</param>
-  /// <param name="originalText">The cached source title.</param>
-  /// <param name="translatedText">The cached translated title.</param>
-  /// <returns>True when the live text belongs to the cached snapshot.</returns>
-  internal static bool MatchesJournalListOriginalSnapshot(
-      string? liveText,
-      string? originalText,
-      string? translatedText)
-  {
-    return string.Equals(liveText, originalText, StringComparison.Ordinal);
   }
 
   /// <summary>

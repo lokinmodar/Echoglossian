@@ -1255,27 +1255,42 @@ public class QuestAddonHandlerLifecycleTests
             "ScenarioTree must request the shared accepted-quest prefetch instead of owning a translation queue.");
     }
 
-    /// <summary>
-    ///     Ensures recycled Journal list nodes do not retain the previous
-    ///     row's source or translated title.
-    /// </summary>
-    [Fact]
-    public void JournalListOriginalSnapshot_RejectsTranslatedTextFromARecycledNode()
+    /// <summary>Exercises the snapshot lookup used by Journal refresh before native restoration.</summary>
+    [Theory]
+    [InlineData("Previous quest", true, true)]
+    [InlineData("Quest anterior", true, true)]
+    [InlineData("Quest anterior", false, false)]
+    [InlineData("Different quest", true, false)]
+    public void JournalListLookup_PreservesOnlyTheCurrentRowsOwnedMutation(
+        string liveText, bool ownsMutation, bool expectedMatch)
     {
-        var matcher = typeof(JournalHandler).GetMethod(
-            "MatchesJournalListOriginalSnapshot",
-            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        const string OriginalTitle = "Previous quest";
+        const string TranslatedTitle = "Quest anterior";
+        var nodeKey = new nint(1);
+        var handler = new JournalHandler(CreateDependencies());
+        const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var originals = Assert.IsType<Dictionary<nint, string>>(
+            typeof(JournalHandler).GetField("journalListOriginalTextCache", Flags)?.GetValue(handler));
+        var hover = Assert.IsType<Dictionary<nint, QuestHoverTranslationSnapshot>>(
+            typeof(JournalHandler).GetField("journalListHoverCache", Flags)?.GetValue(handler));
+        var mutations = Assert.IsType<HashSet<nint>>(
+            typeof(JournalHandler).GetField("journalListNativeMutationNodeKeys", Flags)?.GetValue(handler));
+        originals[nodeKey] = OriginalTitle;
+        hover[nodeKey] = new QuestHoverTranslationSnapshot(OriginalTitle, TranslatedTitle);
+        if (ownsMutation)
+        {
+            mutations.Add(nodeKey);
+        }
 
-        Assert.NotNull(matcher);
-        Assert.False((bool)matcher!.Invoke(
-            null,
-            ["Different quest", "Previous quest", "Quest anterior"])!);
-        Assert.True((bool)matcher.Invoke(
-            null,
-            ["Previous quest", "Previous quest", "Quest anterior"])!);
-        Assert.False((bool)matcher.Invoke(
-            null,
-            ["Quest anterior", "Previous quest", "Quest anterior"])!);
+        var lookup = typeof(JournalHandler).GetMethod("TryGetJournalListOriginalTextForLiveText", Flags);
+        Assert.NotNull(lookup);
+        object?[] arguments = [nodeKey, liveText, null];
+
+        Assert.Equal(expectedMatch, (bool)lookup.Invoke(handler, arguments)!);
+        Assert.Equal(expectedMatch ? OriginalTitle : string.Empty, arguments[2]);
+        Assert.Equal(expectedMatch, originals.ContainsKey(nodeKey));
+        Assert.Equal(expectedMatch, hover.ContainsKey(nodeKey));
+        Assert.Equal(expectedMatch && ownsMutation, mutations.Contains(nodeKey));
     }
 
     /// <summary>
