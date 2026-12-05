@@ -711,7 +711,7 @@ public partial class Echoglossian
           $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|Name|{questProgressSnapshot.QuestName}",
           sourceLanguage,
           scope,
-          () => translationService.Translate(
+          () => translationService.TranslateAsync(
               questProgressSnapshot.QuestName,
               sourceLanguage,
               scope.TargetLanguageCode,
@@ -804,7 +804,7 @@ public partial class Echoglossian
         $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|Message|{currentQuestSequenceText}",
         sourceLanguage,
         scope,
-        () => translationService.Translate(
+        () => translationService.TranslateAsync(
             currentQuestSequenceText,
             sourceLanguage,
             scope.TargetLanguageCode,
@@ -883,7 +883,7 @@ public partial class Echoglossian
           $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|Summary|{questSequenceEntry.KeyText}|{questSequenceEntry.Text}",
           sourceLanguage,
           scope,
-          () => translationService.Translate(
+          () => translationService.TranslateAsync(
               questSequenceEntry.Text,
               sourceLanguage,
               scope.TargetLanguageCode,
@@ -967,7 +967,7 @@ public partial class Echoglossian
           $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|Objective|{questStep.KeyText}|{questStep.Text}",
           sourceLanguage,
           scope,
-          () => translationService.Translate(
+          () => translationService.TranslateAsync(
               questStep.Text,
               sourceLanguage,
               scope.TargetLanguageCode,
@@ -1051,7 +1051,7 @@ public partial class Echoglossian
           $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|System|{questSystemText.KeyText}|{questSystemText.Text}",
           sourceLanguage,
           scope,
-          () => translationService.Translate(
+          () => translationService.TranslateAsync(
               questSystemText.Text,
               sourceLanguage,
               scope.TargetLanguageCode,
@@ -1341,7 +1341,7 @@ public partial class Echoglossian
           string payloadIdentity,
           SourceClientLanguage sourceLanguage,
           TranslationReuseScope scope,
-          Func<string> resolver,
+          Func<Task<string>> resolver,
           Func<string, TranslationReuseScope, bool, Task> onCompleted)
   {
     var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1371,7 +1371,7 @@ public partial class Echoglossian
 
     var admission = this.queuedTranslationBroker.TryQueueOrJoin(
         translationKey,
-        () => Task.Run(resolver),
+        resolver,
         translatedText => _ = this.CompleteAcceptedQuestPrefetchTranslationAsync(
             translatedText,
             scope,

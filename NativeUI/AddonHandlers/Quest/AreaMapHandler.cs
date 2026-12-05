@@ -528,7 +528,7 @@ internal sealed class AreaMapHandler : QuestAddonHandlerBase
 
     this.QueueTranslation(
         BuildAreaMapCacheKey(questText),
-        () => this.Translate(questText, sourceLanguage),
+        () => this.TranslateAsync(questText, sourceLanguage),
         translatedQuestText =>
         {
           if (!IsTranslatedPayloadReady(translatedQuestText))

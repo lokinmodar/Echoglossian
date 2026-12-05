@@ -219,8 +219,17 @@ public partial class Echoglossian
   {
     return this.QueueTranslation(
         key,
-        () => SerializeTranslationBatch(
-            sourceTexts.Select(text => this.Translate(text, sourceLanguage)).ToArray()),
+        async () =>
+        {
+          var translatedTexts = new List<string>(sourceTexts.Count);
+          foreach (var text in sourceTexts)
+          {
+            translatedTexts.Add(
+                await this.TranslateAsync(text, sourceLanguage).ConfigureAwait(false));
+          }
+
+          return SerializeTranslationBatch(translatedTexts.ToArray());
+        },
         translatedPayload =>
         {
           if (!TryDeserializeTranslationBatch(

@@ -524,7 +524,7 @@ internal sealed class RecommendListHandler : QuestAddonHandlerBase
 
     this.QueueTranslation(
         BuildRecommendListCacheKey(questNameText),
-        () => this.Translate(questNameText, sourceLanguage),
+        () => this.TranslateAsync(questNameText, sourceLanguage),
         translatedNameText =>
         {
           if (!IsTranslatedPayloadReady(translatedNameText))

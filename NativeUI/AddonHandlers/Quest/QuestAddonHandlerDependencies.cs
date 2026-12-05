@@ -25,7 +25,7 @@ internal delegate bool TryGetQueuedTranslationDelegate(
 /// <returns>True when the request was queued.</returns>
 internal delegate bool QueueTranslationDelegate(
     string key,
-    Func<string> resolver,
+    Func<Task<string>> resolver,
     Action<string>? onResolved = null);
 
 /// <summary>

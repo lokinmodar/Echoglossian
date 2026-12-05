@@ -196,23 +196,6 @@ internal abstract class QuestAddonHandlerBase
   }
 
   /// <summary>
-  ///     Translates the given text using the shared translation service.
-  /// </summary>
-  /// <param name="text">Text to translate.</param>
-  /// <param name="sourceLanguage">The operation-captured source identity.</param>
-  /// <returns>The translated text.</returns>
-  protected string Translate(
-      string text,
-      SourceClientLanguage sourceLanguage)
-  {
-    return this.TranslationService.Translate(
-        text,
-        sourceLanguage,
-        LangDict[LanguageInt].Code,
-        originContext: $"{this.GetType().Name}/Text");
-  }
-
-  /// <summary>
   ///     Translates the given text asynchronously using the shared translation
   ///     service.
   /// </summary>
@@ -253,7 +236,7 @@ internal abstract class QuestAddonHandlerBase
   /// <returns>True if the request was queued, false if one is already in flight.</returns>
   protected bool QueueTranslation(
       string key,
-      Func<string> resolver,
+      Func<Task<string>> resolver,
       Action<string>? onResolved = null)
   {
     return this.Dependencies.QueueTranslation(key, resolver, onResolved);
