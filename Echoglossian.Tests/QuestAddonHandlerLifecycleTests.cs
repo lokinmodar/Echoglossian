@@ -104,6 +104,12 @@ public class QuestAddonHandlerLifecycleTests
     [Fact]
     public void JournalHandler_RefreshEvent_ReappliesVisibleListImmediately()
     {
+        var events = new JournalHandler(CreateDependencies()).GetEventHandlers().Keys;
+        Assert.Contains(AddonEvent.PostUpdate, events);
+        Assert.Contains(AddonEvent.PostRequestedUpdate, events);
+        Assert.DoesNotContain(AddonEvent.PreUpdate, events);
+        Assert.DoesNotContain(AddonEvent.PreRequestedUpdate, events);
+
         var refresh = typeof(JournalHandler).GetMethod(
             "OnJournalQuestEvent",
             BindingFlags.Instance | BindingFlags.NonPublic);
@@ -1257,12 +1263,13 @@ public class QuestAddonHandlerLifecycleTests
 
     /// <summary>Exercises the snapshot lookup used by Journal refresh before native restoration.</summary>
     [Theory]
-    [InlineData("Previous quest", true, true)]
-    [InlineData("Quest anterior", true, true)]
-    [InlineData("Quest anterior", false, false)]
-    [InlineData("Different quest", true, false)]
+    [InlineData("Previous quest", true, true, true)]
+    [InlineData("Previous quest", false, true, false)]
+    [InlineData("Quest anterior", true, true, false)]
+    [InlineData("Quest anterior", false, false, false)]
+    [InlineData("Different quest", true, false, false)]
     public void JournalListLookup_PreservesOnlyTheCurrentRowsOwnedMutation(
-        string liveText, bool ownsMutation, bool expectedMatch)
+        string liveText, bool ownsMutation, bool expectedMatch, bool shouldReapply)
     {
         const string OriginalTitle = "Previous quest";
         const string TranslatedTitle = "Quest anterior";
@@ -1284,10 +1291,11 @@ public class QuestAddonHandlerLifecycleTests
 
         var lookup = typeof(JournalHandler).GetMethod("TryGetJournalListOriginalTextForLiveText", Flags);
         Assert.NotNull(lookup);
-        object?[] arguments = [nodeKey, liveText, null];
+        object?[] arguments = [nodeKey, liveText, null, null];
 
         Assert.Equal(expectedMatch, (bool)lookup.Invoke(handler, arguments)!);
         Assert.Equal(expectedMatch ? OriginalTitle : string.Empty, arguments[2]);
+        Assert.Equal(shouldReapply ? TranslatedTitle : null, arguments[3]);
         Assert.Equal(expectedMatch, originals.ContainsKey(nodeKey));
         Assert.Equal(expectedMatch, hover.ContainsKey(nodeKey));
         Assert.Equal(expectedMatch && ownsMutation, mutations.Contains(nodeKey));

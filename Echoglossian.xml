@@ -22264,14 +22264,17 @@
             <param name="type">The addon lifecycle event.</param>
             <param name="args">The addon lifecycle arguments.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalHandler.TryComputeVisibleJournalSignature(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Int32@)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalHandler.TryObserveVisibleJournal(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Int32@,System.Collections.Generic.List{System.ValueTuple{System.IntPtr,System.String}}@)">
             <summary>
-                Computes one stable signature for the currently visible Journal quest
-                rows so refresh work only runs when the visible list changes.
+                Observes the logical Journal rows and any owned titles the game rewrote
+                during its update.
             </summary>
             <param name="journal">The visible Journal addon.</param>
             <param name="visibleJournalSignature">
                 The stable signature for the currently visible quest rows.
+            </param>
+            <param name="nativeTitlesToReapply">
+                Owned native titles reset to their original text during the update.
             </param>
             <returns>
                 True when the visible Journal quest-list component was available.
@@ -22322,7 +22325,7 @@
             <param name="originalText">The cached original quest title.</param>
             <returns>True when an original quest title is cached for that node.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalHandler.TryGetJournalListOriginalTextForLiveText(System.IntPtr,System.String,System.String@)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalHandler.TryGetJournalListOriginalTextForLiveText(System.IntPtr,System.String,System.String@,System.String@)">
             <summary>
                 Tries to get the original quest title associated with a live Journal
                 list node, discarding stale state when the game's recycled node now
@@ -22331,6 +22334,9 @@
             <param name="nodeKey">The live quest-name node key.</param>
             <param name="liveText">The text currently rendered by the game.</param>
             <param name="originalText">The validated original quest title.</param>
+            <param name="nativeTranslationToReapply">
+                The previously applied title when the game restored its source string.
+            </param>
             <returns>True when the cached snapshot still belongs to this live node.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalHandler.MatchesJournalListOwnedMutationSnapshot(System.String,System.String,System.String)">

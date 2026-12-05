@@ -60,8 +60,8 @@ internal sealed class JournalHandler : QuestAddonHandlerBase
   public JournalHandler(QuestAddonHandlerDependencies dependencies)
       : base(dependencies)
   {
-    this.RegisterHandler(AddonEvent.PreUpdate, this.OnJournalQuestEvent);
-    this.RegisterHandler(AddonEvent.PreRequestedUpdate, this.OnJournalQuestEvent);
+    this.RegisterHandler(AddonEvent.PostUpdate, this.OnJournalQuestEvent);
+    this.RegisterHandler(AddonEvent.PostRequestedUpdate, this.OnJournalQuestEvent);
     this.RegisterHandler(AddonEvent.PreDraw, this.OnJournalPreDrawEvent);
     this.RegisterHandler(AddonEvent.PreHide, this.OnJournalCleanupEvent);
     this.RegisterHandler(AddonEvent.PreFinalize, this.OnJournalCleanupEvent);
@@ -179,7 +179,8 @@ internal sealed class JournalHandler : QuestAddonHandlerBase
         var hasCurrentSnapshot = this.TryGetJournalListOriginalTextForLiveText(
             questNameNodeKey,
             liveQuestNameText,
-            out var cachedOriginalQuestName);
+            out var cachedOriginalQuestName,
+            out _);
         var originalQuestName = hasCurrentSnapshot
             ? cachedOriginalQuestName
             : liveQuestNameText;
@@ -318,12 +319,20 @@ internal sealed class JournalHandler : QuestAddonHandlerBase
       return;
     }
 
-    if (this.TryComputeVisibleJournalSignature(
+    if (this.TryObserveVisibleJournal(
             journal,
-            out var visibleJournalSignature) &&
-        this.lastVisibleJournalSignature.HasValue &&
-        visibleJournalSignature == this.lastVisibleJournalSignature.Value)
+            out var visibleJournalSignature,
+            out var nativeTitlesToReapply) &&
+        visibleJournalSignature == this.lastVisibleJournalSignature)
     {
+      if (nativeTitlesToReapply is not null)
+      {
+        foreach (var (nodeAddress, translation) in nativeTitlesToReapply)
+        {
+          ((AtkTextNode*)nodeAddress)->SetText(translation);
+        }
+      }
+
       return;
     }
 
@@ -343,26 +352,34 @@ internal sealed class JournalHandler : QuestAddonHandlerBase
   }
 
   /// <summary>
-  ///     Computes one stable signature for the currently visible Journal quest
-  ///     rows so refresh work only runs when the visible list changes.
+  ///     Observes the logical Journal rows and any owned titles the game rewrote
+  ///     during its update.
   /// </summary>
   /// <param name="journal">The visible Journal addon.</param>
   /// <param name="visibleJournalSignature">
   ///     The stable signature for the currently visible quest rows.
   /// </param>
+  /// <param name="nativeTitlesToReapply">
+  ///     Owned native titles reset to their original text during the update.
+  /// </param>
   /// <returns>
   ///     True when the visible Journal quest-list component was available.
   /// </returns>
-  private unsafe bool TryComputeVisibleJournalSignature(
+  private unsafe bool TryObserveVisibleJournal(
       AtkUnitBase* journal,
-      out int visibleJournalSignature)
+      out int visibleJournalSignature,
+      out List<(nint NodeAddress, string Translation)>? nativeTitlesToReapply)
   {
     visibleJournalSignature = 0;
+    nativeTitlesToReapply = null;
     if (!TryGetJournalQuestListNode(journal, out var questListNode))
     {
       return false;
     }
 
+    var canReapplyNativeTitles =
+        this.lastAppliedDisplayMode == this.Config.JournalTranslationDisplayMode &&
+        this.JournalWritesNativeTranslation;
     HashCode hash = default;
     for (var i = 0; i < questListNode->UldManager.NodeListCount; i++)
     {
@@ -382,9 +399,16 @@ internal sealed class JournalHandler : QuestAddonHandlerBase
           this.TryGetJournalListOriginalTextForLiveText(
               questNameNodeKey,
               liveQuestNameText,
-              out var cachedOriginalQuestName)
+              out var cachedOriginalQuestName,
+              out var nativeTranslationToReapply)
               ? cachedOriginalQuestName
               : liveQuestNameText;
+      if (canReapplyNativeTitles && nativeTranslationToReapply is not null)
+      {
+        (nativeTitlesToReapply ??= []).Add(
+            (questNameNodeKey, nativeTranslationToReapply));
+      }
+
       hash.Add(questNameNodeKey);
       hash.Add(signatureQuestName, StringComparer.Ordinal);
     }
@@ -533,12 +557,17 @@ internal sealed class JournalHandler : QuestAddonHandlerBase
   /// <param name="nodeKey">The live quest-name node key.</param>
   /// <param name="liveText">The text currently rendered by the game.</param>
   /// <param name="originalText">The validated original quest title.</param>
+  /// <param name="nativeTranslationToReapply">
+  ///     The previously applied title when the game restored its source string.
+  /// </param>
   /// <returns>True when the cached snapshot still belongs to this live node.</returns>
   private bool TryGetJournalListOriginalTextForLiveText(
       nint nodeKey,
       string liveText,
-      out string originalText)
+      out string originalText,
+      out string? nativeTranslationToReapply)
   {
+    nativeTranslationToReapply = null;
     if (!this.TryGetJournalListOriginalText(nodeKey, out originalText))
     {
       return false;
@@ -553,6 +582,12 @@ internal sealed class JournalHandler : QuestAddonHandlerBase
             originalText,
             translatedText))
     {
+      if (!string.IsNullOrWhiteSpace(translatedText) &&
+          !string.Equals(liveText, translatedText, StringComparison.Ordinal))
+      {
+        nativeTranslationToReapply = translatedText;
+      }
+
       return true;
     }
 
