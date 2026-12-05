@@ -77,11 +77,11 @@ internal sealed class LlmCapabilityPersistenceWriter
             while (!this.ShutdownToken.IsCancellationRequested &&
                    !LlmCapabilityCacheManager.IsPreloaded)
             {
-                var generation = LlmCapabilityCacheManager.Generation;
+                var revision = LlmCapabilityCacheManager.Revision;
                 var admission = this.coordinator.TryScheduleRead(
                     new PersistenceWorkKey(
                         "llm-capability-preload",
-                        generation.ToString(CultureInfo.InvariantCulture)),
+                        revision.ToString(CultureInfo.InvariantCulture)),
                     PersistencePriority.Background,
                     async (context, token) =>
                     {
@@ -107,13 +107,18 @@ internal sealed class LlmCapabilityPersistenceWriter
                         LlmCapabilityCacheManager.PublishPreloaded(
                             projection.Rules,
                             projection.Observations,
-                            generation)),
+                            revision)),
                     out var completion);
                 _ = await completion.ConfigureAwait(false);
                 if (admission == PersistenceAdmissionStatus.RejectedShutdown ||
                     LlmCapabilityCacheManager.IsPreloaded)
                 {
                     return;
+                }
+
+                if (revision != LlmCapabilityCacheManager.Revision)
+                {
+                    continue;
                 }
 
                 await Task.Delay(PreloadRetryDelay, this.ShutdownToken)
@@ -140,7 +145,6 @@ internal sealed class LlmCapabilityPersistenceWriter
             snapshot.ObservedAtUtc = DateTime.UtcNow;
         }
 
-        var generation = LlmCapabilityCacheManager.Generation;
         LlmModelCapabilityObservation? committed = null;
         lock (this.publicationGate)
         {
@@ -192,9 +196,7 @@ internal sealed class LlmCapabilityPersistenceWriter
                         if (committed is not null)
                         {
                             this.Publish(() =>
-                                LlmCapabilityCacheManager.PublishObservation(
-                                    committed,
-                                    generation));
+                                LlmCapabilityCacheManager.PublishObservation(committed));
                         }
                     })
                 {
@@ -229,7 +231,6 @@ internal sealed class LlmCapabilityPersistenceWriter
             .GroupBy(BuildRuleIdentity, StringComparer.Ordinal)
             .Select(static group => group.Last())
             .ToArray();
-        var generation = LlmCapabilityCacheManager.Generation;
         var key = new PersistenceWorkKey(
             RuleDomain,
             string.Join(
@@ -299,9 +300,7 @@ internal sealed class LlmCapabilityPersistenceWriter
                             return new PersistenceWriteMutation(changed);
                         },
                         () => this.Publish(() =>
-                            LlmCapabilityCacheManager.PublishRules(
-                                committed,
-                                generation)))
+                            LlmCapabilityCacheManager.PublishRules(committed)))
                     {
                         CancellationToken = CancellationToken.None,
                     },
