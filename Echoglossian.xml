@@ -22330,16 +22330,6 @@
             <param name="originalText">The validated original quest title.</param>
             <returns>True when the cached snapshot still belongs to this live node.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalHandler.MatchesJournalListOriginalSnapshot(System.String,System.String,System.String)">
-            <summary>
-                Gets whether one live Journal list text still belongs to a cached
-                source-and-translation snapshot for the same node.
-            </summary>
-            <param name="liveText">The text currently rendered by the game.</param>
-            <param name="originalText">The cached source title.</param>
-            <param name="translatedText">The cached translated title.</param>
-            <returns>True when the live text belongs to the cached snapshot.</returns>
-        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalHandler.MatchesJournalListOwnedMutationSnapshot(System.String,System.String,System.String)">
             <summary>
                 Gets whether one live Journal list text still belongs to a native
