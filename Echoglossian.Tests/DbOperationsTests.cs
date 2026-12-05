@@ -65,7 +65,7 @@ public class DbOperationsTests
     ///     provider-alias row exists for the same quest.
     /// </summary>
     [Fact]
-    public void FindQuestPlate_RegionalTargetPrefersHashValidCurrentRow()
+    public async Task FindQuestPlate_RegionalTargetPrefersHashValidCurrentRow()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -97,6 +97,8 @@ public class DbOperationsTests
                     ChosenTransEngine = 0,
                     TranslateAlreadyTranslatedTexts = true,
                 });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             var timestamp = new DateTime(
                 2026,
                 7,
@@ -137,7 +139,7 @@ public class DbOperationsTests
                 SourceContentHash = "known-content-hash",
             };
 
-            var result = plugin.FindQuestPlate(lookup);
+            var result = await plugin.FindQuestPlateAsync(lookup);
 
             Assert.NotNull(result);
             Assert.Equal("pt-BR", result.TranslationLang);
@@ -157,7 +159,7 @@ public class DbOperationsTests
     ///     translated payload instead of an older partial row.
     /// </summary>
     [Fact]
-    public void FindQuestPlate_DuplicateQuestIdRowsPreferMostCompleteCanonicalPayload()
+    public async Task FindQuestPlate_DuplicateQuestIdRowsPreferMostCompleteCanonicalPayload()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -180,6 +182,8 @@ public class DbOperationsTests
                 ChosenTransEngine = 0,
                 TranslateAlreadyTranslatedTexts = true,
             });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             var timestamp = new DateTime(
                 2026,
                 7,
@@ -254,7 +258,7 @@ public class DbOperationsTests
                 SourceContentHash = sourceContentHash,
             };
 
-            var result = plugin.FindQuestPlate(lookup);
+            var result = await plugin.FindQuestPlateAsync(lookup);
 
             Assert.NotNull(result);
             Assert.Equal(
@@ -285,7 +289,7 @@ public class DbOperationsTests
     ///     <c>QuestId</c> instead of creating a duplicate canonical row.
     /// </summary>
     [Fact]
-    public void InsertQuestPlate_QuestIdPromotesLegacyNameRowInsteadOfCreatingDuplicate()
+    public async Task InsertQuestPlate_QuestIdPromotesLegacyNameRowInsteadOfCreatingDuplicate()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -308,6 +312,8 @@ public class DbOperationsTests
                 ChosenTransEngine = 0,
                 TranslateAlreadyTranslatedTexts = true,
             });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             var timestamp = new DateTime(
                 2026,
                 7,
@@ -349,7 +355,7 @@ public class DbOperationsTests
                 "A busca começou.");
             canonicalRow.UpdateFieldsAsText();
 
-            plugin.InsertQuestPlate(canonicalRow);
+            await plugin.PersistInteractiveQuestPlateAsync(canonicalRow);
 
             using var verification = new EchoglossianDbContext(configDir);
             var questRows = verification.QuestPlate.ToList();
@@ -383,7 +389,7 @@ public class DbOperationsTests
     ///     instead of creating a duplicate <c>QuestPlate</c> entry.
     /// </summary>
     [Fact]
-    public void InsertQuestPlate_RegionalTargetAliasPromotesLegacyQuestRow()
+    public async Task InsertQuestPlate_RegionalTargetAliasPromotesLegacyQuestRow()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -406,6 +412,8 @@ public class DbOperationsTests
                 ChosenTransEngine = 0,
                 TranslateAlreadyTranslatedTexts = true,
             });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             var timestamp = new DateTime(
                 2026,
                 7,
@@ -450,9 +458,9 @@ public class DbOperationsTests
                 "Espere no local designado e siga o menino ladrão sem ser visto.");
             canonicalRow.UpdateFieldsAsText();
 
-            var result = plugin.InsertQuestPlate(canonicalRow);
+            var result = await plugin.PersistInteractiveQuestPlateAsync(canonicalRow);
 
-            Assert.Equal("Data merged into QuestPlate table.", result);
+            Assert.Equal("Data persisted in QuestPlate table.", result);
 
             using var verification = new EchoglossianDbContext(configDir);
             var questRows = verification.QuestPlate.ToList();
@@ -512,7 +520,7 @@ public class DbOperationsTests
     ///     safe canonical quest identity yet.
     /// </summary>
     [Fact]
-    public void FindQuestPopupText_AllowsPopupReuseWithoutQuestPlateIdentity()
+    public async Task FindQuestPopupText_AllowsPopupReuseWithoutQuestPlateIdentity()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -536,6 +544,8 @@ public class DbOperationsTests
                     ChosenTransEngine = 0,
                     TranslateAlreadyTranslatedTexts = true,
                 });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             var questPopupType = ResolveQuestPopupTextType();
             var timestamp = new DateTime(
                 2026,
@@ -580,15 +590,7 @@ public class DbOperationsTests
                 "test-version",
                 "popup-hash",
                 timestamp);
-            var findMethod = typeof(PluginEntry).GetMethod(
-                "FindQuestPopupText",
-                BindingFlags.Instance | BindingFlags.Public,
-                binder: null,
-                [questPopupType],
-                modifiers: null);
-
-            Assert.NotNull(findMethod);
-            var result = findMethod!.Invoke(plugin, [lookup]);
+            var result = await plugin.FindQuestPopupTextAsync((QuestPopupText)lookup);
 
             Assert.NotNull(result);
             Assert.Equal(
@@ -1526,6 +1528,8 @@ public class DbOperationsTests
                 ChosenTransEngine = 14,
                 TranslateAlreadyTranslatedTexts = true,
             });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             using (var context = new EchoglossianDbContext(configDir))
             {
                 context.Database.Migrate();
@@ -1545,7 +1549,7 @@ public class DbOperationsTests
                 CreateToastMessage("Error", "de", 14, DateTime.Now));
             await plugin.InsertOtherToastMessageData(
                 CreateToastMessage("NonError", "de", 14, DateTime.Now));
-            plugin.InsertQuestPlate(CreateQuestPlate("de", 14, DateTime.Now));
+            await plugin.PersistInteractiveQuestPlateAsync(CreateQuestPlate("de", 14, DateTime.Now));
 
             using var verification = new EchoglossianDbContext(configDir);
             foreach (var toastType in new[] { "Error", "NonError" })
@@ -1624,7 +1628,7 @@ public class DbOperationsTests
                 CreateTalkMessage(canonicalSource, 14, DateTime.Now));
             await PluginEntry.UpsertBattleTalkDataAsync(
                 CreateBattleTalkMessage(canonicalSource, 14, DateTime.Now));
-            plugin.InsertQuestPlate(
+            await plugin.PersistInteractiveQuestPlateAsync(
                 CreateQuestPlate(canonicalSource, 14, DateTime.Now));
 
             using var verification = new EchoglossianDbContext(configDir);
@@ -1688,7 +1692,7 @@ public class DbOperationsTests
                     CreateTalkMessage(source, 14, DateTime.Now));
                 await PluginEntry.UpsertBattleTalkDataAsync(
                     CreateBattleTalkMessage(source, 14, DateTime.Now));
-                plugin.InsertQuestPlate(CreateQuestPlate(source, 14, DateTime.Now));
+                await plugin.PersistInteractiveQuestPlateAsync(CreateQuestPlate(source, 14, DateTime.Now));
             }
 
             using var verification = new EchoglossianDbContext(configDir);
@@ -1720,7 +1724,7 @@ public class DbOperationsTests
     ///     reads are configured to reuse translations from another engine.
     /// </summary>
     [Fact]
-    public void QuestWrites_CompatibleReadPolicyPreservesExactEngineRows()
+    public async Task QuestWrites_CompatibleReadPolicyPreservesExactEngineRows()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -1738,6 +1742,8 @@ public class DbOperationsTests
                 ChosenTransEngine = 0,
                 TranslateAlreadyTranslatedTexts = false,
             });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             using (var context = new EchoglossianDbContext(configDir))
             {
                 context.Database.Migrate();
@@ -1745,7 +1751,7 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
-            plugin.InsertQuestPlate(CreateQuestPlate("en", 0, DateTime.Now));
+            await plugin.PersistInteractiveQuestPlateAsync(CreateQuestPlate("en", 0, DateTime.Now));
 
             using var verification = new EchoglossianDbContext(configDir);
             Assert.Equal(
@@ -1883,6 +1889,7 @@ public class DbOperationsTests
             }
 
             ReloadLegacyToastCache(retrieval);
+            persistence.InvalidateQuestLookups();
             return await InvokeLegacyRetrievalAsync(plugin, retrieval)
                 .ConfigureAwait(false);
         }
@@ -2023,11 +2030,11 @@ public class DbOperationsTests
                         CancellationToken.None)
                     .ConfigureAwait(false));
             case "QuestPlate":
-                return GetScope(plugin.FindQuestPlate(
+                return GetScope(await plugin.FindQuestPlateAsync(
                     CreateQuestPlate("ja", 7, DateTime.Now)));
             case "QuestPlateByName":
-                return GetScope(plugin.FindQuestPlateByName(
-                    CreateQuestPlate("ja", 7, DateTime.Now)));
+                return GetScope(await plugin.FindQuestPlateAsync(
+                    CreateQuestPlate("ja", 7, DateTime.Now), byName: true));
             case "TalkSubtitle":
                 return GetScope(await plugin.FindAndReturnTalkSubtitleMessageAsync(
                         CreateTalkSubtitleMessage("ja", 7, DateTime.Now),
@@ -2039,7 +2046,7 @@ public class DbOperationsTests
                         CancellationToken.None)
                     .ConfigureAwait(false));
             case "TextGimmickHint":
-                return GetScope(plugin.FindAndReturnTextGimmickHintMessage(
+                return GetScope(await plugin.FindGimmickHintAsync(
                     CreateTextGimmickHintMessage("ja", 7, DateTime.Now)));
             case "SelectString":
                 return GetScope(

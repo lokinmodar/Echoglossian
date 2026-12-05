@@ -265,9 +265,9 @@ public static class AssetsManager
 
   public static void DownloadPluginAssets(int missingAssetIndex, string assetFile)
   {
-    Task.Run(() =>
+    _ = Task.Run(async () =>
     {
-      var downloadSucceeded = DownloadAssets(missingAssetIndex);
+      var downloadSucceeded = await DownloadAssetsAsync(missingAssetIndex).ConfigureAwait(false);
 
       bool allAssetsDownloaded;
       lock (MissingAssetFilesLock)
@@ -302,7 +302,7 @@ public static class AssetsManager
   /// </summary>
   /// <param name="index">The asset index to download.</param>
   /// <returns><c>true</c> if the asset was downloaded successfully; otherwise, <c>false</c>.</returns>
-  public static bool DownloadAssets(int index)
+  private static async Task<bool> DownloadAssetsAsync(int index)
   {
     using HttpClient client = new();
 
@@ -332,7 +332,7 @@ public static class AssetsManager
     {
       try
       {
-        DownloadFileAsync(client, uri, targetFilePath).Wait();
+        await DownloadFileAsync(client, uri, targetFilePath).ConfigureAwait(false);
         WebClientDownloadCompleted();
         return true;
       }
@@ -353,7 +353,7 @@ public static class AssetsManager
           return false;
         }
 
-        Thread.Sleep(TimeSpan.FromSeconds(attempt));
+        await Task.Delay(TimeSpan.FromSeconds(attempt)).ConfigureAwait(false);
       }
     }
 

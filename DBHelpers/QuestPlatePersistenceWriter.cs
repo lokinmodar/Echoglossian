@@ -51,12 +51,13 @@ internal sealed class QuestPlatePersistenceWriter
         QuestPlate probe,
         TranslationReuseScope scope,
         PersistencePriority priority,
-        out Task<PersistenceReadResult<QuestPlate?>> completion)
+        out Task<PersistenceReadResult<QuestPlate?>> completion,
+        bool byName = false)
     {
         ArgumentNullException.ThrowIfNull(probe);
         var capturedProbe = probe.Clone();
-        var key = QuestPlateRuntimeCache.CreateKey(capturedProbe, scope);
-        if (this.cache.TryGet(capturedProbe, scope, out var cached))
+        var key = QuestPlateRuntimeCache.CreateKey(capturedProbe, scope, byName);
+        if (this.cache.TryGet(capturedProbe, scope, out var cached, byName))
         {
             completion = Task.FromResult(new PersistenceReadResult<QuestPlate?>(PersistenceCompletionStatus.Succeeded, cached, null));
             return PersistenceAdmissionStatus.Joined;
@@ -69,22 +70,22 @@ internal sealed class QuestPlatePersistenceWriter
             return PersistenceAdmissionStatus.Joined;
         }
 
+        var readRevision = this.cache.WriteRevision;
         var status = this.coordinator.TryScheduleRead(
             new PersistenceWorkKey(ReadDomain, key.Value),
             priority,
             async (context, token) =>
             {
+                readRevision = this.cache.WriteRevision;
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, this.cancellation.Token);
                 var candidates = await QuestPlatePersistencePolicy.LoadReadCandidatesAsync(context, capturedProbe, scope, linked.Token).ConfigureAwait(false);
-                return QuestPlatePersistencePolicy.SelectForRead(candidates, capturedProbe, scope)?.Clone();
+                return QuestPlatePersistencePolicy.SelectForRead(candidates, capturedProbe, scope, byName)?.Clone();
             },
-            projection =>
-            {
-                // The cache is completed only by the terminal continuation below.
-            },
-            out completion);
+            publish: null,
+            out var readCompletion);
 
-        _ = this.CompleteReadAsync(completion, key, generation, gate);
+        _ = this.CompleteReadAsync(readCompletion, key, generation, readRevision, gate);
+        completion = ConvertReadCompletionAsync(gate.Task);
         return status;
     }
 
@@ -96,6 +97,13 @@ internal sealed class QuestPlatePersistenceWriter
         out Task<PersistenceWriteResult> completion)
     {
         ArgumentNullException.ThrowIfNull(plate);
+        if (Volatile.Read(ref this.publicationEnabled) == 0)
+        {
+            completion = Task.FromResult(new PersistenceWriteResult(
+                PersistenceCompletionStatus.Rejected, 0, null));
+            return PersistenceAdmissionStatus.RejectedShutdown;
+        }
+
         var captured = plate.Clone();
         var key = QuestPlateRuntimeCache.CreateKey(captured, scope);
         var gate = new TaskCompletionSource<QuestPlateRuntimeResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -165,28 +173,46 @@ internal sealed class QuestPlatePersistenceWriter
                 async (context, token) =>
                 {
                     var candidates = await QuestPlatePersistencePolicy.LoadSaveCandidatesAsync(context, captured, token).ConfigureAwait(false);
-                    var existing = QuestPlatePersistencePolicy.SelectForSave(candidates, captured);
+                    var local = QuestPlatePersistencePolicy.FilterSaveCandidates(
+                        context.QuestPlate.Local.AsQueryable(), captured);
+                    var existing = QuestPlatePersistencePolicy.SelectForSave(candidates.Union(local), captured);
+                    if (existing is null && captured.Id > 0)
+                    {
+                        existing = await context.QuestPlate.FindAsync([captured.Id], token).ConfigureAwait(false);
+                    }
+
                     if (existing is null)
                     {
-                        captured.UpdateFieldsAsText();
-                        context.QuestPlate.Add(captured);
                         persisted = captured.Clone();
+                        persisted.UpdateFieldsAsText();
+                        context.QuestPlate.Update(persisted);
                         return PersistenceWriteMutation.ChangedResult;
                     }
 
+                    var previousUpdate = existing.UpdatedDate;
                     Echoglossian.MergeQuestPlateValues(existing, captured);
-                    existing.UpdatedDate = DateTime.Now;
+                    existing.UpdatedDate = previousUpdate;
                     existing.UpdateFieldsAsText();
-                    persisted = existing.Clone();
+                    persisted = existing;
+                    var entry = context.Entry(existing);
+                    if (entry.State == EntityState.Unchanged)
+                    {
+                        return PersistenceWriteMutation.UnchangedResult;
+                    }
+
+                    existing.UpdatedDate = DateTime.Now;
                     return PersistenceWriteMutation.ChangedResult;
                 },
                 () =>
                 {
-                    // Completion below publishes only after this committed callback.
-                }) { CancellationToken = this.cancellation.Token },
-            out completion);
+                    if (persisted is not null && Volatile.Read(ref this.publicationEnabled) != 0)
+                    {
+                        this.cache.InvalidateAliases(key, generation, persisted);
+                    }
+                }),
+            out var writeCompletion);
 
-        _ = this.CompleteWriteAsync(completion, key, generation, gate, () => persisted);
+        completion = this.CompleteWriteAsync(writeCompletion, key, generation, gate, () => persisted);
         return status;
     }
 
@@ -208,16 +234,24 @@ internal sealed class QuestPlatePersistenceWriter
         Task<PersistenceReadResult<QuestPlate?>> completion,
         QuestPlateRuntimeKey key,
         long generation,
+        long readRevision,
         TaskCompletionSource<QuestPlateRuntimeResult> gate)
     {
         var result = await completion.ConfigureAwait(false);
         var projection = result.Status == PersistenceCompletionStatus.Succeeded
             ? result.Value?.Clone()
             : null;
-        this.CompleteCacheOperation(key, generation, gate, new QuestPlateRuntimeResult(result.Status, projection));
+        var terminal = new QuestPlateRuntimeResult(result.Status, projection);
+        if (Volatile.Read(ref this.publicationEnabled) == 0 ||
+            !this.cache.CompleteRead(key, generation, readRevision, terminal))
+        {
+            terminal = new QuestPlateRuntimeResult(PersistenceCompletionStatus.Cancelled, null);
+        }
+
+        _ = gate.TrySetResult(terminal);
     }
 
-    private async Task CompleteWriteAsync(
+    private async Task<PersistenceWriteResult> CompleteWriteAsync(
         Task<PersistenceWriteResult> completion,
         QuestPlateRuntimeKey key,
         long generation,
@@ -229,6 +263,7 @@ internal sealed class QuestPlatePersistenceWriter
             ? persisted()?.Clone()
             : null;
         this.CompleteCacheOperation(key, generation, gate, new QuestPlateRuntimeResult(result.Status, projection));
+        return result;
     }
 
     private void CompleteCacheOperation(
@@ -253,7 +288,8 @@ internal static class QuestPlatePersistencePolicy
     internal static QuestPlate? SelectForRead(
         IEnumerable<QuestPlate> candidates,
         QuestPlate probe,
-        TranslationReuseScope scope)
+        TranslationReuseScope scope,
+        bool byName = false)
     {
         var hasQuestId = !string.IsNullOrWhiteSpace(probe.QuestId);
         if (hasQuestId)
@@ -263,6 +299,16 @@ internal static class QuestPlatePersistencePolicy
             {
                 return byId;
             }
+        }
+
+        if (byName)
+        {
+            return string.IsNullOrWhiteSpace(probe.QuestName)
+                ? null
+                : Echoglossian.SelectPreferredQuestPlate(candidates.Where(row =>
+                    row.QuestName == probe.QuestName &&
+                    (!hasQuestId || row.QuestId == probe.QuestId || string.IsNullOrEmpty(row.QuestId))),
+                    probe, scope);
         }
 
         if (!string.IsNullOrWhiteSpace(probe.OriginalQuestMessage))
@@ -278,7 +324,7 @@ internal static class QuestPlatePersistencePolicy
             }
         }
 
-        return hasQuestId
+        return hasQuestId || string.IsNullOrWhiteSpace(probe.QuestName)
             ? null
             : Echoglossian.SelectPreferredQuestPlate(candidates.Where(row => row.QuestName == probe.QuestName), probe, scope);
     }
@@ -296,16 +342,19 @@ internal static class QuestPlatePersistencePolicy
     /// <summary>Loads the complete finite candidate set used by legacy save lookup.</summary>
     internal static Task<List<QuestPlate>> LoadSaveCandidatesAsync(EchoglossianDbContext context, QuestPlate probe, CancellationToken cancellationToken)
     {
-        var query = context.QuestPlate.Where(row =>
+        return FilterSaveCandidates(context.QuestPlate, probe).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>Uses the same save-candidate filter for persisted and pending batch rows.</summary>
+    internal static IQueryable<QuestPlate> FilterSaveCandidates(IQueryable<QuestPlate> rows, QuestPlate probe)
+    {
+        var query = rows.Where(row =>
             row.TranslationEngine == probe.TranslationEngine &&
             ((probe.QuestId != null && row.QuestId == probe.QuestId) ||
              (probe.QuestName != null && row.QuestName == probe.QuestName)));
-        if (!string.IsNullOrWhiteSpace(probe.GameVersion))
-        {
-            query = query.Where(row => row.GameVersion == probe.GameVersion);
-        }
-
-        return query.ToListAsync(cancellationToken);
+        return string.IsNullOrWhiteSpace(probe.GameVersion)
+            ? query
+            : query.Where(row => row.GameVersion == probe.GameVersion);
     }
 
     /// <summary>Selects a row using the established QuestId, message, name order.</summary>

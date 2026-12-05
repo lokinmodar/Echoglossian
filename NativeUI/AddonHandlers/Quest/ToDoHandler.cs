@@ -512,13 +512,22 @@ internal sealed class ToDoHandler :
                 return;
             }
 
+            var translator = this.translationService.CaptureTranslatorResolution(
+                operation.Scope.TranslationEngine, TranslationSurfaceGroup.Default);
             List<string> translatedTexts = [];
             foreach (var text in payload.GetTranslatableTexts())
             {
+                if (!this.runtimeRequestState.IsInFlight(operation, generation))
+                {
+                    return;
+                }
+
                 var translatedText = await this.translationService.TranslateAsync(
                     text.Text,
                     sourceLanguage,
                     operation.Scope.TargetLanguageCode,
+                    TranslationSurfaceGroup.Default,
+                    translator,
                     originContext: "ToDoHandler/Text").ConfigureAwait(false);
                 if (string.IsNullOrWhiteSpace(translatedText))
                 {

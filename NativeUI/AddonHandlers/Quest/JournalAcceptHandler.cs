@@ -725,55 +725,79 @@ internal sealed class JournalAcceptHandler : QuestAddonHandlerBase
       QuestPopupPersistenceTarget persistenceTarget,
       string? questId)
   {
+    var canonical = persistenceTarget == QuestPopupPersistenceTarget.CanonicalQuestPlate
+        ? this.CreateQuestPlate(sourceLanguage, questName, questMessage, questId)
+        : null;
+    var popup = canonical is null
+        ? this.CreateQuestPopupText(
+            JournalAcceptAddonName, sourceLanguage, questName, questMessage, questId: questId)
+        : null;
+    if (canonical is not null)
+    {
+      canonical.SourceContentHash = sourceContentHash;
+    }
+    else
+    {
+      popup!.SourceContentHash = sourceContentHash;
+    }
+
     this.QueueTranslation(
         cacheKey,
-        async () => SerializeTranslationPair(
-            await this.TranslateAsync(questName, sourceLanguage).ConfigureAwait(false),
-            await this.TranslateAsync(questMessage, sourceLanguage).ConfigureAwait(false)),
-        translatedPayload =>
+        async () =>
         {
-          if (!TryDeserializeTranslationPair(
-                  translatedPayload,
-                  out var resolvedQuestName,
-                  out var resolvedQuestMessage) ||
-              !IsTranslatedPayloadReady(
-                  resolvedQuestName,
-                  resolvedQuestMessage))
+          string? storedName;
+          string? storedBody;
+          if (canonical is not null)
           {
-            return;
+            var row = await this.FindQuestPlateAsync(canonical).ConfigureAwait(false);
+            storedName = row?.TranslatedQuestName;
+            storedBody = row?.TranslatedQuestMessage;
+            if (row is not null &&
+                !string.Equals(row.GameVersion, canonical.GameVersion, StringComparison.Ordinal))
+            {
+              this.UpdateQuestPlateGameVersion(row.Id, canonical.GameVersion);
+            }
+          }
+          else
+          {
+            var row = await this.FindQuestPopupTextAsync(popup!).ConfigureAwait(false);
+            storedName = row?.TranslatedTitle;
+            storedBody = row?.TranslatedBody;
           }
 
-          if (persistenceTarget ==
-              QuestPopupPersistenceTarget.CanonicalQuestPlate)
+          if (IsTranslatedPayloadReady(storedName, storedBody))
           {
-            var translatedQuestPlate = this.CreateTranslatedQuestPlate(
-                sourceLanguage,
-                questName,
-                questMessage,
-                resolvedQuestName,
-                resolvedQuestMessage,
-                questId);
-            translatedQuestPlate.SourceContentHash = sourceContentHash;
-
-            var result = this.InsertQuestPlate(translatedQuestPlate);
-#if DEBUG
-            PluginRuntimeLog.Debug(
-                $"Using QuestPlate Replace - QuestPlate DB Insert operation result: {result}");
-#endif
-            return;
+            return SerializeTranslationPair(storedName!, storedBody!);
           }
 
-          var translatedQuestPopupText = this.CreateQuestPopupText(
-              JournalAcceptAddonName,
-              sourceLanguage,
-              questName,
-              questMessage,
-              resolvedQuestName,
-              resolvedQuestMessage,
-              questId);
-          translatedQuestPopupText.SourceContentHash = sourceContentHash;
-          _ = Task.Run(
-              () => this.InsertQuestPopupTextAsync(translatedQuestPopupText));
+          var target = canonical?.TranslationLang ?? popup?.TranslationLang;
+          var engine = canonical?.TranslationEngine ?? popup?.TranslationEngine;
+          var translatedName = await this.TranslateCapturedQuestTextAsync(
+              questName, sourceLanguage, target, engine).ConfigureAwait(false);
+          var translatedBody = await this.TranslateCapturedQuestTextAsync(
+              questMessage, sourceLanguage, target, engine).ConfigureAwait(false);
+          if (!IsTranslatedPayloadReady(translatedName, translatedBody))
+          {
+            return string.Empty;
+          }
+
+          string result;
+          if (canonical is not null)
+          {
+            canonical.TranslatedQuestName = translatedName;
+            canonical.TranslatedQuestMessage = translatedBody;
+            result = await this.InsertQuestPlate(canonical).ConfigureAwait(false);
+          }
+          else
+          {
+            popup!.TranslatedTitle = translatedName;
+            popup.TranslatedBody = translatedBody;
+            result = await this.InsertQuestPopupTextAsync(popup).ConfigureAwait(false);
+          }
+
+          return QuestWriteSucceeded(result)
+              ? SerializeTranslationPair(translatedName, translatedBody)
+              : string.Empty;
         });
   }
 

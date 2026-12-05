@@ -1053,12 +1053,68 @@ internal abstract class QuestAddonHandlerBase
     return this.Dependencies.FindQuestPopupText(questPopupText);
   }
 
+  /// <summary>Awaits the authoritative QuestPlate lookup before provider admission.</summary>
+  protected Task<QuestPlate?> FindQuestPlateAsync(QuestPlate probe, bool byName = false) =>
+      this.Dependencies.FindQuestPlateAsync?.Invoke(probe, byName) ??
+      Task.FromResult(byName ? this.FindQuestPlateByName(probe) : this.FindQuestPlate(probe));
+
+  /// <summary>Awaits the authoritative popup lookup before provider admission.</summary>
+  protected Task<QuestPopupText?> FindQuestPopupTextAsync(QuestPopupText probe) =>
+      this.Dependencies.FindQuestPopupTextAsync?.Invoke(probe) ??
+      Task.FromResult(this.FindQuestPopupText(probe));
+
+  /// <summary>Resolves a queued quest title before allowing broker publication.</summary>
+  protected async Task<string> ResolveQuestNameAsync(
+      QuestPlate probe, QuestPlate? alternate, SourceClientLanguage sourceLanguage)
+  {
+    var stored = await this.FindQuestPlateAsync(probe, byName: true).ConfigureAwait(false);
+    if (stored is null && alternate is not null)
+    {
+      stored = await this.FindQuestPlateAsync(alternate, byName: true).ConfigureAwait(false);
+    }
+
+    if (!string.IsNullOrWhiteSpace(stored?.TranslatedQuestName))
+    {
+      return stored!.TranslatedQuestName!;
+    }
+
+    var translated = await this.TranslateCapturedQuestTextAsync(
+        probe.QuestName!, sourceLanguage, probe.TranslationLang, probe.TranslationEngine)
+        .ConfigureAwait(false);
+    if (string.IsNullOrWhiteSpace(translated))
+    {
+      return string.Empty;
+    }
+
+    probe.TranslatedQuestName = translated;
+    var result = await this.InsertQuestPlate(probe).ConfigureAwait(false);
+    return QuestWriteSucceeded(result) ? translated : string.Empty;
+  }
+
+  /// <summary>Uses the destination and engine captured before a persistence wait.</summary>
+  protected Task<string> TranslateCapturedQuestTextAsync(
+      string text, SourceClientLanguage sourceLanguage, string? target, int? engine)
+  {
+    return !string.IsNullOrWhiteSpace(target) && engine.HasValue
+        ? this.TranslationService.TranslateAsync(
+            text, sourceLanguage, target, TranslationSurfaceGroup.Default,
+            this.TranslationService.CaptureTranslatorResolution(
+                engine.Value, TranslationSurfaceGroup.Default),
+            originContext: $"{this.GetType().Name}/Text")
+        : Task.FromResult(string.Empty);
+  }
+
+  /// <summary>Checks whether the writer committed or confirmed the requested state.</summary>
+  protected static bool QuestWriteSucceeded(string result) =>
+      result.StartsWith("Data persisted", StringComparison.Ordinal) ||
+      string.Equals(result, "Data already in the Db.", StringComparison.Ordinal);
+
   /// <summary>
   ///     Persists a quest plate insert into the database.
   /// </summary>
   /// <param name="questPlate">The quest plate to insert.</param>
   /// <returns>The persistence result.</returns>
-  protected string InsertQuestPlate(QuestPlate questPlate)
+  protected Task<string> InsertQuestPlate(QuestPlate questPlate)
   {
     return this.Dependencies.InsertQuestPlate(questPlate);
   }
@@ -1078,7 +1134,7 @@ internal abstract class QuestAddonHandlerBase
   /// </summary>
   /// <param name="questPlate">The quest plate to update.</param>
   /// <returns>The persistence result.</returns>
-  protected string UpdateQuestPlate(QuestPlate questPlate)
+  protected Task<string> UpdateQuestPlate(QuestPlate questPlate)
   {
     return this.Dependencies.UpdateQuestPlate(questPlate);
   }

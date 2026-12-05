@@ -39,7 +39,7 @@ public class TranslationServiceDialogueGlossaryProtectionTests
         try
         {
             StructuredDialogueGlossaryStore.Clear();
-            StructuredDialogueGlossaryStore.Refresh(glossaryPath).Should().BeTrue();
+            (await StructuredDialogueGlossaryStore.RefreshAsync(glossaryPath, CancellationToken.None)).Should().BeTrue();
 
             var translator = new EchoDialogueTranslator();
             var service = new TranslationService(
@@ -91,7 +91,7 @@ public class TranslationServiceDialogueGlossaryProtectionTests
         try
         {
             StructuredDialogueGlossaryStore.Clear();
-            StructuredDialogueGlossaryStore.Refresh(glossaryPath).Should().BeTrue();
+            (await StructuredDialogueGlossaryStore.RefreshAsync(glossaryPath, CancellationToken.None)).Should().BeTrue();
 
             var failureReasons = new List<string>();
             var translator = new EchoDialogueTranslator

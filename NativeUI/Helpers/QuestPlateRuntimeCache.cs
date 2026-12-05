@@ -20,6 +20,7 @@ internal sealed class QuestPlateRuntimeCache
     private readonly object gate = new();
     private readonly Dictionary<QuestPlateRuntimeKey, Entry> entries = [];
     private readonly TimeSpan cooldown;
+    private long writeRevision;
     private readonly Func<DateTimeOffset> utcNow;
     private long generation;
 
@@ -52,10 +53,11 @@ internal sealed class QuestPlateRuntimeCache
     /// <param name="plate">The immutable lookup payload.</param>
     /// <param name="scope">The captured translation reuse scope.</param>
     /// <returns>The canonical runtime key.</returns>
-    internal static QuestPlateRuntimeKey CreateKey(QuestPlate plate, TranslationReuseScope scope)
+    internal static QuestPlateRuntimeKey CreateKey(QuestPlate plate, TranslationReuseScope scope, bool byName = false)
     {
         ArgumentNullException.ThrowIfNull(plate);
         return new QuestPlateRuntimeKey(BuildIdentity(
+            byName ? "name" : "full",
             plate.QuestId,
             plate.QuestName,
             plate.OriginalQuestMessage,
@@ -71,9 +73,9 @@ internal sealed class QuestPlateRuntimeCache
     /// <param name="scope">The lookup scope.</param>
     /// <param name="projection">The cloned committed projection.</param>
     /// <returns>True when a committed projection is available.</returns>
-    internal bool TryGet(QuestPlate plate, TranslationReuseScope scope, out QuestPlate projection)
+    internal bool TryGet(QuestPlate plate, TranslationReuseScope scope, out QuestPlate projection, bool byName = false)
     {
-        var key = CreateKey(plate, scope);
+        var key = CreateKey(plate, scope, byName);
         lock (this.gate)
         {
             if (this.entries.TryGetValue(key, out var entry) && entry.Projection is not null)
@@ -285,6 +287,75 @@ internal sealed class QuestPlateRuntimeCache
 
             entry.Projection = projection.Clone();
             return true;
+        }
+    }
+
+    /// <summary>Gets the ordering revision for coordinated QuestPlate publications.</summary>
+    internal long WriteRevision => Interlocked.Read(ref this.writeRevision);
+
+    /// <summary>Rejects a read snapshot if a writer committed after it was admitted.</summary>
+    internal bool CompleteRead(
+        QuestPlateRuntimeKey key, long operationGeneration, long expectedRevision,
+        QuestPlateRuntimeResult terminal)
+    {
+        lock (this.gate)
+        {
+            if (this.WriteRevision != expectedRevision)
+            {
+                _ = this.Complete(key, operationGeneration,
+                    new QuestPlateRuntimeResult(PersistenceCompletionStatus.Cancelled, null));
+                return false;
+            }
+
+            return this.Complete(key, operationGeneration, terminal);
+        }
+    }
+
+    /// <summary>Invalidates other projections that could have selected the changed row.</summary>
+    internal void InvalidateAliases(
+        QuestPlateRuntimeKey owner, long operationGeneration, QuestPlate persisted)
+    {
+        lock (this.gate)
+        {
+            if (this.generation != operationGeneration)
+            {
+                return;
+            }
+
+            Interlocked.Increment(ref this.writeRevision);
+            foreach (var (key, entry) in this.entries)
+            {
+                if (key != owner && entry.DeferredWriteCompletion is null &&
+                    (!entry.IsWrite || entry.Completion.IsCompleted) &&
+                    entry.Projection is { } projection &&
+                    (projection.Id == persisted.Id ||
+                     ((projection.QuestName == persisted.QuestName ||
+                       (persisted.QuestId != null && projection.QuestId == persisted.QuestId)) &&
+                      RuntimeLanguageHelper.LanguagesMatch(projection.TranslationLang, persisted.TranslationLang))))
+                {
+                    _ = this.entries.Remove(key);
+                }
+            }
+        }
+    }
+
+    /// <summary>Updates version metadata on projections of the committed row.</summary>
+    internal void PromoteVersion(int id, string gameVersion, long operationGeneration)
+    {
+        lock (this.gate)
+        {
+            if (this.generation != operationGeneration)
+            {
+                return;
+            }
+
+            foreach (var entry in this.entries.Values)
+            {
+                if (entry.Projection is { } row && row.Id == id)
+                {
+                    row.GameVersion = gameVersion;
+                }
+            }
         }
     }
 
