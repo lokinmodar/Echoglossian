@@ -44,7 +44,7 @@ public sealed class TooltipAddonCacheContractTests
         var source = File.ReadAllText(Path.Combine(
             root.FullName,
             "DBHelpers",
-            "DbOperations.cs"));
+            "ResidualSurfacePersistence.cs"));
 
         Assert.Contains(
             "TooltipTextCacheManager.TryFindMatch(",
