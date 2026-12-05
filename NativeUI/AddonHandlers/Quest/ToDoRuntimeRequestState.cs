@@ -105,8 +105,12 @@ internal sealed class ToDoRuntimeRequestState
     /// </summary>
     /// <param name="operation">The completed operation.</param>
     /// <param name="generation">The visible generation that scheduled it.</param>
+    /// <param name="publish">The guarded presentation publication.</param>
     /// <returns><c>true</c> when the completion may update presentation.</returns>
-    public bool TryComplete(ToDoTranslationOperation operation, long generation)
+    public bool TryComplete(
+        ToDoTranslationOperation operation,
+        long generation,
+        Action? publish = null)
     {
         lock (this.syncRoot)
         {
@@ -119,7 +123,18 @@ internal sealed class ToDoRuntimeRequestState
 
             this.inFlightOperation = null;
             this.failedOperation = null;
+            publish?.Invoke();
             return true;
+        }
+    }
+
+    /// <summary>Checks whether the captured operation still owns this surface.</summary>
+    public bool IsInFlight(ToDoTranslationOperation operation, long generation)
+    {
+        lock (this.syncRoot)
+        {
+            return generation == this.visibleGeneration &&
+                   Equals(this.inFlightOperation, operation);
         }
     }
 

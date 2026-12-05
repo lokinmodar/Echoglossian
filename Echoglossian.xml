@@ -3676,16 +3676,6 @@
                 <see langword="null" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.FindToDoText(Echoglossian.EFCoreSqlite.Models.ToDoText)">
-            <summary>
-                Finds a dedicated ToDo payload scoped by addon, source hash, game
-                version, target language, and translation engine.
-            </summary>
-            <param name="toDoText">The ToDo payload to find.</param>
-            <returns>
-                The matching <see cref="T:Echoglossian.EFCoreSqlite.Models.ToDoText" />, or <see langword="null" />.
-            </returns>
-        </member>
         <member name="M:Echoglossian.Echoglossian.FindTooltipText(Echoglossian.EFCoreSqlite.Models.TooltipText)">
             <summary>
                 Finds a dedicated Tooltip addon payload scoped by addon, source hash,
@@ -3814,14 +3804,6 @@
                 selection-dialog or game-window persistence.
             </summary>
             <param name="contextMenuText">The ContextMenu payload to persist.</param>
-            <returns>A status message describing the persistence result.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.InsertToDoTextData(Echoglossian.EFCoreSqlite.Models.ToDoText)">
-            <summary>
-                Inserts or updates a dedicated ToDo payload without sharing
-                game-window, quest, or selection-dialog persistence.
-            </summary>
-            <param name="toDoText">The ToDo payload to persist.</param>
             <returns>A status message describing the persistence result.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.InsertTooltipTextData(Echoglossian.EFCoreSqlite.Models.TooltipText,System.Func{System.Action,System.Boolean})">
@@ -4046,22 +4028,6 @@
             </summary>
             <param name="text"></param>
             <returns></returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.FindEntity``1(System.Func{``0,System.Boolean})">
-            <summary>
-                Finds an entity in the database matching the given filter.
-            </summary>
-            <typeparam name="T">Type of entity.</typeparam>
-            <param name="predicate">Predicate to match.</param>
-            <returns>Matching entity or null.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.InsertEntity``1(``0)">
-            <summary>
-                Inserts an entity into the database.
-            </summary>
-            <typeparam name="T">Entity type.</typeparam>
-            <param name="entity">Entity to insert.</param>
-            <returns>Result message.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.FindTalkMessageAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.TalkMessage,Echoglossian.TranslationReuseScope,System.Threading.CancellationToken)">
             <summary>Finds one reusable Talk row using the historical lookup contract.</summary>
@@ -4355,6 +4321,28 @@
             <param name="cacheStore">The specific in-memory cache to refresh.</param>
             <param name="setSelector">Selects the matching DbSet.</param>
             <returns>A status message describing the result.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FindToDoTextAsync(Echoglossian.EFCoreSqlite.Models.ToDoText)">
+            <summary>Finds a committed dedicated ToDo payload on a bounded reader.</summary>
+            <param name="probe">The captured source payload and reuse identity.</param>
+            <returns>The latest reusable row, or null after a successful miss.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.PersistToDoTextAsync(Echoglossian.EFCoreSqlite.Models.ToDoText)">
+            <summary>Saves one dedicated ToDo payload through the shared writer.</summary>
+            <param name="row">The translated payload.</param>
+            <returns>The resulting persistence status.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.MatchToDoPayload(System.Linq.IQueryable{Echoglossian.EFCoreSqlite.Models.ToDoText},Echoglossian.EFCoreSqlite.Models.ToDoText)">
+            <summary>Filters a ToDo payload by the persisted identity fields.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.SelectToDoRow(System.Collections.Generic.IEnumerable{Echoglossian.EFCoreSqlite.Models.ToDoText},Echoglossian.EFCoreSqlite.Models.ToDoText,System.Boolean,System.Boolean)">
+            <summary>Selects an existing row after applying legacy language matching.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ReadSurfaceAsync``1(System.String,System.Object,System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Threading.CancellationToken,System.Threading.Tasks.Task{``0}})">
+            <summary>Reads a managed payload without converting a failed read into a DB miss.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.WriteSurfaceAsync(System.String,System.Object,System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Threading.CancellationToken,System.Threading.Tasks.Task{System.Boolean}},System.Action)">
+            <summary>Executes a retry-safe mutation through the process-wide SQLite writer.</summary>
         </member>
         <member name="P:Echoglossian.Echoglossian.StringArrayDataWriter">
             <summary>Gets the active process-lifetime persistence adapter.</summary>
@@ -24756,13 +24744,13 @@
                 state, persistence, or native mutations.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToDoText,Echoglossian.EFCoreSqlite.Models.ToDoText},System.Func{Echoglossian.EFCoreSqlite.Models.ToDoText,System.Threading.Tasks.Task{System.String}},Echoglossian.NativeUI.Helpers.HoverTooltipManager)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.ToDoText,System.Threading.Tasks.Task{Echoglossian.EFCoreSqlite.Models.ToDoText}},System.Func{Echoglossian.EFCoreSqlite.Models.ToDoText,System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceWriteResult}},Echoglossian.NativeUI.Helpers.HoverTooltipManager)">
             <summary>
                 Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoHandler" /> class.
             </summary>
             <param name="configuration">The plugin configuration.</param>
             <param name="translationService">The shared translation service.</param>
-            <param name="findToDoText">Resolves persisted dedicated ToDo payloads.</param>
+            <param name="findToDoTextAsync">Resolves persisted dedicated ToDo payloads.</param>
             <param name="insertToDoTextAsync">Persists translated ToDo payloads.</param>
             <param name="hoverTooltipManager">The shared hover-tooltip manager.</param>
         </member>
@@ -24840,15 +24828,6 @@
             </summary>
             <param name="resolvedNodes">The already-resolved visible text nodes.</param>
             <returns>The source-facing ToDo payload.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoHandler.TryFindPersistedPresentation(Echoglossian.NativeUI.AddonHandlers.Quest.ToDoPayload,Echoglossian.NativeUI.AddonHandlers.Quest.ToDoTranslationOperation,Echoglossian.NativeUI.AddonHandlers.Quest.ToDoHandler.ToDoPresentationSnapshot@)">
-            <summary>
-                Tries to resolve a complete dedicated ToDo translation from SQLite.
-            </summary>
-            <param name="payload">The source-facing ToDo payload.</param>
-            <param name="operation">The immutable operation for the payload.</param>
-            <param name="presentation">Receives the resolved presentation.</param>
-            <returns><c>true</c> when a complete persisted translation exists.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoHandler.ResolveAndPersistPresentationAsync(Echoglossian.NativeUI.AddonHandlers.Quest.ToDoPayload,Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Quest.ToDoTranslationOperation,System.Int64)">
             <summary>
@@ -25690,14 +25669,18 @@
             <param name="generation">The visible generation that scheduled it.</param>
             <returns><c>true</c> when the operation may start.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoRuntimeRequestState.TryComplete(Echoglossian.NativeUI.AddonHandlers.Quest.ToDoTranslationOperation,System.Int64)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoRuntimeRequestState.TryComplete(Echoglossian.NativeUI.AddonHandlers.Quest.ToDoTranslationOperation,System.Int64,System.Action)">
             <summary>
                 Accepts a completed operation only when it still represents the
                 current visible request.
             </summary>
             <param name="operation">The completed operation.</param>
             <param name="generation">The visible generation that scheduled it.</param>
+            <param name="publish">The guarded presentation publication.</param>
             <returns><c>true</c> when the completion may update presentation.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoRuntimeRequestState.IsInFlight(Echoglossian.NativeUI.AddonHandlers.Quest.ToDoTranslationOperation,System.Int64)">
+            <summary>Checks whether the captured operation still owns this surface.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoRuntimeRequestState.MarkFailed(Echoglossian.NativeUI.AddonHandlers.Quest.ToDoTranslationOperation,System.Int64)">
             <summary>
@@ -31532,22 +31515,6 @@
             One translated payload when coverage is complete; otherwise
             <see langword="null" />.
             </returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.GenericAddonHandlerHelper.PerformTranslationAndSaveAsync``1(System.String,System.Collections.Generic.Dictionary{System.Int32,System.String},System.Collections.Generic.Dictionary{System.Int32,System.String},System.Collections.Generic.Dictionary{System.String,System.String},System.Collections.Generic.Dictionary{System.Int32,System.String},System.Collections.Generic.Dictionary{System.Int32,System.String},System.Collections.Generic.Dictionary{System.String,System.String},Echoglossian.Config,Echoglossian.Translators.TranslationService)">
-            <summary>
-            Performs async translation and saves result to DB. Supports both generic and multi-text entities.
-            </summary>
-            <typeparam name="T">Entity type implementing IGenericEntity or IMultiTextEntity.</typeparam>
-            <param name="addonName">The name of the addon.</param>
-            <param name="atkValues">The filtered AtkValues to translate.</param>
-            <param name="stringArray">The filtered StringArrayData to translate.</param>
-            <param name="textNodes">The filtered visible text nodes to translate.</param>
-            <param name="originalAtkSnapshot">The original snapshot of AtkValues before translation.</param>
-            <param name="originalArraySnapshot">The original snapshot of StringArrayData before translation.</param>
-            <param name="originalTextNodeSnapshot">The original snapshot of text nodes before translation.</param>
-            <param name="config">The plugin configuration.</param>
-            <param name="service">The translation service instance.</param>
-            <returns> </returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.GenericAddonHandlerHelper.TranslateMissingEntriesIndividuallyAsync(Echoglossian.Translators.TranslationService,System.Collections.Generic.IDictionary{System.Int32,System.String},System.Collections.Generic.IDictionary{System.Int32,System.String},System.Collections.Generic.IDictionary{System.String,System.String},System.Collections.Generic.IReadOnlyDictionary{System.Int32,System.String},System.Collections.Generic.IReadOnlyDictionary{System.Int32,System.String},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},Echoglossian.SourceClientLanguage,System.String,System.Nullable{Echoglossian.Translators.TranslationService.TranslatorResolution})">
             <summary>

@@ -453,8 +453,8 @@ public partial class Echoglossian
               Handler: new ToDoHandler(
                   this.configuration,
                   TranslationService,
-                  this.FindToDoText,
-                  row => this.InsertToDoTextData(row),
+                  this.FindToDoTextAsync,
+                  this.PersistToDoTextAsync,
                   this.hoverTooltipManager)));
     }
 

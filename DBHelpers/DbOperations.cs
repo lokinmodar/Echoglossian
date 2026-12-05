@@ -973,55 +973,6 @@ public partial class Echoglossian
   }
 
   /// <summary>
-  ///     Finds a dedicated ToDo payload scoped by addon, source hash, game
-  ///     version, target language, and translation engine.
-  /// </summary>
-  /// <param name="toDoText">The ToDo payload to find.</param>
-  /// <returns>
-  ///     The matching <see cref="ToDoText" />, or <see langword="null" />.
-  /// </returns>
-  public ToDoText? FindToDoText(ToDoText toDoText)
-  {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
-    {
-      if (string.IsNullOrWhiteSpace(toDoText.AddonName) ||
-          string.IsNullOrWhiteSpace(toDoText.OriginalTextsAsText) ||
-          string.IsNullOrWhiteSpace(toDoText.GameVersion) ||
-          string.IsNullOrWhiteSpace(toDoText.SourceContentHash))
-      {
-        return null;
-      }
-
-      return context.ToDoTexts
-          .AsNoTracking()
-          .Where(t =>
-              t.AddonName == toDoText.AddonName &&
-              t.OriginalTextsAsText == toDoText.OriginalTextsAsText &&
-              t.GameVersion == toDoText.GameVersion &&
-              t.SourceContentHash == toDoText.SourceContentHash)
-          .AsEnumerable()
-          .Where(t =>
-              RuntimeLanguageHelper.LanguagesMatch(
-                  t.TranslationLang,
-                  toDoText.TranslationLang) &&
-              LegacyWriteSourceLanguagesMatch(t.OriginalLang, toDoText.OriginalLang) &&
-              (!this.configuration.TranslateAlreadyTranslatedTexts ||
-               t.TranslationEngine == toDoText.TranslationEngine) &&
-              ShouldSaveToDB(t.TranslatedTextsAsText))
-          .OrderByDescending(t => t.UpdatedDate ?? t.CreatedDate ?? DateTime.MinValue)
-          .ThenByDescending(t => t.Id)
-          .FirstOrDefault();
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Debug($"FindToDoText exception {e}");
-      return null;
-    }
-  }
-
-  /// <summary>
   ///     Finds a dedicated Tooltip addon payload scoped by addon, source hash,
   ///     game version, target language, and translation engine.
   /// </summary>
@@ -1540,56 +1491,6 @@ public partial class Echoglossian
         .PersistContextMenuAsync(contextMenuText)
         .ConfigureAwait(false);
     return FormatUiSurfacePersistenceResult(result, "ContextMenuTexts");
-  }
-
-  /// <summary>
-  ///     Inserts or updates a dedicated ToDo payload without sharing
-  ///     game-window, quest, or selection-dialog persistence.
-  /// </summary>
-  /// <param name="toDoText">The ToDo payload to persist.</param>
-  /// <returns>A status message describing the persistence result.</returns>
-  public async Task<string> InsertToDoTextData(ToDoText toDoText)
-  {
-    await using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
-    {
-      if (!ShouldSaveToDB(toDoText.TranslatedTextsAsText))
-      {
-        return "No data to save.";
-      }
-
-      toDoText.GameVersion ??= GetGameVersion();
-      var existingToDoText = context.ToDoTexts
-          .Where(t =>
-              t.AddonName == toDoText.AddonName &&
-              t.OriginalTextsAsText == toDoText.OriginalTextsAsText &&
-              t.GameVersion == toDoText.GameVersion &&
-              t.SourceContentHash == toDoText.SourceContentHash)
-          .AsEnumerable()
-          .Where(t =>
-              RuntimeLanguageHelper.LanguagesMatch(t.TranslationLang, toDoText.TranslationLang) &&
-              LegacyWriteSourceLanguagesMatch(t.OriginalLang, toDoText.OriginalLang) &&
-              t.TranslationEngine == toDoText.TranslationEngine)
-          .OrderByDescending(t => t.UpdatedDate ?? t.CreatedDate ?? DateTime.MinValue)
-          .ThenByDescending(t => t.Id)
-          .FirstOrDefault();
-      if (existingToDoText != null)
-      {
-        existingToDoText.TranslatedTextsAsText = toDoText.TranslatedTextsAsText;
-        existingToDoText.UpdatedDate = DateTime.Now;
-        await context.SaveChangesAsync().ConfigureAwait(false);
-        return "Data updated in ToDoTexts table.";
-      }
-
-      context.ToDoTexts.Attach(toDoText);
-      await context.SaveChangesAsync().ConfigureAwait(false);
-      return "Data inserted to ToDoTexts table.";
-    }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
   }
 
   /// <summary>
@@ -2933,66 +2834,4 @@ public partial class Echoglossian
       return TranslationResultGuard.IsPersistableTranslation(text);
     }
 
-  /// <summary>
-  ///     Finds an entity in the database matching the given filter.
-  /// </summary>
-  /// <typeparam name="T">Type of entity.</typeparam>
-  /// <param name="predicate">Predicate to match.</param>
-  /// <returns>Matching entity or null.</returns>
-  public static T? FindEntity<T>(Func<T, bool> predicate)
-      where T : class, IGenericEntity
-  {
-    using var context = new EchoglossianDbContext(
-        PluginInterface.GetPluginConfigDirectory() +
-        Path.DirectorySeparatorChar);
-    PluginRuntimeLog.Debug(
-        $"FindEntity<{typeof(T).Name}> called with predicate: {predicate}");
-    try
-    {
-      return context.Set<T>().AsNoTracking().AsEnumerable().FirstOrDefault(predicate);
-    }
-    catch (Exception ex)
-    {
-      PluginRuntimeLog.Error(
-          $"FindEntity<{typeof(T).Name}> failed: {ex.Message}");
-      return null;
-    }
-  }
-
-  /// <summary>
-  ///     Inserts an entity into the database.
-  /// </summary>
-  /// <typeparam name="T">Entity type.</typeparam>
-  /// <param name="entity">Entity to insert.</param>
-  /// <returns>Result message.</returns>
-  public static async Task<string> InsertEntity<T>(T entity)
-     where T : class
-  {
-    if (entity is GameWindow gameWindow)
-    {
-      return await InsertGameWindowAsync(gameWindow).ConfigureAwait(false);
-    }
-
-    using var context = new EchoglossianDbContext(
-        PluginInterface.GetPluginConfigDirectory() +
-        Path.DirectorySeparatorChar);
-
-    PluginRuntimeLog.Debug($"InsertEntity<{typeof(T).Name}> called with entity: {entity}");
-
-    try
-    {
-      context.Set<T>().Add(entity);
-      await context.SaveChangesAsync();
-      return "Entity inserted.";
-    }
-    catch (Exception ex)
-    {
-      PluginRuntimeLog.Error($"InsertEntity<{typeof(T).Name}> failed: {ex.Message}");
-      return $"Insert failed: {ex.Message}";
-    }
-  }
-
 }
-
-
-
