@@ -19,19 +19,20 @@ public static class LlmCapabilityCacheManager
         Array.AsReadOnly(Array.Empty<LlmCapabilityRuleDefinition>());
     private static IReadOnlyList<LlmModelCapabilityObservation> cachedObservations =
         Array.AsReadOnly(Array.Empty<LlmModelCapabilityObservation>());
-    private static long generation;
+    private static long revision;
     private static bool isPreloaded;
 
     /// <summary>
-    ///     Gets the current cache generation.
+    ///     Gets the revision used to validate startup reads against resets and
+    ///     committed writes.
     /// </summary>
-    internal static long Generation
+    internal static long Revision
     {
         get
         {
             lock (SyncLock)
             {
-                return generation;
+                return revision;
             }
         }
     }
@@ -51,29 +52,38 @@ public static class LlmCapabilityCacheManager
     /// <summary>Waits until the committed startup projection is available.</summary>
     /// <param name="cancellationToken">The token that cancels the wait.</param>
     /// <returns>A task completed when preload publishes.</returns>
-    internal static Task WaitUntilPreloadedAsync(CancellationToken cancellationToken)
+    internal static async Task WaitUntilPreloadedAsync(CancellationToken cancellationToken)
     {
-        Task completion;
-        lock (SyncLock)
+        while (true)
         {
-            completion = preloadCompletion.Task;
-        }
+            cancellationToken.ThrowIfCancellationRequested();
+            Task completion;
+            lock (SyncLock)
+            {
+                if (isPreloaded)
+                {
+                    return;
+                }
 
-        return completion.WaitAsync(cancellationToken);
+                completion = preloadCompletion.Task;
+            }
+
+            await completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
-    /// <summary>Publishes the committed startup projection for one generation.</summary>
+    /// <summary>Publishes the startup projection if the read is still current.</summary>
     /// <param name="rules">The detached persisted rule definitions.</param>
     /// <param name="observations">The detached persisted observations.</param>
-    /// <param name="expectedGeneration">The generation captured before the read.</param>
+    /// <param name="expectedRevision">The revision captured before the read.</param>
     internal static void PublishPreloaded(
         IReadOnlyList<LlmCapabilityRuleDefinition> rules,
         IReadOnlyList<LlmModelCapabilityObservation> observations,
-        long expectedGeneration)
+        long expectedRevision)
     {
         lock (SyncLock)
         {
-            if (generation != expectedGeneration)
+            if (isPreloaded || revision != expectedRevision)
             {
                 return;
             }
@@ -115,23 +125,15 @@ public static class LlmCapabilityCacheManager
     /// <param name="rule">The persisted rule definition to publish.</param>
     internal static void PublishRule(LlmCapabilityRuleDefinition rule)
     {
-        PublishRules([rule], Generation);
+        PublishRules([rule]);
     }
 
-    /// <summary>Publishes committed persisted rules for one cache generation.</summary>
+    /// <summary>Publishes committed rules in writer order.</summary>
     /// <param name="rules">The committed rule definitions.</param>
-    /// <param name="expectedGeneration">The generation captured before persistence.</param>
-    internal static void PublishRules(
-        IReadOnlyList<LlmCapabilityRuleDefinition> rules,
-        long expectedGeneration)
+    internal static void PublishRules(IReadOnlyList<LlmCapabilityRuleDefinition> rules)
     {
         lock (SyncLock)
         {
-            if (generation != expectedGeneration)
-            {
-                return;
-            }
-
             var updatedRules = cachedRules.ToList();
             foreach (var rule in rules)
             {
@@ -141,6 +143,7 @@ public static class LlmCapabilityCacheManager
             }
 
             cachedRules = Array.AsReadOnly(updatedRules.ToArray());
+            revision++;
         }
     }
 
@@ -152,23 +155,8 @@ public static class LlmCapabilityCacheManager
     internal static void PublishObservation(
         LlmModelCapabilityObservation observation)
     {
-        PublishObservation(observation, Generation);
-    }
-
-    /// <summary>Publishes one committed observation for one cache generation.</summary>
-    /// <param name="observation">The committed observation.</param>
-    /// <param name="expectedGeneration">The generation captured before persistence.</param>
-    internal static void PublishObservation(
-        LlmModelCapabilityObservation observation,
-        long expectedGeneration)
-    {
         lock (SyncLock)
         {
-            if (generation != expectedGeneration)
-            {
-                return;
-            }
-
             var updatedObservations = cachedObservations
                 .Where(existing => !HasSameObservationIdentity(existing, observation))
                 .Prepend(CloneObservation(observation))
@@ -176,6 +164,7 @@ public static class LlmCapabilityCacheManager
                 .Take(128)
                 .ToArray();
             cachedObservations = Array.AsReadOnly(updatedObservations);
+            revision++;
         }
     }
 
@@ -186,9 +175,14 @@ public static class LlmCapabilityCacheManager
     {
         lock (SyncLock)
         {
-            generation++;
+            revision++;
+            // Pending waiters share the signal until a current read succeeds.
+            if (isPreloaded)
+            {
+                preloadCompletion = CreatePreloadCompletion();
+            }
+
             isPreloaded = false;
-            preloadCompletion = CreatePreloadCompletion();
             cachedRules = Array.AsReadOnly(
                 Array.Empty<LlmCapabilityRuleDefinition>());
             cachedObservations = Array.AsReadOnly(

@@ -198,6 +198,133 @@ public sealed class LlmCapabilityObservationWriterTests
         });
     }
 
+    /// <summary>Ensures a model refresh keeps waiting across resets until the current read publishes.</summary>
+    [Fact]
+    public async Task PersistRulesAsync_ResetDuringPreload_WaitsForCurrentProjection()
+    {
+        await this.WithWriterAsync(async (writer, _, _) =>
+        {
+            LlmCapabilityCacheManager.Clear();
+            var staleRevision = LlmCapabilityCacheManager.Revision;
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var pending = writer.PersistRulesAsync(
+                [CreateRule("gpt-waiting", LlmCapabilitySupportState.Supported, "refresh")],
+                cancellation.Token);
+
+            LlmCapabilityCacheManager.Clear();
+            LlmCapabilityCacheManager.PublishPreloaded([], [], staleRevision);
+
+            LlmCapabilityCacheManager.IsPreloaded.Should().BeFalse();
+            pending.IsCompleted.Should().BeFalse();
+
+            await writer.PreloadAsync().WaitAsync(cancellation.Token);
+            (await pending.WaitAsync(cancellation.Token)).Status
+                .Should().Be(PersistenceCompletionStatus.Succeeded);
+            LlmCapabilityCacheManager.GetRuleDefinitions()
+                .Should().ContainSingle(rule => rule.MatchValue == "gpt-waiting");
+        });
+    }
+
+    /// <summary>Ensures writer retirement releases callers that are still waiting after a reset.</summary>
+    [Fact]
+    public async Task WaitUntilPreloadedAsync_ResetThenRetire_CancelsPendingWait()
+    {
+        await this.WithWriterAsync(async (writer, _, _) =>
+        {
+            LlmCapabilityCacheManager.Clear();
+            var pending = writer.WaitUntilPreloadedAsync(CancellationToken.None);
+
+            LlmCapabilityCacheManager.Clear();
+            writer.DisablePublication();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => pending.WaitAsync(TimeSpan.FromSeconds(5)));
+        });
+    }
+
+    /// <summary>Ensures a write admitted before reset joins the projection loaded before its commit.</summary>
+    /// <param name="persistRule">Whether to write a rule instead of an observation.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PersistAsync_ResetAndPreloadBeforeCommit_PublishesCommittedWrite(bool persistRule)
+    {
+        var dequeued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await this.WithWriterAsync(async (writer, _, _) =>
+        {
+            await writer.PreloadAsync();
+            Task<PersistenceWriteResult> completion;
+            if (persistRule)
+            {
+                completion = writer.PersistRulesAsync(
+                    [CreateRule("gpt-reset", LlmCapabilitySupportState.Unsupported, "persisted")]);
+            }
+            else
+            {
+                writer.TryRecordObservation(CreateObservation(), out completion)
+                    .Should().Be(PersistenceAdmissionStatus.Accepted);
+            }
+
+            try
+            {
+                await dequeued.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                LlmCapabilityCacheManager.Clear();
+                await writer.PreloadAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+                LlmCapabilityCacheManager.IsPreloaded.Should().BeTrue();
+                LlmCapabilityCacheManager.GetRuleDefinitions().Should().BeEmpty();
+                LlmCapabilityCacheManager.GetObservationDefinitions().Should().BeEmpty();
+            }
+            finally
+            {
+                release.TrySetResult();
+            }
+
+            (await completion.WaitAsync(TimeSpan.FromSeconds(5))).Status
+                .Should().Be(PersistenceCompletionStatus.Succeeded);
+            if (persistRule)
+            {
+                LlmCapabilityCacheManager.GetRuleDefinitions()
+                    .Should().ContainSingle(rule =>
+                        rule.MatchValue == "gpt-reset" &&
+                        rule.SupportState == LlmCapabilitySupportState.Unsupported);
+            }
+            else
+            {
+                LlmCapabilityCacheManager.GetObservationDefinitions()
+                    .Should().ContainSingle(row => row.ModelId == "gpt-test");
+            }
+        }, writeDequeuedBeforeClaimAsync: async () =>
+        {
+            dequeued.TrySetResult();
+            await release.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        });
+    }
+
+    /// <summary>Ensures an older read cannot overwrite a commit when it publishes later.</summary>
+    [Fact]
+    public async Task PreloadAsync_PublishesReadAfterCommit_RejectsStaleSnapshot()
+    {
+        await this.WithWriterAsync(async (writer, _, _) =>
+        {
+            LlmCapabilityCacheManager.Clear();
+            var staleRevision = LlmCapabilityCacheManager.Revision;
+            writer.TryRecordObservation(CreateObservation(), out var completion)
+                .Should().Be(PersistenceAdmissionStatus.Accepted);
+            (await completion).Status.Should().Be(PersistenceCompletionStatus.Succeeded);
+
+            LlmCapabilityCacheManager.PublishPreloaded([], [], staleRevision);
+
+            LlmCapabilityCacheManager.IsPreloaded.Should().BeFalse();
+            LlmCapabilityCacheManager.GetObservationDefinitions().Should().ContainSingle();
+
+            await writer.PreloadAsync();
+            LlmCapabilityCacheManager.IsPreloaded.Should().BeTrue();
+            LlmCapabilityCacheManager.GetObservationDefinitions().Should().ContainSingle();
+        });
+    }
+
     /// <summary>
     ///     Ensures caller cancellation after admission does not abort a rule
     ///     commit already owned by the shared persistence coordinator.

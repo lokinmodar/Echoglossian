@@ -19,7 +19,10 @@ The migrated flow reuses the process-wide `PersistenceCoordinator`:
 - model refresh promotion awaits coordinated persistence instead of opening a
   separate context;
 - caches receive detached snapshots only after the coordinator commits;
-- cache generations reject stale publications after a live refresh;
+- capability preload waiters survive live resets and resume when a current
+  committed projection is available, or cancel with the caller or writer;
+- the capability projection rejects reads superseded by a reset or write;
+  committed rules and observations update the current cache in writer order;
 - accepted writes drain independently of later caller cancellation;
 - unregister disables publication and cancels preload retries before the
   shared coordinator stops accepting new work.
@@ -50,6 +53,10 @@ SQLite-backed regressions cover:
 - two same-identity translation failures admitted across consecutive
   transactions, preserving failure count, first origin and latest origin;
 - live configuration refresh rehydrating a new capability cache generation;
+- a pending model refresh surviving a cache reset, and a pending preload wait
+  cancelling on writer retirement;
+- rules and observations committing after the replacement preload finishes,
+  and a read started before a commit being rejected when it publishes later;
 - accepted rule, observation and failure writes draining after retirement or
   caller cancellation without late cache publication;
 - source and target language, engine, provider, endpoint, model and policy
@@ -127,8 +134,11 @@ Use the exact Debug DLL recorded in the PR delivery.
    is available. Confirm the exact request is suppressed after the committed
    failure is published and remains suppressed after reload.
 6. Change target language or translation engine while the plugin is active,
-   then translate again. Confirm capability preload completes for the new
-   runtime generation and no request remains stuck waiting indefinitely.
+   preferably during a live model refresh, then translate and refresh the
+   model list again. Confirm capability preload completes and the refresh no
+   longer reports itself in flight. If the provider reported an unsupported
+   parameter during the change, confirm the next request applies the saved
+   rule without a plugin reload.
 7. Unload or reload while a model refresh, capability observation or stable
    failure write is pending. Confirm there is no shutdown exception, late
    cache publication or corrupted database row.

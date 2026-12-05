@@ -716,9 +716,10 @@
                 Maintains DB-free runtime snapshots of persisted LLM capability data.
             </summary>
         </member>
-        <member name="P:Echoglossian.Cache.LlmCapabilityCacheManager.Generation">
+        <member name="P:Echoglossian.Cache.LlmCapabilityCacheManager.Revision">
             <summary>
-                Gets the current cache generation.
+                Gets the revision used to validate startup reads against resets and
+                committed writes.
             </summary>
         </member>
         <member name="P:Echoglossian.Cache.LlmCapabilityCacheManager.IsPreloaded">
@@ -730,10 +731,10 @@
             <returns>A task completed when preload publishes.</returns>
         </member>
         <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.PublishPreloaded(System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.Capabilities.LlmCapabilityRuleDefinition},System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityObservation},System.Int64)">
-            <summary>Publishes the committed startup projection for one generation.</summary>
+            <summary>Publishes the startup projection if the read is still current.</summary>
             <param name="rules">The detached persisted rule definitions.</param>
             <param name="observations">The detached persisted observations.</param>
-            <param name="expectedGeneration">The generation captured before the read.</param>
+            <param name="expectedRevision">The revision captured before the read.</param>
         </member>
         <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.GetRuleDefinitions">
             <summary>
@@ -752,10 +753,9 @@
             </summary>
             <param name="rule">The persisted rule definition to publish.</param>
         </member>
-        <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.PublishRules(System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.Capabilities.LlmCapabilityRuleDefinition},System.Int64)">
-            <summary>Publishes committed persisted rules for one cache generation.</summary>
+        <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.PublishRules(System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.Capabilities.LlmCapabilityRuleDefinition})">
+            <summary>Publishes committed rules in writer order.</summary>
             <param name="rules">The committed rule definitions.</param>
-            <param name="expectedGeneration">The generation captured before persistence.</param>
         </member>
         <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.PublishObservation(Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityObservation)">
             <summary>
@@ -763,11 +763,6 @@
                 runtime audit snapshot.
             </summary>
             <param name="observation">The observation to publish.</param>
-        </member>
-        <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.PublishObservation(Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityObservation,System.Int64)">
-            <summary>Publishes one committed observation for one cache generation.</summary>
-            <param name="observation">The committed observation.</param>
-            <param name="expectedGeneration">The generation captured before persistence.</param>
         </member>
         <member name="M:Echoglossian.Cache.LlmCapabilityCacheManager.Clear">
             <summary>
