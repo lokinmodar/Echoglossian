@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using Echoglossian.Cache;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.LanguagesHandling;
+using Echoglossian.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using Xunit;
@@ -32,6 +33,8 @@ public sealed class TooltipAddonPersistenceTests
     public async Task InsertTooltipTextData_RetiredOwnerDoesNotPublishCommittedRow(bool updateExisting)
     {
         var configDir = CreateTempConfigDirectory();
+        await using var coordinator = new PersistenceCoordinator(
+            new EchoglossianDbContextRuntimeFactory(configDir));
         var previousConfigDirectory = PluginEntry.ConfigDirectory;
         PluginEntry.ConfigDirectory = configDir + Path.DirectorySeparatorChar;
         TooltipTextCacheManager.Clear();
@@ -41,6 +44,8 @@ public sealed class TooltipAddonPersistenceTests
             ChosenTransEngine = 0,
             TranslateAlreadyTranslatedTexts = true,
         });
+        typeof(PluginEntry).GetField("persistenceCoordinator", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(plugin, coordinator);
         var originalTexts = JsonConvert.SerializeObject(new[] { "Social" });
         var translatedTexts = JsonConvert.SerializeObject(new[] { "Social traduzido" });
         var row = CreateTooltipTextRow(
@@ -73,7 +78,7 @@ public sealed class TooltipAddonPersistenceTests
                 return false;
             });
 
-            Assert.Equal(updateExisting ? "Data updated in TooltipTexts table." : "Data inserted to TooltipTexts table.", result);
+            Assert.Equal("Data persisted in TooltipTexts table.", result);
             Assert.Equal(1, guardCalls);
             Assert.Equal(translatedTexts, translationVisibleAtGuard);
             await using var verification = new EchoglossianDbContext(configDir);
@@ -101,6 +106,8 @@ public sealed class TooltipAddonPersistenceTests
     {
         var tooltipTextType = ResolveTooltipTextType();
         var configDir = CreateTempConfigDirectory();
+        await using var coordinator = new PersistenceCoordinator(
+            new EchoglossianDbContextRuntimeFactory(configDir));
         var previousConfigDirectory = PluginEntry.ConfigDirectory;
         PluginEntry.ConfigDirectory = configDir + Path.DirectorySeparatorChar;
         var plugin = CreateFormattingPlugin(new Config
@@ -109,6 +116,8 @@ public sealed class TooltipAddonPersistenceTests
             ChosenTransEngine = 0,
             TranslateAlreadyTranslatedTexts = true,
         });
+        typeof(PluginEntry).GetField("persistenceCoordinator", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(plugin, coordinator);
         var originalTexts = JsonConvert.SerializeObject(new[] { "Social" });
 
         try
@@ -130,7 +139,7 @@ public sealed class TooltipAddonPersistenceTests
                 "tooltip-write-hash");
 
             Assert.Equal(
-                "Data inserted to TooltipTexts table.",
+                "Data persisted in TooltipTexts table.",
                 await InvokeInsertTooltipTextDataAsync(plugin, row));
 
             SetPropertyValue(row, "Id", 0);
@@ -139,7 +148,7 @@ public sealed class TooltipAddonPersistenceTests
                 "TranslatedTextsAsText",
                 JsonConvert.SerializeObject(new[] { "Social traduzido" }));
             Assert.Equal(
-                "Data updated in TooltipTexts table.",
+                "Data persisted in TooltipTexts table.",
                 await InvokeInsertTooltipTextDataAsync(plugin, row));
 
             await using var verification = new EchoglossianDbContext(configDir);
@@ -170,10 +179,12 @@ public sealed class TooltipAddonPersistenceTests
     ///     content hash.
     /// </summary>
     [Fact]
-    public void FindTooltipText_ReusesHashScopedPayload()
+    public async Task FindTooltipText_ReusesHashScopedPayload()
     {
         var tooltipTextType = ResolveTooltipTextType();
         var configDir = CreateTempConfigDirectory();
+        await using var coordinator = new PersistenceCoordinator(
+            new EchoglossianDbContextRuntimeFactory(configDir));
         var previousConfigDirectory = PluginEntry.ConfigDirectory;
         PluginEntry.ConfigDirectory = configDir + Path.DirectorySeparatorChar;
         var plugin = CreateFormattingPlugin(new Config
@@ -182,6 +193,8 @@ public sealed class TooltipAddonPersistenceTests
             ChosenTransEngine = 0,
             TranslateAlreadyTranslatedTexts = true,
         });
+        typeof(PluginEntry).GetField("persistenceCoordinator", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(plugin, coordinator);
 
         try
         {
@@ -212,10 +225,13 @@ public sealed class TooltipAddonPersistenceTests
                 "test-version",
                 "tooltip-hash");
 
+            TooltipTextCacheManager.Clear();
+            await plugin.RecoverTooltipProjectionAsync();
             Assert.NotNull(InvokeFindTooltipText(plugin, lookup));
         }
         finally
         {
+            TooltipTextCacheManager.Clear();
             PluginEntry.ConfigDirectory = previousConfigDirectory;
             TryDeleteDirectory(configDir);
         }

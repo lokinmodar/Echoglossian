@@ -23,7 +23,7 @@ internal sealed class TextGimmickHintHandler :
   private readonly Action clearOverlay;
   private readonly Config config;
   private readonly Dictionary<AddonEvent, List<LocalAddonHandlerDelegate>> eventHandlers = new();
-  private readonly Func<TextGimmickHintMessage, TextGimmickHintMessage?> findTextGimmickHintMessage;
+  private readonly Func<TextGimmickHintMessage, Task<TextGimmickHintMessage?>> findTextGimmickHintMessageAsync;
   private readonly Func<TextGimmickHintMessage, Task<string>> insertTextGimmickHintMessageAsync;
   private readonly Func<string, string> normalizeReplacementText;
   private readonly ResolveToastTextNodeDelegate resolveToastTextNode;
@@ -36,6 +36,7 @@ internal sealed class TextGimmickHintHandler :
   private string currentOriginalText = string.Empty;
   private string currentReplacementText = string.Empty;
   private string currentTranslatedText = string.Empty;
+  private HintPointerProjection? pointerProjection;
   private string lastFailedOriginalText = string.Empty;
   private NativeTextNodeLayoutSnapshot? nativeLayoutSnapshot;
   private string nativeLayoutOriginalText = string.Empty;
@@ -47,7 +48,7 @@ internal sealed class TextGimmickHintHandler :
   /// </summary>
   /// <param name="config">The active plugin configuration.</param>
   /// <param name="translationService">The translation service used by the plugin.</param>
-  /// <param name="findTextGimmickHintMessage">
+  /// <param name="findTextGimmickHintMessageAsync">
   ///     Delegate used to look up previously translated gimmick-hint messages.
   /// </param>
   /// <param name="insertTextGimmickHintMessageAsync">
@@ -69,7 +70,7 @@ internal sealed class TextGimmickHintHandler :
   public unsafe TextGimmickHintHandler(
       Config config,
       TranslationService translationService,
-      Func<TextGimmickHintMessage, TextGimmickHintMessage?> findTextGimmickHintMessage,
+      Func<TextGimmickHintMessage, Task<TextGimmickHintMessage?>> findTextGimmickHintMessageAsync,
       Func<TextGimmickHintMessage, Task<string>> insertTextGimmickHintMessageAsync,
       Action<string, string, string> updateOverlay,
       Action clearOverlay,
@@ -78,7 +79,7 @@ internal sealed class TextGimmickHintHandler :
   {
     this.config = config;
     this.translationService = translationService;
-    this.findTextGimmickHintMessage = findTextGimmickHintMessage;
+    this.findTextGimmickHintMessageAsync = findTextGimmickHintMessageAsync;
     this.insertTextGimmickHintMessageAsync = insertTextGimmickHintMessageAsync;
     this.updateOverlay = updateOverlay;
     this.clearOverlay = clearOverlay;
@@ -494,6 +495,7 @@ internal sealed class TextGimmickHintHandler :
       this.activeRequestId++;
       this.currentOriginalText = string.Empty;
       this.currentTranslatedText = string.Empty;
+      this.pointerProjection = null;
       this.currentReplacementText = string.Empty;
       this.translationInFlight = false;
       this.lastFailedOriginalText = string.Empty;
@@ -650,34 +652,6 @@ internal sealed class TextGimmickHintHandler :
       return true;
     }
 
-    if (this.TryLoadStoredTranslation(
-            originalText,
-            sourceLanguage,
-            out var storedTranslatedText,
-            out var storedReplacementText))
-    {
-      this.SetResolvedState(
-          originalText,
-          storedTranslatedText,
-          storedReplacementText);
-      ToastTranslationDebugLog.Reuse(
-          this.GetSurfaceIdentity(),
-          trigger,
-          "db");
-      this.PublishOverlay(
-          originalText,
-          storedTranslatedText,
-          trigger);
-      if (!this.ShouldApplyNativeText())
-      {
-        ToastTranslationDebugLog.Skip(
-            this.GetSurfaceIdentity(),
-            trigger,
-            "native-disabled");
-      }
-      return true;
-    }
-
     if (this.TryQueueTranslation(
             originalText,
             out var requestId,
@@ -695,10 +669,11 @@ internal sealed class TextGimmickHintHandler :
           this.GetSurfaceIdentity(),
           trigger,
           requestId);
-      Task.Run(() => this.ResolveTranslationAsync(
-          originalText,
+      _ = this.ResolveTranslationAsync(
+          this.BuildLookupMessage(originalText, sourceLanguage),
           requestId,
-          sourceLanguage));
+          sourceLanguage,
+          this.GetDialogueTranslationEngineId());
       return true;
     }
 
@@ -713,20 +688,41 @@ internal sealed class TextGimmickHintHandler :
   ///     Resolves a gimmick-hint translation without blocking the game UI and
   ///     persists the result for future cache hits.
   /// </summary>
-  /// <param name="originalText">The original gimmick-hint text.</param>
+  /// <param name="probe">The captured lookup and language identity.</param>
   /// <param name="requestId">The request identifier used to reject stale updates.</param>
   /// <param name="sourceLanguage">The resolved source language.</param>
+  /// <param name="dialogueTranslationEngine">The captured engine used for writes.</param>
   /// <returns>A task that completes when the translation attempt finishes.</returns>
   private async Task ResolveTranslationAsync(
-      string originalText,
+      TextGimmickHintMessage probe,
       int requestId,
-      SourceClientLanguage sourceLanguage)
+      SourceClientLanguage sourceLanguage,
+      int dialogueTranslationEngine)
   {
+    var originalText = probe.OriginalText!;
     var sourceLang = sourceLanguage.ProviderCode;
-    var targetLang = LangDict[LanguageInt].Code;
+    var targetLang = probe.TranslationLang!;
     string translatedText;
     try
     {
+      var stored = await this.findTextGimmickHintMessageAsync(probe).ConfigureAwait(false);
+      lock (this.stateGate)
+      {
+        if (requestId != this.activeRequestId)
+        {
+          return;
+        }
+      }
+
+      if (!string.IsNullOrWhiteSpace(stored?.TranslatedText))
+      {
+        this.CompleteResolvedHint(
+            originalText, stored.TranslatedText, requestId,
+            stored.TranslationEngine ?? dialogueTranslationEngine,
+            VisibleStorySurfaceProvenanceKind.DbReuse);
+        return;
+      }
+
       translatedText = await this.translationService.TranslateAsync(
           originalText,
           sourceLanguage,
@@ -769,8 +765,6 @@ internal sealed class TextGimmickHintHandler :
       return;
     }
 
-    var replacementText = this.NormalizeForReplacement(translatedText);
-    var dialogueTranslationEngine = this.GetDialogueTranslationEngineId();
     var translatedGimmickHint = new TextGimmickHintMessage(
         originalText,
         sourceLanguage.PersistenceCode,
@@ -782,16 +776,50 @@ internal sealed class TextGimmickHintHandler :
 
     try
     {
-      await this.insertTextGimmickHintMessageAsync(translatedGimmickHint)
+      var result = await this.insertTextGimmickHintMessageAsync(translatedGimmickHint)
           .ConfigureAwait(false);
+      if (!result.StartsWith("Data persisted", StringComparison.Ordinal))
+      {
+        this.FailHintRequest(originalText, requestId);
+        return;
+      }
     }
     catch (Exception ex)
     {
       PluginRuntimeLog.Warning(
           ex,
           $"[{TextGimmickHintAddonName}] Failed to persist translated TextGimmickHint text.");
+      this.FailHintRequest(originalText, requestId);
+      return;
     }
 
+    this.CompleteResolvedHint(
+        originalText, translatedText, requestId, dialogueTranslationEngine,
+        VisibleStorySurfaceProvenanceKind.FreshLiveTranslation);
+  }
+
+  /// <summary>Marks the active hint as failed without changing a newer request.</summary>
+  private void FailHintRequest(string originalText, int requestId)
+  {
+    lock (this.stateGate)
+    {
+      if (requestId == this.activeRequestId)
+      {
+        this.translationInFlight = false;
+        this.lastFailedOriginalText = originalText;
+      }
+    }
+  }
+
+  /// <summary>Publishes an asynchronously resolved hint only for its visible request.</summary>
+  private void CompleteResolvedHint(
+      string originalText,
+      string translatedText,
+      int requestId,
+      int engine,
+      VisibleStorySurfaceProvenanceKind provenance)
+  {
+    var replacementText = this.NormalizeForReplacement(translatedText);
     lock (this.stateGate)
     {
       if (requestId != this.activeRequestId)
@@ -806,10 +834,10 @@ internal sealed class TextGimmickHintHandler :
     }
 
     this.RecordDiagnosticsSnapshot(
-        VisibleStorySurfaceProvenanceKind.FreshLiveTranslation,
+        provenance,
         originalText,
         translatedText,
-        dialogueTranslationEngine);
+        engine);
     this.PublishOverlay(originalText, translatedText, "async-resolve");
     if (!this.ShouldApplyNativeText())
     {
@@ -850,47 +878,6 @@ internal sealed class TextGimmickHintHandler :
     translatedText = string.Empty;
     replacementText = string.Empty;
     return false;
-  }
-
-  /// <summary>
-  ///     Attempts to load a stored gimmick-hint translation from the database.
-  /// </summary>
-  /// <param name="originalText">The source gimmick-hint text.</param>
-  /// <param name="sourceLanguage">The resolved source language.</param>
-  /// <param name="translatedText">Receives the translated text.</param>
-  /// <param name="replacementText">Receives the normalized replacement text.</param>
-  /// <returns>
-  ///     <see langword="true" /> when a stored translation exists;
-  ///     otherwise, <see langword="false" />.
-  /// </returns>
-  private bool TryLoadStoredTranslation(
-      string originalText,
-      SourceClientLanguage sourceLanguage,
-      out string translatedText,
-      out string replacementText)
-  {
-    var lookup = this.findTextGimmickHintMessage(
-        this.BuildLookupMessage(originalText, sourceLanguage));
-    if (lookup == null ||
-        !string.Equals(
-            lookup.OriginalText,
-            originalText,
-            StringComparison.Ordinal) ||
-        string.IsNullOrWhiteSpace(lookup.TranslatedText))
-    {
-      translatedText = string.Empty;
-      replacementText = string.Empty;
-      return false;
-    }
-
-    translatedText = lookup.TranslatedText!;
-    replacementText = this.NormalizeForReplacement(translatedText);
-    this.RecordDiagnosticsSnapshot(
-        VisibleStorySurfaceProvenanceKind.DbReuse,
-        originalText,
-        translatedText,
-        lookup.TranslationEngine ?? this.GetDialogueTranslationEngineId());
-    return true;
   }
 
   /// <summary>
@@ -1270,65 +1257,64 @@ internal sealed class TextGimmickHintHandler :
     }
 
     if (this.ShouldApplyNativeText() &&
-        this.TryReadOriginalPointerText(textNode, out var originalPointerText) &&
-        !this.TextMatches(originalPointerText, visibleText) &&
-        this.TryConfirmOriginalPointerMatchesVisible(
-            originalPointerText,
-            visibleText,
-            sourceLanguage,
-            out var confirmedOriginalText))
+        this.TryReadOriginalPointerText(textNode, out var pointerText) &&
+        !this.TextMatches(pointerText, visibleText))
     {
-      originalText = confirmedOriginalText;
-      return true;
+      var probe = this.BuildLookupMessage(pointerText, sourceLanguage);
+      var projection = this.pointerProjection;
+      if (projection == null ||
+          projection.Key != (pointerText, probe.OriginalLang, probe.TranslationLang, probe.TranslationEngine,
+              this.config.TranslateAlreadyTranslatedTexts))
+      {
+        projection = new HintPointerProjection(
+            (pointerText, probe.OriginalLang, probe.TranslationLang, probe.TranslationEngine,
+                this.config.TranslateAlreadyTranslatedTexts));
+        this.pointerProjection = projection;
+        _ = this.ResolvePointerProjectionAsync(probe, projection);
+      }
+
+      if (!projection.Completed)
+      {
+        return false;
+      }
+
+      if (projection.Translation is { } stored &&
+          this.TextMatches(visibleText, this.NormalizeForReplacement(stored)))
+      {
+        originalText = pointerText;
+        return true;
+      }
     }
 
     originalText = visibleText;
     return true;
   }
 
-  /// <summary>
-  ///     Confirms that a gimmick-hint node's original-text pointer really
-  ///     belongs to the currently visible text before the handler trusts it as
-  ///     the logical source line.
-  /// </summary>
-  /// <param name="originalPointerText">The text read from <c>OriginalTextPointer</c>.</param>
-  /// <param name="visibleText">The text currently visible in the node.</param>
-  /// <param name="sourceLanguage">The resolved source language.</param>
-  /// <param name="originalText">Receives the confirmed original text.</param>
-  /// <returns>
-  ///     <see langword="true" /> when the pointer text can be proven to explain
-  ///     the visible replacement inside the same gimmick-hint surface;
-  ///     otherwise, <see langword="false" />.
-  /// </returns>
-  private bool TryConfirmOriginalPointerMatchesVisible(
-      string originalPointerText,
-      string visibleText,
-      SourceClientLanguage sourceLanguage,
-      out string originalText)
+  /// <summary>Checks an ambiguous native pointer using managed data only.</summary>
+  private async Task ResolvePointerProjectionAsync(
+      TextGimmickHintMessage probe, HintPointerProjection projection)
   {
-    lock (this.stateGate)
+    try
     {
-      if (this.TextMatches(this.currentOriginalText, originalPointerText) &&
-          this.TextMatches(visibleText, this.currentReplacementText))
-      {
-        originalText = originalPointerText;
-        return true;
-      }
+      var stored = await this.findTextGimmickHintMessageAsync(probe).ConfigureAwait(false);
+      projection.Translation = stored?.TranslatedText;
     }
-
-    if (this.TryLoadStoredTranslation(
-            originalPointerText,
-            sourceLanguage,
-            out _,
-            out var replacementText) &&
-        this.TextMatches(visibleText, replacementText))
+    catch (Exception ex)
     {
-      originalText = originalPointerText;
-      return true;
+      ToastTranslationDebugLog.Failure(this.GetSurfaceIdentity(), "pointer-resolve", ex.Message);
     }
+    finally
+    {
+      projection.Completed = true;
+    }
+  }
 
-    originalText = string.Empty;
-    return false;
+  /// <summary>Retains the lookup for the currently ambiguous pointer observation.</summary>
+  private sealed record HintPointerProjection(
+      (string Text, string? Source, string? Target, int? Engine, bool RequireEngine) Key)
+  {
+    internal volatile bool Completed;
+    internal string? Translation;
   }
 
   /// <summary>

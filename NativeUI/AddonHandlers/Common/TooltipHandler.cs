@@ -34,6 +34,7 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     private readonly TooltipAddonAnchoredOverlayRuntime
         tooltipAddonAnchoredOverlayRuntime;
     private readonly TranslationOverlay tooltipAddonOverlay;
+    private readonly Func<bool> ensureTooltipProjection;
     private bool nativeTooltipHiddenByOverlay;
 
     /// <summary>
@@ -61,6 +62,7 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     /// <param name="insertTooltipTextAsync">
     ///     Persists a Tooltip payload asynchronously.
     /// </param>
+    /// <param name="ensureTooltipProjection">Starts a retry if the persisted projection is unavailable.</param>
     public TooltipHandler(
         Config configuration,
         HoverTooltipManager hoverTooltipManager,
@@ -71,7 +73,8 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             resolveQuestTooltipText,
         Func<TooltipText, TooltipText?> findTooltipText,
         Func<TooltipText, IReadOnlyList<TooltipText>> findTooltipTextCandidates,
-        Func<TooltipText, Func<Action, bool>, Task<string>> insertTooltipTextAsync)
+        Func<TooltipText, Func<Action, bool>, Task<string>> insertTooltipTextAsync,
+        Func<bool>? ensureTooltipProjection = null)
         : base(
             addonName: "Tooltip",
             config: configuration,
@@ -90,6 +93,7 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         this.findTooltipText = findTooltipText;
         this.findTooltipTextCandidates = findTooltipTextCandidates;
         this.insertTooltipTextAsync = insertTooltipTextAsync;
+        this.ensureTooltipProjection = ensureTooltipProjection ?? (static () => true);
     }
 
     /// <inheritdoc />
@@ -421,7 +425,7 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             return false;
         }
 
-        if (retryCoolingDown)
+        if (retryCoolingDown || !this.ensureTooltipProjection())
         {
             return false;
         }

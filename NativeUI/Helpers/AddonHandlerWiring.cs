@@ -366,7 +366,8 @@ public partial class Echoglossian
                   this.ResolveQuestTooltipTextCacheFirst,
                   this.FindTooltipText,
                   this.FindTooltipTextCandidates,
-                  (row, publishIfCurrent) => this.InsertTooltipTextData(row, publishIfCurrent))));
+                  this.InsertTooltipTextData,
+                  this.EnsureTooltipProjection)));
     }
 
     var questAddonDependencies = this.CreateQuestAddonHandlerDependencies();
@@ -579,9 +580,8 @@ public partial class Echoglossian
               Handler: new TextGimmickHintHandler(
                   this.configuration,
                   TranslationService,
-                  this.FindAndReturnTextGimmickHintMessage,
-                  textGimmickHintMessage => InsertTextGimmickHintData(
-                      textGimmickHintMessage),
+                  this.FindGimmickHintAsync,
+                  this.PersistGimmickHintAsync,
                   (translatedName, translatedText, originalName) =>
                       this.UpdateOverlayContent(
                           this.textGimmickHintOverlay,

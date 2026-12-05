@@ -1602,6 +1602,12 @@
             </summary>
             <param name="configDir">The plugin configuration directory.</param>
         </member>
+        <member name="M:Echoglossian.Cache.TooltipTextCacheManager.PreloadQuery(Echoglossian.EFCoreSqlite.EchoglossianDbContext)">
+            <summary>Defines the shared startup and recovery projection.</summary>
+        </member>
+        <member name="M:Echoglossian.Cache.TooltipTextCacheManager.TryPublishPreload(System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.TooltipText},System.Int64)">
+            <summary>Publishes a snapshot only if no clear or committed update superseded it.</summary>
+        </member>
         <member name="M:Echoglossian.Cache.TooltipTextCacheManager.Update(Echoglossian.EFCoreSqlite.Models.TooltipText)">
             <summary>
                 Updates or inserts one cached Tooltip row.
@@ -3676,26 +3682,6 @@
                 <see langword="null" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.FindTooltipText(Echoglossian.EFCoreSqlite.Models.TooltipText)">
-            <summary>
-                Finds a dedicated Tooltip addon payload scoped by addon, source hash,
-                game version, target language, and translation engine.
-            </summary>
-            <param name="tooltipText">The Tooltip payload to find.</param>
-            <returns>
-                The matching <see cref="T:Echoglossian.EFCoreSqlite.Models.TooltipText" />, or <see langword="null" />.
-            </returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.FindTooltipTextCandidates(Echoglossian.EFCoreSqlite.Models.TooltipText)">
-            <summary>
-                Finds dedicated Tooltip addon payload candidates scoped by addon,
-                source language, target language, translation engine, and game
-                version so the runtime can recover the canonical original payload
-                even after the live tooltip text has been wrapped or mutated.
-            </summary>
-            <param name="tooltipText">The Tooltip payload probe to match.</param>
-            <returns>The ordered candidate rows for recovery.</returns>
-        </member>
         <member name="M:Echoglossian.Echoglossian.InsertTalkData(Echoglossian.EFCoreSqlite.Models.TalkMessage,System.Threading.CancellationToken)">
             <summary>
             Inserts a TalkMessage record into the database.
@@ -3773,13 +3759,6 @@
             <param name="miniTalkMessage">Formatted MiniTalkMessage to be inserted into the database</param>
             <returns></returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.InsertTextGimmickHintData(Echoglossian.EFCoreSqlite.Models.TextGimmickHintMessage)">
-            <summary>
-            Inserts a TextGimmickHintMessage record into the database.
-            </summary>
-            <param name="textGimmickHintMessage">Formatted TextGimmickHintMessage to be inserted into the database</param>
-            <returns></returns>
-        </member>
         <member name="M:Echoglossian.Echoglossian.InsertCutSceneSelectStringData(Echoglossian.EFCoreSqlite.Models.SelectString,System.Threading.CancellationToken)">
             <summary>
             Inserts a SelectString record into the database.
@@ -3804,15 +3783,6 @@
                 selection-dialog or game-window persistence.
             </summary>
             <param name="contextMenuText">The ContextMenu payload to persist.</param>
-            <returns>A status message describing the persistence result.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.InsertTooltipTextData(Echoglossian.EFCoreSqlite.Models.TooltipText,System.Func{System.Action,System.Boolean})">
-            <summary>
-                Inserts or updates a dedicated Tooltip addon payload without sharing
-                game-window or selection-dialog persistence.
-            </summary>
-            <param name="tooltipText">The Tooltip payload to persist.</param>
-            <param name="publishIfCurrent">The optional atomic owner guard for committed cache publication.</param>
             <returns>A status message describing the persistence result.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.InsertErrorToastMessageData(Echoglossian.EFCoreSqlite.Models.ToastMessage,System.Threading.CancellationToken)">
@@ -4337,6 +4307,39 @@
         </member>
         <member name="M:Echoglossian.Echoglossian.SelectToDoRow(System.Collections.Generic.IEnumerable{Echoglossian.EFCoreSqlite.Models.ToDoText},Echoglossian.EFCoreSqlite.Models.ToDoText,System.Boolean,System.Boolean)">
             <summary>Selects an existing row after applying legacy language matching.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.EnsureTooltipProjection">
+            <summary>Starts coordinated recovery when startup could not preload Tooltip rows.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.RecoverTooltipProjectionAsync">
+            <summary>Retries the existing Tooltip projection on a coordinator reader.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FindTooltipText(Echoglossian.EFCoreSqlite.Models.TooltipText)">
+            <summary>Returns a cached dedicated Tooltip payload.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FindTooltipTextCandidates(Echoglossian.EFCoreSqlite.Models.TooltipText)">
+            <summary>Returns cached candidates for Tooltip native text recovery.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.InsertTooltipTextData(Echoglossian.EFCoreSqlite.Models.TooltipText,System.Func{System.Action,System.Boolean})">
+            <summary>Saves a dedicated Tooltip payload and publishes it only after commit.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.GetTooltipScope(Echoglossian.EFCoreSqlite.Models.TooltipText)">
+            <summary>Captures the native Tooltip reuse rules.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.MatchTooltipPayload(System.Linq.IQueryable{Echoglossian.EFCoreSqlite.Models.TooltipText},Echoglossian.EFCoreSqlite.Models.TooltipText)">
+            <summary>Filters the exact Tooltip payload identity.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CloneTooltipText(Echoglossian.EFCoreSqlite.Models.TooltipText)">
+            <summary>Copies a Tooltip entity so cache snapshots never retain tracking state.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FindGimmickHintAsync(Echoglossian.EFCoreSqlite.Models.TextGimmickHintMessage)">
+            <summary>Reads a stored hint using the existing dialogue reuse scope.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.PersistGimmickHintAsync(Echoglossian.EFCoreSqlite.Models.TextGimmickHintMessage)">
+            <summary>Appends a hint translation to its historical table.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CopySurfaceTranslationAfterCommit(System.String,Echoglossian.Persistence.PersistenceWriteResult)">
+            <summary>Dispatches clipboard publication to the framework after a successful commit.</summary>
         </member>
         <member name="M:Echoglossian.Echoglossian.ReadSurfaceAsync``1(System.String,System.Object,System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Threading.CancellationToken,System.Threading.Tasks.Task{``0}})">
             <summary>Reads a managed payload without converting a failed read into a DB miss.</summary>
@@ -19796,7 +19799,7 @@
                 Handles DB-first translation for the Tooltip addon.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.HoverTooltipManager,Echoglossian.Translators.TranslationService,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay,Echoglossian.NativeUI.Helpers.TooltipAddonAnchoredOverlayRuntime,System.Func{System.String,Echoglossian.SourceClientLanguage,System.Action,Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution},System.Func{Echoglossian.EFCoreSqlite.Models.TooltipText,Echoglossian.EFCoreSqlite.Models.TooltipText},System.Func{Echoglossian.EFCoreSqlite.Models.TooltipText,System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.TooltipText}},System.Func{Echoglossian.EFCoreSqlite.Models.TooltipText,System.Func{System.Action,System.Boolean},System.Threading.Tasks.Task{System.String}})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.HoverTooltipManager,Echoglossian.Translators.TranslationService,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay,Echoglossian.NativeUI.Helpers.TooltipAddonAnchoredOverlayRuntime,System.Func{System.String,Echoglossian.SourceClientLanguage,System.Action,Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution},System.Func{Echoglossian.EFCoreSqlite.Models.TooltipText,Echoglossian.EFCoreSqlite.Models.TooltipText},System.Func{Echoglossian.EFCoreSqlite.Models.TooltipText,System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.TooltipText}},System.Func{Echoglossian.EFCoreSqlite.Models.TooltipText,System.Func{System.Action,System.Boolean},System.Threading.Tasks.Task{System.String}},System.Func{System.Boolean})">
             <summary>
                 Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler" />
                 class.
@@ -19822,6 +19825,7 @@
             <param name="insertTooltipTextAsync">
                 Persists a Tooltip payload asynchronously.
             </param>
+            <param name="ensureTooltipProjection">Starts a retry if the persisted projection is unavailable.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.ResolveTextNodeAddresses(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
             <inheritdoc />
@@ -29146,14 +29150,14 @@
                 tooling.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.TextGimmickHintMessage,Echoglossian.EFCoreSqlite.Models.TextGimmickHintMessage},System.Func{Echoglossian.EFCoreSqlite.Models.TextGimmickHintMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,System.Func{System.String,System.String})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.TextGimmickHintMessage,System.Threading.Tasks.Task{Echoglossian.EFCoreSqlite.Models.TextGimmickHintMessage}},System.Func{Echoglossian.EFCoreSqlite.Models.TextGimmickHintMessage,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,System.Func{System.String,System.String})">
             <summary>
                 Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler" />
                 class.
             </summary>
             <param name="config">The active plugin configuration.</param>
             <param name="translationService">The translation service used by the plugin.</param>
-            <param name="findTextGimmickHintMessage">
+            <param name="findTextGimmickHintMessageAsync">
                 Delegate used to look up previously translated gimmick-hint messages.
             </param>
             <param name="insertTextGimmickHintMessageAsync">
@@ -29259,15 +29263,22 @@
                 otherwise, <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.ResolveTranslationAsync(System.String,System.Int32,Echoglossian.SourceClientLanguage)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.ResolveTranslationAsync(Echoglossian.EFCoreSqlite.Models.TextGimmickHintMessage,System.Int32,Echoglossian.SourceClientLanguage,System.Int32)">
             <summary>
                 Resolves a gimmick-hint translation without blocking the game UI and
                 persists the result for future cache hits.
             </summary>
-            <param name="originalText">The original gimmick-hint text.</param>
+            <param name="probe">The captured lookup and language identity.</param>
             <param name="requestId">The request identifier used to reject stale updates.</param>
             <param name="sourceLanguage">The resolved source language.</param>
+            <param name="dialogueTranslationEngine">The captured engine used for writes.</param>
             <returns>A task that completes when the translation attempt finishes.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.FailHintRequest(System.String,System.Int32)">
+            <summary>Marks the active hint as failed without changing a newer request.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.CompleteResolvedHint(System.String,System.String,System.Int32,System.Int32,Echoglossian.NativeUI.Helpers.VisibleStorySurfaceProvenanceKind)">
+            <summary>Publishes an asynchronously resolved hint only for its visible request.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.TryGetCachedTranslation(System.String,System.String@,System.String@)">
             <summary>
@@ -29279,19 +29290,6 @@
             <param name="replacementText">Receives the normalized replacement text.</param>
             <returns>
                 <see langword="true" /> when a matching cached translation exists;
-                otherwise, <see langword="false" />.
-            </returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.TryLoadStoredTranslation(System.String,Echoglossian.SourceClientLanguage,System.String@,System.String@)">
-            <summary>
-                Attempts to load a stored gimmick-hint translation from the database.
-            </summary>
-            <param name="originalText">The source gimmick-hint text.</param>
-            <param name="sourceLanguage">The resolved source language.</param>
-            <param name="translatedText">Receives the translated text.</param>
-            <param name="replacementText">Receives the normalized replacement text.</param>
-            <returns>
-                <see langword="true" /> when a stored translation exists;
                 otherwise, <see langword="false" />.
             </returns>
         </member>
@@ -29441,21 +29439,14 @@
                 <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.TryConfirmOriginalPointerMatchesVisible(System.String,System.String,Echoglossian.SourceClientLanguage,System.String@)">
-            <summary>
-                Confirms that a gimmick-hint node's original-text pointer really
-                belongs to the currently visible text before the handler trusts it as
-                the logical source line.
-            </summary>
-            <param name="originalPointerText">The text read from <c>OriginalTextPointer</c>.</param>
-            <param name="visibleText">The text currently visible in the node.</param>
-            <param name="sourceLanguage">The resolved source language.</param>
-            <param name="originalText">Receives the confirmed original text.</param>
-            <returns>
-                <see langword="true" /> when the pointer text can be proven to explain
-                the visible replacement inside the same gimmick-hint surface;
-                otherwise, <see langword="false" />.
-            </returns>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.ResolvePointerProjectionAsync(Echoglossian.EFCoreSqlite.Models.TextGimmickHintMessage,Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.HintPointerProjection)">
+            <summary>Checks an ambiguous native pointer using managed data only.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.HintPointerProjection">
+            <summary>Retains the lookup for the currently ambiguous pointer observation.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.HintPointerProjection.#ctor(System.ValueTuple{System.String,System.String,System.String,System.Nullable{System.Int32},System.Boolean})">
+            <summary>Retains the lookup for the currently ambiguous pointer observation.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.TextGimmickHintHandler.TryReadOriginalPointerText(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String@)">
             <summary>
