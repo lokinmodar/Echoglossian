@@ -9,13 +9,13 @@ using System.Security.Cryptography;
 using System.Text;
 
 using Echoglossian.Cache;
+using Echoglossian.DBHelpers;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.NativeUI.Helpers;
+using Echoglossian.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
-
-using PluginEntry = Echoglossian.Echoglossian;
 
 namespace Echoglossian.Tests;
 
@@ -91,7 +91,7 @@ public class MainCommandTextPersistenceTests
     ///     row without erasing its completed translation.
     /// </summary>
     [Fact]
-    public void InsertMainCommandText_ReusesCompatibleTargetAlias()
+    public async Task InsertMainCommandText_ReusesCompatibleTargetAlias()
     {
         var configDir = CreateTempConfigDir();
 
@@ -118,7 +118,7 @@ public class MainCommandTextPersistenceTests
                     "Abre a janela de acoes e caracteristicas.",
             };
 
-            ReferenceTextPersistenceHelper.InsertReferenceText(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 CreateCanonicalMainCommandTextRow(
                     "en",
@@ -128,7 +128,7 @@ public class MainCommandTextPersistenceTests
                     originalPayload,
                     translatedPayload),
                 static context => context.MainCommandTexts);
-            ReferenceTextPersistenceHelper.InsertReferenceText(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 CreateCanonicalMainCommandTextRow(
                     "en",
@@ -179,7 +179,7 @@ public class MainCommandTextPersistenceTests
     ///     preserving sheet metadata.
     /// </summary>
     [Fact]
-    public void InsertMainCommandText_UpdatesExactCanonicalMatchAndPreservesMetadata()
+    public async Task InsertMainCommandText_UpdatesExactCanonicalMatchAndPreservesMetadata()
     {
         var configDir = CreateTempConfigDir();
 
@@ -228,7 +228,7 @@ public class MainCommandTextPersistenceTests
                     "Abre a janela de acoes e caracteristicas.",
             };
 
-            ReferenceTextPersistenceHelper.InsertReferenceText(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 CreateCanonicalMainCommandTextRow(
                     "en",
@@ -238,7 +238,7 @@ public class MainCommandTextPersistenceTests
                     originalPayload,
                     firstTranslatedPayload),
                 static context => context.MainCommandTexts);
-            ReferenceTextPersistenceHelper.InsertReferenceText(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 CreateCanonicalMainCommandTextRow(
                     "en",
@@ -276,7 +276,7 @@ public class MainCommandTextPersistenceTests
     ///     are preserved when the source hash differs.
     /// </summary>
     [Fact]
-    public void InsertMainCommandText_PreservesDistinctMetadataSensitiveHashes()
+    public async Task InsertMainCommandText_PreservesDistinctMetadataSensitiveHashes()
     {
         var configDir = CreateTempConfigDir();
 
@@ -310,7 +310,7 @@ public class MainCommandTextPersistenceTests
                 Description = "Open the actions and traits window.",
             };
 
-            ReferenceTextPersistenceHelper.InsertReferenceText(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 CreateCanonicalMainCommandTextRow(
                     "en",
@@ -319,7 +319,7 @@ public class MainCommandTextPersistenceTests
                     "7.3",
                     firstPayload),
                 static context => context.MainCommandTexts);
-            ReferenceTextPersistenceHelper.InsertReferenceText(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 CreateCanonicalMainCommandTextRow(
                     "en",
@@ -347,7 +347,7 @@ public class MainCommandTextPersistenceTests
     ///     read across distinct source languages.
     /// </summary>
     [Fact]
-    public void MainCommandTextPersistence_PreservesDistinctSourceLanguages()
+    public async Task MainCommandTextPersistence_PreservesDistinctSourceLanguages()
     {
         var configDir = CreateTempConfigDir();
 
@@ -374,11 +374,11 @@ public class MainCommandTextPersistenceTests
             var german = CreateCanonicalMainCommandTextRow(
                 "de", "pt", 0, "7.3", payload);
 
-            ReferenceTextPersistenceHelper.InsertReferenceText(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 english,
                 static context => context.MainCommandTexts);
-            ReferenceTextPersistenceHelper.InsertReferenceText(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 german,
                 static context => context.MainCommandTexts);
@@ -386,14 +386,19 @@ public class MainCommandTextPersistenceTests
             using var validationContext = new EchoglossianDbContext(configDir);
             Assert.Equal(2, validationContext.MainCommandTexts.Count());
 
-            var englishMatch = ReferenceTextPersistenceHelper.FindReferenceText(
-                configDir,
+            await using var lookupContext = new EchoglossianDbContext(configDir);
+            var englishMatch = await ReferenceTextPersistenceHelper.FindReferenceTextAsync(
+                lookupContext,
                 english,
-                static context => context.MainCommandTexts);
-            var germanMatch = ReferenceTextPersistenceHelper.FindReferenceText(
-                configDir,
+                new TranslationReuseScope(english.OriginalLang!, english.TranslationLang!, english.TranslationEngine, true),
+                static context => context.MainCommandTexts,
+                CancellationToken.None);
+            var germanMatch = await ReferenceTextPersistenceHelper.FindReferenceTextAsync(
+                lookupContext,
                 german,
-                static context => context.MainCommandTexts);
+                new TranslationReuseScope(german.OriginalLang!, german.TranslationLang!, german.TranslationEngine, true),
+                static context => context.MainCommandTexts,
+                CancellationToken.None);
             Assert.Equal("en", englishMatch?.OriginalLang);
             Assert.Equal("de", germanMatch?.OriginalLang);
         }
@@ -408,7 +413,7 @@ public class MainCommandTextPersistenceTests
     ///     reuse policy while writes retain exact-engine history.
     /// </summary>
     [Fact]
-    public void MainCommandTextPersistence_AppliesEngineReusePolicy()
+    public async Task MainCommandTextPersistence_AppliesEngineReusePolicy()
     {
         var configDir = CreateTempConfigDir();
 
@@ -432,25 +437,28 @@ public class MainCommandTextPersistenceTests
             var compatibleScope = new TranslationReuseScope("en", "pt", 0, false);
             var strictScope = new TranslationReuseScope("en", "pt", 0, true);
 
-            ReferenceTextPersistenceHelper.InsertReferenceText(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 stored,
                 static context => context.MainCommandTexts);
 
+            await using var lookupContext = new EchoglossianDbContext(configDir);
             Assert.Equal(
                 7,
-                ReferenceTextPersistenceHelper.FindReferenceText(
-                    configDir,
+                (await ReferenceTextPersistenceHelper.FindReferenceTextAsync(
+                    lookupContext,
                     probe,
                     compatibleScope,
-                    static context => context.MainCommandTexts)?.TranslationEngine);
-            Assert.Null(ReferenceTextPersistenceHelper.FindReferenceText(
-                configDir,
+                    static context => context.MainCommandTexts,
+                    CancellationToken.None))?.TranslationEngine);
+            Assert.Null(await ReferenceTextPersistenceHelper.FindReferenceTextAsync(
+                lookupContext,
                 probe,
                 strictScope,
-                static context => context.MainCommandTexts));
+                static context => context.MainCommandTexts,
+                CancellationToken.None));
 
-            ReferenceTextPersistenceHelper.InsertReferenceText(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 probe,
                 static context => context.MainCommandTexts);
@@ -469,11 +477,9 @@ public class MainCommandTextPersistenceTests
     ///     engine reuse policy through to persistence.
     /// </summary>
     [Fact]
-    public void LiveReferenceTextFallback_CompatiblePolicyReusesDifferentEngineRow()
+    public async Task LiveReferenceTextFallback_CompatiblePolicyReusesDifferentEngineRow()
     {
         var configDir = CreateTempConfigDir();
-        var previousConfigDirectory = PluginEntry.ConfigDirectory;
-        PluginEntry.ConfigDirectory = configDir + Path.DirectorySeparatorChar;
         ReferenceTextCacheRegistry.MainCommandTexts.Clear();
 
         try
@@ -493,41 +499,31 @@ public class MainCommandTextPersistenceTests
                 "en", "pt", 7, "7.3", payload);
             var probe = CreateCanonicalMainCommandTextRow(
                 "en", "pt", 0, "7.3", payload);
-            ReferenceTextPersistenceHelper.InsertReferenceText(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 stored,
                 static context => context.MainCommandTexts);
 
-            var plugin = (PluginEntry)RuntimeHelpers.GetUninitializedObject(
-                typeof(PluginEntry));
-            var configurationField = typeof(PluginEntry).GetField(
-                "configuration",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(configurationField);
-            configurationField.SetValue(plugin, new Config
-            {
-                TranslateAlreadyTranslatedTexts = false,
-            });
-            var findMethod = typeof(PluginEntry).GetMethods(
-                    BindingFlags.Instance | BindingFlags.NonPublic)
-                .Single(method =>
-                    method.Name == "FindReferenceText" &&
-                    method.IsGenericMethodDefinition &&
-                    method.GetParameters().Length == 3)
-                .MakeGenericMethod(typeof(MainCommandText));
-            Func<EchoglossianDbContext, DbSet<MainCommandText>> setSelector =
-                static context => context.MainCommandTexts;
+            await using var coordinator = new PersistenceCoordinator(
+                new EchoglossianDbContextRuntimeFactory(configDir));
+            var writer = new ReferenceTextPersistenceWriter(coordinator);
+            var scope = new TranslationReuseScope("en", "pt", 0, false);
+            var cache = ReferenceTextCacheRegistry.MainCommandTexts;
 
-            var row = Assert.IsType<MainCommandText>(findMethod.Invoke(
-                plugin,
-                [probe, ReferenceTextCacheRegistry.MainCommandTexts, setSelector]));
+            _ = writer.TryFind(
+                probe,
+                scope,
+                static context => context.MainCommandTexts,
+                cache.Update,
+                out var completion);
 
-            Assert.Equal(7, row.TranslationEngine);
+            Assert.Equal(7, (await completion).Value?.TranslationEngine);
+            Assert.Equal(7, cache.TryFindCanonicalMatch(
+                probe.ReferenceId, scope, probe.GameVersion, probe.SourceContentHash!)?.TranslationEngine);
         }
         finally
         {
             ReferenceTextCacheRegistry.MainCommandTexts.Clear();
-            PluginEntry.ConfigDirectory = previousConfigDirectory;
             TryDeleteDirectory(configDir);
         }
     }

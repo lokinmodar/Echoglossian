@@ -3,18 +3,15 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-using System.Reflection;
-using System.Runtime.CompilerServices;
-
 using Echoglossian.Cache;
+using Echoglossian.DBHelpers;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.NativeUI.Helpers;
+using Echoglossian.Persistence;
 
 using Microsoft.EntityFrameworkCore;
 
 using Xunit;
-
-using PluginEntry = Echoglossian.Echoglossian;
 
 namespace Echoglossian.Tests;
 
@@ -89,7 +86,7 @@ public class ActionItemTooltipPersistenceTests
     ///     without erasing its completed translation.
     /// </summary>
     [Fact]
-    public void InsertActionTooltip_ReusesCompatibleTargetAlias()
+    public async Task InsertActionTooltip_ReusesCompatibleTargetAlias()
     {
         var configDir = CreateTempConfigDir();
 
@@ -117,7 +114,7 @@ public class ActionItemTooltipPersistenceTests
                 TranslatedDescription = "Executa um ataque.",
             };
 
-            ActionTooltipPersistenceHelper.InsertActionTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ActionTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -126,7 +123,7 @@ public class ActionItemTooltipPersistenceTests
                     "7.3",
                     originalPayload,
                     translatedPayload));
-            ActionTooltipPersistenceHelper.InsertActionTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ActionTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -214,7 +211,7 @@ public class ActionItemTooltipPersistenceTests
     ///     without erasing its completed translation.
     /// </summary>
     [Fact]
-    public void InsertItemTooltip_ReusesCompatibleTargetAlias()
+    public async Task InsertItemTooltip_ReusesCompatibleTargetAlias()
     {
         var configDir = CreateTempConfigDir();
 
@@ -242,7 +239,7 @@ public class ActionItemTooltipPersistenceTests
                 TranslatedDescription = "Um vegetal folhoso.",
             };
 
-            ItemTooltipPersistenceHelper.InsertItemTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ItemTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -251,7 +248,7 @@ public class ActionItemTooltipPersistenceTests
                     "7.3",
                     originalPayload,
                     translatedPayload));
-            ItemTooltipPersistenceHelper.InsertItemTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ItemTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -341,7 +338,7 @@ public class ActionItemTooltipPersistenceTests
     ///     without erasing its completed translation.
     /// </summary>
     [Fact]
-    public void InsertTrait_ReusesCompatibleTargetAlias()
+    public async Task InsertTrait_ReusesCompatibleTargetAlias()
     {
         var configDir = CreateTempConfigDir();
 
@@ -373,7 +370,7 @@ public class ActionItemTooltipPersistenceTests
                 TranslatedDescription = "Aprimora o Moinho.",
             };
 
-            TraitPersistenceHelper.InsertTrait(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 TraitPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -382,7 +379,7 @@ public class ActionItemTooltipPersistenceTests
                     "7.3",
                     originalPayload,
                     translatedPayload));
-            TraitPersistenceHelper.InsertTrait(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 TraitPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -407,7 +404,7 @@ public class ActionItemTooltipPersistenceTests
     ///     when their source payload hash differs.
     /// </summary>
     [Fact]
-    public void InsertActionTooltip_PreservesDistinctSourceHashes()
+    public async Task InsertActionTooltip_PreservesDistinctSourceHashes()
     {
         var configDir = CreateTempConfigDir();
 
@@ -433,7 +430,7 @@ public class ActionItemTooltipPersistenceTests
                 Description = "Original description B",
             };
 
-            ActionTooltipPersistenceHelper.InsertActionTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ActionTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -441,7 +438,7 @@ public class ActionItemTooltipPersistenceTests
                     0,
                     "7.3",
                     firstPayload));
-            ActionTooltipPersistenceHelper.InsertActionTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ActionTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -467,7 +464,7 @@ public class ActionItemTooltipPersistenceTests
     ///     Ensures an exact action canonical match updates in place.
     /// </summary>
     [Fact]
-    public void InsertActionTooltip_UpdatesExactCanonicalMatch()
+    public async Task InsertActionTooltip_UpdatesExactCanonicalMatch()
     {
         var configDir = CreateTempConfigDir();
 
@@ -503,7 +500,7 @@ public class ActionItemTooltipPersistenceTests
                 TranslatedDescription = "Comece a dançar.",
             };
 
-            ActionTooltipPersistenceHelper.InsertActionTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ActionTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -512,7 +509,7 @@ public class ActionItemTooltipPersistenceTests
                     "7.3",
                     originalPayload,
                     translatedPayload));
-            ActionTooltipPersistenceHelper.InsertActionTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ActionTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -539,7 +536,7 @@ public class ActionItemTooltipPersistenceTests
     ///     later write includes the current game version.
     /// </summary>
     [Fact]
-    public void InsertActionTooltip_ReusesVersionAgnosticCanonicalMatch()
+    public async Task InsertActionTooltip_ReusesVersionAgnosticCanonicalMatch()
     {
         var configDir = CreateTempConfigDir();
 
@@ -575,7 +572,7 @@ public class ActionItemTooltipPersistenceTests
                 TranslatedDescription = "Comece a dançar.",
             };
 
-            ActionTooltipPersistenceHelper.InsertActionTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ActionTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -584,7 +581,7 @@ public class ActionItemTooltipPersistenceTests
                     null,
                     originalPayload,
                     translatedPayload));
-            ActionTooltipPersistenceHelper.InsertActionTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ActionTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -655,7 +652,7 @@ public class ActionItemTooltipPersistenceTests
     ///     when their source payload hash differs.
     /// </summary>
     [Fact]
-    public void InsertItemTooltip_PreservesDistinctSourceHashes()
+    public async Task InsertItemTooltip_PreservesDistinctSourceHashes()
     {
         var configDir = CreateTempConfigDir();
 
@@ -681,7 +678,7 @@ public class ActionItemTooltipPersistenceTests
                 Description = "Original description B",
             };
 
-            ItemTooltipPersistenceHelper.InsertItemTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ItemTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -689,7 +686,7 @@ public class ActionItemTooltipPersistenceTests
                     0,
                     "7.3",
                     firstPayload));
-            ItemTooltipPersistenceHelper.InsertItemTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ItemTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -715,7 +712,7 @@ public class ActionItemTooltipPersistenceTests
     ///     Ensures an exact item canonical match updates in place.
     /// </summary>
     [Fact]
-    public void InsertItemTooltip_UpdatesExactCanonicalMatch()
+    public async Task InsertItemTooltip_UpdatesExactCanonicalMatch()
     {
         var configDir = CreateTempConfigDir();
 
@@ -751,7 +748,7 @@ public class ActionItemTooltipPersistenceTests
                 TranslatedDescription = "Um vegetal folhoso.",
             };
 
-            ItemTooltipPersistenceHelper.InsertItemTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ItemTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -760,7 +757,7 @@ public class ActionItemTooltipPersistenceTests
                     "7.3",
                     originalPayload,
                     translatedPayload));
-            ItemTooltipPersistenceHelper.InsertItemTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ItemTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -787,7 +784,7 @@ public class ActionItemTooltipPersistenceTests
     ///     write includes the current game version.
     /// </summary>
     [Fact]
-    public void InsertItemTooltip_ReusesVersionAgnosticCanonicalMatch()
+    public async Task InsertItemTooltip_ReusesVersionAgnosticCanonicalMatch()
     {
         var configDir = CreateTempConfigDir();
 
@@ -823,7 +820,7 @@ public class ActionItemTooltipPersistenceTests
                 TranslatedDescription = "Um vegetal folhoso.",
             };
 
-            ItemTooltipPersistenceHelper.InsertItemTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ItemTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -832,7 +829,7 @@ public class ActionItemTooltipPersistenceTests
                     null,
                     originalPayload,
                     translatedPayload));
-            ItemTooltipPersistenceHelper.InsertItemTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 ItemTooltipPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -907,7 +904,7 @@ public class ActionItemTooltipPersistenceTests
     ///     when their source payload hash differs.
     /// </summary>
     [Fact]
-    public void InsertTrait_PreservesDistinctSourceHashes()
+    public async Task InsertTrait_PreservesDistinctSourceHashes()
     {
         var configDir = CreateTempConfigDir();
 
@@ -937,7 +934,7 @@ public class ActionItemTooltipPersistenceTests
                 Description = "Original description B",
             };
 
-            TraitPersistenceHelper.InsertTrait(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 TraitPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -945,7 +942,7 @@ public class ActionItemTooltipPersistenceTests
                     0,
                     "7.3",
                     firstPayload));
-            TraitPersistenceHelper.InsertTrait(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 TraitPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -971,7 +968,7 @@ public class ActionItemTooltipPersistenceTests
     ///     Ensures an exact trait canonical match updates in place.
     /// </summary>
     [Fact]
-    public void InsertTrait_UpdatesExactCanonicalMatch()
+    public async Task InsertTrait_UpdatesExactCanonicalMatch()
     {
         var configDir = CreateTempConfigDir();
 
@@ -1013,7 +1010,7 @@ public class ActionItemTooltipPersistenceTests
                 TranslatedDescription = "Aprimora o Moinho.",
             };
 
-            TraitPersistenceHelper.InsertTrait(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 TraitPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -1022,7 +1019,7 @@ public class ActionItemTooltipPersistenceTests
                     "7.3",
                     originalPayload,
                     translatedPayload));
-            TraitPersistenceHelper.InsertTrait(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 TraitPersistenceHelper.CreateCanonicalRow(
                     "en",
@@ -1093,7 +1090,7 @@ public class ActionItemTooltipPersistenceTests
     ///     identity remain separated by source language on write and read.
     /// </summary>
     [Fact]
-    public void CanonicalTooltipPersistence_PreservesDistinctSourceLanguages()
+    public async Task CanonicalTooltipPersistence_PreservesDistinctSourceLanguages()
     {
         var configDir = CreateTempConfigDir();
 
@@ -1142,48 +1139,61 @@ public class ActionItemTooltipPersistenceTests
             var germanTrait = TraitPersistenceHelper.CreateCanonicalRow(
                 "de", "pt", 0, "7.3", traitPayload);
 
-            ActionTooltipPersistenceHelper.InsertActionTooltip(configDir, englishAction);
-            ActionTooltipPersistenceHelper.InsertActionTooltip(configDir, germanAction);
-            ItemTooltipPersistenceHelper.InsertItemTooltip(configDir, englishItem);
-            ItemTooltipPersistenceHelper.InsertItemTooltip(configDir, germanItem);
-            TraitPersistenceHelper.InsertTrait(configDir, englishTrait);
-            TraitPersistenceHelper.InsertTrait(configDir, germanTrait);
+            await CanonicalPersistenceFixture.UpsertAsync(configDir, englishAction);
+            await CanonicalPersistenceFixture.UpsertAsync(configDir, germanAction);
+            await CanonicalPersistenceFixture.UpsertAsync(configDir, englishItem);
+            await CanonicalPersistenceFixture.UpsertAsync(configDir, germanItem);
+            await CanonicalPersistenceFixture.UpsertAsync(configDir, englishTrait);
+            await CanonicalPersistenceFixture.UpsertAsync(configDir, germanTrait);
 
             using var validationContext = new EchoglossianDbContext(configDir);
             Assert.Equal(2, validationContext.ActionTooltip.Count());
             Assert.Equal(2, validationContext.ItemTooltip.Count());
             Assert.Equal(2, validationContext.Traits.Count());
 
+            await using var lookupContext = new EchoglossianDbContext(configDir);
             Assert.Equal(
                 "en",
-                ActionTooltipPersistenceHelper.FindActionTooltip(
-                    configDir,
-                    englishAction)?.OriginalLang);
+                (await ActionTooltipPersistenceHelper.FindAsync(
+                    lookupContext,
+                    englishAction,
+                    new TranslationReuseScope(englishAction.OriginalLang!, englishAction.TranslationLang!, englishAction.TranslationEngine, true),
+                    CancellationToken.None))?.OriginalLang);
             Assert.Equal(
                 "de",
-                ActionTooltipPersistenceHelper.FindActionTooltip(
-                    configDir,
-                    germanAction)?.OriginalLang);
+                (await ActionTooltipPersistenceHelper.FindAsync(
+                    lookupContext,
+                    germanAction,
+                    new TranslationReuseScope(germanAction.OriginalLang!, germanAction.TranslationLang!, germanAction.TranslationEngine, true),
+                    CancellationToken.None))?.OriginalLang);
             Assert.Equal(
                 "en",
-                ItemTooltipPersistenceHelper.FindItemTooltip(
-                    configDir,
-                    englishItem)?.OriginalLang);
+                (await ItemTooltipPersistenceHelper.FindAsync(
+                    lookupContext,
+                    englishItem,
+                    new TranslationReuseScope(englishItem.OriginalLang!, englishItem.TranslationLang!, englishItem.TranslationEngine, true),
+                    CancellationToken.None))?.OriginalLang);
             Assert.Equal(
                 "de",
-                ItemTooltipPersistenceHelper.FindItemTooltip(
-                    configDir,
-                    germanItem)?.OriginalLang);
+                (await ItemTooltipPersistenceHelper.FindAsync(
+                    lookupContext,
+                    germanItem,
+                    new TranslationReuseScope(germanItem.OriginalLang!, germanItem.TranslationLang!, germanItem.TranslationEngine, true),
+                    CancellationToken.None))?.OriginalLang);
             Assert.Equal(
                 "en",
-                TraitPersistenceHelper.FindTrait(
-                    configDir,
-                    englishTrait)?.OriginalLang);
+                (await TraitPersistenceHelper.FindAsync(
+                    lookupContext,
+                    englishTrait,
+                    new TranslationReuseScope(englishTrait.OriginalLang!, englishTrait.TranslationLang!, englishTrait.TranslationEngine, true),
+                    CancellationToken.None))?.OriginalLang);
             Assert.Equal(
                 "de",
-                TraitPersistenceHelper.FindTrait(
-                    configDir,
-                    germanTrait)?.OriginalLang);
+                (await TraitPersistenceHelper.FindAsync(
+                    lookupContext,
+                    germanTrait,
+                    new TranslationReuseScope(germanTrait.OriginalLang!, germanTrait.TranslationLang!, germanTrait.TranslationEngine, true),
+                    CancellationToken.None))?.OriginalLang);
         }
         finally
         {
@@ -1196,7 +1206,7 @@ public class ActionItemTooltipPersistenceTests
     ///     strict reuse scopes while writes retain exact-engine history.
     /// </summary>
     [Fact]
-    public void CanonicalTooltipPersistence_AppliesEngineReusePolicy()
+    public async Task CanonicalTooltipPersistence_AppliesEngineReusePolicy()
     {
         var configDir = CreateTempConfigDir();
 
@@ -1240,46 +1250,53 @@ public class ActionItemTooltipPersistenceTests
             var compatibleScope = new TranslationReuseScope("en", "pt", 0, false);
             var strictScope = new TranslationReuseScope("en", "pt", 0, true);
 
-            ActionTooltipPersistenceHelper.InsertActionTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 storedAction);
-            ItemTooltipPersistenceHelper.InsertItemTooltip(configDir, storedItem);
-            TraitPersistenceHelper.InsertTrait(configDir, storedTrait);
+            await CanonicalPersistenceFixture.UpsertAsync(configDir, storedItem);
+            await CanonicalPersistenceFixture.UpsertAsync(configDir, storedTrait);
 
+            await using var lookupContext = new EchoglossianDbContext(configDir);
             Assert.Equal(
                 7,
-                ActionTooltipPersistenceHelper.FindActionTooltip(
-                    configDir,
+                (await ActionTooltipPersistenceHelper.FindAsync(
+                    lookupContext,
                     actionProbe,
-                    compatibleScope)?.TranslationEngine);
-            Assert.Null(ActionTooltipPersistenceHelper.FindActionTooltip(
-                configDir,
+                    compatibleScope,
+                    CancellationToken.None))?.TranslationEngine);
+            Assert.Null(await ActionTooltipPersistenceHelper.FindAsync(
+                lookupContext,
                 actionProbe,
-                strictScope));
+                strictScope,
+                CancellationToken.None));
             Assert.Equal(
                 7,
-                ItemTooltipPersistenceHelper.FindItemTooltip(
-                    configDir,
+                (await ItemTooltipPersistenceHelper.FindAsync(
+                    lookupContext,
                     itemProbe,
-                    compatibleScope)?.TranslationEngine);
-            Assert.Null(ItemTooltipPersistenceHelper.FindItemTooltip(
-                configDir,
+                    compatibleScope,
+                    CancellationToken.None))?.TranslationEngine);
+            Assert.Null(await ItemTooltipPersistenceHelper.FindAsync(
+                lookupContext,
                 itemProbe,
-                strictScope));
+                strictScope,
+                CancellationToken.None));
             Assert.Equal(
                 7,
-                TraitPersistenceHelper.FindTrait(
-                    configDir,
+                (await TraitPersistenceHelper.FindAsync(
+                    lookupContext,
                     traitProbe,
-                    compatibleScope)?.TranslationEngine);
-            Assert.Null(TraitPersistenceHelper.FindTrait(
-                configDir,
+                    compatibleScope,
+                    CancellationToken.None))?.TranslationEngine);
+            Assert.Null(await TraitPersistenceHelper.FindAsync(
+                lookupContext,
                 traitProbe,
-                strictScope));
+                strictScope,
+                CancellationToken.None));
 
-            ActionTooltipPersistenceHelper.InsertActionTooltip(configDir, actionProbe);
-            ItemTooltipPersistenceHelper.InsertItemTooltip(configDir, itemProbe);
-            TraitPersistenceHelper.InsertTrait(configDir, traitProbe);
+            await CanonicalPersistenceFixture.UpsertAsync(configDir, actionProbe);
+            await CanonicalPersistenceFixture.UpsertAsync(configDir, itemProbe);
+            await CanonicalPersistenceFixture.UpsertAsync(configDir, traitProbe);
 
             using var validationContext = new EchoglossianDbContext(configDir);
             Assert.Equal(2, validationContext.ActionTooltip.Count());
@@ -1297,11 +1314,9 @@ public class ActionItemTooltipPersistenceTests
     ///     reuse policy through to persistence.
     /// </summary>
     [Fact]
-    public void LiveTooltipFallback_CompatiblePolicyReusesDifferentEngineRows()
+    public async Task LiveTooltipFallback_CompatiblePolicyReusesDifferentEngineRows()
     {
         var configDir = CreateTempConfigDir();
-        var previousConfigDirectory = PluginEntry.ConfigDirectory;
-        PluginEntry.ConfigDirectory = configDir + Path.DirectorySeparatorChar;
         ActionTooltipCacheManager.Clear();
         ItemTooltipCacheManager.Clear();
         TraitCacheManager.Clear();
@@ -1344,33 +1359,30 @@ public class ActionItemTooltipPersistenceTests
             var traitProbe = TraitPersistenceHelper.CreateCanonicalRow(
                 "en", "pt", 0, "7.3", traitPayload);
 
-            ActionTooltipPersistenceHelper.InsertActionTooltip(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 storedAction);
-            ItemTooltipPersistenceHelper.InsertItemTooltip(configDir, storedItem);
-            TraitPersistenceHelper.InsertTrait(configDir, storedTrait);
+            await CanonicalPersistenceFixture.UpsertAsync(configDir, storedItem);
+            await CanonicalPersistenceFixture.UpsertAsync(configDir, storedTrait);
 
-            var plugin = (PluginEntry)RuntimeHelpers.GetUninitializedObject(
-                typeof(PluginEntry));
-            var configurationField = typeof(PluginEntry).GetField(
-                "configuration",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(configurationField);
-            configurationField.SetValue(plugin, new Config
-            {
-                TranslateAlreadyTranslatedTexts = false,
-            });
+            await using var coordinator = new PersistenceCoordinator(
+                new EchoglossianDbContextRuntimeFactory(configDir));
+            var writer = new ActionItemTooltipPersistenceWriter(coordinator);
+            var scope = new TranslationReuseScope("en", "pt", 0, false);
 
-            Assert.Equal(7, plugin.FindActionTooltip(actionProbe)?.TranslationEngine);
-            Assert.Equal(7, plugin.FindItemTooltip(itemProbe)?.TranslationEngine);
-            Assert.Equal(7, plugin.FindTrait(traitProbe)?.TranslationEngine);
+            _ = writer.TryFind(actionProbe, scope, out var action);
+            _ = writer.TryFind(itemProbe, scope, out var item);
+            _ = writer.TryFind(traitProbe, scope, out var trait);
+
+            Assert.Equal(7, (await action).Value?.TranslationEngine);
+            Assert.Equal(7, (await item).Value?.TranslationEngine);
+            Assert.Equal(7, (await trait).Value?.TranslationEngine);
         }
         finally
         {
             ActionTooltipCacheManager.Clear();
             ItemTooltipCacheManager.Clear();
             TraitCacheManager.Clear();
-            PluginEntry.ConfigDirectory = previousConfigDirectory;
             TryDeleteDirectory(configDir);
         }
     }

@@ -3207,23 +3207,10 @@
         </member>
         <member name="T:Echoglossian.Echoglossian">
             <summary>
-                Provides DB and cache operations for canonical action/item/trait tooltip rows.
-            </summary>
-            <remarks>
-                These synchronous entrypoints are retained for setup and compatibility.
-                Runtime tooltip lookup uses the shared caches and the coordinator-backed
-                ActionItemTooltipPersistenceWriter instead.
-            </remarks>
-            <summary>
              Defines operations for managing and retrieving translation data
             </summary>
             <summary>Defines coordinator-owned dialogue database operations.</summary>
             <summary>Routes GameWindow runtime writes through the process-lifetime coordinator.</summary>
-            <summary>
-                Provides shared DB and cache operations for canonical reference-text
-                rows retained for synchronous setup compatibility. Runtime prefetch
-                uses the coordinator-backed ReferenceTextPersistenceWriter instead.
-            </summary>
             <summary>
                 Routes structured StringArrayData reads and writes through the
                 process-lifetime persistence coordinator.
@@ -3325,123 +3312,6 @@
             <summary>
                 Manages the registration and configuration of translation overlays.
             </summary>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.FindActionTooltip(Echoglossian.EFCoreSqlite.Models.ActionTooltip)">
-            <summary>
-                Finds one canonical action-tooltip row using cache-first lookup.
-            </summary>
-            <param name="probe">The probe row that defines the lookup scope.</param>
-            <returns>The matching row, or <see langword="null" />.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.InsertActionTooltip(Echoglossian.EFCoreSqlite.Models.ActionTooltip)">
-            <summary>
-                Inserts or updates one canonical action-tooltip row and refreshes cache state.
-            </summary>
-            <param name="row">The row to persist.</param>
-            <returns>A status message describing the result.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.FindTrait(Echoglossian.EFCoreSqlite.Models.Trait)">
-            <summary>
-                Finds one canonical trait row using cache-first lookup.
-            </summary>
-            <param name="probe">The probe row that defines the lookup scope.</param>
-            <returns>The matching row, or <see langword="null" />.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.InsertTrait(Echoglossian.EFCoreSqlite.Models.Trait)">
-            <summary>
-                Inserts or updates one canonical trait row and refreshes cache state.
-            </summary>
-            <param name="row">The row to persist.</param>
-            <returns>A status message describing the result.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.FindItemTooltip(Echoglossian.EFCoreSqlite.Models.ItemTooltip)">
-            <summary>
-                Finds one canonical item-tooltip row using cache-first lookup.
-            </summary>
-            <param name="probe">The probe row that defines the lookup scope.</param>
-            <returns>The matching row, or <see langword="null" />.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.InsertItemTooltip(Echoglossian.EFCoreSqlite.Models.ItemTooltip)">
-            <summary>
-                Inserts or updates one canonical item-tooltip row and refreshes cache state.
-            </summary>
-            <param name="row">The row to persist.</param>
-            <returns>A status message describing the result.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.TryPromoteHistoricalActionTooltip(Echoglossian.EFCoreSqlite.Models.ActionTooltip,Echoglossian.TranslationReuseScope)">
-            <summary>
-                Promotes one translated historical action-tooltip row to the
-                current game version when the original payload hash still matches.
-            </summary>
-            <param name="probe">The current-version probe row.</param>
-            <param name="scope">The persisted probe translation scope.</param>
-            <returns>The promoted row, or <see langword="null" />.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.TryPromoteHistoricalTrait(Echoglossian.EFCoreSqlite.Models.Trait,Echoglossian.TranslationReuseScope)">
-            <summary>
-                Promotes one translated historical trait row to the current game
-                version when the original payload hash still matches.
-            </summary>
-            <param name="probe">The current-version probe row.</param>
-            <param name="scope">The persisted probe translation scope.</param>
-            <returns>The promoted row, or <see langword="null" />.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.TryPromoteHistoricalItemTooltip(Echoglossian.EFCoreSqlite.Models.ItemTooltip,Echoglossian.TranslationReuseScope)">
-            <summary>
-                Promotes one translated historical item-tooltip row to the current
-                game version when the original payload hash still matches.
-            </summary>
-            <param name="probe">The current-version probe row.</param>
-            <param name="scope">The persisted probe translation scope.</param>
-            <returns>The promoted row, or <see langword="null" />.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.CloneActionTooltipForGameVersion(Echoglossian.EFCoreSqlite.Models.ActionTooltip,System.String)">
-            <summary>
-                Clones one canonical action-tooltip row for a newer game version.
-            </summary>
-            <param name="source">The historical row.</param>
-            <param name="gameVersion">The requested game version.</param>
-            <returns>The cloned row.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.CloneTraitForGameVersion(Echoglossian.EFCoreSqlite.Models.Trait,System.String)">
-            <summary>
-                Clones one canonical trait row for a newer game version.
-            </summary>
-            <param name="source">The historical row.</param>
-            <param name="gameVersion">The requested game version.</param>
-            <returns>The cloned row.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.CloneItemTooltipForGameVersion(Echoglossian.EFCoreSqlite.Models.ItemTooltip,System.String)">
-            <summary>
-                Clones one canonical item-tooltip row for a newer game version.
-            </summary>
-            <param name="source">The historical row.</param>
-            <param name="gameVersion">The requested game version.</param>
-            <returns>The cloned row.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.HasTranslatedActionTooltipContent(Echoglossian.EFCoreSqlite.Models.ActionTooltip)">
-            <summary>
-                Gets whether one action-tooltip row already contains translated
-                canonical content.
-            </summary>
-            <param name="row">The candidate row.</param>
-            <returns>True when the row contains translated content.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.HasTranslatedTraitContent(Echoglossian.EFCoreSqlite.Models.Trait)">
-            <summary>
-                Gets whether one trait row already contains translated canonical
-                content.
-            </summary>
-            <param name="row">The candidate row.</param>
-            <returns>True when the row contains translated content.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.HasTranslatedItemTooltipContent(Echoglossian.EFCoreSqlite.Models.ItemTooltip)">
-            <summary>
-                Gets whether one item-tooltip row already contains translated
-                canonical content.
-            </summary>
-            <param name="row">The candidate row.</param>
-            <returns>True when the row contains translated content.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.GetActiveConfiguration">
             <summary>
@@ -4224,27 +4094,6 @@
         </member>
         <member name="M:Echoglossian.Echoglossian.CloneQuestPopupText(Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText)">
             <summary>Copies a quest popup without retaining EF tracking state.</summary>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.FindReferenceText``1(``0,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}})">
-            <summary>
-                Finds one canonical reference-text row using cache-first lookup.
-            </summary>
-            <typeparam name="TRow">The concrete row type.</typeparam>
-            <param name="probe">The probe row that defines the lookup scope.</param>
-            <param name="cacheStore">The specific in-memory cache to consult first.</param>
-            <param name="setSelector">Selects the matching DbSet.</param>
-            <returns>The matching row, or <see langword="null" />.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.InsertReferenceText``1(``0,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}})">
-            <summary>
-                Inserts or updates one canonical reference-text row and refreshes
-                cache state.
-            </summary>
-            <typeparam name="TRow">The concrete row type.</typeparam>
-            <param name="row">The row to persist.</param>
-            <param name="cacheStore">The specific in-memory cache to refresh.</param>
-            <param name="setSelector">Selects the matching DbSet.</param>
-            <returns>A status message describing the result.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.FindToDoTextAsync(Echoglossian.EFCoreSqlite.Models.ToDoText)">
             <summary>Finds a committed dedicated ToDo payload on a bounded reader.</summary>
@@ -7424,12 +7273,16 @@
             </summary>
             <param name="questRow">The Lumina quest row.</param>
         </member>
-        <member name="M:Echoglossian.Echoglossian.LogQuestPlateRows(System.String,System.String)">
-            <summary>
-                Logs the QuestPlate rows currently stored for the quest.
-            </summary>
+        <member name="M:Echoglossian.Echoglossian.ScheduleQuestPlateProbe(System.String,System.String)">
+            <summary>Schedules a detached diagnostic read after capturing live quest state.</summary>
+            <param name="questIdText">The quest id text.</param>
+            <param name="questName">The quest name as captured by the command.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.LogQuestPlateRows(System.String,System.String,System.Collections.Generic.IReadOnlyList{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate})">
+            <summary>Logs the detached diagnostic rows on the persistence worker.</summary>
             <param name="questIdText">The quest id text.</param>
             <param name="questName">The quest name.</param>
+            <param name="questRows">The sorted rows returned by the query.</param>
         </member>
         <member name="M:Echoglossian.Echoglossian.LogQuestProgressSnapshot(Echoglossian.QuestProgressSnapshot)">
             <summary>
@@ -9856,33 +9709,6 @@
             <param name="translatedPayload">The translated canonical payload, if any.</param>
             <returns>The canonical DB row.</returns>
         </member>
-        <member name="M:Echoglossian.ActionTooltipPersistenceHelper.InsertActionTooltip(System.String,Echoglossian.EFCoreSqlite.Models.ActionTooltip,System.Action{Echoglossian.EFCoreSqlite.Models.ActionTooltip})">
-            <summary>
-                Inserts or updates one canonical action-tooltip row.
-            </summary>
-            <param name="configDirectory">The plugin config directory containing SQLite.</param>
-            <param name="actionTooltip">The row to persist.</param>
-            <param name="onPersisted">Optional callback invoked after the DB write succeeds.</param>
-            <returns>A status message describing the result.</returns>
-        </member>
-        <member name="M:Echoglossian.ActionTooltipPersistenceHelper.FindActionTooltip(System.String,Echoglossian.EFCoreSqlite.Models.ActionTooltip)">
-            <summary>
-                Finds one canonical action-tooltip row using the same lookup scope as persistence.
-            </summary>
-            <param name="configDirectory">The plugin config directory containing SQLite.</param>
-            <param name="probe">The probe row that defines the lookup scope.</param>
-            <returns>The matching row, or <see langword="null" />.</returns>
-        </member>
-        <member name="M:Echoglossian.ActionTooltipPersistenceHelper.FindActionTooltip(System.String,Echoglossian.EFCoreSqlite.Models.ActionTooltip,Echoglossian.TranslationReuseScope)">
-            <summary>
-                Finds one canonical action-tooltip row using an explicit translation
-                reuse scope.
-            </summary>
-            <param name="configDirectory">The plugin config directory containing SQLite.</param>
-            <param name="probe">The probe row that defines the content and version identity.</param>
-            <param name="scope">The source, target, and engine reuse policy.</param>
-            <returns>The matching row, or <see langword="null" />.</returns>
-        </member>
         <member name="M:Echoglossian.ActionTooltipPersistenceHelper.IsValidForPersistence(Echoglossian.EFCoreSqlite.Models.ActionTooltip)">
             <summary>
                 Determines whether a row contains enough identity to be persisted safely.
@@ -10023,33 +9849,6 @@
             <param name="originalPayload">The canonical original payload.</param>
             <param name="translatedPayload">The translated canonical payload, if any.</param>
             <returns>The canonical DB row.</returns>
-        </member>
-        <member name="M:Echoglossian.ItemTooltipPersistenceHelper.InsertItemTooltip(System.String,Echoglossian.EFCoreSqlite.Models.ItemTooltip,System.Action{Echoglossian.EFCoreSqlite.Models.ItemTooltip})">
-            <summary>
-                Inserts or updates one canonical item-tooltip row.
-            </summary>
-            <param name="configDirectory">The plugin config directory containing SQLite.</param>
-            <param name="itemTooltip">The row to persist.</param>
-            <param name="onPersisted">Optional callback invoked after the DB write succeeds.</param>
-            <returns>A status message describing the result.</returns>
-        </member>
-        <member name="M:Echoglossian.ItemTooltipPersistenceHelper.FindItemTooltip(System.String,Echoglossian.EFCoreSqlite.Models.ItemTooltip)">
-            <summary>
-                Finds one canonical item-tooltip row using the same lookup scope as persistence.
-            </summary>
-            <param name="configDirectory">The plugin config directory containing SQLite.</param>
-            <param name="probe">The probe row that defines the lookup scope.</param>
-            <returns>The matching row, or <see langword="null" />.</returns>
-        </member>
-        <member name="M:Echoglossian.ItemTooltipPersistenceHelper.FindItemTooltip(System.String,Echoglossian.EFCoreSqlite.Models.ItemTooltip,Echoglossian.TranslationReuseScope)">
-            <summary>
-                Finds one canonical item-tooltip row using an explicit translation
-                reuse scope.
-            </summary>
-            <param name="configDirectory">The plugin config directory containing SQLite.</param>
-            <param name="probe">The probe row that defines the content and version identity.</param>
-            <param name="scope">The source, target, and engine reuse policy.</param>
-            <returns>The matching row, or <see langword="null" />.</returns>
         </member>
         <member name="M:Echoglossian.ItemTooltipPersistenceHelper.IsValidForPersistence(Echoglossian.EFCoreSqlite.Models.ItemTooltip)">
             <summary>
@@ -10594,28 +10393,6 @@
             <param name="translatedPayload">The translated canonical payload, if available.</param>
             <returns>The canonical DB row.</returns>
         </member>
-        <member name="M:Echoglossian.ReferenceTextPersistenceHelper.InsertReferenceText``1(System.String,``0,System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Action{``0})">
-            <summary>
-                Inserts or updates one canonical reference-text row.
-            </summary>
-            <typeparam name="TRow">The concrete row type.</typeparam>
-            <param name="configDirectory">The plugin config directory containing SQLite.</param>
-            <param name="row">The row to persist.</param>
-            <param name="setSelector">Selects the matching DbSet.</param>
-            <param name="onPersisted">Optional callback invoked after the DB write succeeds.</param>
-            <returns>A status message describing the result.</returns>
-        </member>
-        <member name="M:Echoglossian.ReferenceTextPersistenceHelper.FindReferenceText``1(System.String,``0,System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}})">
-            <summary>
-                Finds one canonical reference-text row using the same lookup scope
-                as persistence.
-            </summary>
-            <typeparam name="TRow">The concrete row type.</typeparam>
-            <param name="configDirectory">The plugin config directory containing SQLite.</param>
-            <param name="probe">The probe row that defines the lookup scope.</param>
-            <param name="setSelector">Selects the matching DbSet.</param>
-            <returns>The matching row, or <see langword="null" />.</returns>
-        </member>
         <member name="M:Echoglossian.ReferenceTextPersistenceHelper.FindReferenceTextAsync``1(Echoglossian.EFCoreSqlite.EchoglossianDbContext,``0,Echoglossian.TranslationReuseScope,System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Threading.CancellationToken)">
             <summary>
                 Finds one canonical reference-text row asynchronously using an
@@ -10640,18 +10417,6 @@
             <param name="setSelector">Selects the matching DbSet.</param>
             <param name="cancellationToken">The cancellation token for the query.</param>
             <returns>The persisted row and whether tracked state changed.</returns>
-        </member>
-        <member name="M:Echoglossian.ReferenceTextPersistenceHelper.FindReferenceText``1(System.String,``0,Echoglossian.TranslationReuseScope,System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}})">
-            <summary>
-                Finds one canonical reference-text row using an explicit translation
-                reuse scope.
-            </summary>
-            <typeparam name="TRow">The concrete row type.</typeparam>
-            <param name="configDirectory">The plugin config directory containing SQLite.</param>
-            <param name="probe">The probe row that defines the content and version identity.</param>
-            <param name="scope">The source, target, and engine reuse policy.</param>
-            <param name="setSelector">Selects the matching DbSet.</param>
-            <returns>The matching row, or <see langword="null" />.</returns>
         </member>
         <member name="M:Echoglossian.ReferenceTextPersistenceHelper.IsValidForPersistence``1(``0)">
             <summary>
@@ -10894,33 +10659,6 @@
             <param name="originalPayload">The canonical original payload.</param>
             <param name="translatedPayload">The translated canonical payload, if any.</param>
             <returns>The canonical DB row.</returns>
-        </member>
-        <member name="M:Echoglossian.TraitPersistenceHelper.InsertTrait(System.String,Echoglossian.EFCoreSqlite.Models.Trait,System.Action{Echoglossian.EFCoreSqlite.Models.Trait})">
-            <summary>
-                Inserts or updates one canonical trait row.
-            </summary>
-            <param name="configDirectory">The plugin config directory containing SQLite.</param>
-            <param name="trait">The row to persist.</param>
-            <param name="onPersisted">Optional callback invoked after the DB write succeeds.</param>
-            <returns>A status message describing the result.</returns>
-        </member>
-        <member name="M:Echoglossian.TraitPersistenceHelper.FindTrait(System.String,Echoglossian.EFCoreSqlite.Models.Trait)">
-            <summary>
-                Finds one canonical trait row using the same lookup scope as persistence.
-            </summary>
-            <param name="configDirectory">The plugin config directory containing SQLite.</param>
-            <param name="probe">The probe row that defines the lookup scope.</param>
-            <returns>The matching row, or <see langword="null" />.</returns>
-        </member>
-        <member name="M:Echoglossian.TraitPersistenceHelper.FindTrait(System.String,Echoglossian.EFCoreSqlite.Models.Trait,Echoglossian.TranslationReuseScope)">
-            <summary>
-                Finds one canonical trait row using an explicit translation reuse
-                scope.
-            </summary>
-            <param name="configDirectory">The plugin config directory containing SQLite.</param>
-            <param name="probe">The probe row that defines the content and version identity.</param>
-            <param name="scope">The source, target, and engine reuse policy.</param>
-            <returns>The matching row, or <see langword="null" />.</returns>
         </member>
         <member name="M:Echoglossian.TraitPersistenceHelper.IsValidForPersistence(Echoglossian.EFCoreSqlite.Models.Trait)">
             <summary>
