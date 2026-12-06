@@ -715,6 +715,78 @@ public sealed class SyncDatabaseHotPathAuditTests
     }
 
     /// <summary>
+    ///     Checks that an async coordinated read passes and that a synchronous
+    ///     terminal fails even when present in the baseline.
+    /// </summary>
+    [Fact]
+    public void AuditScript_EnforceRejectsBaselineSyncQueryInsideCoordinatorCallback()
+    {
+        using var fixture = this.CreateFixture();
+        const string path = "NativeUI/Helpers/DrawFixture.cs";
+        const string asyncRead = """
+            private void OnDraw()
+            {
+                coordinator.TryScheduleRead(key, priority, (database, token) =>
+                {
+                    var query = database.Rows.Where(row => visibleIds.Contains(row.Id));
+                    return query.ToListAsync(token);
+                }, publish: null, out _);
+            }
+            """;
+
+        fixture.WriteSource(path, asyncRead);
+        var allowed = this.RunAudit(fixture, updateBaseline: false, enforce: true);
+        Assert.Equal(0, allowed.ExitCode);
+
+        fixture.WriteSource(path, asyncRead.Replace(
+            "query.ToListAsync(token)",
+            "Task.FromResult(query.ToList())",
+            StringComparison.Ordinal));
+        var baseline = this.RunAudit(fixture, updateBaseline: true);
+        Assert.Equal(0, baseline.ExitCode);
+
+        var rejected = this.RunAudit(fixture, updateBaseline: false, enforce: true);
+        Assert.NotEqual(0, rejected.ExitCode);
+        Assert.Contains($"prohibited sync database finding: sync-ef-query|{path}|ToList(", rejected.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Contains(", rejected.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Checks that async startup context creation stays visible and that a
+    ///     neighboring synchronous query still fails the gate.
+    /// </summary>
+    [Fact]
+    public void AuditScript_StartupContextIsReviewedButNeighboringSyncQueryFails()
+    {
+        using var fixture = this.CreateFixture();
+        const string path = "Echoglossian.cs";
+        const string startup = """
+            await using (var context = new EchoglossianDbContext(ConfigDirectory))
+            {
+                await context.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
+                await context.Rows.ToListAsync(cancellationToken);
+            }
+            """;
+
+        fixture.WriteSource(path, startup);
+        var baseline = this.RunAudit(fixture, updateBaseline: true);
+        Assert.Equal(0, baseline.ExitCode);
+
+        var allowed = this.RunAudit(fixture, updateBaseline: false, enforce: true);
+        Assert.Equal(0, allowed.ExitCode);
+        Assert.Contains("startup-db-context", File.ReadAllText(fixture.ReportPath), StringComparison.Ordinal);
+
+        fixture.WriteSource(path, startup.Replace(
+            "await context.Rows.ToListAsync(cancellationToken)",
+            "context.Rows.ToList()",
+            StringComparison.Ordinal));
+        var rejected = this.RunAudit(fixture, updateBaseline: false, enforce: true);
+        Assert.NotEqual(0, rejected.ExitCode);
+        Assert.Contains($"prohibited sync database finding: sync-ef-query|{path}|ToList(", rejected.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("prohibited sync database finding: startup-db-context", rejected.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Creates an isolated audit fixture repository.
     /// </summary>
     /// <returns>The isolated audit fixture repository.</returns>
@@ -732,11 +804,14 @@ public sealed class SyncDatabaseHotPathAuditTests
     /// </summary>
     /// <param name="fixture">The fixture repository to audit.</param>
     /// <param name="updateBaseline">Whether the audit should refresh its baseline.</param>
+    /// <param name="shellFileName">The PowerShell executable to run.</param>
+    /// <param name="enforce">Whether to run with the CI prohibition policy.</param>
     /// <returns>The process result.</returns>
     private AuditProcessResult RunAudit(
         AuditFixture fixture,
         bool updateBaseline,
-        string shellFileName = "powershell.exe")
+        string shellFileName = "powershell.exe",
+        bool enforce = false)
     {
         var scriptPath = Path.Combine(
             this.FindRepositoryRoot().FullName,
@@ -749,6 +824,8 @@ public sealed class SyncDatabaseHotPathAuditTests
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
+            StandardOutputEncoding = System.Text.Encoding.UTF8,
+            StandardErrorEncoding = System.Text.Encoding.UTF8,
         };
         foreach (var argument in new[]
                  {
@@ -765,6 +842,11 @@ public sealed class SyncDatabaseHotPathAuditTests
         if (updateBaseline)
         {
             startInfo.ArgumentList.Add("-UpdateBaseline");
+        }
+
+        if (enforce)
+        {
+            startInfo.ArgumentList.Add("-Enforce");
         }
 
         using var process = Process.Start(startInfo);

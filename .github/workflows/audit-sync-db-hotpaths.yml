@@ -15,4 +15,4 @@ jobs:
         uses: actions/checkout@v4
       - name: Run synchronous database audit
         shell: pwsh
-        run: ./scripts/audit-sync-db-hotpaths.ps1 -ReportPath ./artifacts/issue-258/sync-db-hotpath-audit.md
+        run: ./scripts/audit-sync-db-hotpaths.ps1 -Enforce -ReportPath ./artifacts/issue-258/sync-db-hotpath-audit.md

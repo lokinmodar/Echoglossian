@@ -2,445 +2,207 @@
   "schemaVersion": 1,
   "allowedFindings": [
     {
-      "id": "blocking-wait|GeneralHelpers/AsyncSerialActionPump.cs|.Wait( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-4",
-      "path": "GeneralHelpers/AsyncSerialActionPump.cs",
-      "evidence": ".Wait( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|GeneralHelpers/AsyncSerialActionPump.cs|.Wait( [occurrence 2]",
-      "category": "blocking-wait",
-      "stage": "DB-4",
-      "path": "GeneralHelpers/AsyncSerialActionPump.cs",
-      "evidence": ".Wait( [occurrence 2]"
-    },
-    {
-      "id": "blocking-wait|GeneralHelpers/AsyncSerialActionPump.cs|.Wait( [occurrence 3]",
-      "category": "blocking-wait",
-      "stage": "DB-4",
-      "path": "GeneralHelpers/AsyncSerialActionPump.cs",
-      "evidence": ".Wait( [occurrence 3]"
-    },
-    {
-      "id": "blocking-wait|GeneralHelpers/AsyncSerialActionPump.cs|.Wait( [occurrence 4]",
-      "category": "blocking-wait",
-      "stage": "DB-4",
-      "path": "GeneralHelpers/AsyncSerialActionPump.cs",
-      "evidence": ".Wait( [occurrence 4]"
-    },
-    {
-      "id": "blocking-wait|NativeUI/AddonHandlers/Common/TooltipHandler.cs|.Result [occurrence 1]",
-      "category": "blocking-wait",
+      "id": "completed-task-result|NativeUI/AddonHandlers/Common/TooltipHandler.cs|.Result [occurrence 1]",
+      "category": "completed-task-result",
       "stage": "DB-4",
       "path": "NativeUI/AddonHandlers/Common/TooltipHandler.cs",
       "evidence": ".Result [occurrence 1]"
     },
     {
-      "id": "blocking-wait|NativeUI/AddonHandlers/Common/TooltipHandler.cs|.Result [occurrence 2]",
-      "category": "blocking-wait",
+      "id": "completed-task-result|NativeUI/AddonHandlers/Common/TooltipHandler.cs|.Result [occurrence 2]",
+      "category": "completed-task-result",
       "stage": "DB-4",
       "path": "NativeUI/AddonHandlers/Common/TooltipHandler.cs",
       "evidence": ".Result [occurrence 2]"
     },
     {
-      "id": "blocking-wait|NativeUI/AddonHandlers/Common/TooltipHandler.cs|.Result [occurrence 3]",
-      "category": "blocking-wait",
+      "id": "completed-task-result|NativeUI/AddonHandlers/Common/TooltipHandler.cs|.Result [occurrence 3]",
+      "category": "completed-task-result",
       "stage": "DB-4",
       "path": "NativeUI/AddonHandlers/Common/TooltipHandler.cs",
       "evidence": ".Result [occurrence 3]"
     },
     {
-      "id": "blocking-wait|NativeUI/AddonHandlers/Common/TooltipHandler.cs|.Result [occurrence 4]",
-      "category": "blocking-wait",
+      "id": "completed-task-result|NativeUI/AddonHandlers/Common/TooltipHandler.cs|.Result [occurrence 4]",
+      "category": "completed-task-result",
       "stage": "DB-4",
       "path": "NativeUI/AddonHandlers/Common/TooltipHandler.cs",
       "evidence": ".Result [occurrence 4]"
     },
     {
-      "id": "blocking-wait|NativeUI/Helpers/ActionItemDetailUiRuntime.cs|.Wait( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-4",
-      "path": "NativeUI/Helpers/ActionItemDetailUiRuntime.cs",
-      "evidence": ".Wait( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|NativeUI/Helpers/ActionItemDetailUiRuntime.cs|.Wait( [occurrence 2]",
-      "category": "blocking-wait",
-      "stage": "DB-4",
-      "path": "NativeUI/Helpers/ActionItemDetailUiRuntime.cs",
-      "evidence": ".Wait( [occurrence 2]"
-    },
-    {
-      "id": "blocking-wait|PluginUI/TranslatorMetricsWindow.cs|.GetAwaiter().GetResult( [occurrence 1]",
-      "category": "blocking-wait",
+      "id": "completed-task-result|PluginUI/TranslatorMetricsWindow.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "completed-task-result",
       "stage": "DB-7",
       "path": "PluginUI/TranslatorMetricsWindow.cs",
       "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
     },
     {
-      "id": "blocking-wait|Translators/AmazonTranslateTranslator.cs|.Result [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/AmazonTranslateTranslator.cs",
-      "evidence": ".Result [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/ChatGPTTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/ChatGPTTranslator.cs",
-      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/ClaudeTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/ClaudeTranslator.cs",
-      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/DeepLTranslator.cs|.Result [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/DeepLTranslator.cs",
-      "evidence": ".Result [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/DeepLTranslator.cs|.Result [occurrence 2]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/DeepLTranslator.cs",
-      "evidence": ".Result [occurrence 2]"
-    },
-    {
-      "id": "blocking-wait|Translators/DeepSeekTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/DeepSeekTranslator.cs",
-      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/GeminiTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/GeminiTranslator.cs",
-      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/GoogleTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/GoogleTranslator.cs",
-      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/GTranslateTranslator.cs|.Result [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/GTranslateTranslator.cs",
-      "evidence": ".Result [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/LibreTranslateTranslator.cs|.Result [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/LibreTranslateTranslator.cs",
-      "evidence": ".Result [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/LmStudioTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/LmStudioTranslator.cs",
-      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/MicrosoftTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/MicrosoftTranslator.cs",
-      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/OllamaTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/OllamaTranslator.cs",
-      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/OpenRouterTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/OpenRouterTranslator.cs",
-      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/YandexPublicTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/YandexPublicTranslator.cs",
-      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Translators/YandexTranslator.cs|.Result [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-7",
-      "path": "Translators/YandexTranslator.cs",
-      "evidence": ".Result [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/ActionTooltipPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-4",
-      "path": "DBHelpers/ActionTooltipPersistenceHelper.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/ActionTooltipPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 2]",
-      "category": "direct-db-context",
-      "stage": "DB-4",
-      "path": "DBHelpers/ActionTooltipPersistenceHelper.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 2]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/ItemTooltipPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-4",
-      "path": "DBHelpers/ItemTooltipPersistenceHelper.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/ItemTooltipPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 2]",
-      "category": "direct-db-context",
-      "stage": "DB-4",
-      "path": "DBHelpers/ItemTooltipPersistenceHelper.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 2]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/ReferenceTextPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-2",
-      "path": "DBHelpers/ReferenceTextPersistenceHelper.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/ReferenceTextPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 2]",
-      "category": "direct-db-context",
-      "stage": "DB-2",
-      "path": "DBHelpers/ReferenceTextPersistenceHelper.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 2]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/TraitPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-4",
-      "path": "DBHelpers/TraitPersistenceHelper.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/TraitPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 2]",
-      "category": "direct-db-context",
-      "stage": "DB-4",
-      "path": "DBHelpers/TraitPersistenceHelper.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 2]"
-    },
-    {
-      "id": "direct-db-context|Echoglossian.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-8",
-      "path": "Echoglossian.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|EFCoreSqlite/EchoglossianDbContextFactory.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
+      "id": "design-time-db-context|EFCoreSqlite/EchoglossianDbContextFactory.cs|new EchoglossianDbContext( [occurrence 1]",
+      "category": "design-time-db-context",
       "stage": "DB-7",
       "path": "EFCoreSqlite/EchoglossianDbContextFactory.cs",
       "evidence": "new EchoglossianDbContext( [occurrence 1]"
     },
     {
-      "id": "direct-db-context|NativeUI/Helpers/QuestProbeCommandHelpers.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-3",
-      "path": "NativeUI/Helpers/QuestProbeCommandHelpers.cs",
+      "id": "non-db-overlay-wait|NativeUI/Helpers/ActionItemDetailUiRuntime.cs|.Wait( [occurrence 1]",
+      "category": "non-db-overlay-wait",
+      "stage": "DB-4",
+      "path": "NativeUI/Helpers/ActionItemDetailUiRuntime.cs",
+      "evidence": ".Wait( [occurrence 1]"
+    },
+    {
+      "id": "non-db-overlay-wait|NativeUI/Helpers/ActionItemDetailUiRuntime.cs|.Wait( [occurrence 2]",
+      "category": "non-db-overlay-wait",
+      "stage": "DB-4",
+      "path": "NativeUI/Helpers/ActionItemDetailUiRuntime.cs",
+      "evidence": ".Wait( [occurrence 2]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/AmazonTranslateTranslator.cs|.Result [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/AmazonTranslateTranslator.cs",
+      "evidence": ".Result [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/ChatGPTTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/ChatGPTTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/ClaudeTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/ClaudeTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/DeepLTranslator.cs|.Result [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/DeepLTranslator.cs",
+      "evidence": ".Result [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/DeepLTranslator.cs|.Result [occurrence 2]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/DeepLTranslator.cs",
+      "evidence": ".Result [occurrence 2]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/DeepSeekTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/DeepSeekTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/GeminiTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/GeminiTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/GoogleTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/GoogleTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/GTranslateTranslator.cs|.Result [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/GTranslateTranslator.cs",
+      "evidence": ".Result [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/LibreTranslateTranslator.cs|.Result [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/LibreTranslateTranslator.cs",
+      "evidence": ".Result [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/LmStudioTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/LmStudioTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/MicrosoftTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/MicrosoftTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/OllamaTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/OllamaTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/OpenRouterTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/OpenRouterTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/YandexPublicTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/YandexPublicTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/YandexTranslator.cs|.Result [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/YandexTranslator.cs",
+      "evidence": ".Result [occurrence 1]"
+    },
+    {
+      "id": "non-db-worker-wait|GeneralHelpers/AsyncSerialActionPump.cs|.Wait( [occurrence 1]",
+      "category": "non-db-worker-wait",
+      "stage": "DB-4",
+      "path": "GeneralHelpers/AsyncSerialActionPump.cs",
+      "evidence": ".Wait( [occurrence 1]"
+    },
+    {
+      "id": "non-db-worker-wait|GeneralHelpers/AsyncSerialActionPump.cs|.Wait( [occurrence 2]",
+      "category": "non-db-worker-wait",
+      "stage": "DB-4",
+      "path": "GeneralHelpers/AsyncSerialActionPump.cs",
+      "evidence": ".Wait( [occurrence 2]"
+    },
+    {
+      "id": "non-db-worker-wait|GeneralHelpers/AsyncSerialActionPump.cs|.Wait( [occurrence 3]",
+      "category": "non-db-worker-wait",
+      "stage": "DB-4",
+      "path": "GeneralHelpers/AsyncSerialActionPump.cs",
+      "evidence": ".Wait( [occurrence 3]"
+    },
+    {
+      "id": "non-db-worker-wait|GeneralHelpers/AsyncSerialActionPump.cs|.Wait( [occurrence 4]",
+      "category": "non-db-worker-wait",
+      "stage": "DB-4",
+      "path": "GeneralHelpers/AsyncSerialActionPump.cs",
+      "evidence": ".Wait( [occurrence 4]"
+    },
+    {
+      "id": "startup-db-context|Echoglossian.cs|new EchoglossianDbContext( [occurrence 1]",
+      "category": "startup-db-context",
+      "stage": "DB-8",
+      "path": "Echoglossian.cs",
       "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "persistence-helper-call|DBHelpers/ActionItemTooltipDbOperations.cs|ActionTooltipPersistenceHelper.FindActionTooltip( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-4",
-      "path": "DBHelpers/ActionItemTooltipDbOperations.cs",
-      "evidence": "ActionTooltipPersistenceHelper.FindActionTooltip( [occurrence 1]"
-    },
-    {
-      "id": "persistence-helper-call|DBHelpers/ActionItemTooltipDbOperations.cs|ActionTooltipPersistenceHelper.InsertActionTooltip( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-4",
-      "path": "DBHelpers/ActionItemTooltipDbOperations.cs",
-      "evidence": "ActionTooltipPersistenceHelper.InsertActionTooltip( [occurrence 1]"
-    },
-    {
-      "id": "persistence-helper-call|DBHelpers/ActionItemTooltipDbOperations.cs|ItemTooltipPersistenceHelper.FindItemTooltip( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-4",
-      "path": "DBHelpers/ActionItemTooltipDbOperations.cs",
-      "evidence": "ItemTooltipPersistenceHelper.FindItemTooltip( [occurrence 1]"
-    },
-    {
-      "id": "persistence-helper-call|DBHelpers/ActionItemTooltipDbOperations.cs|ItemTooltipPersistenceHelper.InsertItemTooltip( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-4",
-      "path": "DBHelpers/ActionItemTooltipDbOperations.cs",
-      "evidence": "ItemTooltipPersistenceHelper.InsertItemTooltip( [occurrence 1]"
-    },
-    {
-      "id": "persistence-helper-call|DBHelpers/ActionItemTooltipDbOperations.cs|TraitPersistenceHelper.FindTrait( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-4",
-      "path": "DBHelpers/ActionItemTooltipDbOperations.cs",
-      "evidence": "TraitPersistenceHelper.FindTrait( [occurrence 1]"
-    },
-    {
-      "id": "persistence-helper-call|DBHelpers/ActionItemTooltipDbOperations.cs|TraitPersistenceHelper.InsertTrait( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-4",
-      "path": "DBHelpers/ActionItemTooltipDbOperations.cs",
-      "evidence": "TraitPersistenceHelper.InsertTrait( [occurrence 1]"
-    },
-    {
-      "id": "persistence-helper-call|DBHelpers/ReferenceTextDbOperations.cs|ReferenceTextPersistenceHelper.FindReferenceText( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-2",
-      "path": "DBHelpers/ReferenceTextDbOperations.cs",
-      "evidence": "ReferenceTextPersistenceHelper.FindReferenceText( [occurrence 1]"
-    },
-    {
-      "id": "persistence-helper-call|DBHelpers/ReferenceTextDbOperations.cs|ReferenceTextPersistenceHelper.InsertReferenceText( [occurrence 1]",
-      "category": "persistence-helper-call",
-      "stage": "DB-2",
-      "path": "DBHelpers/ReferenceTextDbOperations.cs",
-      "evidence": "ReferenceTextPersistenceHelper.InsertReferenceText( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/ActionTooltipPersistenceHelper.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-4",
-      "path": "DBHelpers/ActionTooltipPersistenceHelper.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/ActionTooltipPersistenceHelper.cs|ToList( [occurrence 2]",
-      "category": "sync-ef-query",
-      "stage": "DB-4",
-      "path": "DBHelpers/ActionTooltipPersistenceHelper.cs",
-      "evidence": "ToList( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/ItemTooltipPersistenceHelper.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-4",
-      "path": "DBHelpers/ItemTooltipPersistenceHelper.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/ItemTooltipPersistenceHelper.cs|ToList( [occurrence 2]",
-      "category": "sync-ef-query",
-      "stage": "DB-4",
-      "path": "DBHelpers/ItemTooltipPersistenceHelper.cs",
-      "evidence": "ToList( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/ReferenceTextPersistenceHelper.cs|FirstOrDefault( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-2",
-      "path": "DBHelpers/ReferenceTextPersistenceHelper.cs",
-      "evidence": "FirstOrDefault( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/ReferenceTextPersistenceHelper.cs|FirstOrDefault( [occurrence 2]",
-      "category": "sync-ef-query",
-      "stage": "DB-2",
-      "path": "DBHelpers/ReferenceTextPersistenceHelper.cs",
-      "evidence": "FirstOrDefault( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/TraitPersistenceHelper.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-4",
-      "path": "DBHelpers/TraitPersistenceHelper.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/TraitPersistenceHelper.cs|ToList( [occurrence 2]",
-      "category": "sync-ef-query",
-      "stage": "DB-4",
-      "path": "DBHelpers/TraitPersistenceHelper.cs",
-      "evidence": "ToList( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-query|NativeUI/Helpers/QuestProbeCommandHelpers.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-3",
-      "path": "NativeUI/Helpers/QuestProbeCommandHelpers.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/ActionTooltipPersistenceHelper.cs|SaveChanges( [occurrence 1]",
-      "category": "sync-ef-save",
-      "stage": "DB-4",
-      "path": "DBHelpers/ActionTooltipPersistenceHelper.cs",
-      "evidence": "SaveChanges( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/ActionTooltipPersistenceHelper.cs|SaveChanges( [occurrence 2]",
-      "category": "sync-ef-save",
-      "stage": "DB-4",
-      "path": "DBHelpers/ActionTooltipPersistenceHelper.cs",
-      "evidence": "SaveChanges( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/ItemTooltipPersistenceHelper.cs|SaveChanges( [occurrence 1]",
-      "category": "sync-ef-save",
-      "stage": "DB-4",
-      "path": "DBHelpers/ItemTooltipPersistenceHelper.cs",
-      "evidence": "SaveChanges( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/ItemTooltipPersistenceHelper.cs|SaveChanges( [occurrence 2]",
-      "category": "sync-ef-save",
-      "stage": "DB-4",
-      "path": "DBHelpers/ItemTooltipPersistenceHelper.cs",
-      "evidence": "SaveChanges( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/ReferenceTextPersistenceHelper.cs|SaveChanges( [occurrence 1]",
-      "category": "sync-ef-save",
-      "stage": "DB-2",
-      "path": "DBHelpers/ReferenceTextPersistenceHelper.cs",
-      "evidence": "SaveChanges( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/ReferenceTextPersistenceHelper.cs|SaveChanges( [occurrence 2]",
-      "category": "sync-ef-save",
-      "stage": "DB-2",
-      "path": "DBHelpers/ReferenceTextPersistenceHelper.cs",
-      "evidence": "SaveChanges( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/TraitPersistenceHelper.cs|SaveChanges( [occurrence 1]",
-      "category": "sync-ef-save",
-      "stage": "DB-4",
-      "path": "DBHelpers/TraitPersistenceHelper.cs",
-      "evidence": "SaveChanges( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-save|DBHelpers/TraitPersistenceHelper.cs|SaveChanges( [occurrence 2]",
-      "category": "sync-ef-save",
-      "stage": "DB-4",
-      "path": "DBHelpers/TraitPersistenceHelper.cs",
-      "evidence": "SaveChanges( [occurrence 2]"
     }
   ]
 }
