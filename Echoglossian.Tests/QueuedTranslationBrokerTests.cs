@@ -146,9 +146,10 @@ public class QueuedTranslationBrokerTests
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
         Assert.True(broker.Queue("queued-cancel", () => Task.FromResult("should not execute"),
             null, "test", cancelled => queued.TrySetResult(cancelled)));
-        broker.Dispose();
+        var shutdown = broker.DisposeAsync().AsTask();
         try
         {
+            await shutdown.WaitAsync(TimeSpan.FromSeconds(2));
             Assert.True(await active.Task.WaitAsync(TimeSpan.FromSeconds(2)));
             Assert.True(await queued.Task.WaitAsync(TimeSpan.FromSeconds(2)));
         }
@@ -156,6 +157,38 @@ public class QueuedTranslationBrokerTests
         {
             resolver.TrySetResult("late success");
         }
+    }
+
+    /// <summary>Cancellation callbacks never hold the admission lock.</summary>
+    [Fact]
+    public async Task DisposeAsync_RejectsAdmissionWhileCancellationCallbackIsRunning()
+    {
+        await using var broker = new QueuedTranslationBroker(
+            TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromSeconds(2), TimeSpan.Zero, 0);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        using var registration = broker.ShutdownToken.Register(() =>
+        {
+            entered.TrySetResult();
+            _ = release.Wait(TimeSpan.FromSeconds(5));
+        });
+
+        var completion = broker.DisposeAsync().AsTask();
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.False(completion.IsCompleted);
+            var admission = await Task.Run(() => broker.TryQueue(
+                "during-shutdown", () => Task.FromResult("unused"), null, "test", null))
+                .WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(QueuedTranslationAdmission.RejectedShutdown, admission);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await completion.WaitAsync(TimeSpan.FromSeconds(2));
     }
 
     /// <summary>

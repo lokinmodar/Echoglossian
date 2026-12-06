@@ -338,7 +338,7 @@ internal static class Program
     /// </summary>
     /// <param name="databasePath">The optional snapshot path.</param>
     /// <returns>The snapshot context, or <see langword="null" /> when unavailable.</returns>
-    private static EchoglossianDbContext? CreatePreviewDbContext(string? databasePath)
+    internal static PreviewPluginWindowHost.DatabaseFactory? CreatePreviewDatabaseFactory(string? databasePath)
     {
         if (string.IsNullOrWhiteSpace(databasePath))
         {
@@ -353,7 +353,7 @@ internal static class Program
                     Pooling = false,
                 }.ToString())
             .Options;
-        return new EchoglossianDbContext(options);
+        return new PreviewPluginWindowHost.DatabaseFactory(options);
     }
 
     /// <summary>
@@ -374,7 +374,7 @@ internal static class Program
         return StandalonePluginWindowPreviewBackend.Create(new PreviewPluginWindowHost(
             new PluginConfigWindowRenderer(),
             configWindowContext,
-            CreatePreviewDbContext(databasePath),
+            CreatePreviewDatabaseFactory(databasePath),
             configuration));
     }
 

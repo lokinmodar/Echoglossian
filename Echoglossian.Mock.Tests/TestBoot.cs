@@ -321,7 +321,7 @@ internal sealed class TestBoot
         if (plugin is not null &&
             !plugin.StartupAudit.CaptureSnapshot().HasStage(global::Echoglossian.PluginRuntime.Startup.PluginStartupStage.DisposeStarted))
         {
-            plugin.Dispose();
+            plugin.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }
 

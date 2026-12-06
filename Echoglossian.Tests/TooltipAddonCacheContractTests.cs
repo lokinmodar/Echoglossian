@@ -23,7 +23,7 @@ public sealed class TooltipAddonCacheContractTests
         var source = File.ReadAllText(Path.Combine(root.FullName, "Echoglossian.cs"));
 
         Assert.Contains(
-            "TooltipTextCacheManager.Preload(ConfigDirectory);",
+            "TooltipTextCacheManager.PreloadAsync(context, cancellationToken)",
             source,
             StringComparison.Ordinal);
         Assert.Contains(

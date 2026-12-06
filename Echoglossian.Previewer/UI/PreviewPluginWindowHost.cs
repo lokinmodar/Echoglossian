@@ -8,8 +8,11 @@ using Dalamud.Bindings.ImGui;
 using Echoglossian.DBManagerUI;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.NativeUI.AddonHandlers.Talk;
+using Echoglossian.Persistence;
 using Echoglossian.PluginUI;
 using Echoglossian.Properties;
+
+using Microsoft.EntityFrameworkCore;
 
 using System.Drawing;
 using System.Numerics;
@@ -24,7 +27,7 @@ internal sealed class PreviewPluginWindowHost : IDisposable
     private const int RequiredCaptureStableFrames = 3;
     private const int MaximumCaptureObservationFrames = 180;
     private readonly PluginConfigWindowRenderer configWindowRenderer;
-    private readonly EchoglossianDbContext? dbContext;
+    private readonly PersistenceCoordinator? persistence;
     private readonly DbEditorWindow? dbEditorWindow;
     private readonly TranslatorMetricsWindow translatorMetricsWindow;
     private readonly PluginConfigWindowContext configWindowContext;
@@ -48,22 +51,24 @@ internal sealed class PreviewPluginWindowHost : IDisposable
     /// </summary>
     /// <param name="configWindowRenderer">The shared real config-window renderer.</param>
     /// <param name="configWindowContext">Preview-safe config-window dependencies.</param>
-    /// <param name="dbContext">The optional preview-owned database context.</param>
+    /// <param name="databaseFactory">The optional preview-owned database factory.</param>
     /// <param name="configuration">The preview-owned editable configuration.</param>
     internal PreviewPluginWindowHost(
         PluginConfigWindowRenderer configWindowRenderer,
         PluginConfigWindowContext configWindowContext,
-        EchoglossianDbContext? dbContext,
+        DatabaseFactory? databaseFactory,
         Config configuration)
     {
         this.configWindowRenderer = configWindowRenderer ??
             throw new ArgumentNullException(nameof(configWindowRenderer));
         this.configWindowContext = configWindowContext ??
             throw new ArgumentNullException(nameof(configWindowContext));
-        this.dbContext = dbContext;
-        this.dbEditorWindow = dbContext is null
-            ? null
-            : new DbEditorWindow(dbContext, static _ => { });
+        if (databaseFactory is not null)
+        {
+            using var context = databaseFactory.CreateDbContext();
+            this.persistence = new PersistenceCoordinator(databaseFactory);
+            this.dbEditorWindow = new DbEditorWindow(context.Model, this.persistence, static _ => { });
+        }
         this.translatorMetricsWindow = new TranslatorMetricsWindow(
             configuration ?? throw new ArgumentNullException(nameof(configuration)),
             table => this.dbEditorWindow?.OpenAndSelectTable(table),
@@ -368,8 +373,18 @@ internal sealed class PreviewPluginWindowHost : IDisposable
             return;
         }
 
-        this.dbContext?.Dispose();
+        this.dbEditorWindow?.Dispose();
+        this.persistence?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         this.disposed = true;
+    }
+
+    /// <summary>Creates independent contexts over the preview-owned database.</summary>
+    /// <param name="options">The connection options scoped to the preview snapshot.</param>
+    internal sealed class DatabaseFactory(DbContextOptions<EchoglossianDbContext> options)
+        : IDbContextFactory<EchoglossianDbContext>
+    {
+        /// <inheritdoc />
+        public EchoglossianDbContext CreateDbContext() => new(options);
     }
 }
 

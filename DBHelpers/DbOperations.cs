@@ -88,46 +88,6 @@ public partial class Echoglossian
   }
 
   /// <summary>
-  ///     Creates or uses the database, applying any pending migrations.
-  /// </summary>
-  public void CreateOrUseDb()
-  {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-    PluginRuntimeLog.Debug($"Config dir path: {ConfigDirectory}");
-    try
-    {
-      PluginRuntimeLog.Debug($"Config dir path: {ConfigDirectory}");
-
-      var pendingMigrations = context.Database.GetPendingMigrations().ToList();
-
-      if (pendingMigrations.Count != 0)
-      {
-        PluginRuntimeLog.Debug(
-            $"Pending migrations: {pendingMigrations.Count}");
-        context.Database.Migrate();
-      }
-
-      var appliedMigrations = context.Database.GetAppliedMigrations().ToList();
-      if (appliedMigrations.Count != 0)
-      {
-        PluginRuntimeLog.Debug(
-            $"Last applied migration: {appliedMigrations[^1]}");
-      }
-      else
-      {
-        PluginRuntimeLog.Debug("No applied migrations found.");
-      }
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Error($"Error creating or using Db: {e}");
-    }
-    finally
-    {
-      PluginRuntimeLog.Debug("Db created or used successfully");
-    }
-  }
-  /// <summary>
   ///     Finds and returns a TalkMessage from the database.
   /// </summary>
   /// <param name="talkMessage">TalkMessage to be found on the Database.</param>

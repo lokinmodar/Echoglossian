@@ -2,48 +2,6 @@
   "schemaVersion": 1,
   "allowedFindings": [
     {
-      "id": "blocking-wait|Echoglossian.cs|.Result [occurrence 1]",
-      "category": "blocking-wait",
-      "stage": "DB-8",
-      "path": "Echoglossian.cs",
-      "evidence": ".Result [occurrence 1]"
-    },
-    {
-      "id": "blocking-wait|Echoglossian.cs|.Result [occurrence 2]",
-      "category": "blocking-wait",
-      "stage": "DB-8",
-      "path": "Echoglossian.cs",
-      "evidence": ".Result [occurrence 2]"
-    },
-    {
-      "id": "blocking-wait|Echoglossian.cs|.Result [occurrence 3]",
-      "category": "blocking-wait",
-      "stage": "DB-8",
-      "path": "Echoglossian.cs",
-      "evidence": ".Result [occurrence 3]"
-    },
-    {
-      "id": "blocking-wait|Echoglossian.cs|.Result [occurrence 4]",
-      "category": "blocking-wait",
-      "stage": "DB-8",
-      "path": "Echoglossian.cs",
-      "evidence": ".Result [occurrence 4]"
-    },
-    {
-      "id": "blocking-wait|Echoglossian.cs|.Result [occurrence 5]",
-      "category": "blocking-wait",
-      "stage": "DB-8",
-      "path": "Echoglossian.cs",
-      "evidence": ".Result [occurrence 5]"
-    },
-    {
-      "id": "blocking-wait|Echoglossian.cs|.Result [occurrence 6]",
-      "category": "blocking-wait",
-      "stage": "DB-8",
-      "path": "Echoglossian.cs",
-      "evidence": ".Result [occurrence 6]"
-    },
-    {
       "id": "blocking-wait|GeneralHelpers/AsyncSerialActionPump.cs|.Wait( [occurrence 1]",
       "category": "blocking-wait",
       "stage": "DB-4",
@@ -233,41 +191,6 @@
       "evidence": ".Result [occurrence 1]"
     },
     {
-      "id": "direct-db-context|Cache/ActionTooltipCacheManager.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-4",
-      "path": "Cache/ActionTooltipCacheManager.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|Cache/ItemTooltipCacheManager.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-4",
-      "path": "Cache/ItemTooltipCacheManager.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|Cache/ReferenceTextCacheStore.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-2",
-      "path": "Cache/ReferenceTextCacheStore.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|Cache/TooltipTextCacheManager.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-4",
-      "path": "Cache/TooltipTextCacheManager.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
-      "id": "direct-db-context|Cache/TraitCacheManager.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-4",
-      "path": "Cache/TraitCacheManager.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
-    },
-    {
       "id": "direct-db-context|DBHelpers/ActionTooltipPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 1]",
       "category": "direct-db-context",
       "stage": "DB-4",
@@ -280,13 +203,6 @@
       "stage": "DB-4",
       "path": "DBHelpers/ActionTooltipPersistenceHelper.cs",
       "evidence": "new EchoglossianDbContext( [occurrence 2]"
-    },
-    {
-      "id": "direct-db-context|DBHelpers/DbOperations.cs|new EchoglossianDbContext( [occurrence 1]",
-      "category": "direct-db-context",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "new EchoglossianDbContext( [occurrence 1]"
     },
     {
       "id": "direct-db-context|DBHelpers/ItemTooltipPersistenceHelper.cs|new EchoglossianDbContext( [occurrence 1]",
@@ -408,48 +324,6 @@
       "evidence": "ReferenceTextPersistenceHelper.InsertReferenceText( [occurrence 1]"
     },
     {
-      "id": "sync-ef-migrate|DBHelpers/DbOperations.cs|.Database.Migrate( [occurrence 1]",
-      "category": "sync-ef-migrate",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": ".Database.Migrate( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|Cache/ActionTooltipCacheManager.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-4",
-      "path": "Cache/ActionTooltipCacheManager.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|Cache/ItemTooltipCacheManager.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-4",
-      "path": "Cache/ItemTooltipCacheManager.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|Cache/ReferenceTextCacheStore.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-2",
-      "path": "Cache/ReferenceTextCacheStore.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|Cache/TooltipTextCacheManager.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-4",
-      "path": "Cache/TooltipTextCacheManager.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|Cache/TraitCacheManager.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-4",
-      "path": "Cache/TraitCacheManager.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
       "id": "sync-ef-query|DBHelpers/ActionTooltipPersistenceHelper.cs|ToList( [occurrence 1]",
       "category": "sync-ef-query",
       "stage": "DB-4",
@@ -461,20 +335,6 @@
       "category": "sync-ef-query",
       "stage": "DB-4",
       "path": "DBHelpers/ActionTooltipPersistenceHelper.cs",
-      "evidence": "ToList( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|DBHelpers/DbOperations.cs|ToList( [occurrence 2]",
-      "category": "sync-ef-query",
-      "stage": "DB-7",
-      "path": "DBHelpers/DbOperations.cs",
       "evidence": "ToList( [occurrence 2]"
     },
     {
@@ -517,27 +377,6 @@
       "category": "sync-ef-query",
       "stage": "DB-4",
       "path": "DBHelpers/TraitPersistenceHelper.cs",
-      "evidence": "ToList( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-query|DBManagerUI/DBEditorWindow.cs|FirstOrDefault( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-8",
-      "path": "DBManagerUI/DBEditorWindow.cs",
-      "evidence": "FirstOrDefault( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|DBManagerUI/DBEditorWindow.cs|ToList( [occurrence 1]",
-      "category": "sync-ef-query",
-      "stage": "DB-8",
-      "path": "DBManagerUI/DBEditorWindow.cs",
-      "evidence": "ToList( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-query|DBManagerUI/DBEditorWindow.cs|ToList( [occurrence 2]",
-      "category": "sync-ef-query",
-      "stage": "DB-8",
-      "path": "DBManagerUI/DBEditorWindow.cs",
       "evidence": "ToList( [occurrence 2]"
     },
     {
@@ -602,27 +441,6 @@
       "stage": "DB-4",
       "path": "DBHelpers/TraitPersistenceHelper.cs",
       "evidence": "SaveChanges( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-save|DBManagerUI/DBEditorWindow.cs|SaveChanges( [occurrence 1]",
-      "category": "sync-ef-save",
-      "stage": "DB-8",
-      "path": "DBManagerUI/DBEditorWindow.cs",
-      "evidence": "SaveChanges( [occurrence 1]"
-    },
-    {
-      "id": "sync-ef-save|DBManagerUI/DBEditorWindow.cs|SaveChanges( [occurrence 2]",
-      "category": "sync-ef-save",
-      "stage": "DB-8",
-      "path": "DBManagerUI/DBEditorWindow.cs",
-      "evidence": "SaveChanges( [occurrence 2]"
-    },
-    {
-      "id": "sync-ef-save|DBManagerUI/DBEditorWindow.cs|SaveChanges( [occurrence 3]",
-      "category": "sync-ef-save",
-      "stage": "DB-8",
-      "path": "DBManagerUI/DBEditorWindow.cs",
-      "evidence": "SaveChanges( [occurrence 3]"
     }
   ]
 }

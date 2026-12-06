@@ -582,38 +582,6 @@ public partial class Echoglossian
         $"Failed to save plugin configuration: {exception}");
   }
 
-  /// <summary>
-  ///     Stops accepting new configuration saves and lets the final background
-  ///     flush continue during plugin teardown without blocking the UI thread.
-  /// </summary>
-  private void BeginConfigurationSaveShutdown()
-  {
-    if (this.configurationSaveShutdownTask != null)
-    {
-      return;
-    }
-
-    this.configurationSaveShutdownTask =
-        this.configurationSaveCoordinator.CompleteAsync();
-    _ = this.configurationSaveShutdownTask.ContinueWith(
-        static (task, state) =>
-        {
-          if (state is not Echoglossian instance ||
-              task.Exception is not { } aggregateException)
-          {
-            return;
-          }
-
-          foreach (var exception in aggregateException.Flatten().InnerExceptions)
-          {
-            instance.ObserveConfigurationSaveFailure(exception);
-          }
-        },
-        this,
-        CancellationToken.None,
-        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-        TaskScheduler.Default);
-  }
 
   /// <summary>
   ///     Rebuilds the shared translation service using the current config while

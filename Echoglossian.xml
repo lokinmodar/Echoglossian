@@ -49,11 +49,13 @@
                 Gets the monotonically increasing cache revision.
             </summary>
         </member>
-        <member name="M:Echoglossian.Cache.ActionTooltipCacheManager.Preload(System.String)">
+        <member name="M:Echoglossian.Cache.ActionTooltipCacheManager.PreloadAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Threading.CancellationToken)">
             <summary>
                 Loads all canonical action-tooltip rows into memory.
             </summary>
-            <param name="configDir">The plugin configuration directory.</param>
+            <param name="context">The startup-owned database context.</param>
+            <param name="cancellationToken">Cancels the startup read.</param>
+            <returns>A task completed after the cache snapshot has been published.</returns>
         </member>
         <member name="M:Echoglossian.Cache.ActionTooltipCacheManager.Update(Echoglossian.EFCoreSqlite.Models.ActionTooltip)">
             <summary>
@@ -598,11 +600,13 @@
                 Manages an in-memory cache of canonical <see cref="T:Echoglossian.EFCoreSqlite.Models.ItemTooltip" /> rows.
             </summary>
         </member>
-        <member name="M:Echoglossian.Cache.ItemTooltipCacheManager.Preload(System.String)">
+        <member name="M:Echoglossian.Cache.ItemTooltipCacheManager.PreloadAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Threading.CancellationToken)">
             <summary>
                 Loads all canonical item-tooltip rows into memory.
             </summary>
-            <param name="configDir">The plugin configuration directory.</param>
+            <param name="context">The startup-owned database context.</param>
+            <param name="cancellationToken">Cancels the startup read.</param>
+            <returns>A task completed after the cache snapshot has been published.</returns>
         </member>
         <member name="M:Echoglossian.Cache.ItemTooltipCacheManager.Update(Echoglossian.EFCoreSqlite.Models.ItemTooltip)">
             <summary>
@@ -1032,11 +1036,13 @@
                 Gets the specific DeepDungeonItem cache.
             </summary>
         </member>
-        <member name="M:Echoglossian.Cache.ReferenceTextCacheRegistry.PreloadAll(System.String)">
+        <member name="M:Echoglossian.Cache.ReferenceTextCacheRegistry.PreloadAllAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Threading.CancellationToken)">
             <summary>
                 Preloads every specific reference-text cache from SQLite.
             </summary>
-            <param name="configDir">The plugin configuration directory.</param>
+            <param name="context">The startup-owned database context.</param>
+            <param name="cancellationToken">Cancels startup reads.</param>
+            <returns>A task completed after the caches have been preloaded.</returns>
         </member>
         <member name="M:Echoglossian.Cache.ReferenceTextCacheRegistry.ClearAll">
             <summary>
@@ -1215,12 +1221,13 @@
                 Gets the monotonically increasing cache revision.
             </summary>
         </member>
-        <member name="M:Echoglossian.Cache.ReferenceTextCacheStore`1.Preload(System.String,System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{`0}})">
+        <member name="M:Echoglossian.Cache.ReferenceTextCacheStore`1.PreloadAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Threading.CancellationToken)">
             <summary>
                 Loads all canonical reference-text rows into memory.
             </summary>
-            <param name="configDir">The plugin configuration directory.</param>
-            <param name="setSelector">Selects the matching DbSet.</param>
+            <param name="context">The startup-owned database context.</param>
+            <param name="cancellationToken">Cancels the startup read.</param>
+            <returns>A task completed after the cache snapshot has been published.</returns>
         </member>
         <member name="M:Echoglossian.Cache.ReferenceTextCacheStore`1.Update(`0)">
             <summary>
@@ -1596,11 +1603,13 @@
                 Gets the monotonically increasing cache revision.
             </summary>
         </member>
-        <member name="M:Echoglossian.Cache.TooltipTextCacheManager.Preload(System.String)">
+        <member name="M:Echoglossian.Cache.TooltipTextCacheManager.PreloadAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Threading.CancellationToken)">
             <summary>
                 Loads all dedicated Tooltip addon rows into memory.
             </summary>
-            <param name="configDir">The plugin configuration directory.</param>
+            <param name="context">The startup-owned database context.</param>
+            <param name="cancellationToken">Cancels the startup read.</param>
+            <returns>A task completed after the cache snapshot has been published.</returns>
         </member>
         <member name="M:Echoglossian.Cache.TooltipTextCacheManager.PreloadQuery(Echoglossian.EFCoreSqlite.EchoglossianDbContext)">
             <summary>Defines the shared startup and recovery projection.</summary>
@@ -1732,11 +1741,13 @@
                 Gets the monotonically increasing cache revision.
             </summary>
         </member>
-        <member name="M:Echoglossian.Cache.TraitCacheManager.Preload(System.String)">
+        <member name="M:Echoglossian.Cache.TraitCacheManager.PreloadAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Threading.CancellationToken)">
             <summary>
                 Loads all canonical trait rows into memory.
             </summary>
-            <param name="configDir">The plugin configuration directory.</param>
+            <param name="context">The startup-owned database context.</param>
+            <param name="cancellationToken">Cancels the startup read.</param>
+            <returns>A task completed after the cache snapshot has been published.</returns>
         </member>
         <member name="M:Echoglossian.Cache.TraitCacheManager.Update(Echoglossian.EFCoreSqlite.Models.Trait)">
             <summary>
@@ -3462,11 +3473,6 @@
                 <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.CreateOrUseDb">
-            <summary>
-                Creates or uses the database, applying any pending migrations.
-            </summary>
-        </member>
         <member name="M:Echoglossian.Echoglossian.FindAndReturnTalkMessage(Echoglossian.EFCoreSqlite.Models.TalkMessage)">
             <summary>
                 Finds and returns a TalkMessage from the database.
@@ -4402,19 +4408,44 @@
                 Initializes a new instance of the <see cref="T:Echoglossian.Echoglossian" /> class.
             </summary>
         </member>
+        <member name="M:Echoglossian.Echoglossian.#ctor(System.Func{System.Action,System.Threading.CancellationToken,System.Threading.Tasks.Task})">
+            <summary>Initializes the plugin with a framework dispatcher supplied by its host.</summary>
+            <param name="dispatchFramework">Schedules a game-thread operation.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.LoadAsync(System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.Echoglossian.InitializeFrameworkRuntime(System.Int32,System.Int32)">
+            <summary>Registers callbacks and creates framework-owned resources after preload.</summary>
+            <param name="loadedConfigVersion">The configuration version read from disk.</param>
+            <param name="currentConfigVersion">The configuration version supported by the plugin.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.PrepareDatabaseAsync(Echoglossian.Persistence.EchoglossianDbContextRuntimeFactory,System.Threading.CancellationToken)">
+            <summary>Applies pending migrations and loads startup database projections before registering callbacks.</summary>
+            <param name="contextFactory">The factory shared with the runtime persistence coordinator.</param>
+            <param name="cancellationToken">Cancels startup.</param>
+            <returns>A task completed when required startup projections are loaded.</returns>
+        </member>
         <member name="P:Echoglossian.Echoglossian.StartupAudit">
             <summary>
             Gets the startup audit state used by local mock lifecycle assertions.
             </summary>
         </member>
-        <member name="M:Echoglossian.Echoglossian.Dispose">
+        <member name="M:Echoglossian.Echoglossian.DisposeAsync">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.Echoglossian.Dispose(System.Boolean)">
-            <summary>
-                Disposes of the resources used by the Echoglossian plugin.
-            </summary>
-            <param name="disposing">Indicates whether the method was called from managed code.</param>
+        <member name="M:Echoglossian.Echoglossian.DisposeCoreAsync">
+            <summary>Stops admission, restores native state and awaits the shared drains.</summary>
+            <returns>A task completed when teardown has finished.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.DisposeFrameworkResources">
+            <summary>Restores native UI and removes game-thread registrations before draining persistence.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.DisposeTextures">
+            <summary>Releases embedded textures acquired by a full or partial load.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ClearStartupCaches">
+            <summary>Clears runtime caches after their producers and callbacks have stopped.</summary>
         </member>
         <member name="M:Echoglossian.Echoglossian.OnConfigurationSaved(Echoglossian.Config)">
             <summary>
@@ -4677,12 +4708,6 @@
                 Reports one unexpected configuration persistence failure.
             </summary>
             <param name="exception">The failure to report.</param>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.BeginConfigurationSaveShutdown">
-            <summary>
-                Stops accepting new configuration saves and lets the final background
-                flush continue during plugin teardown without blocking the UI thread.
-            </summary>
         </member>
         <member name="M:Echoglossian.Echoglossian.RebuildTranslationServiceSafely">
             <summary>
@@ -10165,7 +10190,7 @@
             Modal dialog for editing a single entity instance.
             </summary>
         </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.#ctor(System.Func{System.Collections.Generic.IReadOnlyList{Microsoft.EntityFrameworkCore.Metadata.IProperty}},System.Func{System.Collections.Generic.HashSet{System.String}},System.Action{System.Object},System.Action{System.Object})">
+        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.#ctor(System.Func{System.Collections.Generic.IReadOnlyList{Microsoft.EntityFrameworkCore.Metadata.IProperty}},System.Func{System.Collections.Generic.HashSet{System.String}},System.Action{System.Object,System.Collections.Generic.IReadOnlyDictionary{System.String,System.Object}},System.Action{System.Object})">
             <summary>
             Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.Components.EditModal"/> class.
             </summary>
@@ -10185,16 +10210,18 @@
             Closes the modal and clears state.
             </summary>
         </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.Draw">
+        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.Draw(System.Boolean)">
             <summary>
             Draw the modal if open.
             </summary>
+            <param name="writePending">Whether a database write is still in flight.</param>
         </member>
-        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.ApplyEdits(System.Object)">
+        <member name="M:Echoglossian.DBManagerUI.Components.EditModal.CaptureEdits(System.Object)">
             <summary>
-            Applies edited values (skips PK/date/Original* fields).
+            Captures edited values without mutating the row shown in the editor.
             </summary>
-            <param name="target">Entity instance to update.</param>
+            <param name="target">The original detached row.</param>
+            <returns>A snapshot of the scalar changes.</returns>
         </member>
         <member name="M:Echoglossian.DBManagerUI.Components.EditModal.DrawEditorForValue(System.Type,System.String,System.Object)">
             <summary>
@@ -10362,22 +10389,15 @@
             Gets the bounds captured during the most recent successful draw.
             </summary>
         </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.#ctor(Echoglossian.EFCoreSqlite.EchoglossianDbContext)">
-            <summary>
-            Initializes a new instance of the <see cref="T:Echoglossian.DBManagerUI.DbEditorWindow"/> class.
-            </summary>
-            <param name="dbContext">EF Core DbContext.</param>
-        </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.#ctor(Echoglossian.EFCoreSqlite.EchoglossianDbContext,System.Action{Dalamud.Interface.ImGuiNotification.Notification})">
-            <summary>
-            Initializes a host-adapted instance of the <see cref="T:Echoglossian.DBManagerUI.DbEditorWindow"/> class.
-            </summary>
-            <param name="dbContext">EF Core DbContext.</param>
-            <param name="addNotification">The host notification callback.</param>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.#ctor(Microsoft.EntityFrameworkCore.Metadata.IModel,Echoglossian.Persistence.IPersistenceCoordinator,System.Action{Dalamud.Interface.ImGuiNotification.Notification})">
+            <summary>Initializes a database editor over the shared persistence coordinator.</summary>
+            <param name="model">The initialized EF model.</param>
+            <param name="persistence">The host's persistence coordinator.</param>
+            <param name="addNotification">The optional host notification callback.</param>
         </member>
         <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.Dispose">
             <summary>
-            Disposes the editor-owned database context.
+            Discards pending UI results when the editor closes permanently.
             </summary>
         </member>
         <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.Draw">
@@ -10396,15 +10416,22 @@
             </summary>
             <param name="tableName">The table name to select.</param>
         </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.InitializeTableNames">
-            <summary>
-            Initializes the entity (table) name list.
-            </summary>
+        <member name="P:Echoglossian.DBManagerUI.DbEditorWindow.PendingPageLoad">
+            <summary>Gets the completion for the most recently requested page.</summary>
+        </member>
+        <member name="P:Echoglossian.DBManagerUI.DbEditorWindow.PendingWrite">
+            <summary>Gets the completion for the editor's pending transaction.</summary>
         </member>
         <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.LoadRows">
-            <summary>
-            Loads current page rows and entity metadata.
-            </summary>
+            <summary>Queues a detached page and clears the previous selection.</summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.PresentCompletedOperationsAsync">
+            <summary>Presents terminal results only. Each task is already complete before it is awaited.</summary>
+            <returns>A task completed after the available UI results are presented.</returns>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.ShowDatabaseNotification(System.String)">
+            <summary>Reports a completed database operation through the host.</summary>
+            <param name="message">The localized message.</param>
         </member>
         <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.OpenEditor(System.Object)">
             <summary>
@@ -10412,22 +10439,34 @@
             </summary>
             <param name="entity">Entity instance.</param>
         </member>
-        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.OnSaveEdit(System.Object)">
-            <summary>
-            Save handler for the edit modal.
-            </summary>
-            <param name="updatedEntity">Entity with updated values already set by the modal.</param>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.OnSaveEdit(System.Object,System.Collections.Generic.IReadOnlyDictionary{System.String,System.Object})">
+            <summary>Queues updates to the scalar properties edited by the user.</summary>
+            <param name="entity">The detached row originally shown.</param>
+            <param name="changes">The captured scalar edits.</param>
         </member>
         <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.OnDeleteEdit(System.Object)">
-            <summary>
-            Delete handler for the edit modal.
-            </summary>
-            <param name="entity">Entity to delete.</param>
+            <summary>Queues deletion of one row.</summary>
+            <param name="entity">The row selected in the edit modal.</param>
         </member>
         <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.BatchDeleteSelected">
-            <summary>
-            Deletes selected items in the current page.
-            </summary>
+            <summary>Queues deletion of all selected rows in one transaction.</summary>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.CaptureKey(System.Object)">
+            <summary>Copies a key in EF model order so the writer owns no UI entity.</summary>
+            <param name="entity">The detached row.</param>
+            <returns>The captured primary-key values.</returns>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.QueueWrite(System.Type,System.Object[][],System.Collections.Generic.IReadOnlyDictionary{System.String,System.Object},System.String)">
+            <summary>Applies edits or deletes by key in the shared writer's transaction.</summary>
+            <param name="rowType">The entity CLR type.</param>
+            <param name="keys">The detached primary keys.</param>
+            <param name="changes">Scalar updates, or null to delete the rows.</param>
+            <param name="message">The localized success message.</param>
+        </member>
+        <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.CreateEditorKey(System.String)">
+            <summary>Creates a key for one explicit request without joining an older page.</summary>
+            <param name="operation">The operation type.</param>
+            <returns>The editor request key.</returns>
         </member>
         <member name="M:Echoglossian.DBManagerUI.DbEditorWindow.ExportCsv(System.Boolean)">
             <summary>
@@ -33937,6 +33976,19 @@
             <summary>
                 Releases broker resources and stops the background pump.
             </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.QueuedTranslationBroker.DisposeAsync">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.QueuedTranslationBroker.BeginShutdown">
+            <summary>Closes admission before cancelling the worker outside the lifecycle lock.</summary>
+            <returns>The shared completion for cancellation and pump shutdown.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.QueuedTranslationBroker.CompleteShutdownAsync(System.Threading.Tasks.Task,System.Threading.Tasks.TaskCompletionSource)">
+            <summary>Retires broker resources only after cancellation callbacks and the worker finish.</summary>
+            <param name="worker">The last admitted pump task.</param>
+            <param name="completion">The completion shared by every caller.</param>
+            <returns>A task completed after reporting the shutdown outcome.</returns>
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.ReadableSeStringPayloadHelper">
             <summary>

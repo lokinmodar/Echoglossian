@@ -142,57 +142,29 @@ public static class ReferenceTextCacheRegistry
     /// <summary>
     ///     Preloads every specific reference-text cache from SQLite.
     /// </summary>
-    /// <param name="configDir">The plugin configuration directory.</param>
-    public static void PreloadAll(string configDir)
+    /// <param name="context">The startup-owned database context.</param>
+    /// <param name="cancellationToken">Cancels startup reads.</param>
+    /// <returns>A task completed after the caches have been preloaded.</returns>
+    internal static async Task PreloadAllAsync(
+        EchoglossianDbContext context,
+        CancellationToken cancellationToken)
     {
-        GeneralActionTexts.Preload(
-            configDir,
-            static context => context.GeneralActionTexts);
-        BuddyActionTexts.Preload(
-            configDir,
-            static context => context.BuddyActionTexts);
-        CompanyActionTexts.Preload(
-            configDir,
-            static context => context.CompanyActionTexts);
-        CraftActionTexts.Preload(
-            configDir,
-            static context => context.CraftActionTexts);
-        PetActionTexts.Preload(
-            configDir,
-            static context => context.PetActionTexts);
-        EventActionTexts.Preload(
-            configDir,
-            static context => context.EventActionTexts);
-        EventItemTexts.Preload(
-            configDir,
-            static context => context.EventItemTexts);
-        BgcArmyActionTexts.Preload(
-            configDir,
-            static context => context.BgcArmyActionTexts);
-        AozActionTexts.Preload(
-            configDir,
-            static context => context.AozActionTexts);
-        PvPActionTexts.Preload(
-            configDir,
-            static context => context.PvPActionTexts);
-        MountActionTexts.Preload(
-            configDir,
-            static context => context.MountActionTexts);
-        MainCommandTexts.Preload(
-            configDir,
-            static context => context.MainCommandTexts);
-        MainCommandCategoryTexts.Preload(
-            configDir,
-            static context => context.MainCommandCategoryTexts);
-        MapTexts.Preload(
-            configDir,
-            static context => context.MapTexts);
-        EurekaMagiaActionTexts.Preload(
-            configDir,
-            static context => context.EurekaMagiaActionTexts);
-        DeepDungeonItemTexts.Preload(
-            configDir,
-            static context => context.DeepDungeonItemTexts);
+        await GeneralActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await BuddyActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await CompanyActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await CraftActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await PetActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await EventActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await EventItemTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await BgcArmyActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await AozActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await PvPActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await MountActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await MainCommandTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await MainCommandCategoryTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await MapTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await EurekaMagiaActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await DeepDungeonItemTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

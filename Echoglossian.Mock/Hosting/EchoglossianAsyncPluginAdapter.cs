@@ -21,8 +21,7 @@ using System.Threading.Tasks;
 namespace Echoglossian.Mock.Hosting;
 
 /// <summary>
-/// Adapts the synchronous production plugin to DalaMock's asynchronous plugin
-/// startup contract without changing the production entrypoint.
+/// Injects mock services and drives the production asynchronous lifecycle.
 /// </summary>
 public sealed class EchoglossianAsyncPluginAdapter : IAsyncDalamudPlugin
 {
@@ -46,8 +45,8 @@ public sealed class EchoglossianAsyncPluginAdapter : IAsyncDalamudPlugin
     /// Creates the real plugin after assigning the static Dalamud services it expects.
     /// </summary>
     /// <param name="cancellationToken">Cancels plugin creation.</param>
-    /// <returns>A completed task once the production plugin has been constructed.</returns>
-    public Task LoadAsync(CancellationToken cancellationToken)
+    /// <returns>A task completed once the production plugin has loaded.</returns>
+    public async Task LoadAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -89,19 +88,22 @@ public sealed class EchoglossianAsyncPluginAdapter : IAsyncDalamudPlugin
             HeadlessTextureProviderProxy.Create(
                 this.componentContext.Resolve<ITextureProvider>());
 
-        this.Plugin = new global::Echoglossian.Echoglossian();
-        return Task.CompletedTask;
+        this.Plugin = new global::Echoglossian.Echoglossian(
+            static (action, token) =>
+            {
+                // Headless DalaMock does not have a continuously ticking game thread.
+                token.ThrowIfCancellationRequested();
+                action();
+                return Task.CompletedTask;
+            });
+        await this.Plugin.LoadAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Disposes the real production plugin when DalaMock unloads the adapter.
     /// </summary>
     /// <returns>A completed value task after disposal finishes.</returns>
-    public ValueTask DisposeAsync()
-    {
-        this.Plugin?.Dispose();
-        return ValueTask.CompletedTask;
-    }
+    public ValueTask DisposeAsync() => this.Plugin?.DisposeAsync() ?? ValueTask.CompletedTask;
 
     /// <summary>
     /// Resolves a service from DalaMock, or falls back to a local stub when absent.
