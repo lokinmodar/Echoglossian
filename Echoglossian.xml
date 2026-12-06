@@ -4434,12 +4434,23 @@
         <member name="M:Echoglossian.Echoglossian.DisposeAsync">
             <inheritdoc />
         </member>
+        <member name="M:Echoglossian.Echoglossian.DisposeWithDeadlineAsync">
+            <summary>Bounds the host wait while the old lifetime retains ownership of cleanup.</summary>
+            <returns>A task completed when cleanup finishes or the host wait expires.</returns>
+        </member>
         <member name="M:Echoglossian.Echoglossian.DisposeCoreAsync">
             <summary>Stops admission, restores native state and awaits the shared drains.</summary>
             <returns>A task completed when teardown has finished.</returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.ShutdownOwnedRuntimeAsync">
+            <summary>Closes admission before restoring native state and retires the workers.</summary>
+            <returns>A task completed after the owned runtime has finished shutting down.</returns>
+        </member>
         <member name="M:Echoglossian.Echoglossian.DisposeFrameworkResources">
             <summary>Restores native UI and removes game-thread registrations before draining persistence.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.DisposePrefetchOwners">
+            <summary>Disposes prefetch resources created before framework registration.</summary>
         </member>
         <member name="M:Echoglossian.Echoglossian.DisposeTextures">
             <summary>Releases embedded textures acquired by a full or partial load.</summary>
@@ -4694,11 +4705,12 @@
             </summary>
             <param name="snapshot">The immutable snapshot to persist.</param>
         </member>
-        <member name="M:Echoglossian.Echoglossian.PersistPluginConfigurationSnapshotAsync(Echoglossian.Config,System.Threading.CancellationToken)">
+        <member name="M:Echoglossian.Echoglossian.PersistPluginConfigurationSnapshotAsync(Dalamud.Plugin.IDalamudPluginInterface,Echoglossian.Config,System.Threading.CancellationToken)">
             <summary>
                 Persists one immutable configuration snapshot on the coordinator's
                 worker thread.
             </summary>
+            <param name="configurationHost">The host that owns the snapshot's plugin lifetime.</param>
             <param name="snapshot">The immutable snapshot to persist.</param>
             <param name="cancellationToken">The cancellation token for the save.</param>
             <returns>A task that completes when persistence finishes.</returns>
@@ -33980,6 +33992,9 @@
         <member name="M:Echoglossian.NativeUI.Helpers.QueuedTranslationBroker.DisposeAsync">
             <inheritdoc />
         </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.QueuedTranslationBroker.StopAccepting">
+            <summary>Rejects new requests while leaving the worker available for ordered teardown.</summary>
+        </member>
         <member name="M:Echoglossian.NativeUI.Helpers.QueuedTranslationBroker.BeginShutdown">
             <summary>Closes admission before cancelling the worker outside the lifecycle lock.</summary>
             <returns>The shared completion for cancellation and pump shutdown.</returns>
@@ -37637,6 +37652,38 @@
             <summary>
                 Gets the stable identity within the domain.
             </summary>
+        </member>
+        <member name="T:Echoglossian.PluginRuntime.Startup.PluginShutdownGate">
+            <summary>
+                Excludes overlapping plugin lifetimes, including reloads into a new
+                assembly load context after the host's shutdown wait expires.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.PluginRuntime.Startup.PluginShutdownGate.EnterAsync(System.Threading.CancellationToken)">
+            <summary>Waits until any previous lifetime has finished its cleanup.</summary>
+            <param name="cancellationToken">Cancels the incoming plugin load.</param>
+            <returns>A task completing once the new lifetime owns the gate.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginRuntime.Startup.PluginShutdownGate.Exit">
+            <summary>Releases the lifetime only after its cleanup has settled.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginRuntime.Startup.PluginShutdownGate.WaitForCleanupAsync(System.Threading.Tasks.Task,System.TimeSpan,System.Action,System.Action{System.Exception})">
+            <summary>Bounds the host's wait without releasing the cleanup owner's gate.</summary>
+            <param name="cleanup">The actual cleanup and final release task.</param>
+            <param name="timeout">The maximum asynchronous wait for the host.</param>
+            <param name="onTimeout">Reports a deferred cleanup.</param>
+            <param name="onDeferredFailure">Reports a later cleanup failure.</param>
+            <returns>A task completed after cleanup or the host deadline.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginRuntime.Startup.PluginShutdownGate.GetSharedLifetime">
+            <summary>Gets a BCL semaphore shared across Dalamud assembly load contexts.</summary>
+            <returns>The in-process plugin lifetime semaphore.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginRuntime.Startup.PluginShutdownGate.ObserveDeferredCleanupAsync(System.Threading.Tasks.Task,System.Action{System.Exception})">
+            <summary>Observes a failure after Dalamud has stopped waiting.</summary>
+            <param name="cleanup">The retiring operation.</param>
+            <param name="report">The late failure observer.</param>
+            <returns>A task completing when the retiring operation settles.</returns>
         </member>
         <member name="T:Echoglossian.PluginRuntime.Startup.PluginStartupAudit">
             <summary>

@@ -182,6 +182,10 @@ public partial class Echoglossian : IAsyncDalamudPlugin
   private bool runtimeConfigurationReady;
   private readonly Func<Action, CancellationToken, Task> dispatchFramework;
   private readonly Lazy<Task> disposal;
+  private readonly object brokerLifecycleGate = new();
+  private readonly List<Task> retiredBrokerDrains = [];
+  private bool brokerShutdownStarted;
+  private bool ownsPluginLifetime;
   private bool frameworkSetupStarted;
 
   private AtkTextNodeBufferWrapper atkTextNodeBufferWrapper;
@@ -219,12 +223,15 @@ public partial class Echoglossian : IAsyncDalamudPlugin
   internal Echoglossian(Func<Action, CancellationToken, Task> dispatchFramework)
   {
     this.dispatchFramework = dispatchFramework;
-    this.disposal = new Lazy<Task>(() => Task.Run(this.DisposeCoreAsync));
+    this.disposal = new Lazy<Task>(this.DisposeWithDeadlineAsync);
   }
 
   /// <inheritdoc />
   public async Task LoadAsync(CancellationToken cancellationToken)
   {
+    cancellationToken.ThrowIfCancellationRequested();
+    await PluginShutdownGate.EnterAsync(cancellationToken).ConfigureAwait(false);
+    this.ownsPluginLifetime = true;
     cancellationToken.ThrowIfCancellationRequested();
     var persistedConfig = PluginInterface.GetPluginConfig() as Config;
     this.configuration = persistedConfig ?? new Config();
@@ -241,8 +248,9 @@ public partial class Echoglossian : IAsyncDalamudPlugin
     var currentConfigVersion = new Config().Version;
     ConfigDirectory = PluginInterface.GetPluginConfigDirectory() +
                       Path.DirectorySeparatorChar;
+    var configurationHost = PluginInterface;
     this.configurationSaveCoordinator = new ConfigurationSaveCoordinator(
-        this.PersistPluginConfigurationSnapshotAsync,
+        (snapshot, token) => PersistPluginConfigurationSnapshotAsync(configurationHost, snapshot, token),
         this.ObserveConfigurationSaveFailure);
     activeInstance = this;
     if (persistedConfig == null)
@@ -451,7 +459,13 @@ public partial class Echoglossian : IAsyncDalamudPlugin
             this.configuration,
             SelectedLanguage),
         SaveConfig,
-        action => FrameworkInterface.RunOnFrameworkThread(action),
+        action => FrameworkInterface.RunOnFrameworkThread(() =>
+        {
+          if (!Volatile.Read(ref this.brokerShutdownStarted))
+          {
+            action();
+          }
+        }),
         this.DisableTranslationRuntime,
         this.EnableTranslationRuntime,
         exception => PluginRuntimeLog.Error(
@@ -646,61 +660,38 @@ public partial class Echoglossian : IAsyncDalamudPlugin
   /// <inheritdoc />
   public ValueTask DisposeAsync() => new(this.disposal.Value);
 
+  /// <summary>Bounds the host wait while the old lifetime retains ownership of cleanup.</summary>
+  /// <returns>A task completed when cleanup finishes or the host wait expires.</returns>
+  private Task DisposeWithDeadlineAsync()
+  {
+    return PluginShutdownGate.WaitForCleanupAsync(
+        Task.Run(this.DisposeCoreAsync),
+        PersistenceCoordinatorOptions.Default.ShutdownTimeout + TimeSpan.FromSeconds(1),
+        () => PluginRuntimeLog.Warning(
+            "Shutdown",
+            "Plugin unload wait expired. A new load will wait for the previous cleanup."),
+        error => PluginRuntimeLog.Error("Shutdown", $"Deferred plugin cleanup failed: {error}"));
+  }
+
   /// <summary>Stops admission, restores native state and awaits the shared drains.</summary>
   /// <returns>A task completed when teardown has finished.</returns>
   private async Task DisposeCoreAsync()
   {
     this.startupAudit.Mark(PluginStartupStage.DisposeStarted);
-    if (this.capabilityPersistenceWriter is not null)
+    if (!this.ownsPluginLifetime)
     {
-      LlmCapabilityPersistenceRuntime.Unregister(this.capabilityPersistenceWriter);
+      this.DisposePrefetchOwners();
+      this.startupAudit.Mark(PluginStartupStage.DisposeComplete);
+      return;
     }
-    this.referenceTextPersistenceWriter?.DisablePublication();
-    this.actionItemTooltipPersistenceWriter?.DisablePublication();
-    this.dialoguePersistenceWriter?.DisablePublication();
-    this.uiSurfacePersistenceWriter?.DisablePublication();
-    this.gameWindowPersistenceWriter?.DisablePublication();
-    this.stringArrayDataPersistenceWriter?.DisablePublication();
-    if (this.translationFailurePersistenceWriter is not null)
-    {
-      TranslationFailurePersistenceRuntime.Unregister(this.translationFailurePersistenceWriter);
-    }
-    this.questPlatePersistenceWriter?.DisablePublication();
-    this.persistenceCoordinator?.StopAccepting();
-    this.startupAudit.Mark(PluginStartupStage.PersistenceAdmissionsStopped);
-    LiveModelRefreshCoordinator.ResetForPluginShutdown();
 
     try
     {
-      if (this.frameworkSetupStarted)
-      {
-        await this.dispatchFramework(this.DisposeFrameworkResources, CancellationToken.None)
-            .ConfigureAwait(false);
-      }
-      else
-      {
-        this.DisposeTextures();
-        this.acceptedQuestPrefetchActionPump.Dispose();
-        this.acceptedQuestDialogueMetadataOperations.Dispose();
-        this.acceptedQuestDialogueMetadataGenerationCancellationSource.Dispose();
-      }
+      await this.ShutdownOwnedRuntimeAsync().ConfigureAwait(false);
     }
     finally
     {
       try
-      {
-        var persistenceDrain = this.persistenceCoordinator?.DisposeAsync().AsTask() ?? Task.CompletedTask;
-        var configurationDrain = this.configurationSaveCoordinator?.CompleteAsync() ?? Task.CompletedTask;
-        var translationDrain = this.queuedTranslationBroker?.DisposeAsync().AsTask() ?? Task.CompletedTask;
-        await Task.WhenAll(persistenceDrain, configurationDrain, translationDrain).ConfigureAwait(false);
-        await Task.WhenAll(
-            this.gameWindowPreloadTask ?? Task.CompletedTask,
-            this.stringArrayDataPreloadTask ?? Task.CompletedTask,
-            this.uiSurfacePreloadTask ?? Task.CompletedTask,
-            this.translationFailurePreloadTask ?? Task.CompletedTask,
-            this.capabilityPreloadTask ?? Task.CompletedTask).ConfigureAwait(false);
-      }
-      finally
       {
         if (ReferenceEquals(activeInstance, this))
         {
@@ -712,6 +703,77 @@ public partial class Echoglossian : IAsyncDalamudPlugin
         DiagnosticFileEmitter.Shutdown();
         PluginRuntimeFileLog.Shutdown();
       }
+      finally
+      {
+        PluginShutdownGate.Exit();
+      }
+    }
+  }
+
+  /// <summary>Closes admission before restoring native state and retires the workers.</summary>
+  /// <returns>A task completed after the owned runtime has finished shutting down.</returns>
+  private async Task ShutdownOwnedRuntimeAsync()
+  {
+    Task retiredTranslationDrain;
+    lock (this.brokerLifecycleGate)
+    {
+      Volatile.Write(ref this.brokerShutdownStarted, true);
+      this.queuedTranslationBroker?.StopAccepting();
+      retiredTranslationDrain = Task.WhenAll(this.retiredBrokerDrains);
+    }
+
+    this.persistenceCoordinator?.StopAccepting();
+    this.startupAudit.Mark(PluginStartupStage.PersistenceAdmissionsStopped);
+    var configurationDrain = this.configurationSaveCoordinator?.CompleteAsync() ?? Task.CompletedTask;
+
+    Task? persistenceDrain = null;
+    try
+    {
+      if (this.capabilityPersistenceWriter is not null)
+      {
+        LlmCapabilityPersistenceRuntime.Unregister(this.capabilityPersistenceWriter);
+      }
+
+      this.referenceTextPersistenceWriter?.DisablePublication();
+      this.actionItemTooltipPersistenceWriter?.DisablePublication();
+      this.dialoguePersistenceWriter?.DisablePublication();
+      this.uiSurfacePersistenceWriter?.DisablePublication();
+      this.gameWindowPersistenceWriter?.DisablePublication();
+      this.stringArrayDataPersistenceWriter?.DisablePublication();
+      if (this.translationFailurePersistenceWriter is not null)
+      {
+        TranslationFailurePersistenceRuntime.Unregister(this.translationFailurePersistenceWriter);
+      }
+
+      this.questPlatePersistenceWriter?.DisablePublication();
+      persistenceDrain = this.persistenceCoordinator?.DisposeAsync().AsTask();
+      LiveModelRefreshCoordinator.ResetForPluginShutdown();
+
+      if (this.frameworkSetupStarted)
+      {
+        await this.dispatchFramework(this.DisposeFrameworkResources, CancellationToken.None)
+            .ConfigureAwait(false);
+      }
+      else
+      {
+        this.DisposeTextures();
+        this.DisposePrefetchOwners();
+      }
+    }
+    finally
+    {
+      persistenceDrain ??= this.persistenceCoordinator?.DisposeAsync().AsTask() ?? Task.CompletedTask;
+      var translationDrain = this.queuedTranslationBroker?.DisposeAsync().AsTask() ?? Task.CompletedTask;
+      await Task.WhenAll(
+          persistenceDrain,
+          configurationDrain,
+          translationDrain,
+          retiredTranslationDrain,
+          this.gameWindowPreloadTask ?? Task.CompletedTask,
+          this.stringArrayDataPreloadTask ?? Task.CompletedTask,
+          this.uiSurfacePreloadTask ?? Task.CompletedTask,
+          this.translationFailurePreloadTask ?? Task.CompletedTask,
+          this.capabilityPreloadTask ?? Task.CompletedTask).ConfigureAwait(false);
     }
   }
 
@@ -733,15 +795,9 @@ public partial class Echoglossian : IAsyncDalamudPlugin
     // The framework may have stopped ticking during game shutdown.
     if (!FrameworkInterface.IsFrameworkUnloading)
     {
-      if (this.registeredAddonHandlers != null)
+      if (this.registeredAddonHandlers is not null)
       {
-        foreach (var (_, handler) in this.registeredAddonHandlers)
-        {
-          if (handler is IPluginUnloadAwareAddonHandler unloadAwareHandler)
-          {
-            unloadAwareHandler.OnPluginUnload();
-          }
-        }
+        RestoreMutatedAddonHandlers(this.registeredAddonHandlers);
       }
 
       this.ResetStructuredTooltipUiRuntime();
@@ -760,9 +816,7 @@ public partial class Echoglossian : IAsyncDalamudPlugin
     }
 
     this.ClearAcceptedQuestPrefetchState();
-    this.acceptedQuestPrefetchActionPump.Dispose();
-    this.acceptedQuestDialogueMetadataOperations.Dispose();
-    this.acceptedQuestDialogueMetadataGenerationCancellationSource.Dispose();
+    this.DisposePrefetchOwners();
     this.ClearTraitDetailPrefetchState();
     this.ClearReferenceTextPrefetchState();
     this.ClearNamePlatePrefetchState();
@@ -822,6 +876,14 @@ public partial class Echoglossian : IAsyncDalamudPlugin
     CommandManager.RemoveHandler(QuestProbeCommand);
     CommandManager.RemoveHandler(TooltipRegisterLoggingCommand);
 #endif
+  }
+
+  /// <summary>Disposes prefetch resources created before framework registration.</summary>
+  private void DisposePrefetchOwners()
+  {
+    this.acceptedQuestPrefetchActionPump.Dispose();
+    this.acceptedQuestDialogueMetadataOperations.Dispose();
+    this.acceptedQuestDialogueMetadataGenerationCancellationSource.Dispose();
   }
 
   /// <summary>Releases embedded textures acquired by a full or partial load.</summary>

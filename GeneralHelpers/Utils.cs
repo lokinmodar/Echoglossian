@@ -559,15 +559,17 @@ public partial class Echoglossian
   ///     Persists one immutable configuration snapshot on the coordinator's
   ///     worker thread.
   /// </summary>
+  /// <param name="configurationHost">The host that owns the snapshot's plugin lifetime.</param>
   /// <param name="snapshot">The immutable snapshot to persist.</param>
   /// <param name="cancellationToken">The cancellation token for the save.</param>
   /// <returns>A task that completes when persistence finishes.</returns>
-  private Task PersistPluginConfigurationSnapshotAsync(
+  private static Task PersistPluginConfigurationSnapshotAsync(
+      IDalamudPluginInterface configurationHost,
       Config snapshot,
       CancellationToken cancellationToken)
   {
     cancellationToken.ThrowIfCancellationRequested();
-    PluginInterface.SavePluginConfig(snapshot);
+    configurationHost.SavePluginConfig(snapshot);
     return Task.CompletedTask;
   }
 

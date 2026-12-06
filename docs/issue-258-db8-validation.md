@@ -16,6 +16,14 @@
   flush and active translation broker. The coordinator keeps its existing
   five-second drain window before requesting cancellation. Framework shutdown
   skips restoration of native nodes when the game is tearing down its UI.
+- Plugin unload closes both translation and persistence admission before
+  dispatching native restoration. The host wait is limited to six seconds,
+  including the five-second persistence drain window and a one-second grace
+  period. If cleanup is still pending, the retiring instance keeps the
+  process-wide lifetime gate until native cleanup, owned broker drains and
+  the final configuration save settle. A new load waits at this gate with
+  Dalamud's load cancellation token. This protects reloads across assembly
+  load contexts without discarding a final configuration write.
 - The DB editor uses the shared coordinator for detached page reads and
   committed edits and deletes. An edit only writes the scalar fields changed by
   the user. The editor presents terminal results on its owning UI thread.
@@ -37,13 +45,16 @@ visible in `docs/issue-258-sync-db-hotpath-inventory.md` for DB-9.
 ## Verification
 
 The Debug solution and all three test projects built with zero errors.
-The full runs passed 1,886 unit tests, 42 DalaMock tests and 145 Previewer
-tests. The EF model matches the last migration.
+The original DB-8 runs passed 1,886 unit tests, 42 DalaMock tests and 145
+Previewer tests. The shutdown follow-up passed 44 DalaMock tests, including
+the two new lifecycle regressions. The EF model matches the last migration.
 
 | Contract | Evidence |
 | --- | --- |
 | Hosted load initializes registrations and seeds the capability cache | `StartPluginAsync_marks_expected_startup_stages` and `StartPluginAsync_initializes_the_llm_capability_cache` |
 | Unload waits for persistence and settings | `DisposeAsync_AwaitsAcceptedWrite` and `DisposeAsync_FlushesLastConfigurationSnapshot` |
+| Both admissions close before an owned addon unload callback | `DisposeAsync_ClosesTranslationAndPersistenceBeforeAddonRestore` |
+| Host timeout leaves reload fenced while the final save is blocked | `DisposeAsync_DeadlineKeepsReloadExcludedUntilBlockedSettingsFlushCompletes` |
 | Editor reads detached pages and persists edits or deletes | `Hosted_DbEditor_ReadsAndWritesDetachedRows` and `DbEditorWindow_OpenAndSelectTable_UsesHostNotificationAdapter` |
 | Broker cancels outside the admission lock and joins its work | `DisposeAsync_RejectsAdmissionWhileCancellationCallbackIsRunning` and `Dispose_CancelsActiveAndQueuedTerminalSubscribers` |
 

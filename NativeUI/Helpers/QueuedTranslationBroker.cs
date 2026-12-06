@@ -914,6 +914,15 @@ public sealed class QueuedTranslationBroker : IDisposable, IAsyncDisposable
     /// <inheritdoc />
     public ValueTask DisposeAsync() => new(this.BeginShutdown());
 
+    /// <summary>Rejects new requests while leaving the worker available for ordered teardown.</summary>
+    internal void StopAccepting()
+    {
+        lock (this.lifecycleGate)
+        {
+            Volatile.Write(ref this.shutdownRequested, 1);
+        }
+    }
+
     /// <summary>Closes admission before cancelling the worker outside the lifecycle lock.</summary>
     /// <returns>The shared completion for cancellation and pump shutdown.</returns>
     private Task BeginShutdown()

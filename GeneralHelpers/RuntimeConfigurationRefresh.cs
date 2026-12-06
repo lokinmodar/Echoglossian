@@ -37,7 +37,8 @@ public partial class Echoglossian
   /// </summary>
   private void ApplyPendingRuntimeConfigurationChanges()
   {
-    if (!this.runtimeConfigurationReady || !this.runtimeConfigurationDirty)
+    if (!this.runtimeConfigurationReady || !this.runtimeConfigurationDirty ||
+        Volatile.Read(ref this.brokerShutdownStarted))
     {
       return;
     }
@@ -313,11 +314,25 @@ public partial class Echoglossian
   /// </summary>
   private void RebuildQueuedTranslationBroker()
   {
-    this.queuedTranslationBroker.Dispose();
-    this.queuedTranslationBroker = new QueuedTranslationBroker(
-        (TransEngines)this.configuration.ChosenTransEngine,
-        message => PluginRuntimeLog.Warning(message),
-        message => PluginRuntimeLog.Error(message));
+    lock (this.brokerLifecycleGate)
+    {
+      if (this.brokerShutdownStarted)
+      {
+        return;
+      }
+
+      var retired = this.queuedTranslationBroker;
+      retired.StopAccepting();
+      this.queuedTranslationBroker = new QueuedTranslationBroker(
+          (TransEngines)this.configuration.ChosenTransEngine,
+          message => PluginRuntimeLog.Warning(message),
+          message => PluginRuntimeLog.Error(message));
+      this.retiredBrokerDrains.RemoveAll(static drain => drain.IsCompleted);
+      // The broker reports its own cleanup failure. Track settlement so a
+      // concurrent unload cannot finish while this retired broker is active.
+      this.retiredBrokerDrains.Add(Task.Run(async () =>
+          await retired.DisposeAsync().AsTask().ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing)));
+    }
   }
 
   /// <summary>

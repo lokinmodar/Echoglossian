@@ -11,12 +11,17 @@ using Echoglossian.Persistence;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.Mock.Hosting;
+using Echoglossian.NativeUI.Handlers;
+using Echoglossian.NativeUI.Helpers;
 using Echoglossian.Translators.Capabilities;
 
 using DalaMock.Core.Plugin;
+using Dalamud.Game.Addon.Lifecycle;
+using Dalamud.Plugin.Services;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -405,6 +410,114 @@ public class PluginStartupSmokeTests
         await using var readContext = new EchoglossianDbContext(global::Echoglossian.Echoglossian.ConfigDirectory);
         (await readContext.Set<TalkMessage>().CountAsync(row => row.OriginalTalkMessage == "Pending unload"))
             .Should().Be(1);
+    }
+
+    /// <summary>Exercises admission from inside the owned addon's actual unload callback.</summary>
+    [Fact]
+    public async Task DisposeAsync_ClosesTranslationAndPersistenceBeforeAddonRestore()
+    {
+        using var started = await new TestBoot().StartPluginAsync();
+        var plugin = started.Plugin;
+        var type = typeof(global::Echoglossian.Echoglossian);
+        const BindingFlags InstanceField = BindingFlags.Instance | BindingFlags.NonPublic;
+        var broker = (QueuedTranslationBroker)type.GetField("queuedTranslationBroker", InstanceField)!
+            .GetValue(plugin)!;
+        var coordinator = (PersistenceCoordinator)type.GetField("persistenceCoordinator", InstanceField)!
+            .GetValue(plugin)!;
+        var handlers = (List<(string AddonName, IAddonTranslationHandler Handler)>)type
+            .GetField("registeredAddonHandlers", InstanceField)!.GetValue(plugin)!;
+        var admissions = new TaskCompletionSource<(QueuedTranslationAdmission, PersistenceAdmissionStatus)>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        handlers.Add(("ShutdownProbe", new UnloadProbe(() =>
+        {
+            var translation = broker.TryQueue(
+                "unload-probe", () => Task.FromResult("unexpected"), null, "probe", null);
+            var persistence = coordinator.TryScheduleRead(
+                new PersistenceWorkKey("shutdown", "unload-probe"),
+                PersistencePriority.Interactive,
+                static (_, _) => Task.FromResult("unexpected"),
+                null,
+                out _);
+            admissions.TrySetResult((translation, persistence));
+        })));
+
+        await plugin.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        var result = await admissions.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        result.Should().Be((QueuedTranslationAdmission.RejectedShutdown, PersistenceAdmissionStatus.RejectedShutdown));
+    }
+
+    /// <summary>Proves a stalled settings flush cannot block the host or overlap the next load.</summary>
+    [Fact]
+    public async Task DisposeAsync_DeadlineKeepsReloadExcludedUntilBlockedSettingsFlushCompletes()
+    {
+        using var started = await new TestBoot().StartPluginAsync();
+        var plugin = started.Plugin;
+        var field = typeof(global::Echoglossian.Echoglossian)
+            .GetField("configurationSaveCoordinator", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var original = (ConfigurationSaveCoordinator)field.GetValue(plugin)!;
+        await original.CompleteAsync();
+
+        var flushEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishFlush = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocked = new ConfigurationSaveCoordinator((_, _) =>
+        {
+            flushEntered.TrySetResult();
+            return finishFlush.Task;
+        });
+        field.SetValue(plugin, blocked);
+        blocked.QueueSave(new Config());
+
+        try
+        {
+            await flushEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await plugin.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(12));
+            plugin.StartupAudit.CaptureSnapshot().HasStage(PluginStartupStage.DisposeComplete).Should().BeFalse();
+
+            using var cancelLoad = new CancellationTokenSource();
+            var reload = PluginShutdownGate.EnterAsync(cancelLoad.Token);
+            try
+            {
+                reload.IsCompleted.Should().BeFalse();
+            }
+            finally
+            {
+                cancelLoad.Cancel();
+                try
+                {
+                    await reload;
+                    PluginShutdownGate.Exit();
+                }
+                catch (OperationCanceledException) when (cancelLoad.IsCancellationRequested)
+                {
+                    // A cancelled load never owns the lifetime.
+                }
+            }
+
+            reload.IsCanceled.Should().BeTrue();
+        }
+        finally
+        {
+            finishFlush.TrySetResult();
+            await plugin.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+            // The timed-out host task has returned already. Wait for the
+            // lifetime fence before disposing the mocked host or its files.
+            using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            await PluginShutdownGate.EnterAsync(guard.Token);
+            PluginShutdownGate.Exit();
+        }
+
+        plugin.StartupAudit.CaptureSnapshot().HasStage(PluginStartupStage.DisposeComplete).Should().BeTrue();
+    }
+
+    /// <summary>Invokes a test observation exactly when the plugin restores an owned addon.</summary>
+    /// <param name="onUnload">The unload observation.</param>
+    private sealed class UnloadProbe(Action onUnload) : IAddonTranslationHandler, IPluginUnloadAwareAddonHandler
+    {
+        /// <inheritdoc />
+        public Dictionary<AddonEvent, IAddonLifecycle.AddonEventDelegate> GetEventHandlers() => [];
+
+        /// <inheritdoc />
+        public void OnPluginUnload() => onUnload();
     }
 
     /// <summary>Verifies unloading flushes the last accepted settings snapshot to disk.</summary>
