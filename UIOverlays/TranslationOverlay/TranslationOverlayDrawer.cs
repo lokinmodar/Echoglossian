@@ -463,10 +463,10 @@ namespace Echoglossian
         return false;
       }
 
-      var addonPtr = GameGuiInterface.GetAddonByName(addonName, index);
-      if (addonPtr.Address != IntPtr.Zero)
+      var resolvedAddon = GameGuiInterface.GetAddonByName<AtkUnitBase>(addonName, index);
+      if (resolvedAddon != null)
       {
-        addon = (AtkUnitBase*)addonPtr.Address;
+        addon = resolvedAddon;
         resolvedIndex = index;
         return true;
       }
