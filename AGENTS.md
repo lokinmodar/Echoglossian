@@ -117,6 +117,13 @@ For release submissions that update `DalamudPluginsD17` manifests:
 
 ## UI Rules
 
+- Check the official Dalamud API and the version targeted by the project before
+  introducing native interop. Use `IGameGui.GetAddonByName<T>()` when the
+  consumer needs a typed addon pointer. Preserve addon name, index, readiness,
+  lifetime and thread checks at the use site.
+- Prefer `ImRaii` for supported ImGui scopes. Keep each scope as narrow as its
+  matching Begin/End or Push/Pop pair and check whether the scope opened where
+  the API requires it.
 - If a window should remain untouched in a given translation mode, keep it untouched.
 - Do not leave addon nodes in a mutated or partially restored state unless that is the explicit intent.
 - If visuals are wrong, first check whether code is restoring state that was never changed.
@@ -130,6 +137,11 @@ Be especially careful with dense or frequently repainted windows such as `Journa
 
 ## Data
 
+- Explain which threads share the protected state and what each new lock keeps
+  consistent. Keep database, network and blocking waits outside critical
+  sections reachable from Framework, addon or draw callbacks. Use measured
+  contention or a concrete ownership problem to justify changing an existing
+  lock.
 - Preserve current DB tables, save format, and lookup semantics unless an explicit migration is requested.
 - Use additive migrations for new data.
 - Keep DB as the source of truth.

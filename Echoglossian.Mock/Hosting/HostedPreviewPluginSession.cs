@@ -116,7 +116,7 @@ public sealed class HostedPreviewPluginSession : IAsyncDisposable, IDisposable
 
         if (!this.HasPluginStartedDispose())
         {
-            this.Plugin.Dispose();
+            this.Plugin.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }
 
@@ -134,7 +134,7 @@ public sealed class HostedPreviewPluginSession : IAsyncDisposable, IDisposable
 
         if (!this.HasPluginStartedDispose())
         {
-            this.Plugin.Dispose();
+            await this.Plugin.DisposeAsync();
         }
     }
 

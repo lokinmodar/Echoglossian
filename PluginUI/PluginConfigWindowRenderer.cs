@@ -45,45 +45,51 @@ public sealed class PluginConfigWindowRenderer
 
         this.DrawTranslationStatusHeader(context);
         ImGui.Spacing();
-        ImGui.BeginGroup();
-
-        if (ImGui.BeginTabBar(
-                "TabBar",
-                ImGuiTabBarFlags.NoCloseWithMiddleMouseButton))
+        using (ImRaii.Group())
         {
-            if (ImGui.BeginTabItem(Resources.ConfigTab7Name))
+            using var tabBar = ImRaii.TabBar(
+                "TabBar",
+                ImGuiTabBarFlags.NoCloseWithMiddleMouseButton);
+            if (tabBar)
             {
-                changed |= this.DrawTranslationSetupTab(context, languages);
-                ImGui.EndTabItem();
-            }
+                using (var tab = ImRaii.TabItem(Resources.ConfigTab7Name))
+                {
+                    if (tab)
+                    {
+                        changed |= this.DrawTranslationSetupTab(context, languages);
+                    }
+                }
 
-            if (ImGui.BeginTabItem(Resources.ConfigTab0Name))
-            {
-                changed |= OverlayTab.Draw(context.Configuration);
-                ImGui.EndTabItem();
-            }
+                using (var tab = ImRaii.TabItem(Resources.ConfigTab0Name))
+                {
+                    if (tab)
+                    {
+                        changed |= OverlayTab.Draw(context.Configuration);
+                    }
+                }
 
-            if (ImGui.BeginTabItem(Resources.ConfigTab8Name))
-            {
-                changed |= TroubleshootingTab.Draw(
-                    context.Configuration,
-                    context.RuntimeActionsAvailable);
-                ImGui.EndTabItem();
-            }
+                using (var tab = ImRaii.TabItem(Resources.ConfigTab8Name))
+                {
+                    if (tab)
+                    {
+                        changed |= TroubleshootingTab.Draw(
+                            context.Configuration,
+                            context.RuntimeActionsAvailable);
+                    }
+                }
 
-            if (ImGui.BeginTabItem(Resources.ConfigTabAbout))
-            {
-                changed |= AboutTab.Draw(
-                    context.Configuration,
-                    context.LogoTextureHandle,
-                    context.ImagesAvailable);
-                ImGui.EndTabItem();
+                using (var tab = ImRaii.TabItem(Resources.ConfigTabAbout))
+                {
+                    if (tab)
+                    {
+                        changed |= AboutTab.Draw(
+                            context.Configuration,
+                            context.LogoTextureHandle,
+                            context.ImagesAvailable);
+                    }
+                }
             }
-
-            ImGui.EndTabBar();
         }
-
-        ImGui.EndGroup();
 
         PluginConfigWindowFooter.DrawFooter(
             ref isOpen,

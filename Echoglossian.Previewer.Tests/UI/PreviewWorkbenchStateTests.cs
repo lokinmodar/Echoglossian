@@ -6,6 +6,7 @@
 using Echoglossian.DBManagerUI;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.Helpers;
+using Echoglossian.Persistence;
 using Echoglossian.Previewer.Scenarios;
 using Echoglossian.Previewer.UI;
 
@@ -316,7 +317,7 @@ public sealed class PreviewWorkbenchStateTests
     /// Ensures preview DB row loads can replace the live notification service.
     /// </summary>
     [Fact]
-    public void DbEditorWindow_OpenAndSelectTable_UsesHostNotificationAdapter()
+    public async Task DbEditorWindow_OpenAndSelectTable_UsesHostNotificationAdapter()
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
@@ -325,12 +326,16 @@ public sealed class PreviewWorkbenchStateTests
             .Options;
         using var dbContext = new EchoglossianDbContext(options);
         dbContext.Database.EnsureCreated();
+        await using var persistence = new PersistenceCoordinator(new PreviewPluginWindowHost.DatabaseFactory(options));
         var notificationCount = 0;
-        var window = new DbEditorWindow(
-            dbContext,
+        using var window = new DbEditorWindow(
+            dbContext.Model,
+            persistence,
             _ => notificationCount++);
 
         window.OpenAndSelectTable("TalkMessage");
+        await window.PendingPageLoad.WaitAsync(TimeSpan.FromSeconds(5));
+        await window.PresentCompletedOperationsAsync();
 
         Assert.Equal(1, notificationCount);
     }
@@ -339,7 +344,7 @@ public sealed class PreviewWorkbenchStateTests
     /// Ensures a DB window opened by another plugin window is copied back to workbench state.
     /// </summary>
     [Fact]
-    public void SynchronizeDbManagerState_AfterMetricsOpen_PreservesOpenRequest()
+    public async Task SynchronizeDbManagerState_AfterMetricsOpen_PreservesOpenRequest()
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
@@ -347,7 +352,8 @@ public sealed class PreviewWorkbenchStateTests
             .UseSqlite(connection)
             .Options;
         using var dbContext = new EchoglossianDbContext(options);
-        var window = new DbEditorWindow(dbContext, static _ => { })
+        await using var persistence = new PersistenceCoordinator(new PreviewPluginWindowHost.DatabaseFactory(options));
+        using var window = new DbEditorWindow(dbContext.Model, persistence, static _ => { })
         {
             IsOpen = true,
         };
@@ -537,16 +543,12 @@ public sealed class PreviewWorkbenchStateTests
     /// SQLite data-source value rather than being interpreted as connection options.
     /// </summary>
     [Fact]
-    public void CreatePreviewDbContext_SemicolonInPath_PreservesFullDataSource()
+    public void CreatePreviewDatabaseFactory_SemicolonInPath_PreservesFullDataSource()
     {
         const string databasePath = @"C:\preview;session\Echoglossian.db";
-        var createContext = typeof(Program).GetMethod(
-            "CreatePreviewDbContext",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-        Assert.NotNull(createContext);
-
-        using var context = Assert.IsType<EchoglossianDbContext>(
-            createContext.Invoke(null, [databasePath]));
+        var factory = Program.CreatePreviewDatabaseFactory(databasePath);
+        Assert.NotNull(factory);
+        using var context = factory.CreateDbContext();
         var builder = new SqliteConnectionStringBuilder(
             context.Database.GetDbConnection().ConnectionString);
 

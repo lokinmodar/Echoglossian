@@ -43,15 +43,15 @@ public sealed class TooltipTextCacheManagerTests
             "Clear",
             BindingFlags.Public | BindingFlags.Static));
         Assert.NotNull(cacheManagerType.GetMethod(
-            "Preload",
-            BindingFlags.Public | BindingFlags.Static));
+            "PreloadAsync",
+            BindingFlags.NonPublic | BindingFlags.Static));
     }
 
     /// <summary>
     ///     Ensures preload loads rows with translated payloads from SQLite.
     /// </summary>
     [Fact]
-    public void TooltipTextCacheManager_PreloadLoadsTranslatedTooltipRowsFromSqlite()
+    public async Task TooltipTextCacheManager_PreloadLoadsTranslatedTooltipRowsFromSqlite()
     {
         var configDir = CreateTempConfigDirectory();
 
@@ -78,7 +78,8 @@ public sealed class TooltipTextCacheManagerTests
             }
 
             TooltipTextCacheManager.Clear();
-            TooltipTextCacheManager.Preload(configDir);
+            await using var reader = new EchoglossianDbContext(configDir);
+            await TooltipTextCacheManager.PreloadAsync(reader, CancellationToken.None);
 
             var match = TooltipTextCacheManager.TryFindMatch(
                 "Tooltip",

@@ -559,15 +559,17 @@ public partial class Echoglossian
   ///     Persists one immutable configuration snapshot on the coordinator's
   ///     worker thread.
   /// </summary>
+  /// <param name="configurationHost">The host that owns the snapshot's plugin lifetime.</param>
   /// <param name="snapshot">The immutable snapshot to persist.</param>
   /// <param name="cancellationToken">The cancellation token for the save.</param>
   /// <returns>A task that completes when persistence finishes.</returns>
-  private Task PersistPluginConfigurationSnapshotAsync(
+  private static Task PersistPluginConfigurationSnapshotAsync(
+      IDalamudPluginInterface configurationHost,
       Config snapshot,
       CancellationToken cancellationToken)
   {
     cancellationToken.ThrowIfCancellationRequested();
-    PluginInterface.SavePluginConfig(snapshot);
+    configurationHost.SavePluginConfig(snapshot);
     return Task.CompletedTask;
   }
 
@@ -582,38 +584,6 @@ public partial class Echoglossian
         $"Failed to save plugin configuration: {exception}");
   }
 
-  /// <summary>
-  ///     Stops accepting new configuration saves and lets the final background
-  ///     flush continue during plugin teardown without blocking the UI thread.
-  /// </summary>
-  private void BeginConfigurationSaveShutdown()
-  {
-    if (this.configurationSaveShutdownTask != null)
-    {
-      return;
-    }
-
-    this.configurationSaveShutdownTask =
-        this.configurationSaveCoordinator.CompleteAsync();
-    _ = this.configurationSaveShutdownTask.ContinueWith(
-        static (task, state) =>
-        {
-          if (state is not Echoglossian instance ||
-              task.Exception is not { } aggregateException)
-          {
-            return;
-          }
-
-          foreach (var exception in aggregateException.Flatten().InnerExceptions)
-          {
-            instance.ObserveConfigurationSaveFailure(exception);
-          }
-        },
-        this,
-        CancellationToken.None,
-        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-        TaskScheduler.Default);
-  }
 
   /// <summary>
   ///     Rebuilds the shared translation service using the current config while

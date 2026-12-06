@@ -1202,13 +1202,7 @@ public unsafe partial class Echoglossian
 
         foreach (var addonName in addonNames)
         {
-            var addonPtr = GameGuiInterface.GetAddonByName(addonName, 1);
-            if (addonPtr.Address == IntPtr.Zero)
-            {
-                continue;
-            }
-
-            var resolvedAddon = (AtkUnitBase*)addonPtr.Address;
+            var resolvedAddon = GameGuiInterface.GetAddonByName<AtkUnitBase>(addonName, 1);
             if (!IsStructuredTooltipAddonReady(resolvedAddon))
             {
                 continue;

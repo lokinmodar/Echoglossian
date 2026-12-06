@@ -29,7 +29,7 @@ internal enum QueuedTranslationAdmission
 ///     requests through a single paced background pump so dense UI refreshes do
 ///     not spam the translator or create request bursts.
 /// </summary>
-public sealed class QueuedTranslationBroker : IDisposable
+public sealed class QueuedTranslationBroker : IDisposable, IAsyncDisposable
 {
     private sealed record QueuedTranslationRequest(
         string Key,
@@ -80,6 +80,8 @@ public sealed class QueuedTranslationBroker : IDisposable
     private readonly Action<string>? warningLog;
     private DateTime nextAvailableRequestUtc = DateTime.MinValue;
     private int pumpStarted;
+    private Task? pumpTask;
+    private Task? shutdownTask;
     private int shutdownRequested;
 
     /// <summary>
@@ -376,7 +378,7 @@ public sealed class QueuedTranslationBroker : IDisposable
             return;
         }
 
-        _ = Task.Run(this.ProcessQueueAsync);
+        this.pumpTask = Task.Run(this.ProcessQueueAsync);
     }
 
     /// <summary>
@@ -626,7 +628,7 @@ public sealed class QueuedTranslationBroker : IDisposable
     {
         lock (this.lifecycleGate)
         {
-            if (this.shutdownToken.IsCancellationRequested)
+            if (Volatile.Read(ref this.shutdownRequested) != 0)
             {
                 return false;
             }
@@ -906,17 +908,70 @@ public sealed class QueuedTranslationBroker : IDisposable
     /// </summary>
     public void Dispose()
     {
+        _ = this.BeginShutdown();
+    }
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync() => new(this.BeginShutdown());
+
+    /// <summary>Rejects new requests while leaving the worker available for ordered teardown.</summary>
+    internal void StopAccepting()
+    {
         lock (this.lifecycleGate)
         {
-            if (Interlocked.Exchange(ref this.shutdownRequested, 1) != 0)
+            Volatile.Write(ref this.shutdownRequested, 1);
+        }
+    }
+
+    /// <summary>Closes admission before cancelling the worker outside the lifecycle lock.</summary>
+    /// <returns>The shared completion for cancellation and pump shutdown.</returns>
+    private Task BeginShutdown()
+    {
+        TaskCompletionSource completion;
+        Task worker;
+        lock (this.lifecycleGate)
+        {
+            if (this.shutdownTask is not null)
             {
-                return;
+                return this.shutdownTask;
             }
 
-            this.shutdownTokenSource.Cancel();
-            this.pendingRequestsSignal.Release();
-            this.pendingRequestsSignal.Dispose();
-            this.shutdownTokenSource.Dispose();
+            Volatile.Write(ref this.shutdownRequested, 1);
+            worker = this.pumpTask ?? Task.CompletedTask;
+            completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            this.shutdownTask = completion.Task;
+        }
+
+        _ = this.CompleteShutdownAsync(worker, completion);
+        return completion.Task;
+    }
+
+    /// <summary>Retires broker resources only after cancellation callbacks and the worker finish.</summary>
+    /// <param name="worker">The last admitted pump task.</param>
+    /// <param name="completion">The completion shared by every caller.</param>
+    /// <returns>A task completed after reporting the shutdown outcome.</returns>
+    private async Task CompleteShutdownAsync(Task worker, TaskCompletionSource completion)
+    {
+        try
+        {
+            try
+            {
+                await Task.WhenAll(this.shutdownTokenSource.CancelAsync(), worker)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                this.pendingRequestsSignal.Dispose();
+                this.shutdownTokenSource.Dispose();
+            }
+
+            completion.TrySetResult();
+        }
+        catch (Exception exception)
+        {
+            completion.TrySetException(exception);
+            _ = completion.Task.Exception;
+            this.errorLog?.Invoke($"[QueuedTranslationBroker] Shutdown failed: {exception}");
         }
     }
 }

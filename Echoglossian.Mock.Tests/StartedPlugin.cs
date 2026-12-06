@@ -113,7 +113,7 @@ internal sealed class StartedPlugin : IDisposable
 
         if (!this.Plugin.StartupAudit.CaptureSnapshot().HasStage(PluginStartupStage.DisposeStarted))
         {
-            this.Plugin.Dispose();
+            this.Plugin.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }
 

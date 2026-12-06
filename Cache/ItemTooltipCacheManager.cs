@@ -19,16 +19,21 @@ public static class ItemTooltipCacheManager
     /// <summary>
     ///     Loads all canonical item-tooltip rows into memory.
     /// </summary>
-    /// <param name="configDir">The plugin configuration directory.</param>
-    public static void Preload(string configDir)
+    /// <param name="context">The startup-owned database context.</param>
+    /// <param name="cancellationToken">Cancels the startup read.</param>
+    /// <returns>A task completed after the cache snapshot has been published.</returns>
+    internal static async Task PreloadAsync(
+        EchoglossianDbContext context,
+        CancellationToken cancellationToken)
     {
         try
         {
-            using var context = new EchoglossianDbContext(configDir);
-            var allRows = context.ItemTooltip
+            var allRows = await context.ItemTooltip
                 .AsNoTracking()
                 .Where(row => row.ItemId > 0)
-                .ToList();
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
 
             Cache.Clear();
             foreach (var row in allRows)
@@ -42,7 +47,7 @@ public static class ItemTooltipCacheManager
                 rows.Add(row);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             PluginRuntimeLog.Error(
                 "ItemTooltipCacheManager",

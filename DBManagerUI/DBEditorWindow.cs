@@ -3,6 +3,8 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.Persistence;
+
 namespace Echoglossian.DBManagerUI
 {
   /// <summary>
@@ -10,7 +12,8 @@ namespace Echoglossian.DBManagerUI
   /// </summary>
   public class DbEditorWindow : IDisposable
   {
-    private readonly EchoglossianDbContext dbContext;
+    private readonly IModel model;
+    private readonly IPersistenceCoordinator persistence;
     private readonly Action<Notification> addNotification;
     private readonly DbMetadataCache metadata;
     private readonly DbSetAccessor setAccessor;
@@ -24,7 +27,10 @@ namespace Echoglossian.DBManagerUI
     private int pageSize = 20;
 
     private IList<object>? currentRows;
-    private List<string>? tableNames;
+    private readonly IReadOnlyList<string> tableNames;
+    private Task<PersistenceReadResult<List<object>>>? pendingPage;
+    private Task<PersistenceWriteResult>? pendingWrite;
+    private string? writeMessage;
 
     private readonly HashSet<int> selectedRowIndices = new();
 
@@ -38,29 +44,19 @@ namespace Echoglossian.DBManagerUI
     /// </summary>
     internal RectangleF? LastWindowBounds { get; private set; }
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="DbEditorWindow"/> class.
-    /// </summary>
-    /// <param name="dbContext">EF Core DbContext.</param>
-    public DbEditorWindow(EchoglossianDbContext dbContext)
-      : this(
-        dbContext,
-        static notification => NotificationManager.AddNotification(notification))
-    {
-    }
-
-    /// <summary>
-    /// Initializes a host-adapted instance of the <see cref="DbEditorWindow"/> class.
-    /// </summary>
-    /// <param name="dbContext">EF Core DbContext.</param>
-    /// <param name="addNotification">The host notification callback.</param>
+    /// <summary>Initializes a database editor over the shared persistence coordinator.</summary>
+    /// <param name="model">The initialized EF model.</param>
+    /// <param name="persistence">The host's persistence coordinator.</param>
+    /// <param name="addNotification">The optional host notification callback.</param>
     internal DbEditorWindow(
-      EchoglossianDbContext dbContext,
-      Action<Notification> addNotification)
+      IModel model,
+      IPersistenceCoordinator persistence,
+      Action<Notification>? addNotification = null)
     {
-      this.dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+      this.model = model ?? throw new ArgumentNullException(nameof(model));
+      this.persistence = persistence ?? throw new ArgumentNullException(nameof(persistence));
       this.addNotification = addNotification ??
-        throw new ArgumentNullException(nameof(addNotification));
+        (static notification => NotificationManager.AddNotification(notification));
       this.metadata = new DbMetadataCache();
       this.setAccessor = new DbSetAccessor();
       this.csvExporter = new CsvExporter();
@@ -99,15 +95,21 @@ namespace Echoglossian.DBManagerUI
         onSave: this.OnSaveEdit,
         onDelete: this.OnDeleteEdit);
 
-      this.InitializeTableNames();
+      this.tableNames = this.model.GetEntityTypes()
+        .Select(static type => type.ClrType.Name)
+        .OrderBy(static name => name)
+        .ToArray();
     }
 
     /// <summary>
-    /// Disposes the editor-owned database context.
+    /// Discards pending UI results when the editor closes permanently.
     /// </summary>
     public void Dispose()
     {
-      this.dbContext.Dispose();
+      this.pendingPage = null;
+      this.pendingWrite = null;
+      this.IsOpen = false;
+      this.editModal.Close();
     }
 
     /// <summary>
@@ -119,6 +121,8 @@ namespace Echoglossian.DBManagerUI
       {
         return;
       }
+
+      _ = this.PresentCompletedOperationsAsync();
 
       // Make first open fill the viewport work area (prevents wasted space).
       var vp = ImGui.GetMainViewport();
@@ -136,46 +140,43 @@ namespace Echoglossian.DBManagerUI
 
       ImGui.Columns(2);
 
-      // Sidebar list
-      ImGui.BeginChild("##DbTableList", new Vector2(240, -1), true);
-      if (this.tableNames is not null)
+      using (ImRaii.Disabled(this.pendingWrite is not null))
       {
-        foreach (var table in this.tableNames)
+        using (var sidebar = ImRaii.Child("##DbTableList", new Vector2(240, -1), true))
         {
-          if (ImGui.Selectable(table, this.selectedTable == table))
+          if (sidebar)
           {
-            if (this.selectedTable != table)
+            foreach (var table in this.tableNames)
             {
-              this.selectedTable = table;
-              this.page = 0;
-              this.LoadRows();
+              if (ImGui.Selectable(table, this.selectedTable == table) && this.selectedTable != table)
+              {
+                this.selectedTable = table;
+                this.page = 0;
+                this.LoadRows();
+              }
             }
+          }
+        }
+
+        ImGui.NextColumn();
+        using var content = ImRaii.Child("##DbTableContent", new Vector2(-1, -1), true);
+        if (content)
+        {
+          if (this.selectedTable == null)
+          {
+            ImGui.Text(Resources.SelectATableToViewItsRecords);
+          }
+          else
+          {
+            this.toolbar.Draw(title: $"{Resources.Table}: {this.selectedTable}", page: this.page, pageSize: this.pageSize);
+            ImGui.Separator();
+            this.tableView.Draw();
           }
         }
       }
 
-      ImGui.EndChild();
-      ImGui.NextColumn();
-
-      // Content
-      ImGui.BeginChild("##DbTableContent", new Vector2(-1, -1), true);
-      if (this.selectedTable == null)
-      {
-        ImGui.Text(Resources.SelectATableToViewItsRecords);
-      }
-      else
-      {
-        this.toolbar.Draw(title: $"{Resources.Table}: {this.selectedTable}", page: this.page, pageSize: this.pageSize);
-
-        ImGui.Separator();
-
-        this.tableView.Draw();
-      }
-
-      ImGui.EndChild();
       ImGui.Columns(1);
-
-      this.editModal.Draw();
+      this.editModal.Draw(this.pendingWrite is not null);
 
       this.CaptureWindowBounds();
       ImGui.End();
@@ -200,13 +201,7 @@ namespace Echoglossian.DBManagerUI
     public void OpenAndSelectTable(string tableName)
     {
       this.IsOpen = true;
-
-      if (this.tableNames == null)
-      {
-        this.InitializeTableNames();
-      }
-
-      if (this.tableNames == null)
+      if (this.pendingWrite is not null)
       {
         return;
       }
@@ -222,88 +217,94 @@ namespace Echoglossian.DBManagerUI
       this.LoadRows();
     }
 
-    /// <summary>
-    /// Initializes the entity (table) name list.
-    /// </summary>
-    private void InitializeTableNames()
-    {
-      try
-      {
-        this.tableNames = this.dbContext.Model.GetEntityTypes()
-          .Select(t => t.ClrType.Name)
-          .OrderBy(n => n)
-          .ToList();
-        PluginRuntimeLog.Debug($"[DbEditorWindow] Tables: {string.Join(", ", this.tableNames)}");
-      }
-      catch (Exception ex)
-      {
-        PluginRuntimeLog.Error($"[DbEditorWindow] Failed to get tables: {ex}");
-        this.tableNames = new List<string>();
-      }
-    }
+    /// <summary>Gets the completion for the most recently requested page.</summary>
+    internal Task PendingPageLoad => this.pendingPage ?? Task.CompletedTask;
 
-    /// <summary>
-    /// Loads current page rows and entity metadata.
-    /// </summary>
+    /// <summary>Gets the completion for the editor's pending transaction.</summary>
+    internal Task PendingWrite => this.pendingWrite ?? Task.CompletedTask;
+
+    /// <summary>Queues a detached page and clears the previous selection.</summary>
     private void LoadRows()
     {
       this.selectedRowIndices.Clear();
       this.metadata.Clear();
+      this.editModal.Close();
+      this.currentRows = null;
+      this.pendingPage = null;
 
-      if (this.selectedTable == null)
+      var entityType = this.model.GetEntityTypes()
+        .FirstOrDefault(type => type.ClrType.Name == this.selectedTable);
+      if (entityType is null)
       {
-        this.currentRows = null;
         return;
       }
 
-      try
+      this.metadata.Cache(entityType);
+      var rowType = entityType.ClrType;
+      var skip = this.page * this.pageSize;
+      var take = this.pageSize;
+      _ = this.persistence.TryScheduleRead(
+          CreateEditorKey("page"),
+          PersistencePriority.Interactive,
+          (context, token) => ((IQueryable)this.setAccessor.GetDbSet(context, rowType))
+            .Cast<object>()
+            .AsNoTracking()
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(token),
+          publish: null,
+          out this.pendingPage);
+    }
+
+    /// <summary>Presents terminal results only. Each task is already complete before it is awaited.</summary>
+    /// <returns>A task completed after the available UI results are presented.</returns>
+    internal async Task PresentCompletedOperationsAsync()
+    {
+      if (this.pendingWrite is { IsCompleted: true } write)
       {
-        var et = this.dbContext.Model.GetEntityTypes()
-          .FirstOrDefault(t => t.ClrType.Name == this.selectedTable);
-        if (et == null)
+        this.pendingWrite = null;
+        var result = await write.ConfigureAwait(false);
+        if (result.Status is PersistenceCompletionStatus.Succeeded or PersistenceCompletionStatus.Unchanged)
         {
-          PluginRuntimeLog.Error($"[DbEditorWindow] Entity type not found: {this.selectedTable}");
-          this.currentRows = null;
-          return;
-        }
-
-        this.metadata.Cache(et);
-
-        var set = this.setAccessor.GetDbSet(this.dbContext, et.ClrType);
-        var query = (set as IQueryable)!;
-
-        this.currentRows = query
-          .Cast<object>()
-          .Skip(this.page * this.pageSize)
-          .Take(this.pageSize)
-          .ToList();
-
-        if (this.currentRows.Count == 0)
-        {
-          PluginRuntimeLog.Debug($"[DbEditorWindow] No records found in {this.selectedTable}.");
-          this.addNotification(new Notification
-          {
-            Content = Resources.NoRecordsFoundInThisTable,
-            Title = Resources.Name,
-            Icon = NotificationUtilities.ToNotificationIcon(FontAwesomeIcon.Database),
-          });
+          this.ShowDatabaseNotification(this.writeMessage!);
+          this.LoadRows();
         }
         else
         {
-          PluginRuntimeLog.Debug($"[DbEditorWindow] Loaded {this.currentRows.Count} row(s) from {this.selectedTable} page {this.page} size {this.pageSize}");
-          this.addNotification(new Notification
-          {
-            Content = this.SafeFormat(Resources.LoadedNRecords, this.currentRows.Count),
-            Title = Resources.Name,
-            Icon = NotificationUtilities.ToNotificationIcon(FontAwesomeIcon.Database),
-          });
+          PluginRuntimeLog.Error($"[DbEditorWindow] Write failed ({result.Status}): {result.Error}");
+        }
+
+        this.writeMessage = null;
+      }
+
+      if (this.pendingPage is { IsCompleted: true } read)
+      {
+        this.pendingPage = null;
+        var result = await read.ConfigureAwait(false);
+        if (result.Status == PersistenceCompletionStatus.Succeeded && result.Value is { } rows)
+        {
+          this.currentRows = rows;
+          this.ShowDatabaseNotification(rows.Count == 0
+            ? Resources.NoRecordsFoundInThisTable
+            : this.SafeFormat(Resources.LoadedNRecords, rows.Count));
+        }
+        else
+        {
+          PluginRuntimeLog.Error($"[DbEditorWindow] Read failed ({result.Status}): {result.Error}");
         }
       }
-      catch (Exception ex)
+    }
+
+    /// <summary>Reports a completed database operation through the host.</summary>
+    /// <param name="message">The localized message.</param>
+    private void ShowDatabaseNotification(string message)
+    {
+      this.addNotification(new Notification
       {
-        PluginRuntimeLog.Error($"[DbEditorWindow] LoadRows failed: {ex}");
-        this.currentRows = null;
-      }
+        Content = message,
+        Title = Resources.Name,
+        Icon = NotificationUtilities.ToNotificationIcon(FontAwesomeIcon.Database),
+      });
     }
 
     /// <summary>
@@ -316,98 +317,107 @@ namespace Echoglossian.DBManagerUI
       this.editModal.Open(entity);
     }
 
-    /// <summary>
-    /// Save handler for the edit modal.
-    /// </summary>
-    /// <param name="updatedEntity">Entity with updated values already set by the modal.</param>
-    private void OnSaveEdit(object updatedEntity)
+    /// <summary>Queues updates to the scalar properties edited by the user.</summary>
+    /// <param name="entity">The detached row originally shown.</param>
+    /// <param name="changes">The captured scalar edits.</param>
+    internal void OnSaveEdit(object entity, IReadOnlyDictionary<string, object?> changes)
     {
-      try
-      {
-        this.dbContext.Update(updatedEntity);
-        this.dbContext.SaveChanges();
-        PluginRuntimeLog.Debug("[DbEditorWindow] Record saved.");
-        this.addNotification(new Notification
-        {
-          Content = Resources.RecordSaved,
-          Title = Resources.Name,
-          Icon = NotificationUtilities.ToNotificationIcon(FontAwesomeIcon.Database),
-        });
-        this.editModal.Close();
-        this.LoadRows();
-      }
-      catch (Exception ex)
-      {
-        PluginRuntimeLog.Error($"[DbEditorWindow] Save failed: {ex}");
-      }
+      var capturedChanges = changes.ToDictionary(StringComparer.Ordinal);
+      this.QueueWrite(entity.GetType(), [this.CaptureKey(entity)], capturedChanges, Resources.RecordSaved);
     }
 
-    /// <summary>
-    /// Delete handler for the edit modal.
-    /// </summary>
-    /// <param name="entity">Entity to delete.</param>
-    private void OnDeleteEdit(object entity)
+    /// <summary>Queues deletion of one row.</summary>
+    /// <param name="entity">The row selected in the edit modal.</param>
+    internal void OnDeleteEdit(object entity)
     {
-      try
-      {
-        this.dbContext.Remove(entity);
-        this.dbContext.SaveChanges();
-        PluginRuntimeLog.Debug("[DbEditorWindow] Record deleted.");
-        this.addNotification(new Notification
-        {
-          Content = Resources.RecordDeleted,
-          Title = Resources.Name,
-          Icon = NotificationUtilities.ToNotificationIcon(FontAwesomeIcon.Database),
-        });
-        this.editModal.Close();
-        this.LoadRows();
-      }
-      catch (Exception ex)
-      {
-        PluginRuntimeLog.Error($"[DbEditorWindow] Delete failed: {ex}");
-      }
+      this.QueueWrite(entity.GetType(), [this.CaptureKey(entity)], changes: null, Resources.RecordDeleted);
     }
 
-    /// <summary>
-    /// Deletes selected items in the current page.
-    /// </summary>
+    /// <summary>Queues deletion of all selected rows in one transaction.</summary>
     private void BatchDeleteSelected()
     {
-      if (this.currentRows == null || this.currentRows.Count == 0 || this.selectedRowIndices.Count == 0)
+      if (this.currentRows is not { Count: > 0 } rows)
       {
         return;
       }
 
-      try
+      var keys = this.selectedRowIndices
+        .Where(index => index >= 0 && index < rows.Count)
+        .Select(index => this.CaptureKey(rows[index]))
+        .ToArray();
+      if (keys.Length > 0)
       {
-        var toDelete = this.selectedRowIndices
-          .Where(i => i >= 0 && i < this.currentRows.Count)
-          .Select(i => this.currentRows[i])
-          .ToList();
-
-        if (toDelete.Count == 0)
-        {
-          return;
-        }
-
-        this.dbContext.RemoveRange(toDelete);
-        this.dbContext.SaveChanges();
-
-        PluginRuntimeLog.Debug($"[DbEditorWindow] Deleted {toDelete.Count} record(s).");
-        this.addNotification(new Notification
-        {
-          Content = this.SafeFormat(Resources.DeletedNRecords, toDelete.Count),
-          Title = Resources.Name,
-          Icon = NotificationUtilities.ToNotificationIcon(FontAwesomeIcon.Database),
-        });
-        this.selectedRowIndices.Clear();
-        this.LoadRows();
-      }
-      catch (Exception ex)
-      {
-        PluginRuntimeLog.Error($"[DbEditorWindow] Batch delete failed: {ex}");
+        this.QueueWrite(rows[0].GetType(), keys, changes: null, this.SafeFormat(Resources.DeletedNRecords, keys.Length));
       }
     }
+
+    /// <summary>Copies a key in EF model order so the writer owns no UI entity.</summary>
+    /// <param name="entity">The detached row.</param>
+    /// <returns>The captured primary-key values.</returns>
+    private object?[] CaptureKey(object entity)
+    {
+      var key = this.model.FindEntityType(entity.GetType())?.FindPrimaryKey()
+        ?? throw new InvalidOperationException("The selected record has no primary key.");
+      return key.Properties.Select(property => property.PropertyInfo!.GetValue(entity)).ToArray();
+    }
+
+    /// <summary>Applies edits or deletes by key in the shared writer's transaction.</summary>
+    /// <param name="rowType">The entity CLR type.</param>
+    /// <param name="keys">The detached primary keys.</param>
+    /// <param name="changes">Scalar updates, or null to delete the rows.</param>
+    /// <param name="message">The localized success message.</param>
+    private void QueueWrite(
+      Type rowType,
+      object?[][] keys,
+      IReadOnlyDictionary<string, object?>? changes,
+      string message)
+    {
+      if (this.pendingWrite is not null)
+      {
+        return;
+      }
+
+      var request = new PersistenceWriteRequest(
+          CreateEditorKey("write"),
+          PersistencePriority.Interactive,
+          async (context, token) =>
+          {
+            var changed = false;
+            foreach (var key in keys)
+            {
+              var row = await context.FindAsync(rowType, key, token).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("A selected record no longer exists.");
+              if (changes is null)
+              {
+                context.Remove(row);
+                changed = true;
+                continue;
+              }
+
+              var entry = context.Entry(row);
+              foreach (var (name, value) in changes)
+              {
+                var property = entry.Property(name);
+                if (!Equals(property.CurrentValue, value))
+                {
+                  property.CurrentValue = value;
+                  changed = true;
+                }
+              }
+            }
+
+            return new PersistenceWriteMutation(changed);
+          },
+          static () => { });
+      this.writeMessage = message;
+      _ = this.persistence.TryScheduleWrite(request, out this.pendingWrite);
+    }
+
+    /// <summary>Creates a key for one explicit request without joining an older page.</summary>
+    /// <param name="operation">The operation type.</param>
+    /// <returns>The editor request key.</returns>
+    private static PersistenceWorkKey CreateEditorKey(string operation) =>
+      new($"db-editor-{operation}", Guid.NewGuid().ToString("N"));
 
     /// <summary>
     /// Exports CSV (selected or page) to clipboard.

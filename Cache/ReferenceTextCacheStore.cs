@@ -45,19 +45,21 @@ public sealed class ReferenceTextCacheStore<TRow>
     /// <summary>
     ///     Loads all canonical reference-text rows into memory.
     /// </summary>
-    /// <param name="configDir">The plugin configuration directory.</param>
-    /// <param name="setSelector">Selects the matching DbSet.</param>
-    public void Preload(
-        string configDir,
-        Func<EchoglossianDbContext, DbSet<TRow>> setSelector)
+    /// <param name="context">The startup-owned database context.</param>
+    /// <param name="cancellationToken">Cancels the startup read.</param>
+    /// <returns>A task completed after the cache snapshot has been published.</returns>
+    internal async Task PreloadAsync(
+        EchoglossianDbContext context,
+        CancellationToken cancellationToken)
     {
         try
         {
-            using var context = new EchoglossianDbContext(configDir);
-            var allRows = setSelector(context)
+            var allRows = await context.Set<TRow>()
                 .AsNoTracking()
                 .Where(row => row.ReferenceId > 0)
-                .ToList();
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
 
             lock (this.cacheGate)
             {
@@ -79,7 +81,7 @@ public sealed class ReferenceTextCacheStore<TRow>
                 Interlocked.Increment(ref this.revision);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             PluginRuntimeLog.Error(
                 this.cacheName,

@@ -5,17 +5,23 @@
 
 using Echoglossian.PluginRuntime.Startup;
 using Echoglossian.Cache;
+using Echoglossian.DBManagerUI;
 using Echoglossian.DBHelpers;
 using Echoglossian.Persistence;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.Mock.Hosting;
+using Echoglossian.NativeUI.Handlers;
+using Echoglossian.NativeUI.Helpers;
 using Echoglossian.Translators.Capabilities;
 
 using DalaMock.Core.Plugin;
+using Dalamud.Game.Addon.Lifecycle;
+using Dalamud.Plugin.Services;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -27,7 +33,8 @@ using Xunit;
 namespace Echoglossian.Mock.Tests;
 
 /// <summary>
-/// Covers startup and shutdown registration/order milestones under DalaMock only; these assertions do not prove an awaited persistence drain, SQLite scheduling, or native runtime behavior.
+/// Covers hosted startup, registration, SQLite operations and shutdown. Native
+/// game UI behavior requires an in-game test.
 /// </summary>
 public class PluginStartupSmokeTests
 {
@@ -348,6 +355,232 @@ public class PluginStartupSmokeTests
         snapshot.HasStage(PluginStartupStage.FrameworkUpdateUnregistered).Should().BeTrue();
         snapshot.HasStage(PluginStartupStage.RuntimeServicesDisposed).Should().BeTrue();
         snapshot.HasStage(PluginStartupStage.DisposeComplete).Should().BeTrue();
+    }
+
+    /// <summary>Verifies unload remains pending until an accepted write has committed.</summary>
+    [Fact]
+    public async Task DisposeAsync_AwaitsAcceptedWrite()
+    {
+        using var started = await new TestBoot().StartPluginAsync();
+        var plugin = started.Plugin;
+        var coordinator = (PersistenceCoordinator)typeof(global::Echoglossian.Echoglossian)
+            .GetField("persistenceCoordinator", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(plugin)!;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = new PersistenceWriteRequest(
+            new PersistenceWorkKey("hosted-shutdown", "await-commit"),
+            PersistencePriority.Interactive,
+            async (context, token) =>
+            {
+                entered.TrySetResult();
+                await release.Task.WaitAsync(token);
+                context.Set<TalkMessage>().Add(new TalkMessage(
+                    null, "Pending unload", "en", null, null, null, null, null, null, null, null));
+                return PersistenceWriteMutation.ChangedResult;
+            },
+            static () => { });
+        coordinator.TryScheduleWrite(request, out var completion)
+            .Should().Be(PersistenceAdmissionStatus.Accepted);
+
+        Task? disposal = null;
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            disposal = plugin.DisposeAsync().AsTask();
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            while (!plugin.StartupAudit.CaptureSnapshot().HasStage(PluginStartupStage.PersistenceAdmissionsStopped))
+            {
+                await Task.Delay(10, deadline.Token);
+            }
+
+            disposal.IsCompleted.Should().BeFalse();
+            plugin.DisposeAsync().AsTask().Should().BeSameAs(disposal);
+        }
+        finally
+        {
+            release.TrySetResult();
+            if (disposal is not null)
+            {
+                await disposal.WaitAsync(TimeSpan.FromSeconds(8));
+            }
+        }
+
+        (await completion).Status.Should().Be(PersistenceCompletionStatus.Succeeded);
+        await using var readContext = new EchoglossianDbContext(global::Echoglossian.Echoglossian.ConfigDirectory);
+        (await readContext.Set<TalkMessage>().CountAsync(row => row.OriginalTalkMessage == "Pending unload"))
+            .Should().Be(1);
+    }
+
+    /// <summary>Exercises admission from inside the owned addon's actual unload callback.</summary>
+    [Fact]
+    public async Task DisposeAsync_ClosesTranslationAndPersistenceBeforeAddonRestore()
+    {
+        using var started = await new TestBoot().StartPluginAsync();
+        var plugin = started.Plugin;
+        var type = typeof(global::Echoglossian.Echoglossian);
+        const BindingFlags InstanceField = BindingFlags.Instance | BindingFlags.NonPublic;
+        var broker = (QueuedTranslationBroker)type.GetField("queuedTranslationBroker", InstanceField)!
+            .GetValue(plugin)!;
+        var coordinator = (PersistenceCoordinator)type.GetField("persistenceCoordinator", InstanceField)!
+            .GetValue(plugin)!;
+        var handlers = (List<(string AddonName, IAddonTranslationHandler Handler)>)type
+            .GetField("registeredAddonHandlers", InstanceField)!.GetValue(plugin)!;
+        var admissions = new TaskCompletionSource<(QueuedTranslationAdmission, PersistenceAdmissionStatus)>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        handlers.Add(("ShutdownProbe", new UnloadProbe(() =>
+        {
+            var translation = broker.TryQueue(
+                "unload-probe", () => Task.FromResult("unexpected"), null, "probe", null);
+            var persistence = coordinator.TryScheduleRead(
+                new PersistenceWorkKey("shutdown", "unload-probe"),
+                PersistencePriority.Interactive,
+                static (_, _) => Task.FromResult("unexpected"),
+                null,
+                out _);
+            admissions.TrySetResult((translation, persistence));
+        })));
+
+        await plugin.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        var result = await admissions.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        result.Should().Be((QueuedTranslationAdmission.RejectedShutdown, PersistenceAdmissionStatus.RejectedShutdown));
+    }
+
+    /// <summary>Proves a stalled settings flush cannot block the host or overlap the next load.</summary>
+    [Fact]
+    public async Task DisposeAsync_DeadlineKeepsReloadExcludedUntilBlockedSettingsFlushCompletes()
+    {
+        using var started = await new TestBoot().StartPluginAsync();
+        var plugin = started.Plugin;
+        var field = typeof(global::Echoglossian.Echoglossian)
+            .GetField("configurationSaveCoordinator", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var original = (ConfigurationSaveCoordinator)field.GetValue(plugin)!;
+        await original.CompleteAsync();
+
+        var flushEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishFlush = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocked = new ConfigurationSaveCoordinator((_, _) =>
+        {
+            flushEntered.TrySetResult();
+            return finishFlush.Task;
+        });
+        field.SetValue(plugin, blocked);
+        blocked.QueueSave(new Config());
+
+        try
+        {
+            await flushEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await plugin.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(12));
+            plugin.StartupAudit.CaptureSnapshot().HasStage(PluginStartupStage.DisposeComplete).Should().BeFalse();
+
+            using var cancelLoad = new CancellationTokenSource();
+            var reload = PluginShutdownGate.EnterAsync(cancelLoad.Token);
+            try
+            {
+                reload.IsCompleted.Should().BeFalse();
+            }
+            finally
+            {
+                cancelLoad.Cancel();
+                try
+                {
+                    await reload;
+                    PluginShutdownGate.Exit();
+                }
+                catch (OperationCanceledException) when (cancelLoad.IsCancellationRequested)
+                {
+                    // A cancelled load never owns the lifetime.
+                }
+            }
+
+            reload.IsCanceled.Should().BeTrue();
+        }
+        finally
+        {
+            finishFlush.TrySetResult();
+            await plugin.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+            // The timed-out host task has returned already. Wait for the
+            // lifetime fence before disposing the mocked host or its files.
+            using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            await PluginShutdownGate.EnterAsync(guard.Token);
+            PluginShutdownGate.Exit();
+        }
+
+        plugin.StartupAudit.CaptureSnapshot().HasStage(PluginStartupStage.DisposeComplete).Should().BeTrue();
+    }
+
+    /// <summary>Invokes a test observation exactly when the plugin restores an owned addon.</summary>
+    /// <param name="onUnload">The unload observation.</param>
+    private sealed class UnloadProbe(Action onUnload) : IAddonTranslationHandler, IPluginUnloadAwareAddonHandler
+    {
+        /// <inheritdoc />
+        public Dictionary<AddonEvent, IAddonLifecycle.AddonEventDelegate> GetEventHandlers() => [];
+
+        /// <inheritdoc />
+        public void OnPluginUnload() => onUnload();
+    }
+
+    /// <summary>Verifies unloading flushes the last accepted settings snapshot to disk.</summary>
+    [Fact]
+    public async Task DisposeAsync_FlushesLastConfigurationSnapshot()
+    {
+        using var started = await new TestBoot().StartPluginAsync();
+        var config = new Config { DefaultPluginCulture = "en" };
+        global::Echoglossian.Echoglossian.SaveConfig(config);
+        config.DefaultPluginCulture = "pt-BR";
+        global::Echoglossian.Echoglossian.SaveConfig(config);
+        await started.Plugin.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(8));
+
+        var configFile = global::Echoglossian.Echoglossian.PluginInterface.ConfigFile;
+        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(configFile.FullName));
+        json.RootElement.GetProperty(nameof(Config.DefaultPluginCulture)).GetString()
+            .Should().Be("pt-BR");
+    }
+
+    /// <summary>Exercises editor read, edit and delete requests on the production coordinator.</summary>
+    [Fact]
+    public async Task Hosted_DbEditor_ReadsAndWritesDetachedRows()
+    {
+        using var started = await new TestBoot().StartPluginAsync();
+        var coordinator = (PersistenceCoordinator)typeof(global::Echoglossian.Echoglossian)
+            .GetField("persistenceCoordinator", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(started.Plugin)!;
+        await using var context = new EchoglossianDbContext(global::Echoglossian.Echoglossian.ConfigDirectory);
+        var row = new TalkMessage(
+            null, "Original", "en", null, "Current sender", "Before", "pt-BR", 0, null, null, null);
+        context.Set<TalkMessage>().Add(row);
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var notifications = new System.Collections.Generic.List<string>();
+        using var editor = new DbEditorWindow(
+            context.Model,
+            coordinator,
+            notification => notifications.Add(notification.Content));
+        editor.OpenAndSelectTable(nameof(TalkMessage));
+        await editor.PendingPageLoad.WaitAsync(TimeSpan.FromSeconds(5));
+        await editor.PresentCompletedOperationsAsync();
+        notifications.Should().ContainSingle();
+
+        var changes = new System.Collections.Generic.Dictionary<string, object?>
+        {
+            [nameof(TalkMessage.TranslatedTalkMessage)] = "After",
+        };
+        editor.OnSaveEdit(row, changes);
+        changes[nameof(TalkMessage.TranslatedTalkMessage)] = "Uncaptured edit";
+        await editor.PendingWrite.WaitAsync(TimeSpan.FromSeconds(5));
+        await editor.PresentCompletedOperationsAsync();
+        var updated = await context.Set<TalkMessage>().AsNoTracking().SingleAsync(item => item.Id == row.Id);
+        updated.TranslatedTalkMessage.Should().Be("After");
+        updated.TranslatedSenderName.Should().Be("Current sender");
+        row.TranslatedTalkMessage.Should().Be("Before");
+
+        await editor.PendingPageLoad.WaitAsync(TimeSpan.FromSeconds(5));
+        await editor.PresentCompletedOperationsAsync();
+        editor.OnDeleteEdit(updated);
+        await editor.PendingWrite.WaitAsync(TimeSpan.FromSeconds(5));
+        await editor.PresentCompletedOperationsAsync();
+        (await context.Set<TalkMessage>().AnyAsync(item => item.Id == row.Id)).Should().BeFalse();
     }
 
     [Fact]
