@@ -162,6 +162,12 @@ flowchart TD
     D --> E[Normalized translated text]
 ```
 
+## Dialogue Glossary Settings
+
+The Translation Engines tab shows the dialogue glossary when the primary engine
+is an LLM or the dedicated dialogue LLM override is enabled. The glossary path
+and preferences stay saved when the section is hidden.
+
 ## Claude-Specific Notes
 
 Claude uses Anthropic's Messages API rather than OpenAI-compatible chat completions.

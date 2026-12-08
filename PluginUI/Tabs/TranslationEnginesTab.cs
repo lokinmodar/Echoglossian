@@ -134,9 +134,12 @@ public static class TranslationEnginesTab
             rebuildTranslationService,
             runtimeActionsAvailable);
 
-        ImGui.Separator();
-        ImGui.Spacing();
-        changed |= DrawDialogueGlossarySection(config, runtimeActionsAvailable);
+        if (LlmSurfaceGroupRoutingPolicy.IsLlmEngine(engine) || config.UseDialogueLlmOverride)
+        {
+            ImGui.Separator();
+            ImGui.Spacing();
+            changed |= DrawDialogueGlossarySection(config, runtimeActionsAvailable);
+        }
 
         return changed;
     }
