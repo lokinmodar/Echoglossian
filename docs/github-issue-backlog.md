@@ -14,12 +14,12 @@ release history belongs in [`CHANGELOG.md`](../CHANGELOG.md), not in this file.
 - Official submission: [`goatcorp/DalamudPluginsD17#9663`](https://github.com/goatcorp/DalamudPluginsD17/pull/9663)
 - D17 status: merged and live in the stable feed on 2026-12-08
 - D17 merge commit: `16e6737a1f16661210b26675bfeb1a88dda7090d`
-- Open issues at the current audit head: 24
-- Focused open issues besides the living tracker [#12](https://github.com/lokinmodar/Echoglossian/issues/12): 23
+- Open issues at the current audit head: 23
+- Focused open issues besides the living tracker [#12](https://github.com/lokinmodar/Echoglossian/issues/12): 22
 
 ## Current `v4-series` Delta
 
-- Audit head: `origin/v4-series` at `d19b2e02c2fe2c012cf5dc5a20669aa6b325663c`, the published product commit.
+- Audit head: `origin/v4-series` at `7d8e141c358fda6a23b66a9eaae9572cb50dade6`. The release baseline above identifies the published runtime commit.
 - This release completes DB-7 through DB-9 of [#258](https://github.com/lokinmodar/Echoglossian/issues/258), including async lifecycle and the CI guard against synchronous runtime database access. See the [DB-9 validation record](issue-258-db9-validation.md).
 - The published locale and Crowdin fixes close [#283](https://github.com/lokinmodar/Echoglossian/issues/283). The published sheet-backed map coverage and native refresh fixes close [#294](https://github.com/lokinmodar/Echoglossian/issues/294).
 - [#203](https://github.com/lokinmodar/Echoglossian/issues/203) is visible and open in GitHub's issue API. It is included in this snapshot.
@@ -61,6 +61,7 @@ most relevant resolved fronts to reference during follow-up triage.
 
 | Issue | Resolution |
 | --- | --- |
+| [#179 CharacterPanelRefined compatibility analysis](https://github.com/lokinmodar/Echoglossian/issues/179) | Closed as a duplicate. The crash reproduction and remaining compatibility investigation are tracked in [#173](https://github.com/lokinmodar/Echoglossian/issues/173). |
 | [#215 Dev-only ImGui preview host](https://github.com/lokinmodar/Echoglossian/issues/215) | Closed automatically by merged PR [#223](https://github.com/lokinmodar/Echoglossian/pull/223), which added the isolated standalone previewer, shared overlay rendering, font and RTL preview support, and screenshot export. Current `v4-series` later extended that closed front in PR [#227](https://github.com/lokinmodar/Echoglossian/pull/227) with unified ImGui previewer Phase 1 for the real Config, DB Manager, and Translator Metrics windows. |
 | [#181 Prevent TextNode Flags corruption while reading them](https://github.com/lokinmodar/Echoglossian/issues/181) | Closed on 2026-07-18 after the read-only flag corruption fix was accepted. Draft PR [#193](https://github.com/lokinmodar/Echoglossian/pull/193) remains open only as a separate follow-up for narrower native `JournalDetail` translated-text reflow work. |
 
@@ -77,8 +78,7 @@ most relevant resolved fronts to reference during follow-up triage.
 | Issue | Current reason |
 | --- | --- |
 | [#104 Unending Journey](https://github.com/lokinmodar/Echoglossian/issues/104) | Planned quest-surface coverage remains undelivered. |
-| [#171 DeepSeek, mission text, layout, and tracker progression](https://github.com/lokinmodar/Echoglossian/issues/171) | After the 2026-07-18 split, keep this mixed issue focused on the DeepSeek authentication/runtime side and any remaining mission-text symptom that still lacks its own isolated repro. |
-| [#172 Google layout and untranslated quest/FATE text](https://github.com/lokinmodar/Echoglossian/issues/172) | After the 2026-07-18 split, keep this mixed issue only for still-unsplit quest/FATE or selection-dialog repros. The tracker-progression and Journal/recommendation follow-up work moved out to focused issues. |
+| [#172 Google selection-dialog clipping and untranslated FATE text](https://github.com/lokinmodar/Echoglossian/issues/172) | Retest clipping and untranslated FATE text as separate reproductions. DeepSeek authentication and runtime failures are tracked in #171. |
 | [#237 Guildleves](https://github.com/lokinmodar/Echoglossian/issues/237) | Add translation coverage for the `GuildLeve` addon with current persistence, cache, and native/overlay/swap semantics. |
 | [#282 Dungeon duty objectives in `ToDoList` are not translated reliably](https://github.com/lokinmodar/Echoglossian/issues/282) | Isolate the duty-objective capture and runtime-identity gap without reopening the broader completed `ToDoList` front from #207. |
 
@@ -100,22 +100,22 @@ most relevant resolved fronts to reference during follow-up triage.
 
 | Issue | Current reason |
 | --- | --- |
-| [#148 Structured LLM input/output](https://github.com/lokinmodar/Echoglossian/issues/148) | The published release adds speaker metadata, deterministic glossary protection, and capability-aware structured requests, but the broader requested Auto/Structured/PlainText strategy, fallback, and optional session contract remains incomplete. |
-| [#176 Local LLM latency](https://github.com/lokinmodar/Echoglossian/issues/176) | The reported approximately one-second overhead still needs focused profiling and acceptance evidence. |
+| [#148 Structured LLM input/output](https://github.com/lokinmodar/Echoglossian/issues/148) | Track the structured request/response strategy, metadata, Auto/Structured/PlainText selection, fallback, and optional session contract. #311 and #312 reuse the shared glossary and have separate acceptance criteria. |
+| [#171 DeepSeek authentication and runtime failures](https://github.com/lokinmodar/Echoglossian/issues/171) | Retest DeepSeek with current logs. Related Google selection-dialog clipping is tracked in #172. |
+| [#176 Local LLM latency in LM Studio](https://github.com/lokinmodar/Echoglossian/issues/176) | Keep the LM Studio capture-to-display reproduction and compare stage timings with the latency investigation in #295. |
 | [#203 Echoglossian not translating](https://github.com/lokinmodar/Echoglossian/issues/203) | Retest each reported engine and surface on the current release with matching logs. The old report describes mixed provider behavior. |
-| [#209 Dialogue context controls](https://github.com/lokinmodar/Echoglossian/issues/209) | User-facing disable or limit controls for local LLM context are not implemented. |
+| [#209 Dialogue context controls](https://github.com/lokinmodar/Echoglossian/issues/209) | Provide a way to disable or limit local-LLM dialogue context. Related to the timing investigations in #176 and #295. |
 | [#212 DeepL `TooManyRequests`](https://github.com/lokinmodar/Echoglossian/issues/212) | The supplied log indicates provider rate limiting. Backoff, classification, and user-facing behavior need focused triage. |
 | [#293 Echoglossian, English-Spanish translation](https://github.com/lokinmodar/Echoglossian/issues/293) | Reproduce the reported Google native-only no-translation path with client language, target language, surface, and runtime log evidence. |
-| [#295 Increasing Ollama latency and stale `TextTalk` dialogue results](https://github.com/lokinmodar/Echoglossian/issues/295) | Profile growing local-provider latency and ensure stale dialogue completions cannot replace the current visible dialogue. |
-| [#311 Optional LLM review after machine translation](https://github.com/lokinmodar/Echoglossian/issues/311) | Add an opt-in glossary-aware LLM pass over a primary engine's draft. |
-| [#312 JSON glossary replacement for non-LLM engines](https://github.com/lokinmodar/Echoglossian/issues/312) | Apply configured glossary replacements locally to translated output from non-LLM engines. |
+| [#295 Ollama latency and stale `TextTalk` results](https://github.com/lokinmodar/Echoglossian/issues/295) | Coordinate capture, provider, and display timing with #176. Verify separately that a completed translation for an older dialogue cannot replace the visible dialogue. Context controls are tracked in #209. |
+| [#311 Optional LLM review after machine translation](https://github.com/lokinmodar/Echoglossian/issues/311) | Add an opt-in glossary-aware LLM pass over a primary engine's draft with its own fallback. See #148 for the shared glossary and #312 for local replacements. |
+| [#312 JSON glossary replacement for non-LLM engines](https://github.com/lokinmodar/Echoglossian/issues/312) | Apply deterministic local replacements using the shared glossary in #148. The optional LLM pass is tracked in #311. |
 
 ### Compatibility, Diagnostics, And UX Polish
 
 | Issue | Current reason |
 | --- | --- |
-| [#173 CharacterPanelRefined incompatibility](https://github.com/lokinmodar/Echoglossian/issues/173) | Originating user report remains unverified against the compatibility work requested by #179. |
-| [#179 CharacterPanelRefined analysis](https://github.com/lokinmodar/Echoglossian/issues/179) | Explicit compatibility engineering task remains incomplete. |
+| [#173 CharacterPanelRefined incompatibility](https://github.com/lokinmodar/Echoglossian/issues/173) | Reproduce the crash when opening the Character panel with Character translation and CharacterPanelRefined enabled. Includes the compatibility investigation from #179. |
 | [#192 Configuration screenshots](https://github.com/lokinmodar/Echoglossian/issues/192) | Documentation and UI enhancement has not been implemented. |
 | [#239 Generic batched translation fallback hardening](https://github.com/lokinmodar/Echoglossian/issues/239) | The published narrow fix rejects unchanged batch echoes, but structured transport, provider-echo classification, and negative-result cooldown remain open. |
 
@@ -127,18 +127,18 @@ most relevant resolved fronts to reference during follow-up triage.
 
 ## Complete Open-Issue Inventory
 
-This table is the countable audit of all 24 open issues at the snapshot date, including the living meta-tracker [#12](https://github.com/lokinmodar/Echoglossian/issues/12).
+This table is the countable audit of all 23 open issues at the snapshot date, including the living meta-tracker [#12](https://github.com/lokinmodar/Echoglossian/issues/12).
 
 | Problem type | Issues | Count |
 | --- | --- | ---: |
 | Meta tracking and living documentation | #12 | 1 |
-| Quest-family runtime and surfaces | #104, #171, #172, #237, #282 | 5 |
+| Quest-family runtime and surfaces | #104, #172, #237, #282 | 4 |
 | Reference-text and sheet coverage | #238 | 1 |
 | Overlay, native text, and presentation behavior | #167, #175, #286 | 3 |
-| Translation engines, prompts, and provider support | #148, #176, #203, #209, #212, #293, #295, #311, #312 | 9 |
-| Compatibility, diagnostics, and UX polish | #173, #179, #192, #239 | 4 |
+| Translation engines, prompts, and provider support | #148, #171, #176, #203, #209, #212, #293, #295, #311, #312 | 10 |
+| Compatibility, diagnostics, and UX polish | #173, #192, #239 | 3 |
 | Translation data, performance, scheduling, and persistence architecture | #290 | 1 |
-| **Total open at snapshot** |  | **24** |
+| **Total open at snapshot** |  | **23** |
 
 ## Next Actions
 
