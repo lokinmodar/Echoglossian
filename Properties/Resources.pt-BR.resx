@@ -619,6 +619,15 @@
   <data name="Temperature" xml:space="preserve">
     <value>Temperatura</value>
   </data>
+  <data name="TemperatureControlDefaultOnlyTooltip" xml:space="preserve">
+    <value>A temperatura não está disponível porque o modelo selecionado exige a configuração padrão do provedor.</value>
+  </data>
+  <data name="TemperatureControlUnknownTooltip" xml:space="preserve">
+    <value>O suporte à temperatura do modelo selecionado é desconhecido, portanto a configuração está desativada e será omitida das solicitações.</value>
+  </data>
+  <data name="TemperatureControlUnsupportedTooltip" xml:space="preserve">
+    <value>A temperatura não está disponível para o modelo selecionado.</value>
+  </data>
   <data name="NoSettingsForEngine" xml:space="preserve">
     <value>Não são necessárias configurações para este mecanismo</value>
   </data>
@@ -672,6 +681,18 @@
   </data>
   <data name="OtherUIElementsTabTitle" xml:space="preserve">
     <value>Outros elementos da interface do usuário</value>
+  </data>
+  <data name="MapsTabTitle" xml:space="preserve">
+    <value>Mapas</value>
+  </data>
+  <data name="MapSettingsDescription" xml:space="preserve">
+    <value>Janelas e mensagens relacionadas a mapas compartilham o mesmo catálogo MapText baseado nas sheets e o cache de traduções confirmadas.</value>
+  </data>
+  <data name="MapAreaAndMiniMapDescription" xml:space="preserve">
+    <value>Controla o mapa de área e o minimapa.</value>
+  </data>
+  <data name="AreaToastRequiresToastTranslation" xml:space="preserve">
+    <value>O texto de área também exige que a tradução geral de notificações esteja ativada.</value>
   </data>
   <data name="AreYouSureYouWantToResetAllSettingsToDefault" xml:space="preserve">
     <value>Tem certeza de que deseja redefinir todas as configurações para o padrão?</value>
