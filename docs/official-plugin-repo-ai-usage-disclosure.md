@@ -3,8 +3,8 @@
 This repo targets eventual submission and maintenance in the official Dalamud
 plugin ecosystem, so AI usage needs an explicit disclosure workflow.
 
-Reference policy:
-- https://github.com/goatcorp/governance/blob/main/ai-policy-official-repo.md
+Current policy:
+- https://dalamud.dev/plugin-publishing/ai-policy
 
 ## What This Policy Applies To
 
@@ -12,8 +12,9 @@ The Goatcorp policy applies to submissions for the official Dalamud plugin
 repository.
 
 The important repo-local implication is:
-- if a PR for official distribution involved AI beyond basic autocomplete or
-  inline suggestions, the PR description must disclose that level of AI use
+- if the plugin involved AI beyond basic autocomplete or inline suggestions,
+  record the level in `[plugin.ai_disclosure]` in the official manifest
+- the maintainer writes all AI disclosures and the official PR description
 - if AI-generated assets are included, they must also be disclosed
 
 ## Disclosure Levels
@@ -42,11 +43,8 @@ For this repo, the expected workflow is:
 
 For the official `DalamudPluginsD17` PR body, also follow
 `docs/discord-webhook-safe-pr-format.md` so any Discord webhook mirror keeps
-the disclosure readable. Prefer bold section labels, flat bullets, fenced
-`text` blocks, and raw URLs over GitHub-only constructs such as task lists,
-tables, masked links, HTML, or collapsible sections. Prefer generating that
-body with `.\scripts\new-d17-pr-body.ps1` so the final text stays inside the
-repo-approved subset.
+the disclosure readable. Use `.\scripts\new-d17-pr-body.ps1` to format the
+maintainer's text and add the source URLs.
 
 ## Avoid Overstating Autonomy
 

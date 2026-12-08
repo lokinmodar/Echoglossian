@@ -22,6 +22,14 @@ has merged.
   `upstream` pointing to `goatcorp/DalamudPluginsD17`.
 - The worktree is clean before switching branches or preparing manifests.
 
+## Candidate Testing and Authorization
+
+Build the candidate from the exact source commit and give it to the
+maintainer for in-game verification. Record the tested commit and confirmed
+result. Follow `AGENTS.md` and wait for an explicit request to release that
+revision before editing the version or changelog, creating the tag or GitHub
+release, or submitting to D17. Repeat the gate if the source changes materially.
+
 ## 1. Prepare The Integration Pull Request
 
 1. Update the version in `Echoglossian.csproj`. The release format is
@@ -84,24 +92,13 @@ In `C:\Dante\_dalamud\DalamudPluginsD17`:
 5. Verify that the release commit is reachable from the Echoglossian remote
    before committing the manifest.
 6. Commit and push the manifest change to `lokinmodar:main`.
-7. Open the official pull request from `lokinmodar:main` to
-   `goatcorp/DalamudPluginsD17:main`.
+7. Generate and review the entire official pull request body using the
+   [Discord webhook format](discord-webhook-safe-pr-format.md). Submit that
+   file verbatim when opening the PR from `lokinmodar:main` to
+   `goatcorp/DalamudPluginsD17:main`. Regenerate the file for later edits.
 
-The official pull request must include the disclosure defined in
-`docs/official-plugin-repo-ai-usage-disclosure.md` and must follow
-`docs/discord-webhook-safe-pr-format.md`. Runtime-generated text textures are
-not AI-generated repository assets.
-
-For the official D17 PR body:
-
-- use the repo-approved Discord-safe subset, not generic GitHub-only Markdown
-- prefer `.\scripts\new-d17-pr-body.ps1` to generate the body from structured
-  inputs instead of hand-writing Markdown
-- use bold section labels instead of Markdown heading syntax
-- use flat lists and fenced `text` blocks only when they add clarity
-- use full raw URLs for the Echoglossian PR, release tag, and issue links
-- do not use task lists, tables, HTML, `<details>`, masked links, or nested
-  formatting that depends on GitHub rendering
+Apply [the official AI disclosure guidance](official-plugin-repo-ai-usage-disclosure.md).
+Runtime-generated text textures are not AI-generated repository assets.
 
 When choosing the official disclosure level:
 
