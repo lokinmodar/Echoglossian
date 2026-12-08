@@ -49374,5 +49374,85 @@
             <param name="replacementText">The text to apply.</param>
             <returns>The mutation record for the new replacement.</returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.RunAxisFontProbeAsync">
+            <summary>
+            Runs the one-shot Axis probe between game updates and reports its outcome.
+            </summary>
+            <returns>A task that settles when the probe finishes.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ProbeAxisFont">
+            <summary>
+            Observes the live Axis face and exercises a scratch texture without publishing it to the renderer.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ProbeAxisTexture(System.Int32,System.Int32,System.Collections.Generic.IEnumerable{Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Glyph})">
+            <summary>
+            Uploads the rasterized masks to a disposable texture without handing ownership to the game.
+            </summary>
+            <param name="pageWidth">Width of the game font texture.</param>
+            <param name="pageHeight">Height of the game font texture.</param>
+            <param name="glyphs">Grayscale masks produced by DirectWrite.</param>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer">
+            <summary>
+            Prepares text glyphs from one private DirectWrite face for the Axis font probe.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Rasterize(System.String,System.Single,System.Collections.Generic.IEnumerable{System.Text.Rune})">
+            <summary>
+            Opens a local font and rasterizes each requested character at one pixel size.
+            </summary>
+            <param name="path">Path to the bundled font.</param>
+            <param name="pixelSize">Size in renderer pixels.</param>
+            <param name="characters">Distinct Unicode characters to rasterize.</param>
+            <returns>The measured advance and grayscale coverage of each requested character.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.RasterizeGlyph(TerraFX.Interop.DirectX.IDWriteFactory2*,TerraFX.Interop.DirectX.IDWriteFontFace*,System.UInt16,System.Single,System.UInt16)">
+            <summary>
+            Produces one tightly packed alpha mask at the glyph's native baseline.
+            </summary>
+            <param name="factory">DirectWrite factory.</param>
+            <param name="face">Source font face.</param>
+            <param name="glyphIndex">Source face glyph index.</param>
+            <param name="pixelSize">Size in renderer pixels.</param>
+            <param name="designUnitsPerEm">Metrics scale denominator.</param>
+            <returns>The glyph bounds, advance, and alpha mask.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Glyph">
+            <summary>Stores the mask and its position relative to the baseline.</summary>
+            <param name="Left">Left edge in pixels.</param>
+            <param name="Top">Top edge relative to the baseline.</param>
+            <param name="Width">Mask width in pixels.</param>
+            <param name="Height">Mask height in pixels.</param>
+            <param name="Advance">Horizontal advance in pixels.</param>
+            <param name="Alpha">Tightly packed grayscale coverage.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Glyph.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Single,System.Byte[])">
+            <summary>Stores the mask and its position relative to the baseline.</summary>
+            <param name="Left">Left edge in pixels.</param>
+            <param name="Top">Top edge relative to the baseline.</param>
+            <param name="Width">Mask width in pixels.</param>
+            <param name="Height">Mask height in pixels.</param>
+            <param name="Advance">Horizontal advance in pixels.</param>
+            <param name="Alpha">Tightly packed grayscale coverage.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Glyph.Left">
+            <summary>Left edge in pixels.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Glyph.Top">
+            <summary>Top edge relative to the baseline.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Glyph.Width">
+            <summary>Mask width in pixels.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Glyph.Height">
+            <summary>Mask height in pixels.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Glyph.Advance">
+            <summary>Horizontal advance in pixels.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Glyph.Alpha">
+            <summary>Tightly packed grayscale coverage.</summary>
+        </member>
     </members>
 </doc>

@@ -19,6 +19,12 @@ public partial class Echoglossian
   private void OnEgloAddonProbeCommand(string command, string args)
   {
     var trimmedArgs = args.Trim();
+    if (trimmedArgs.Equals("axis-font", StringComparison.OrdinalIgnoreCase))
+    {
+      _ = this.RunAxisFontProbeAsync();
+      return;
+    }
+
     if (trimmedArgs.Equals("stop", StringComparison.OrdinalIgnoreCase) ||
         trimmedArgs.Equals("cancel", StringComparison.OrdinalIgnoreCase))
     {

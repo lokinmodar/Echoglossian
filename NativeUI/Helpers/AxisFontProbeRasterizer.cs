@@ -1,0 +1,194 @@
+// <copyright file="AxisFontProbeRasterizer.cs" company="lokinmodar">
+// Copyright (c) lokinmodar. All rights reserved.
+// Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
+// </copyright>
+
+#if DEBUG
+using TerraFX.Interop.DirectX;
+using TerraFX.Interop.Windows;
+
+using static TerraFX.Interop.DirectX.DWRITE_FACTORY_TYPE;
+using static TerraFX.Interop.DirectX.DWRITE_FONT_SIMULATIONS;
+using static TerraFX.Interop.DirectX.DWRITE_GRID_FIT_MODE;
+using static TerraFX.Interop.DirectX.DWRITE_MEASURING_MODE;
+using static TerraFX.Interop.DirectX.DWRITE_RENDERING_MODE;
+using static TerraFX.Interop.DirectX.DWRITE_TEXT_ANTIALIAS_MODE;
+using static TerraFX.Interop.DirectX.DWRITE_TEXTURE_TYPE;
+
+namespace Echoglossian.NativeUI.Helpers;
+
+/// <summary>
+/// Prepares text glyphs from one private DirectWrite face for the Axis font probe.
+/// </summary>
+internal static unsafe class AxisFontProbeRasterizer
+{
+  /// <summary>
+  /// Opens a local font and rasterizes each requested character at one pixel size.
+  /// </summary>
+  /// <param name="path">Path to the bundled font.</param>
+  /// <param name="pixelSize">Size in renderer pixels.</param>
+  /// <param name="characters">Distinct Unicode characters to rasterize.</param>
+  /// <returns>The measured advance and grayscale coverage of each requested character.</returns>
+  internal static Dictionary<Rune, Glyph> Rasterize(
+      string path,
+      float pixelSize,
+      IEnumerable<Rune> characters)
+  {
+    IDWriteFactory2* factory = null;
+    IDWriteFontFile* file = null;
+    IDWriteFontFace* face = null;
+    try
+    {
+      var factoryId = IID.IID_IDWriteFactory2;
+      Marshal.ThrowExceptionForHR(DirectX.DWriteCreateFactory(
+          DWRITE_FACTORY_TYPE_ISOLATED,
+          &factoryId,
+          (IUnknown**)&factory));
+      fixed (char* filePath = path)
+      {
+        Marshal.ThrowExceptionForHR(factory->CreateFontFileReference(filePath, null, &file));
+      }
+
+      BOOL supported;
+      DWRITE_FONT_FILE_TYPE fileType;
+      DWRITE_FONT_FACE_TYPE faceType;
+      uint faceCount;
+      Marshal.ThrowExceptionForHR(file->Analyze(&supported, &fileType, &faceType, &faceCount));
+      if (supported.Value == 0 || faceCount != 1)
+      {
+        throw new InvalidDataException("The Axis probe requires a single DirectWrite face.");
+      }
+
+      Marshal.ThrowExceptionForHR(factory->CreateFontFace(
+          faceType,
+          1,
+          &file,
+          0,
+          DWRITE_FONT_SIMULATIONS_NONE,
+          &face));
+
+      DWRITE_FONT_METRICS metrics;
+      face->GetMetrics(&metrics);
+      var glyphs = new Dictionary<Rune, Glyph>();
+      foreach (var character in characters)
+      {
+        var codePoint = (uint)character.Value;
+        ushort glyphIndex;
+        Marshal.ThrowExceptionForHR(face->GetGlyphIndices(&codePoint, 1, &glyphIndex));
+        if (glyphIndex != 0)
+        {
+          glyphs.Add(character, RasterizeGlyph(
+              factory,
+              face,
+              glyphIndex,
+              pixelSize,
+              metrics.designUnitsPerEm));
+        }
+      }
+
+      return glyphs;
+    }
+    finally
+    {
+      if (face != null)
+      {
+        face->Release();
+      }
+
+      if (file != null)
+      {
+        file->Release();
+      }
+
+      if (factory != null)
+      {
+        factory->Release();
+      }
+    }
+  }
+
+  /// <summary>
+  /// Produces one tightly packed alpha mask at the glyph's native baseline.
+  /// </summary>
+  /// <param name="factory">DirectWrite factory.</param>
+  /// <param name="face">Source font face.</param>
+  /// <param name="glyphIndex">Source face glyph index.</param>
+  /// <param name="pixelSize">Size in renderer pixels.</param>
+  /// <param name="designUnitsPerEm">Metrics scale denominator.</param>
+  /// <returns>The glyph bounds, advance, and alpha mask.</returns>
+  private static Glyph RasterizeGlyph(
+      IDWriteFactory2* factory,
+      IDWriteFontFace* face,
+      ushort glyphIndex,
+      float pixelSize,
+      ushort designUnitsPerEm)
+  {
+    DWRITE_GLYPH_METRICS metrics;
+    Marshal.ThrowExceptionForHR(face->GetDesignGlyphMetrics(&glyphIndex, 1, &metrics, default));
+    var advance = metrics.advanceWidth * pixelSize / designUnitsPerEm;
+    var run = new DWRITE_GLYPH_RUN
+    {
+      fontFace = face,
+      fontEmSize = pixelSize,
+      glyphCount = 1,
+      glyphIndices = &glyphIndex,
+      glyphAdvances = &advance,
+    };
+
+    IDWriteGlyphRunAnalysis* analysis = null;
+    try
+    {
+      Marshal.ThrowExceptionForHR(factory->CreateGlyphRunAnalysis(
+          &run,
+          null,
+          DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
+          DWRITE_MEASURING_MODE_NATURAL,
+          DWRITE_GRID_FIT_MODE_DEFAULT,
+          DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+          0,
+          0,
+          &analysis));
+      RECT bounds;
+      Marshal.ThrowExceptionForHR(analysis->GetAlphaTextureBounds(DWRITE_TEXTURE_ALIASED_1x1, &bounds));
+      var width = bounds.right - bounds.left;
+      var height = bounds.bottom - bounds.top;
+      var alpha = new byte[checked(width * height)];
+      if (alpha.Length != 0)
+      {
+        fixed (byte* buffer = alpha)
+        {
+          Marshal.ThrowExceptionForHR(analysis->CreateAlphaTexture(
+              DWRITE_TEXTURE_ALIASED_1x1,
+              &bounds,
+              buffer,
+              (uint)alpha.Length));
+        }
+      }
+
+      return new Glyph(bounds.left, bounds.top, width, height, advance, alpha);
+    }
+    finally
+    {
+      if (analysis != null)
+      {
+        analysis->Release();
+      }
+    }
+  }
+
+  /// <summary>Stores the mask and its position relative to the baseline.</summary>
+  /// <param name="Left">Left edge in pixels.</param>
+  /// <param name="Top">Top edge relative to the baseline.</param>
+  /// <param name="Width">Mask width in pixels.</param>
+  /// <param name="Height">Mask height in pixels.</param>
+  /// <param name="Advance">Horizontal advance in pixels.</param>
+  /// <param name="Alpha">Tightly packed grayscale coverage.</param>
+  internal readonly record struct Glyph(
+      int Left,
+      int Top,
+      int Width,
+      int Height,
+      float Advance,
+      byte[] Alpha);
+}
+#endif

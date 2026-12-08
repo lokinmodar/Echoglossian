@@ -1,5 +1,21 @@
 # Issue 286 native LTR glyph fallback design
 
+## Axis replacement prototype
+
+The current prototype replaces all ordinary text in one native font family,
+starting with Axis and the bundled Noto Sans face for Polish, Turkish, and
+Vietnamese. The replacement must carry the original family's private-use and
+special glyphs. The fallback design below records the original investigation
+and the upstream binding baseline.
+
+Load the Debug build while logged in, open a Talk dialogue, and run
+`/egloaddonprobe axis-font`. Find the `AxisFontProbe` entries in
+`Echoglossian.log`. The probe reports the Talk body family, the selected Axis
+face and size, the native texture dimensions and slot count, and which composed
+sample characters are absent from Axis. It rasterizes the three samples in NFC
+and NFD with DirectWrite and uploads and releases a scratch kernel texture.
+Those measurements are inputs to the replacement and cache-restoration test.
+
 ## Status
 
 The official Dalamud and FFXIVClientStructs baseline now contains the native

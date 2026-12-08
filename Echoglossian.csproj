@@ -69,6 +69,9 @@
 
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <Reference Include="TerraFX.Interop.Windows" Private="false" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Remove="scripts\**" />
   </ItemGroup>
