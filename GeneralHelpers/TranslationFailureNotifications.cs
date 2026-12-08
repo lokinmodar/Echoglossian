@@ -81,10 +81,7 @@ public partial class Echoglossian
     var activeNotification = NotificationManager.AddNotification(notification);
     Action<Dalamud.Interface.ImGuiNotification.EventArgs.INotificationDrawArgs>?
         drawActions = null;
-    var openConfigurationLabel = Resources.ResourceManager.GetString(
-                                     nameof(Resources.OpenConfigurationButtonLabel),
-                                     this.cultureInfo) ??
-                                 Resources.OpenConfigurationButtonLabel;
+    var openConfigurationLabel = Resources.OpenConfigurationButtonLabel;
 
     drawActions = _ =>
     {

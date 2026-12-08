@@ -11,10 +11,12 @@ using Echoglossian.Persistence;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.Mock.Hosting;
+using Echoglossian.Properties;
 using Echoglossian.NativeUI.Handlers;
 using Echoglossian.NativeUI.Helpers;
 using Echoglossian.Translators.Capabilities;
 
+using DalaMock.Core.Mocks.DalamudServices;
 using DalaMock.Core.Plugin;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Plugin.Services;
@@ -22,6 +24,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -103,6 +106,44 @@ public class PluginStartupSmokeTests
     {
         typeof(StartedPlugin).GetProperty("PluginSavePath").Should().NotBeNull();
         typeof(StartedPlugin).GetProperty("ConfigPath").Should().NotBeNull();
+    }
+
+    /// <summary>Checks that the automatic culture is applied before command registration on a fresh install.</summary>
+    /// <param name="displayLanguage">The display language supplied to the startup host.</param>
+    /// <param name="title">The expected configuration window title.</param>
+    /// <param name="commandHelp">The expected help text stored by the command manager.</param>
+    [Theory]
+    [InlineData("pt-BR", "Configuração do Echoglossian", "Abre janela de configuração do Echoglossian")]
+    [InlineData("fr-FR", "Configuration échoglossienne", "Ouvre la fenêtre de configuration Echoglossian")]
+    [InlineData("pt-PT", "Configuração ecoglossiana", "Abre a janela de configuração do Echoglossian")]
+    [InlineData("ja-JP", "Echoglossian Configuration", "Opens Echoglossian config window")]
+    public async Task StartPluginAsync_LocalizesRegisteredCommandOnFreshInstall(
+        string displayLanguage, string title, string commandHelp)
+    {
+        var previousResourceCulture = Resources.Culture;
+        var previousThreadUiCulture = CultureInfo.CurrentUICulture;
+        var previousDefaultUiCulture = CultureInfo.DefaultThreadCurrentUICulture;
+
+        try
+        {
+            using var started = await new TestBoot(null, null, null, displayLanguage).StartPluginAsync();
+            var commandManager = Assert.IsType<MockCommandManager>(global::Echoglossian.Echoglossian.CommandManager);
+            Assert.Equal(commandHelp, commandManager.Commands["/eglo"].HelpMessage);
+            Assert.Equal(title, Resources.ConfigWindowTitle);
+            Assert.Equal("en", started.Plugin.LangToTranslateTo);
+            Assert.Same(previousThreadUiCulture, CultureInfo.CurrentUICulture);
+            Assert.Same(previousDefaultUiCulture, CultureInfo.DefaultThreadCurrentUICulture);
+
+            var configFile = global::Echoglossian.Echoglossian.PluginInterface.ConfigFile;
+            await started.Plugin.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(8));
+            using var config = JsonDocument.Parse(await File.ReadAllTextAsync(configFile.FullName));
+            Assert.Equal("auto", config.RootElement.GetProperty(nameof(Config.DefaultPluginCulture)).GetString());
+            Assert.Equal(new Config().Lang, config.RootElement.GetProperty(nameof(Config.Lang)).GetInt32());
+        }
+        finally
+        {
+            Resources.Culture = previousResourceCulture;
+        }
     }
 
     [Fact]
@@ -609,7 +650,7 @@ public class PluginStartupSmokeTests
         var stateRoot = new DirectoryInfo(Path.Combine(Path.GetTempPath(), "Echoglossian.Mock.Tests", Guid.NewGuid().ToString("N")));
         Func<Func<Task>, Task> startPluginFailure = _ => throw new InvalidOperationException("synthetic start failure");
 
-        var boot = CreateConfigurableTestBoot(
+        var boot = new TestBoot(
             () => stateRoot,
             startPluginFailure,
             static (_, _, _, _, _) => Task.CompletedTask);
@@ -628,7 +669,7 @@ public class PluginStartupSmokeTests
         Func<MockContainer, global::Echoglossian.Echoglossian, DirectoryInfo, DirectoryInfo, FileInfo, Task> postStartValidationFailure =
             static (_, _, _, _, _) => throw new InvalidOperationException("synthetic validation failure");
 
-        var boot = CreateConfigurableTestBoot(
+        var boot = new TestBoot(
             () => stateRoot,
             static startPlugin => startPlugin(),
             postStartValidationFailure);
@@ -638,40 +679,6 @@ public class PluginStartupSmokeTests
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("synthetic validation failure");
         Directory.Exists(stateRoot.FullName).Should().BeFalse();
-    }
-
-    /// <summary>
-    /// Creates a configurable <see cref="TestBoot"/> instance through its
-    /// non-public test seam constructor.
-    /// </summary>
-    /// <param name="stateRootFactory">Creates the isolated state root for the run under test.</param>
-    /// <param name="startPluginRunner">Runs or overrides the plugin-startup action.</param>
-    /// <param name="postStartValidation">Runs additional validation before the rail returns a started plugin.</param>
-    /// <returns>The configured <see cref="TestBoot"/> instance.</returns>
-    private static TestBoot CreateConfigurableTestBoot(
-        Func<DirectoryInfo> stateRootFactory,
-        Func<Func<Task>, Task> startPluginRunner,
-        Func<MockContainer, global::Echoglossian.Echoglossian, DirectoryInfo, DirectoryInfo, FileInfo, Task> postStartValidation)
-    {
-        var seamConstructor = typeof(TestBoot)
-            .GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
-            .SingleOrDefault(static constructor =>
-            {
-                var parameters = constructor.GetParameters();
-                return parameters.Length == 3
-                    && parameters[0].ParameterType == typeof(Func<DirectoryInfo>)
-                    && parameters[1].ParameterType == typeof(Func<Func<Task>, Task>)
-                    && parameters[2].ParameterType == typeof(Func<MockContainer, global::Echoglossian.Echoglossian, DirectoryInfo, DirectoryInfo, FileInfo, Task>);
-            });
-
-        seamConstructor.Should().NotBeNull("the startup cleanup path needs a deterministic test seam");
-
-        return (TestBoot)seamConstructor!.Invoke(
-            [
-                stateRootFactory,
-                startPluginRunner,
-                postStartValidation,
-            ]);
     }
 
     /// <summary>

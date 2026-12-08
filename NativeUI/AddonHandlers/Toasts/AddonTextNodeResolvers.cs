@@ -81,7 +81,7 @@ internal static unsafe class AddonTextNodeResolvers
   /// </summary>
   /// <param name="addon">The live "_MiniTalk" addon instance.</param>
   /// <returns>
-  ///     A list of readable, visible text-node addresses in tree order.
+  ///     A list of readable text-node addresses in tree order.
   /// </returns>
   public static List<nint> ResolveMiniTalkBubbleTextNodes(AtkUnitBase* addon)
   {
@@ -138,10 +138,11 @@ internal static unsafe class AddonTextNodeResolvers
   ///     addon tree.
   /// </summary>
   /// <param name="addon">The live addon instance.</param>
+  /// <param name="includeHidden">Whether to also visit hidden text nodes for restoration.</param>
   /// <returns>
   ///     A list of readable, visible text-node addresses in tree order.
   /// </returns>
-  public static List<nint> ResolveReadableTextNodes(AtkUnitBase* addon)
+  public static List<nint> ResolveReadableTextNodes(AtkUnitBase* addon, bool includeHidden = false)
   {
     var textNodes = new List<nint>();
     if (addon == null)
@@ -156,7 +157,8 @@ internal static unsafe class AddonTextNodeResolvers
         (int)addon->UldManager.NodeListCount,
         textNodes,
         seenTextNodes,
-        visitedNodes);
+        visitedNodes,
+        includeHidden);
     return textNodes;
   }
 
@@ -274,12 +276,14 @@ internal static unsafe class AddonTextNodeResolvers
   /// <param name="visitedNodes">
   ///     Receives every structural node address already traversed.
   /// </param>
+  /// <param name="includeHidden">Whether hidden text nodes are included.</param>
   private static void CollectReadableTextNodes(
       AtkResNode** nodeList,
       int nodeCount,
       List<nint> results,
       HashSet<nint> seenTextNodes,
-      HashSet<nint> visitedNodes)
+      HashSet<nint> visitedNodes,
+      bool includeHidden)
   {
     if (nodeList == null || nodeCount <= 0)
     {
@@ -292,7 +296,8 @@ internal static unsafe class AddonTextNodeResolvers
           nodeList[i],
           results,
           seenTextNodes,
-          visitedNodes);
+          visitedNodes,
+          includeHidden);
     }
   }
 
@@ -468,11 +473,13 @@ internal static unsafe class AddonTextNodeResolvers
   /// <param name="visitedNodes">
   ///     Receives every structural node address already traversed.
   /// </param>
+  /// <param name="includeHidden">Whether hidden text nodes are included.</param>
   private static void CollectReadableTextNodes(
       AtkResNode* node,
       List<nint> results,
       HashSet<nint> seenTextNodes,
-      HashSet<nint> visitedNodes)
+      HashSet<nint> visitedNodes,
+      bool includeHidden)
   {
     if (node == null ||
         !TryVisitNodeAddress(visitedNodes, (nint)node))
@@ -484,7 +491,7 @@ internal static unsafe class AddonTextNodeResolvers
     {
       var textNode = (AtkTextNode*)node;
       var textNodeAddress = (nint)textNode;
-      if (textNode->IsVisible() &&
+      if ((includeHidden || textNode->IsVisible()) &&
           HasReadableText(textNode) &&
           seenTextNodes.Add(textNodeAddress))
       {
@@ -502,7 +509,8 @@ internal static unsafe class AddonTextNodeResolvers
             (int)componentNode->Component->UldManager.NodeListCount,
             results,
             seenTextNodes,
-            visitedNodes);
+            visitedNodes,
+            includeHidden);
       }
     }
 
@@ -510,12 +518,14 @@ internal static unsafe class AddonTextNodeResolvers
         node->ChildNode,
         results,
         seenTextNodes,
-        visitedNodes);
+        visitedNodes,
+        includeHidden);
     CollectReadableTextNodes(
         node->NextSiblingNode,
         results,
         seenTextNodes,
-        visitedNodes);
+        visitedNodes,
+        includeHidden);
   }
 
   /// <summary>

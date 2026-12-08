@@ -88,6 +88,7 @@ public sealed class EchoglossianAsyncPluginAdapter : IAsyncDalamudPlugin
             HeadlessTextureProviderProxy.Create(
                 this.componentContext.Resolve<ITextureProvider>());
 
+        var systemUiLocale = this.componentContext.ResolveOptional<MockSystemUiLocale>();
         this.Plugin = new global::Echoglossian.Echoglossian(
             static (action, token) =>
             {
@@ -95,7 +96,8 @@ public sealed class EchoglossianAsyncPluginAdapter : IAsyncDalamudPlugin
                 token.ThrowIfCancellationRequested();
                 action();
                 return Task.CompletedTask;
-            });
+            },
+            systemUiLocale is null ? null : systemUiLocale.GetLocale);
         await this.Plugin.LoadAsync(cancellationToken).ConfigureAwait(false);
     }
 

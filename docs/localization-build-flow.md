@@ -1,191 +1,164 @@
-﻿# Localization Build Flow
+# Localization build and Crowdin workflow
 
-## Goal
+## Where changes belong
 
-Keep Echoglossian's localization build safe for:
+| Change | Where to make it |
+| --- | --- |
+| Add or edit English plugin UI text | `Properties/Resources.resx` on GitHub |
+| Translate a current key or fix an existing translation | Crowdin editor, followed by proofreading approval |
+| Publish approved translations to the plugin | Crowdin export and a reviewed PR to `v4-series` |
+| Recover an older translation | Find the exact text in Git, an XLF, or Crowdin history, then review it against the current source in Crowdin |
 
-- local `dotnet build`
-- Plogon / `DalamudPluginsD17`
-- environments without Visual Studio
+Crowdin stores translation variants and approvals. GitHub holds the English
+source and the approved snapshot shipped by the plugin. Approval takes effect
+in the next export. Players receive that snapshot once it is merged and a
+release is published. The files in `MultilingualResources/` are historical
+translation assets. The normal build uses the RESX files.
 
-For the incident that established these rules, see the
-[August 2026 localization post-mortem](localization-crowdin-runtime-postmortem-2026-08.md).
+## Routine synchronization
 
-## Source Of Truth
+1. Merge English wording changes to `v4-series`. Sync the GitHub source in
+   Crowdin. In the editor, check the key and full current English text before
+   approving any variant.
+2. Translate and approve in Crowdin. Keep composite-format parameters such as
+   `{0}` and `{1:0.0}` intact. If a key still needs proofreading, leave its
+   approval pending and let the plugin display the English resource.
+3. Export approved strings through the
+   [Crowdin GitHub integration](https://crowdin.com/project/echoglossian/integrations).
+   Review the generated PR against the current `v4-series`. A normal export
+   updates the locale-specific RESX files. Each file contains only its approved
+   translations, so counts differ by locale and can be small.
+4. Run `./scripts/test-resx-integrity.ps1` or check **Validate RESX integrity**
+   in the PR. The check catches unknown or neutral locales, missing locale
+   files, duplicate locale content, suspicious copies of English, bulk growth,
+   unknown keys, and broken composite formats. It allows placeholder
+   reordering and checks the indices, format specifiers, and repeated arguments.
+5. If the gate flags bulk growth, confirm the count of current, approved,
+   compatible strings for that locale in Crowdin. Review the new entries and
+   record the confirmed count in `scripts/resx-locales.json`. The gate allows
+   small changes above the last verified count (up to ten entries or ten
+   percent, whichever is larger). The count is a reviewed baseline for CI,
+   which runs without a Crowdin credential. It does not certify each approval.
+6. Merge after review and CI pass. Release separately under the
+   [repository release authorization rules](../AGENTS.md#release-authorization).
 
-- `Properties/Resources.resx` defines the strongly typed resource keys.
-- Crowdin is the source of truth for translated values after the one-time
-  repository import.
-- `Properties/Resources.*.resx` are Crowdin outputs that store only translated,
-  approved values used at runtime. They are intentionally partial; missing keys
-  fall back to `Resources.resx`.
-- `MultilingualResources/*.xlf` remain optional localization assets and are not
-  required for the plugin build to succeed.
+## Recover a translation that exists only in Git
 
-## Crowdin Safety Invariants
+1. Find the current English key in `Properties/Resources.resx` and the
+   translated text in the previous RESX, the relevant XLF, or Git history.
+   Compare the old source with the current wording and check the placeholders.
+2. Find the current key and target language in Crowdin. Look at **all**
+   translation variants first. If the exact translation is already there,
+   reuse it. If it is missing, add that one reviewed text as a variant.
+3. Approve the reviewed variant, then verify the value in an approved-only
+   export. Repeat this for each verified Git-only entry. Keep the historical
+   files and alternatives available for rollback or proofreading.
+4. If an approved text fails CI, correct and review the variant in Crowdin.
+   The plugin can use English for that key while a corrected variant is
+   pending. Re-export after approval.
 
-- Keep the export mapping at
-  `Properties/Resources.%locale%.resx`. `%locale%` is required to distinguish
-  locales such as `pt-BR` and `pt-PT`; do not replace it with a two-letter
-  language placeholder.
-- Keep `skipUntranslatedStrings`, `exportTranslatedOnly`, and
-  `exportApprovedOnly` enabled in the effective Crowdin project configuration.
-- **One-time translation import after the branch is connected** may be used to
-  bootstrap an integration from known-good repository translations.
-- Keep **Always import new translations from the repository** disabled after
-  bootstrap.
-- Do not use **Sync Translations to Crowdin** during routine synchronization.
-  Use normal source synchronization so generated Crowdin output cannot become
-  translation input in a feedback loop.
-- Recheck these settings after reconnecting the GitHub integration or changing
-  its branch configuration.
+For issue #283, the source matched all 565 text values in the Crowdin branch
+after decoding RESX entities. Seven pt-BR values already shipped in Git were
+added and approved individually in Crowdin (translation IDs 31043 through
+31055, odd numbers). Export 1 provided 2,010 valid translations across 12
+locales. The remaining approved Basque value for
+`CopiedNRecordsToClipboard` is missing its `{0}` argument and needs a corrected
+variant. Its existing text remains available in Crowdin and in the historical
+XLF. [Issue #283](https://github.com/lokinmodar/Echoglossian/issues/283)
 
-## Locale Naming Rules
+## Integration settings
 
-Localized runtime resources now use locale-specific file names instead of
-neutral culture names wherever the runtime needs a concrete locale.
+- Track the `v4-series` source branch using `crowdin.yml`. The only source
+  entry is `Properties/Resources.resx` and the path for translated outputs is
+  `Properties/Resources.%locale%.resx`. The `%locale%` expansion keeps
+  `pt-BR` and `pt-PT` distinct.
+- Enable **Skip untranslated strings** and **Export only approved translations**.
+  The project API exposes these as `skipUntranslatedStrings` /
+  `exportTranslatedOnly` and `exportApprovedOnly`.
+- In the integration settings, leave **Always import new translations from
+  the repository** off. Use **One-time translation import** only when
+  bootstrapping from a vetted snapshot. Routine source sync uploads the
+  English file. Routine translation sync exports approved values into GitHub.
+- The source file mapping excludes Crowdin target `en`. The English root
+  handles all English lookups and missing fields without an `en-US` satellite.
+  Excluding the file target preserves existing Crowdin project history.
+- [PR #253](https://github.com/lokinmodar/Echoglossian/pull/253) is an old
+  recovery snapshot. Use it as evidence when reviewing historical text.
+  After the repair merges and the Basque variant is fixed, verify the import
+  toggle, sync the current source branch, and generate a fresh Crowdin PR.
 
-Current rule set:
+## How the plugin selects the language
 
-- keep `Resources.resx` as the invariant/root resource file
-- use locale-specific runtime resource files such as:
-  - `Resources.pt-PT.resx`
-  - `Resources.pt-BR.resx`
-  - `Resources.de-DE.resx`
-- do not reintroduce neutral runtime resource files such as `Resources.pt.resx`
-  when the runtime expects one concrete locale
+The plugin reads the first preferred Windows display language at startup
+using [GetUserPreferredUILanguages](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getuserpreferreduilanguages).
+It tries the published locale first. Deliberate neutral aliases include
+`fr` to `fr-FR` and `pt` to `pt-PT`. An unsupported locale uses the
+English root. A supported locale can still fall back to English for an
+individual missing key. Restart the plugin after changing the Windows display
+language.
 
-Runtime culture normalization now treats:
+`DefaultPluginCulture` stores `auto` for automatic selection. The former
+default `en`, a missing value, and a blank value all become `auto`.
+Other explicit values remain overrides. Use `en-US` to explicitly request
+English in the JSON configuration. The plugin assigns only
+`Resources.Culture`. The FFXIV client language and translator target are
+independent.
 
-- `ca` as `ca-ES`
-- `nl` as `nl-NL`
-- `pt` as `pt-PT`
-- `pt-PT` as `pt-PT`
-- `pt-BR` as its own separate locale
+## Adding a locale
 
-`DefaultPluginCulture` is normalized on startup and when configuration is
-saved. The normalized `CultureInfo` must be assigned to `Resources.Culture`
-before the first plugin UI or notification lookup; relying on Dalamud's thread
-UI culture can silently select the English root resource.
-
-When a target locale is added or renamed, update its normalization mapping and
-add a test that loads one translated key from the exact resource set without
-parent fallback.
-
-## Build-Safe Rule
-
-The plugin build must not depend on the Visual Studio installation of the
-Multilingual App Toolkit (MAT).
-
-`DalamudPluginsD17` builds plugins through Plogon inside a Linux Docker
-container that runs `dotnet build`. That environment does not provide Visual
-Studio MAT targets.
-
-Because of that:
-
-- `Resources.Designer.cs` is generated by MSBuild's built-in
-  `GenerateResource` task during the build.
-- Visual Studio MAT targets are opt-in only.
-- A normal plugin build works even when MAT is completely unavailable.
-
-## Optional MAT Usage
-
-If a developer wants to use the Visual Studio MAT integration locally, they can
-enable it explicitly:
-
-```powershell
-dotnet build Echoglossian.slnx -p:EnableVisualStudioMatTargets=true
-```
-
-This is only intended for local workflows where MAT is installed. It must not
-be required by CI or by `DalamudPluginsD17`.
-
-## Practical Workflow
-
-Before a localization documentation update, validate the translation-surface
-catalog without writing generated files:
-
-```powershell
-.\scripts\update-translation-surface-docs.ps1 -ValidateOnly
-```
-
-Refresh the generated support matrices and the runtime map at
-`docs/translation-surface-runtime-map.md` with:
+Update `PluginCultureLocaleHelper`, `scripts/resx-locales.json`, and the
+docs-site locale map when adding or renaming a published locale. Add a test
+that reads a translated key directly from the new satellite.
 
 ```powershell
-.\scripts\update-translation-surface-docs.ps1
+node ./Echoglossian.Docs/scripts/check-locales.mjs
 ```
 
-1. Add or update English keys in `Properties/Resources.resx` only.
-2. Synchronize the source file to Crowdin. Let translators update localized
-   values there, then export approved translations to the generated branch.
-3. Review the generated PR and reject it if:
+If you also edit the translation-surface catalog, validate it with
+`./scripts/update-translation-surface-docs.ps1 -ValidateOnly`. Run the same
+script without the switch to regenerate its support matrices and the
+[translation-surface runtime map](translation-surface-runtime-map.md).
 
-   - a localized file becomes a near-complete copy of the English source
-   - localized values become source-equivalent in bulk
-   - multiple locale files become identical
-   - an unexpected locale or two-letter resource filename appears
-   - approved phrase counts or localized entry counts regress unexpectedly
-   - a supposed recovery contains only formatting changes
-4. Spot-check an established translation for every changed locale and confirm
-   that `Resources.resx` was not changed by the translation export.
-5. If you add or rename a runtime locale, also update the docs-site locale map
-   and validate it:
+## Build verification
 
-```powershell
-node .\Echoglossian.Docs\scripts\check-locales.mjs
-```
-
-6. Build and run the main tests:
+The .NET SDK generates the resource accessor and builds the satellite
+assemblies. Visual Studio Multilingual App Toolkit (MAT) is optional.
+To enable the existing Visual Studio integration locally, use
+`-p:EnableVisualStudioMatTargets=true`.
 
 ```powershell
 dotnet build Echoglossian.slnx -c Debug --no-restore
-dotnet test Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build
+dotnet test Echoglossian.Tests/Echoglossian.Tests.csproj -c Debug --no-build
+dotnet build Echoglossian.Mock.Tests/Echoglossian.Mock.Tests.csproj -c Debug --no-restore
+dotnet test Echoglossian.Mock.Tests/Echoglossian.Mock.Tests.csproj -c Debug --no-build -p:VSTestMaxCpuCount=1
+./scripts/test-plogon-like-build.ps1
 ```
 
-7. Run the Plogon-like verification and confirm that every expected locale has
-   a matching `<locale>/Echoglossian.resources.dll` satellite assembly.
-8. Verify one known translated lookup and one missing-key English fallback. If
-   runtime culture behavior changed, also verify one user-visible label or
-   notification in-game.
-9. Commit the updated `.resx` files and the generated
-   `Properties/Resources.Designer.cs`.
+The Plogon-like script defaults to the .NET 10 Docker image and uses
+`DalamudLibPath` and `IsPlogonBuild=True`. When the Docker daemon is
+unavailable, run it with `-UseLocalBuild` and check that the output
+contains `<locale>/Echoglossian.resources.dll` for every locale in
+`scripts/resx-locales.json`. Keep the generated
+`Properties/Resources.Designer.cs` in sync when changing the English
+resource keys.
 
-## Local Plogon-Like Verification
+## In-game verification for issue #283
 
-The closest local verification path is:
+Use a test plugin configuration and restart Windows or sign out and back in
+if Windows asks after changing its display language. Start FFXIV and load
+the tested Echoglossian build. Keep the translator target and the FFXIV
+client language fixed while testing these Windows locales.
 
-```powershell
-.\scripts\test-plogon-like-build.ps1
-```
+| Windows display language | Expected `/eglo` configuration title |
+| --- | --- |
+| `pt-BR` | Configuração do Echoglossian |
+| `pt-PT` | Configuração ecoglossiana |
+| `fr-FR` | Configuration échoglossienne |
+| `ja-JP` | Echoglossian Configuration |
 
-That script mirrors the important parts of the official Dalamud pipeline:
-
-- uses the same style of `dotnet build`
-- sets `-p:DalamudLibPath=...`
-- sets `-p:IsPlogonBuild=True`
-- uses the .NET SDK container image `mcr.microsoft.com/dotnet/sdk:10.0.101`
-
-By default it expects:
-
-- Docker installed and available on `PATH`
-- Dalamud assemblies at
-  `C:\Users\lokin\AppData\Roaming\XIVLauncher\addon\Hooks\dev`
-
-If Docker is temporarily unavailable, the script also supports a fallback:
-
-```powershell
-.\scripts\test-plogon-like-build.ps1 -UseLocalBuild
-```
-
-This fallback is less faithful than the containerized path, but still uses the
-same critical MSBuild properties and is useful for quick validation.
-
-## Why This Flow Exists
-
-- It keeps the plugin compatible with the official Dalamud plugin build
-  pipeline.
-- It avoids hidden Visual Studio-only build dependencies.
-- It keeps locale naming consistent between plugin resources and the docs-site
-  locale registry.
-- It preserves the normal `Resources.SomeString` usage pattern in the codebase.
+For each locale, open `/eglo` and check the title and command help. Trigger
+a plugin-owned notification and check its labels against the same locale.
+In a Debug build, `/egloquestprobe` help exercises English fallback for a
+key absent from those satellites. Repeat one supported case with an old
+`"DefaultPluginCulture": "en"` config, then test an explicit `"en-US"`
+override. Confirm that the configured translation target stays fixed.

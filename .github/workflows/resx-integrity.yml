@@ -1,0 +1,26 @@
+name: Validate RESX integrity
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resx-integrity:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Verify Crowdin export leaves the English source intact
+        if: startsWith(github.head_ref, 'l10n_')
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: pwsh
+        run: git diff --exit-code $env:BASE_SHA -- Properties/Resources.resx
+      - name: Validate source and localized RESX files
+        shell: pwsh
+        run: ./scripts/test-resx-integrity.ps1

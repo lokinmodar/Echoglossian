@@ -4,73 +4,128 @@
 // </copyright>
 
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 using global::Echoglossian.Properties;
 
 namespace Echoglossian;
 
-/// <summary>
-///     Normalizes persisted plugin resource culture names to the locale-
-///     specific resource files used by the plugin UI.
-/// </summary>
-internal static class PluginCultureLocaleHelper
+/// <summary>Resolves and applies the display language for plugin-owned resources.</summary>
+internal static partial class PluginCultureLocaleHelper
 {
-  private static readonly IReadOnlyDictionary<string, string> CanonicalCultureNames =
+  /// <summary>Persisted value that follows the Windows display language.</summary>
+  internal const string Automatic = "auto";
+
+  private static readonly HashSet<string> SupportedLocales =
+      new(StringComparer.OrdinalIgnoreCase)
+      {
+        "ca-ES", "da-DK", "de-DE", "el-GR", "es-ES", "eu-ES",
+        "fr-FR", "it-IT", "nl-NL", "pt-BR", "pt-PT", "ru-RU",
+      };
+
+  private static readonly IReadOnlyDictionary<string, string> LocaleAliases =
       new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
       {
         ["ca"] = "ca-ES",
-        ["ca-ES"] = "ca-ES",
         ["da"] = "da-DK",
-        ["da-DK"] = "da-DK",
         ["de"] = "de-DE",
-        ["de-DE"] = "de-DE",
         ["el"] = "el-GR",
-        ["el-GR"] = "el-GR",
         ["es"] = "es-ES",
-        ["es-ES"] = "es-ES",
         ["eu"] = "eu-ES",
-        ["eu-ES"] = "eu-ES",
         ["fr"] = "fr-FR",
-        ["fr-FR"] = "fr-FR",
         ["it"] = "it-IT",
-        ["it-IT"] = "it-IT",
         ["nl"] = "nl-NL",
-        ["nl-NL"] = "nl-NL",
         ["pt"] = "pt-PT",
-        ["pt-PT"] = "pt-PT",
-        ["pt-BR"] = "pt-BR",
         ["ru"] = "ru-RU",
-        ["ru-RU"] = "ru-RU",
       };
 
-  /// <summary>
-  ///     Normalizes and applies the persisted plugin culture to the strongly
-  ///     typed resource accessor used throughout the plugin UI.
-  /// </summary>
-  /// <param name="cultureName">The persisted culture name.</param>
-  /// <returns>The normalized culture applied to plugin resources.</returns>
-  internal static CultureInfo ApplyPersistedCultureName(string? cultureName)
+  /// <summary>Applies the effective display language to plugin resources.</summary>
+  /// <param name="persistedCultureName">The normalized configuration value.</param>
+  /// <param name="getSystemUiLocale">Reads the display language in automatic mode.</param>
+  internal static void ApplyCulture(string persistedCultureName, Func<string?> getSystemUiLocale)
   {
-    var cultureInfo = new CultureInfo(NormalizePersistedCultureName(cultureName));
-    Resources.Culture = cultureInfo;
-    return cultureInfo;
+    var locale = persistedCultureName == Automatic ? getSystemUiLocale() : persistedCultureName;
+    Resources.Culture = ResolveCulture(locale);
   }
 
-  /// <summary>
-  ///     Promotes legacy neutral culture codes to the canonical locale-
-  ///     specific culture names used by localized plugin resources.
-  /// </summary>
-  /// <param name="cultureName">The persisted culture name.</param>
-  /// <returns>The canonical culture name to use for plugin resources.</returns>
-  internal static string NormalizePersistedCultureName(string? cultureName)
+  /// <summary>Resolves a supported locale, a deliberate alias, or the English root.</summary>
+  /// <param name="locale">A Windows display language or explicit override.</param>
+  /// <returns>The resource culture with invariant culture selecting the English root.</returns>
+  internal static CultureInfo ResolveCulture(string? locale)
   {
-    if (string.IsNullOrWhiteSpace(cultureName))
+    if (locale is null)
     {
-      return "en";
+      return CultureInfo.InvariantCulture;
     }
 
-    return CanonicalCultureNames.TryGetValue(cultureName, out var normalizedCultureName)
-        ? normalizedCultureName
-        : cultureName;
+    var normalizedLocale = NormalizeLocale(locale);
+    return SupportedLocales.Contains(normalizedLocale)
+        ? CultureInfo.GetCultureInfo(normalizedLocale)
+        : CultureInfo.InvariantCulture;
+  }
+
+  /// <summary>Migrates the shipped English default to automatic and normalizes explicit overrides.</summary>
+  /// <param name="cultureName">The persisted culture name.</param>
+  /// <returns>The canonical configuration value.</returns>
+  internal static string NormalizePersistedCultureName(string? cultureName)
+  {
+    var value = cultureName?.Trim();
+    if (string.IsNullOrEmpty(value) ||
+        string.Equals(value, "en", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(value, Automatic, StringComparison.OrdinalIgnoreCase))
+    {
+      return Automatic;
+    }
+
+    return NormalizeLocale(value);
+  }
+
+  /// <summary>Reads the first preferred Windows UI language for the current user.</summary>
+  /// <returns>The display language name, or <see langword="null"/> if unavailable.</returns>
+  internal static unsafe string? GetWindowsDisplayLanguage()
+  {
+    const uint muiLanguageName = 0x8;
+    uint bufferLength = 0;
+    if (!OperatingSystem.IsWindows() ||
+        GetUserPreferredUILanguages(muiLanguageName, out _, null, ref bufferLength) == 0 ||
+        bufferLength == 0)
+    {
+      return null;
+    }
+
+    var languages = new char[bufferLength];
+    fixed (char* buffer = languages)
+    {
+      if (GetUserPreferredUILanguages(muiLanguageName, out _, buffer, ref bufferLength) == 0)
+      {
+        return null;
+      }
+    }
+
+    var firstTerminator = Array.IndexOf(languages, '\0');
+    return firstTerminator > 0 ? new string(languages, 0, firstTerminator) : null;
+  }
+
+  /// <summary>Requests the Windows user UI language list as null-separated locale names.</summary>
+  /// <param name="flags">The Windows language list format flags.</param>
+  /// <param name="languageCount">The number of names available.</param>
+  /// <param name="buffer">The destination buffer, or null to query its size.</param>
+  /// <param name="bufferLength">The destination size in UTF-16 code units.</param>
+  /// <returns>A nonzero Win32 BOOL on success.</returns>
+  [LibraryImport("kernel32.dll")]
+  private static unsafe partial int GetUserPreferredUILanguages(
+      uint flags, out uint languageCount, char* buffer, ref uint bufferLength);
+
+  /// <summary>Prefers the published locale name and then tries deliberate aliases.</summary>
+  /// <param name="locale">The locale name to canonicalize.</param>
+  /// <returns>The canonical locale or the original value.</returns>
+  private static string NormalizeLocale(string locale)
+  {
+    if (SupportedLocales.TryGetValue(locale, out var exactLocale))
+    {
+      return exactLocale;
+    }
+
+    return LocaleAliases.GetValueOrDefault(locale, locale);
   }
 }
