@@ -7,7 +7,11 @@ This changelog is curated from two sources:
 
 It is intentionally high-signal rather than a verbatim dump of every commit.
 
-## Submitted Release `v4.2601.1207.2331`
+## Published Release `v4.2601.1207.2331`
+
+Published in `DalamudPluginsD17` via
+[PR #9663](https://github.com/goatcorp/DalamudPluginsD17/pull/9663) on
+2026-12-08.
 
 ### Interface and localization
 
@@ -45,8 +49,9 @@ It is intentionally high-signal rather than a verbatim dump of every commit.
 - Migrates the build solution to `Echoglossian.slnx` and updates the D17
   submission workflow to generate a Discord-compatible pull request body.
 
-Resolved issues [#283](https://github.com/lokinmodar/Echoglossian/issues/283)
-and [#294](https://github.com/lokinmodar/Echoglossian/issues/294).
+Resolved issues [#258](https://github.com/lokinmodar/Echoglossian/issues/258),
+[#283](https://github.com/lokinmodar/Echoglossian/issues/283), and
+[#294](https://github.com/lokinmodar/Echoglossian/issues/294).
 
 ## Published Release `v4.2601.1128.2348`
 

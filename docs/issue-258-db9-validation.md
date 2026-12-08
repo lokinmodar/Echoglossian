@@ -110,5 +110,27 @@ the scenario and cadence to look for.
    is pending. Unload/reload promptly, check native restoration and settings,
    and confirm the DB editor edit persists. Record unload/reload duration and
    any persistence or shutdown diagnostics. Keep the raw timestamps to assess
-   recurring correlations. A matched before/after trace is still required to
-   quantify an improvement.
+   recurring correlations.
+
+## In-game comparison and publication
+
+The maintainer approved DB-9 after in-game testing. [PR #310](https://github.com/lokinmodar/Echoglossian/pull/310)
+records two 10-minute CapFrameX captures at 3840×2160. The reference build
+was Debug `4.2601.0829.2219+fcda77e8c294a9a821c18b23db12cc9828138d38`,
+and the DB-9 build was from `5c23501d688eac887754645363ce4644117c1b2b`.
+
+| Metric | Pre-#258 | DB-9 |
+| --- | ---: | ---: |
+| Median frame time | 11.82 ms | 11.50 ms |
+| p95 frame time | 14.05 ms | 13.69 ms |
+| p99 frame time | 21.72 ms | 15.15 ms |
+| Frames above 33.3 ms | 452 | 9 |
+| Frames above 33.3 ms after the first minute | 267 | 1 |
+
+The pre-#258 spikes after the first minute had a median interval of 2.006 s.
+The DB-9 capture had an 11.24-second gap in the first minute. The final row
+compares the following nine minutes of both captures, when the recurring
+two-second pattern was absent on DB-9. WAL write timing was not measured.
+
+DB-9 is live in [`v4.2601.1207.2331`](https://github.com/lokinmodar/Echoglossian/releases/tag/v4.2601.1207.2331)
+through [D17 #9663](https://github.com/goatcorp/DalamudPluginsD17/pull/9663).

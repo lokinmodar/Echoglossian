@@ -1,6 +1,6 @@
 # GitHub Issue Backlog
 
-Snapshot date: 2026-11-29
+Snapshot date: 2026-12-08
 
 This document is the operational snapshot for open issues in
 [`lokinmodar/Echoglossian`](https://github.com/lokinmodar/Echoglossian/issues).
@@ -9,34 +9,21 @@ release history belongs in [`CHANGELOG.md`](../CHANGELOG.md), not in this file.
 
 ## Published Release Baseline
 
-- Release: [`v4.2601.1128.2348`](https://github.com/lokinmodar/Echoglossian/releases/tag/v4.2601.1128.2348)
-- Product commit: `d8490cc6522df3ae7d40a5cfb1829a881311fce9`
-- Official submission: [`goatcorp/DalamudPluginsD17#9625`](https://github.com/goatcorp/DalamudPluginsD17/pull/9625)
-- D17 status: approved and merged on 2026-11-29
-- D17 merge commit: `d68290cb9df8514778cdbf1b21ab999d67a642ca`
+- Release: [`v4.2601.1207.2331`](https://github.com/lokinmodar/Echoglossian/releases/tag/v4.2601.1207.2331)
+- Product commit: `d19b2e02c2fe2c012cf5dc5a20669aa6b325663c`
+- Official submission: [`goatcorp/DalamudPluginsD17#9663`](https://github.com/goatcorp/DalamudPluginsD17/pull/9663)
+- D17 status: merged and live in the stable feed on 2026-12-08
+- D17 merge commit: `16e6737a1f16661210b26675bfeb1a88dda7090d`
 - Open issues at the current audit head: 24
 - Focused open issues besides the living tracker [#12](https://github.com/lokinmodar/Echoglossian/issues/12): 23
 
 ## Current `v4-series` Delta
 
-- Audit head: `origin/v4-series` at `3320575994fa41b65c46109e8ff60004bf9f3db5`
-- Latest tagged and officially published runtime build on `v4-series`: `v4.2601.1128.2348` at `d8490cc6522df3ae7d40a5cfb1829a881311fce9`
-- The published release completed DB-1 through DB-6 and UI-A of [#258](https://github.com/lokinmodar/Echoglossian/issues/258). PR [#292](https://github.com/lokinmodar/Echoglossian/pull/292) delivered DB-5, and PR [#297](https://github.com/lokinmodar/Echoglossian/pull/297) delivered DB-6 after in-game validation.
-- DB-6 reduced the scripted audit from 206 to 189 findings and left zero DB-6 findings. Issue [#258](https://github.com/lokinmodar/Echoglossian/issues/258) remains open.
-- DB-7A dialogues on PR [#303](https://github.com/lokinmodar/Echoglossian/pull/303) and DB-7B toast, nameplate, ContextMenu and MainCommand work on PR [#305](https://github.com/lokinmodar/Echoglossian/pull/305) are validated and integrated. DB-7C moves LLM capability and persistent-failure paths to the shared coordinator, reducing the audit from 134 to 119 findings and DB-7 from 67 to 52. It is at the exact-DLL in-game gate before DB-7D closes residual helpers and the DB-7 audit.
-- The current `v4-series` source includes the validated DB-7A and DB-7B runtimes. DB-7C remains on its issue branch until in-game validation and review complete.
-- Issue [#12](https://github.com/lokinmodar/Echoglossian/issues/12) remains the living known-issues tracker and should stay aligned with this document whenever focused issue state changes materially.
-- Publication of `v4.2601.1128.2348` completed the DB-5 and DB-6 persistence stages from [#258](https://github.com/lokinmodar/Echoglossian/issues/258) and shipped the reused Journal reward and HUD Gil tooltip geometry stabilization. The issue remains open for DB-7 and DB-8.
-- The former inventory entry #203 no longer resolves through the GitHub issue API and returns HTTP 404. It is omitted from the open inventory without claiming a verified resolution or closure reason.
-- Publication of `v4.2601.0829.2219` completed the configured-target-language synchronization and Arabic RTL overlay fix for [#274](https://github.com/lokinmodar/Echoglossian/issues/274), and the issue was closed with the published-version confirmation on 2026-08-30.
-- Publication of `v4.2601.0816.1235` completed the remaining prompt-persistence and asynchronous glossary-refresh work for [#252](https://github.com/lokinmodar/Echoglossian/issues/252), resolved the per-surface toggle regression from [#270](https://github.com/lokinmodar/Echoglossian/issues/270), and added shutdown-safe live-model discovery cancellation.
-- Publication of `v4.2601.0815.1339` completed first-line speaker context recovery from [#214](https://github.com/lokinmodar/Echoglossian/issues/214) and the exact dialogue-glossary preservation defect from [#252](https://github.com/lokinmodar/Echoglossian/issues/252), while broader structured LLM work remains tracked in [#148](https://github.com/lokinmodar/Echoglossian/issues/148).
-- Publication of `v4.2601.0809.2000` completed the `_BattleTalk` and `_MiniTalk` stale native-layout stabilization from [#264](https://github.com/lokinmodar/Echoglossian/issues/264), including BattleTalk horizontal-geometry preservation plus the dialogue-family and `Translation Display Mode` label corrections that shipped with that pass.
-- Publication of `v4.2601.0809.0046` completed the plugin UI culture-loading correction from [PR #260](https://github.com/lokinmodar/Echoglossian/pull/260), including explicit locale selection and locale-specific resource fallback safeguards.
-- Publication of `v4.2601.0807.1730` completed the recycled `_MiniTalk` follow-up for [#246](https://github.com/lokinmodar/Echoglossian/issues/246).
-- Performance and persistence architecture work remains tracked in [#258](https://github.com/lokinmodar/Echoglossian/issues/258). DB-7A and DB-7B are integrated; DB-7C is at its in-game gate with 119 total and 52 DB-7 findings before DB-7D continues.
-- Draft PR [#193](https://github.com/lokinmodar/Echoglossian/pull/193) remains open only as a separate follow-up if the narrower native `JournalDetail` translated-text reflow work is still wanted.
-- The open-issue inventory remains grouped by problem type instead of by workflow state so the remaining work is easier to prioritize by subsystem.
+- Audit head: `origin/v4-series` at `d19b2e02c2fe2c012cf5dc5a20669aa6b325663c`, the published product commit.
+- This release completes DB-7 through DB-9 of [#258](https://github.com/lokinmodar/Echoglossian/issues/258), including async lifecycle and the CI guard against synchronous runtime database access. See the [DB-9 validation record](issue-258-db9-validation.md).
+- The published locale and Crowdin fixes close [#283](https://github.com/lokinmodar/Echoglossian/issues/283). The published sheet-backed map coverage and native refresh fixes close [#294](https://github.com/lokinmodar/Echoglossian/issues/294).
+- [#203](https://github.com/lokinmodar/Echoglossian/issues/203) is visible and open in GitHub's issue API. It is included in this snapshot.
+- Draft PR [#193](https://github.com/lokinmodar/Echoglossian/pull/193) remains open for the narrower native `JournalDetail` reflow follow-up.
 
 ## Recently Resolved Fronts
 
@@ -45,6 +32,9 @@ most relevant resolved fronts to reference during follow-up triage.
 
 | Issue | Published resolution |
 | --- | --- |
+| [#258 Runtime DB access and prefetch architecture](https://github.com/lokinmodar/Echoglossian/issues/258) | DB-7 through DB-9 complete the async runtime migration and enforce the database audit in CI. In the recorded DB-9 capture, the recurring two-second hitch observed before the migration stopped recurring. |
+| [#283 System locale and Crowdin pipeline](https://github.com/lokinmodar/Echoglossian/issues/283) | Auto mode follows the Windows display language, preserves explicit overrides, falls back to English, and ships the reviewed Crowdin resources. |
+| [#294 Inconsistent map location names](https://github.com/lokinmodar/Echoglossian/issues/294) | Sheet-backed map translations are reused across consumers, and the AreaMap native refresh keeps translated labels on recreated nodes. |
 | [#270 Quest and map surfaces cannot be disabled with dialogue-only LLM override](https://github.com/lokinmodar/Echoglossian/issues/270) | The published runtime signature and addon-handler registration invalidation now include the dialogue-only override inputs plus Journal, JournalDetail, JournalAccept, JournalResult, RecommendList, and AreaMap toggles, so disabling those surfaces rebuilds the correct runtime state and avoids unwanted token usage. |
 | [#214 First dialogue speaker context](https://github.com/lokinmodar/Echoglossian/issues/214) | The published dialogue flow carries the visible speaker through the first translation request and supplements it with persisted quest interlocutor metadata or a unique live-actor fallback when prior conversation history is unavailable. |
 | [#252 Prompt and glossary behavior with LLM dialogue translation](https://github.com/lokinmodar/Echoglossian/issues/252) | The published flow protects configured exact glossary terms, persists LLM prompt edits through the shared save path, and refreshes structured dialogue glossaries asynchronously. Existing persisted translations still require explicit retranslation to pick up changed prompt or glossary settings. |
@@ -91,7 +81,6 @@ most relevant resolved fronts to reference during follow-up triage.
 | [#172 Google layout and untranslated quest/FATE text](https://github.com/lokinmodar/Echoglossian/issues/172) | After the 2026-07-18 split, keep this mixed issue only for still-unsplit quest/FATE or selection-dialog repros. The tracker-progression and Journal/recommendation follow-up work moved out to focused issues. |
 | [#237 Guildleves](https://github.com/lokinmodar/Echoglossian/issues/237) | Add translation coverage for the `GuildLeve` addon with current persistence, cache, and native/overlay/swap semantics. |
 | [#282 Dungeon duty objectives in `ToDoList` are not translated reliably](https://github.com/lokinmodar/Echoglossian/issues/282) | Isolate the duty-objective capture and runtime-identity gap without reopening the broader completed `ToDoList` front from #207. |
-| [#294 Location names on map not translating consistently](https://github.com/lokinmodar/Echoglossian/issues/294) | Reproduce and correct inconsistent AreaMap location, service, and area-transition label translation under the current native path. |
 
 ### Reference-Text And Sheet Coverage
 
@@ -113,16 +102,13 @@ most relevant resolved fronts to reference during follow-up triage.
 | --- | --- |
 | [#148 Structured LLM input/output](https://github.com/lokinmodar/Echoglossian/issues/148) | The published release adds speaker metadata, deterministic glossary protection, and capability-aware structured requests, but the broader requested Auto/Structured/PlainText strategy, fallback, and optional session contract remains incomplete. |
 | [#176 Local LLM latency](https://github.com/lokinmodar/Echoglossian/issues/176) | The reported approximately one-second overhead still needs focused profiling and acceptance evidence. |
+| [#203 Echoglossian not translating](https://github.com/lokinmodar/Echoglossian/issues/203) | Retest each reported engine and surface on the current release with matching logs. The old report describes mixed provider behavior. |
 | [#209 Dialogue context controls](https://github.com/lokinmodar/Echoglossian/issues/209) | User-facing disable or limit controls for local LLM context are not implemented. |
 | [#212 DeepL `TooManyRequests`](https://github.com/lokinmodar/Echoglossian/issues/212) | The supplied log indicates provider rate limiting. Backoff, classification, and user-facing behavior need focused triage. |
 | [#293 Echoglossian, English-Spanish translation](https://github.com/lokinmodar/Echoglossian/issues/293) | Reproduce the reported Google native-only no-translation path with client language, target language, surface, and runtime log evidence. |
 | [#295 Increasing Ollama latency and stale `TextTalk` dialogue results](https://github.com/lokinmodar/Echoglossian/issues/295) | Profile growing local-provider latency and ensure stale dialogue completions cannot replace the current visible dialogue. |
-
-### Plugin UI Localization And Resource Pipeline
-
-| Issue | Current reason |
-| --- | --- |
-| [#283 Load RESX resources from the system locale and correct the Crowdin pipeline](https://github.com/lokinmodar/Echoglossian/issues/283) | Align plugin-owned UI resource culture and English fallback with the system locale while correcting Crowdin synchronization without conflating it with translation target or game language. |
+| [#311 Optional LLM review after machine translation](https://github.com/lokinmodar/Echoglossian/issues/311) | Add an opt-in glossary-aware LLM pass over a primary engine's draft. |
+| [#312 JSON glossary replacement for non-LLM engines](https://github.com/lokinmodar/Echoglossian/issues/312) | Apply configured glossary replacements locally to translated output from non-LLM engines. |
 
 ### Compatibility, Diagnostics, And UX Polish
 
@@ -137,7 +123,6 @@ most relevant resolved fronts to reference during follow-up triage.
 
 | Issue | Current reason |
 | --- | --- |
-| [#258 Runtime DB access and prefetch architecture](https://github.com/lokinmodar/Echoglossian/issues/258) | DB-1 through DB-7B are integrated. DB-7C has migrated LLM capability and persistent-failure paths and is at its exact-DLL in-game gate with 119 total and 52 DB-7 findings. DB-7D then closes residual helpers and the DB-7 audit. |
 | [#290 Plan validated custom translation package support without a parallel pipeline](https://github.com/lokinmodar/Echoglossian/issues/290) | Design versioned, validated community translation packages that reuse the existing DB, cache, translation, native, and overlay paths without creating a second queue or persistence pipeline. |
 
 ## Complete Open-Issue Inventory
@@ -147,22 +132,20 @@ This table is the countable audit of all 24 open issues at the snapshot date, in
 | Problem type | Issues | Count |
 | --- | --- | ---: |
 | Meta tracking and living documentation | #12 | 1 |
-| Quest-family runtime and surfaces | #104, #171, #172, #237, #282, #294 | 6 |
+| Quest-family runtime and surfaces | #104, #171, #172, #237, #282 | 5 |
 | Reference-text and sheet coverage | #238 | 1 |
 | Overlay, native text, and presentation behavior | #167, #175, #286 | 3 |
-| Translation engines, prompts, and provider support | #148, #176, #209, #212, #293, #295 | 6 |
-| Plugin UI localization and resource pipeline | #283 | 1 |
+| Translation engines, prompts, and provider support | #148, #176, #203, #209, #212, #293, #295, #311, #312 | 9 |
 | Compatibility, diagnostics, and UX polish | #173, #179, #192, #239 | 4 |
-| Translation data, performance, scheduling, and persistence architecture | #258, #290 | 2 |
+| Translation data, performance, scheduling, and persistence architecture | #290 | 1 |
 | **Total open at snapshot** |  | **24** |
 
 ## Next Actions
 
-1. Validate the exact DB-7C artifact for [#258](https://github.com/lokinmodar/Echoglossian/issues/258), then execute DB-7D before closing the DB-7 audit.
-2. Triage the concrete runtime regressions in [#282](https://github.com/lokinmodar/Echoglossian/issues/282), [#293](https://github.com/lokinmodar/Echoglossian/issues/293), [#294](https://github.com/lokinmodar/Echoglossian/issues/294), and [#295](https://github.com/lokinmodar/Echoglossian/issues/295) with logs and focused reproduction evidence.
-3. Keep the resource-culture and Crowdin work in [#283](https://github.com/lokinmodar/Echoglossian/issues/283) separate from configured translation target and game-client language behavior.
-4. Bound the native LTR font research in [#286](https://github.com/lokinmodar/Echoglossian/issues/286) to a compatible fallback mechanism that does not alter overlay or RTL ownership.
-5. Plan [#290](https://github.com/lokinmodar/Echoglossian/issues/290) on top of the existing DB, cache, and translation architecture without a parallel runtime pipeline.
-6. Continue the remaining structured LLM and provider-hardening work in [#148](https://github.com/lokinmodar/Echoglossian/issues/148) and [#239](https://github.com/lokinmodar/Echoglossian/issues/239) without reopening already published narrower fixes.
-7. Decide whether open PR [#193](https://github.com/lokinmodar/Echoglossian/pull/193) should be reconciled, retargeted, or closed now that [#181](https://github.com/lokinmodar/Echoglossian/issues/181) itself is resolved.
-8. Re-run the open-issue audit and refresh [#12](https://github.com/lokinmodar/Echoglossian/issues/12) whenever issue state changes again or the next runtime tranche is published.
+1. Triage the runtime reports in [#203](https://github.com/lokinmodar/Echoglossian/issues/203), [#282](https://github.com/lokinmodar/Echoglossian/issues/282), [#293](https://github.com/lokinmodar/Echoglossian/issues/293), and [#295](https://github.com/lokinmodar/Echoglossian/issues/295) with logs and focused reproduction evidence.
+2. Track the additional glossary behaviors in [#311](https://github.com/lokinmodar/Echoglossian/issues/311) and [#312](https://github.com/lokinmodar/Echoglossian/issues/312).
+3. Bound the native LTR font research in [#286](https://github.com/lokinmodar/Echoglossian/issues/286) to a compatible fallback mechanism that does not alter overlay or RTL ownership.
+4. Plan [#290](https://github.com/lokinmodar/Echoglossian/issues/290) on top of the existing DB, cache, and translation architecture without a parallel runtime pipeline.
+5. Continue the remaining structured LLM and provider-hardening work in [#148](https://github.com/lokinmodar/Echoglossian/issues/148) and [#239](https://github.com/lokinmodar/Echoglossian/issues/239) without reopening already published narrower fixes.
+6. Decide whether open PR [#193](https://github.com/lokinmodar/Echoglossian/pull/193) should be reconciled, retargeted, or closed now that [#181](https://github.com/lokinmodar/Echoglossian/issues/181) itself is resolved.
+7. Re-run the open-issue audit and refresh [#12](https://github.com/lokinmodar/Echoglossian/issues/12) whenever issue state changes again or the next runtime tranche is published.
