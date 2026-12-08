@@ -86,15 +86,12 @@ For release submissions that update `DalamudPluginsD17` manifests:
 - Never type commit hashes manually.
 - Resolve the release commit with `git rev-parse <ref>`.
 - Verify the same hash exists on the remote with `git ls-remote <remote> <hash>`.
-- Write the official `DalamudPluginsD17` PR body with the Discord-webhook-safe
-  subset documented in `docs/discord-webhook-safe-pr-format.md`.
-- Prefer `.\scripts\new-d17-pr-body.ps1` to generate that body from structured
-  inputs instead of hand-writing Markdown.
-- Use bold section labels, flat lists, inline or fenced code, and full raw
-  URLs for PR, release, and issue links.
-- Do not use GitHub-only formatting such as task lists, tables, masked links,
-  HTML, or `<details>` blocks in the official D17 PR text.
-- Only then write the `commit = "..."` field and open the official PR.
+- After verifying the remote commit, write the `commit = "..."` field.
+- Generate the entire official `DalamudPluginsD17` PR body with
+  `.\scripts\new-d17-pr-body.ps1 -OutputPath <path>` and the structured release
+  inputs. Follow `docs/discord-webhook-safe-pr-format.md` for both creation and edits.
+- Review the generated file and submit it verbatim with `gh pr create --body-file`
+  or `gh pr edit --body-file`. Verify the stored body matches the generated file.
 
 ## Release Authorization
 

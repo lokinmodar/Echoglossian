@@ -30,9 +30,11 @@ public static partial class D17PrBodyRenderer
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        ValidateRequiredValue(options.Version, nameof(options.Version));
-        ValidateRequiredValue(options.EchoglossianPrUrl, nameof(options.EchoglossianPrUrl));
-        ValidateRequiredValue(options.ReleaseTagUrl, nameof(options.ReleaseTagUrl));
+        if (options.Version is null || !ReleaseVersionPattern().IsMatch(options.Version))
+        {
+            throw new ArgumentException("Use a numeric release version, such as v4.2601.0830.1200.", nameof(options.Version));
+        }
+
         ValidateUrl(options.EchoglossianPrUrl, nameof(options.EchoglossianPrUrl));
         ValidateUrl(options.ReleaseTagUrl, nameof(options.ReleaseTagUrl));
 
@@ -88,31 +90,26 @@ public static partial class D17PrBodyRenderer
             AppendSectionLabel(builder, "AI Usage Disclosure");
             builder.Append('`').Append(options.AiDisclosureLevel).AppendLine("`");
             builder.AppendLine();
-            builder.AppendLine("```text");
-            builder.AppendLine("AI scope:");
-            AppendCodeBlockBullets(
+            builder.AppendLine("AI scope").AppendLine();
+            AppendBullets(
                 builder,
                 options.AiScopeLines,
                 "add scope details");
-            builder.AppendLine("Human verification:");
-            AppendCodeBlockBullets(
+            builder.AppendLine().AppendLine("Human verification").AppendLine();
+            AppendBullets(
                 builder,
                 options.HumanVerificationLines,
                 "add verification details");
-            builder.AppendLine("```");
         }
 
         if (options.IncludeAssetDisclosure || options.AssetDisclosureLines.Count > 0)
         {
             builder.AppendLine();
             AppendSectionLabel(builder, "AI-Generated Assets Disclosure");
-            builder.AppendLine("```text");
-            builder.AppendLine("AI-generated assets:");
-            AppendCodeBlockBullets(
+            AppendBullets(
                 builder,
                 options.AssetDisclosureLines,
                 "none");
-            builder.AppendLine("```");
         }
 
         return builder.ToString().TrimEnd();
@@ -120,15 +117,15 @@ public static partial class D17PrBodyRenderer
 
     private static void AppendSectionLabel(StringBuilder builder, string label)
     {
-        builder.Append("**").Append(label).AppendLine("**");
+        builder.Append("**").Append(label).AppendLine("**").AppendLine();
     }
 
     private static void AppendBullet(StringBuilder builder, string line)
     {
-        builder.Append("- ").AppendLine(line);
+        builder.Append("- ").AppendLine(line.Trim());
     }
 
-    private static void AppendCodeBlockBullets(
+    private static void AppendBullets(
         StringBuilder builder,
         IReadOnlyList<string> lines,
         string fallbackLine)
@@ -142,14 +139,6 @@ public static partial class D17PrBodyRenderer
         foreach (string line in lines)
         {
             AppendBullet(builder, line);
-        }
-    }
-
-    private static void ValidateRequiredValue(string value, string parameterName)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            throw new ArgumentException("Value is required.", parameterName);
         }
     }
 
@@ -168,29 +157,31 @@ public static partial class D17PrBodyRenderer
             throw new ArgumentException("Lines must not be empty.", parameterName);
         }
 
-        if (line.Contains('\r') || line.Contains('\n'))
+        if (line.Any(char.IsControl) || line.Contains('\u2028') || line.Contains('\u2029'))
         {
             throw new ArgumentException("Lines must be single-line values.", parameterName);
         }
 
-        if (TaskListPattern().IsMatch(line))
+        string plainText = InlineCodePattern().Replace(line, "code");
+        if (DisallowedBlockPattern().IsMatch(plainText))
         {
             throw new ArgumentException(
-                "GitHub task-list syntax is not allowed in official D17 PR text.",
+                "Use plain bullet text without task markers, list markers, headings, quotes, or table rows.",
                 parameterName);
         }
 
-        if (MaskedLinkPattern().IsMatch(line))
+        if (DisallowedLinkPattern().IsMatch(plainText))
         {
             throw new ArgumentException(
                 "Masked Markdown links are not allowed. Use raw URLs instead.",
                 parameterName);
         }
 
-        if (DisallowedHtmlPattern().IsMatch(line))
+        if (plainText.IndexOfAny(['<', '>', '`']) >= 0 || plainText.Contains("||", StringComparison.Ordinal) ||
+            plainText.Contains("@everyone", StringComparison.Ordinal) || plainText.Contains("@here", StringComparison.Ordinal))
         {
             throw new ArgumentException(
-                "HTML and collapsible details blocks are not allowed in official D17 PR text.",
+                "Use plain text or paired inline code without HTML, spoilers, or Discord mentions.",
                 parameterName);
         }
     }
@@ -198,19 +189,22 @@ public static partial class D17PrBodyRenderer
     private static void ValidateUrl(string url, string parameterName)
     {
         ValidateLine(url, parameterName);
-        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        if (url.Any(char.IsWhiteSpace) || url.IndexOfAny(['[', ']', '(', ')', '\\']) >= 0 ||
+            !Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttps)
         {
-            throw new ArgumentException("A valid absolute HTTP(S) URL is required.", parameterName);
+            throw new ArgumentException("Use a raw absolute HTTPS URL.", parameterName);
         }
     }
 
-    [GeneratedRegex(@"^\s*-\s*\[(?: |x|X)\]")]
-    private static partial Regex TaskListPattern();
+    [GeneratedRegex(@"\Av?[0-9]+(?:\.[0-9]+){2,3}\z")]
+    private static partial Regex ReleaseVersionPattern();
 
-    [GeneratedRegex(@"\[[^\]]+\]\(https?://[^)]+\)")]
-    private static partial Regex MaskedLinkPattern();
+    [GeneratedRegex(@"(?<!`)`[^`]+`(?!`)")]
+    private static partial Regex InlineCodePattern();
 
-    [GeneratedRegex(@"<\s*/?\s*(details|summary|table|tr|td|th)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex DisallowedHtmlPattern();
+    [GeneratedRegex(@"\A\s*(?:[-+*][ ]|[0-9]+[.)][ ]|\[[ xX]\](?:\s|\z)|#{1,6}(?:\s|\z)|[>|]|~{3,}|:?-{3,})")]
+    private static partial Regex DisallowedBlockPattern();
+
+    [GeneratedRegex(@"!?\[[^\]]*\]\s*[\[(]|\A\s*\[[^\]]+\]:")]
+    private static partial Regex DisallowedLinkPattern();
 }
