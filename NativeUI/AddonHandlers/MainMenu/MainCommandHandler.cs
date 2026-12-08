@@ -20,6 +20,9 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
     private const int LastMainCommandButtonNodeId = 8;
 
     private readonly Config config;
+    private readonly Dictionary<int, NativeTextMutation> hoverRefreshMutations = [];
+    private nint hoverRefreshOwner;
+    private bool restoringNativeHover;
     private long observedCategoryCacheRevision = -1;
 
     /// <summary>
@@ -87,12 +90,112 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
     /// <inheritdoc />
     protected override void OnLifecycleEvent(AddonEvent evt, AddonArgs args)
     {
-        if (evt == AddonEvent.PreRefresh)
+        if (this.restoringNativeHover)
+        {
+            return;
+        }
+
+        if (evt == AddonEvent.PreRefresh && this.config.Translate && this.config.TranslateGameMainMenu)
         {
             this.TryApplyHoverRefreshTranslation(args);
         }
 
         base.OnLifecycleEvent(evt, args);
+    }
+
+    /// <inheritdoc />
+    public override void OnPluginUnload()
+    {
+        base.OnPluginUnload();
+        if (this.hoverRefreshOwner != nint.Zero)
+        {
+            this.RestoreNativeHoverLabels(GameGuiInterface.GetAddonByName<AtkUnitBase>("_MainCommand"));
+            this.ClearHoverRefreshMutations();
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnCleanupEvent(AddonEvent evt, AddonArgs args)
+    {
+        var addon = (AtkUnitBase*)args.Addon.Address;
+        if ((nint)addon == this.hoverRefreshOwner && evt == AddonEvent.PreFinalize)
+        {
+            this.ClearHoverRefreshMutations();
+        }
+
+        base.OnCleanupEvent(evt, args);
+        if (evt == AddonEvent.PreHide)
+        {
+            this.RestoreNativeHoverLabels(addon);
+        }
+    }
+
+    /// <summary>Rebuilds game-owned hover labels from the restored live payload.</summary>
+    /// <param name="addon">The current main command addon.</param>
+    private void RestoreNativeHoverLabels(AtkUnitBase* addon)
+    {
+        if (addon == null || this.hoverRefreshOwner != (nint)addon ||
+            this.hoverRefreshMutations.Count == 0)
+        {
+            return;
+        }
+
+        if (!addon->IsReady || addon->AtkValues == null)
+        {
+            this.ClearHoverRefreshMutations();
+            return;
+        }
+
+        var needsRefresh = false;
+        foreach (var (index, mutation) in this.hoverRefreshMutations)
+        {
+            if ((uint)index >= addon->AtkValuesCount ||
+                !TryReadHoverText(in addon->AtkValues[index], out var liveText))
+            {
+                continue;
+            }
+
+            if (mutation.Owns(liveText))
+            {
+                addon->AtkValues[index].SetManagedString(mutation.OriginalText);
+                needsRefresh = true;
+            }
+            else if (string.Equals(liveText, mutation.OriginalText, StringComparison.Ordinal))
+            {
+                // Refresh arguments can be separate from the live payload.
+                needsRefresh = true;
+            }
+        }
+
+        this.ClearHoverRefreshMutations();
+        if (!needsRefresh)
+        {
+            return;
+        }
+
+        this.restoringNativeHover = true;
+        try
+        {
+            var stage = AtkStage.Instance();
+            if (stage != null && stage->TooltipManager.ParentAddonId == addon->Id &&
+                stage->TooltipManager.TooltipType == (byte)AtkTooltipType.Text)
+            {
+                stage->TooltipManager.HideTooltip(addon->Id);
+            }
+
+            addon->OnRefresh(addon->AtkValuesCount, addon->AtkValues);
+        }
+        finally
+        {
+            this.restoringNativeHover = false;
+        }
+    }
+
+    /// <summary>Discards refresh mutations owned by the previous addon state.</summary>
+    private void ClearHoverRefreshMutations()
+    {
+        this.hoverRefreshMutations.Clear();
+        this.hoverRefreshOwner = nint.Zero;
     }
 
     /// <inheritdoc />
@@ -345,7 +448,8 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
 
         if (TranslationDisplayModeHelper.WritesNativeTranslation(displayMode))
         {
-            ApplyTranslatedRefreshPayload(
+            this.ApplyTranslatedRefreshPayload(
+                args.Addon.Address,
                 atkValues,
                 refreshArgs.AtkValueCount,
                 translatedPayload);
@@ -417,18 +521,7 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
              index++)
         {
             ref var value = ref atkValues[index];
-            if (value.Type is not
-                (ValueType.String or
-                 ValueType.String8 or
-                 ValueType.ManagedString))
-            {
-                continue;
-            }
-
-            var text = MemoryHelper.ReadSeStringAsString(
-                out _,
-                (nint)value.String.Value);
-            if (string.IsNullOrWhiteSpace(text))
+            if (!TryReadHoverText(in value, out var text) || string.IsNullOrWhiteSpace(text))
             {
                 continue;
             }
@@ -445,14 +538,21 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
     /// <summary>
     ///     Writes translated hover labels into the refresh ATK value buffer.
     /// </summary>
+    /// <param name="addonAddress">The instance consuming the refresh payload.</param>
     /// <param name="atkValues">The refresh ATK value buffer.</param>
     /// <param name="atkValueCount">The number of values in the buffer.</param>
     /// <param name="translatedPayload">The translated payload to apply.</param>
-    private static void ApplyTranslatedRefreshPayload(
+    private void ApplyTranslatedRefreshPayload(
+        nint addonAddress,
         AtkValue* atkValues,
         uint atkValueCount,
         DbFirstGameWindowPayload translatedPayload)
     {
+        if (this.hoverRefreshOwner != addonAddress)
+        {
+            this.ClearHoverRefreshMutations();
+        }
+
         foreach (var (index, translatedText) in translatedPayload.AtkValues)
         {
             if (index <
@@ -465,26 +565,48 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
             }
 
             ref var value = ref atkValues[index];
-            if (value.Type is not
-                (ValueType.String or
-                 ValueType.String8 or
-                 ValueType.ManagedString))
+            if (!TryReadHoverText(in value, out var liveText))
             {
                 continue;
             }
 
-            var currentText = MemoryHelper.ReadSeStringAsString(
-                out _,
-                (nint)value.String.Value);
-            if (string.Equals(
-                    currentText,
-                    translatedText,
-                    StringComparison.Ordinal))
+            var previousMutation = this.hoverRefreshMutations.GetValueOrDefault(index);
+            if (string.Equals(liveText, translatedText, StringComparison.Ordinal))
             {
+                // The common handler can write the live value before the game consumes it in OnRefresh.
+                if (!previousMutation.Owns(liveText) && this.CurrentRuntimeState is { } state &&
+                    state.TranslatedPayload.AtkValues.TryGetValue(index, out var applied) &&
+                    string.Equals(applied, liveText, StringComparison.Ordinal) &&
+                    state.OriginalPayload.AtkValues.TryGetValue(index, out var original) &&
+                    !string.Equals(original, liveText, StringComparison.Ordinal))
+                {
+                    this.hoverRefreshOwner = addonAddress;
+                    this.hoverRefreshMutations[index] = new NativeTextMutation(original, applied);
+                }
+
                 continue;
             }
 
+            this.hoverRefreshOwner = addonAddress;
+            this.hoverRefreshMutations[index] = previousMutation.WithReplacement(liveText, translatedText);
             value.SetManagedString(translatedText);
         }
+    }
+
+    /// <summary>Reads one initialized native hover label.</summary>
+    /// <param name="value">The live callback or addon value.</param>
+    /// <param name="text">The decoded text when the value holds a string.</param>
+    /// <returns>True when a string can be read.</returns>
+    private static bool TryReadHoverText(in AtkValue value, out string text)
+    {
+        text = string.Empty;
+        if (value.Type is not (ValueType.String or ValueType.ConstString or ValueType.ManagedString) ||
+            !value.String.HasValue)
+        {
+            return false;
+        }
+
+        text = MemoryHelper.ReadSeStringAsString(out _, (nint)value.String.Value);
+        return true;
     }
 }

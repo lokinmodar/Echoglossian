@@ -20375,6 +20375,34 @@
                 Handles DB-first translation for the main command menu.
             </summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.OnPluginUnload">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.OnCleanupEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.RestoreNativeHoverLabels(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <summary>Rebuilds game-owned hover labels from the restored live payload.</summary>
+            <param name="addon">The current main command addon.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ClearHoverRefreshMutations">
+            <summary>Discards refresh mutations owned by the previous addon state.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ApplyTranslatedRefreshPayload(System.IntPtr,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*,System.UInt32,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <summary>
+                Writes translated hover labels into the refresh ATK value buffer.
+            </summary>
+            <param name="addonAddress">The instance consuming the refresh payload.</param>
+            <param name="atkValues">The refresh ATK value buffer.</param>
+            <param name="atkValueCount">The number of values in the buffer.</param>
+            <param name="translatedPayload">The translated payload to apply.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.TryReadHoverText(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,System.String@)">
+            <summary>Reads one initialized native hover label.</summary>
+            <param name="value">The live callback or addon value.</param>
+            <param name="text">The decoded text when the value holds a string.</param>
+            <returns>True when a string can be read.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.HoverTooltipManager,Echoglossian.Translators.TranslationService)">
             <summary>
                 Initializes a new instance of the
@@ -20445,14 +20473,6 @@
             <param name="atkValues">The refresh ATK value buffer.</param>
             <param name="atkValueCount">The number of values in the buffer.</param>
             <returns>The captured DB-first payload.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ApplyTranslatedRefreshPayload(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*,System.UInt32,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
-            <summary>
-                Writes translated hover labels into the refresh ATK value buffer.
-            </summary>
-            <param name="atkValues">The refresh ATK value buffer.</param>
-            <param name="atkValueCount">The number of values in the buffer.</param>
-            <param name="translatedPayload">The translated payload to apply.</param>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.MainMenu.SystemMenuHandler">
             <summary>
@@ -24118,6 +24138,21 @@
                 canonical quest data, and persisted quest plates.
             </summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ResetScenarioTreeState">
+            <summary>Discards presentation state after restoring the owned native text.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.CollectScenarioTreeAtkValueEntries(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*,System.Int32)">
+            <summary>
+                Collects visible ScenarioTree rows from the historical AtkValue slots.
+            </summary>
+            <param name="atkValues">The live addon payload.</param>
+            <returns>The visible AtkValue-backed quest slots.</returns>
+            <param name="atkValueCount">The length of the live ATK payload.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.RestoreScenarioTreeOriginals(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <summary>Restores only still-owned text in the live addon instance.</summary>
+            <param name="addon">The current addon, including during hide or finalize.</param>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.#ctor(Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerDependencies)">
             <summary>
                 Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler" />
@@ -24180,13 +24215,6 @@
             <param name="addon">The live ScenarioTree addon.</param>
             <param name="atkValues">The live addon payload.</param>
             <returns>The visible quest slots.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.CollectScenarioTreeAtkValueEntries(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*)">
-            <summary>
-                Collects visible ScenarioTree rows from the historical AtkValue slots.
-            </summary>
-            <param name="atkValues">The live addon payload.</param>
-            <returns>The visible AtkValue-backed quest slots.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.CollectScenarioTreeTitleTextNodeEntries(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Collections.Generic.IReadOnlyCollection{Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeVisibleEntry})">
             <summary>
@@ -24336,24 +24364,10 @@
             <param name="addon">The live ScenarioTree addon.</param>
             <param name="atkValues">The live addon payload.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.RestoreScenarioTreeOriginals(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*)">
-            <summary>
-                Restores the original ScenarioTree text for all slots currently
-                tracked in the local runtime state.
-            </summary>
-            <param name="atkValues">The live addon payload.</param>
-        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ApplyScenarioTreeTextNodePresentation(Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry)">
             <summary>
                 Applies a translated ScenarioTree title directly to the visible text
                 node observed by addon probing.
-            </summary>
-            <param name="runtimeEntry">The text-node-backed runtime entry.</param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.RestoreScenarioTreeTextNodeOriginal(Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry)">
-            <summary>
-                Restores a ScenarioTree text node only if this handler previously
-                wrote translated text into it.
             </summary>
             <param name="runtimeEntry">The text-node-backed runtime entry.</param>
         </member>
@@ -28009,6 +28023,58 @@
                 AddonLifecycle handler model.
             </summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextNodeResolvers.ResolveMiniTalkBubbleTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <summary>
+                Resolves every readable MiniTalk bubble text node found in the live
+                addon tree.
+                The returned addresses are stable enough to act as per-bubble keys for
+                overlay state while the addon remains visible.
+            </summary>
+            <param name="addon">The live "_MiniTalk" addon instance.</param>
+            <returns>
+                A list of readable text-node addresses in tree order.
+            </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextNodeResolvers.ResolveReadableTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Boolean)">
+            <summary>
+                Resolves every readable, visible text node found anywhere in the live
+                addon tree.
+            </summary>
+            <param name="addon">The live addon instance.</param>
+            <param name="includeHidden">Whether to also visit hidden text nodes for restoration.</param>
+            <returns>
+                A list of readable, visible text-node addresses in tree order.
+            </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextNodeResolvers.CollectReadableTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode**,System.Int32,System.Collections.Generic.List{System.IntPtr},System.Collections.Generic.HashSet{System.IntPtr},System.Collections.Generic.HashSet{System.IntPtr},System.Boolean)">
+            <summary>
+                Collects readable, visible text nodes from a node list.
+            </summary>
+            <param name="nodeList">The node list to inspect.</param>
+            <param name="nodeCount">The number of nodes in the list.</param>
+            <param name="results">Receives the collected node addresses.</param>
+            <param name="seenTextNodes">
+                Receives the text-node addresses already collected.
+            </param>
+            <param name="visitedNodes">
+                Receives every structural node address already traversed.
+            </param>
+            <param name="includeHidden">Whether hidden text nodes are included.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextNodeResolvers.CollectReadableTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Collections.Generic.List{System.IntPtr},System.Collections.Generic.HashSet{System.IntPtr},System.Collections.Generic.HashSet{System.IntPtr},System.Boolean)">
+            <summary>
+                Collects readable, visible text nodes from a single node subtree.
+            </summary>
+            <param name="node">The node to inspect.</param>
+            <param name="results">Receives the collected node addresses.</param>
+            <param name="seenTextNodes">
+                Receives the text-node addresses already collected.
+            </param>
+            <param name="visitedNodes">
+                Receives every structural node address already traversed.
+            </param>
+            <param name="includeHidden">Whether hidden text nodes are included.</param>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextNodeResolvers.ResolveWideTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
             <summary>
                 Resolves the "_WideText" node used by the game for screen-info style
@@ -28046,28 +28112,6 @@
             <param name="addon">The live "_MiniTalk" addon instance.</param>
             <returns>The best visible text node, or <see langword="null" />.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextNodeResolvers.ResolveMiniTalkBubbleTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
-            <summary>
-                Resolves every readable MiniTalk bubble text node found in the live
-                addon tree.
-                The returned addresses are stable enough to act as per-bubble keys for
-                overlay state while the addon remains visible.
-            </summary>
-            <param name="addon">The live "_MiniTalk" addon instance.</param>
-            <returns>
-                A list of readable, visible text-node addresses in tree order.
-            </returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextNodeResolvers.ResolveReadableTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
-            <summary>
-                Resolves every readable, visible text node found anywhere in the live
-                addon tree.
-            </summary>
-            <param name="addon">The live addon instance.</param>
-            <returns>
-                A list of readable, visible text-node addresses in tree order.
-            </returns>
-        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextNodeResolvers.ResolveFirstTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode**,System.Int32)">
             <summary>
                 Resolves the first text node found anywhere in the provided node list,
@@ -28099,20 +28143,6 @@
             <param name="depth">The current traversal depth.</param>
             <returns>The first readable text node, or <see langword="null" />.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextNodeResolvers.CollectReadableTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode**,System.Int32,System.Collections.Generic.List{System.IntPtr},System.Collections.Generic.HashSet{System.IntPtr},System.Collections.Generic.HashSet{System.IntPtr})">
-            <summary>
-                Collects readable, visible text nodes from a node list.
-            </summary>
-            <param name="nodeList">The node list to inspect.</param>
-            <param name="nodeCount">The number of nodes in the list.</param>
-            <param name="results">Receives the collected node addresses.</param>
-            <param name="seenTextNodes">
-                Receives the text-node addresses already collected.
-            </param>
-            <param name="visitedNodes">
-                Receives every structural node address already traversed.
-            </param>
-        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextNodeResolvers.ResolveFirstTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
             <summary>
                 Resolves the first text node found under a single node, recursing into
@@ -28143,19 +28173,6 @@
             </param>
             <param name="depth">The current traversal depth.</param>
             <returns>The first readable text node, or <see langword="null" />.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextNodeResolvers.CollectReadableTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Collections.Generic.List{System.IntPtr},System.Collections.Generic.HashSet{System.IntPtr},System.Collections.Generic.HashSet{System.IntPtr})">
-            <summary>
-                Collects readable, visible text nodes from a single node subtree.
-            </summary>
-            <param name="node">The node to inspect.</param>
-            <param name="results">Receives the collected node addresses.</param>
-            <param name="seenTextNodes">
-                Receives the text-node addresses already collected.
-            </param>
-            <param name="visitedNodes">
-                Receives every structural node address already traversed.
-            </param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextNodeResolvers.TryVisitNodeAddress(System.Collections.Generic.HashSet{System.IntPtr},System.IntPtr)">
             <summary>
@@ -49329,6 +49346,33 @@
         </member>
         <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_whitespace">
             <summary>Supports searching for characters in or not in "\t\n\v\f\r \u0085             \u2028\u2029  　".</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Common.NativeTextMutation">
+            <summary>Tracks the original text and the exact replacement owned by a native writer.</summary>
+            <param name="OriginalText">The source text observed before the write.</param>
+            <param name="AppliedText">The replacement written by the handler.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.NativeTextMutation.#ctor(System.String,System.String)">
+            <summary>Tracks the original text and the exact replacement owned by a native writer.</summary>
+            <param name="OriginalText">The source text observed before the write.</param>
+            <param name="AppliedText">The replacement written by the handler.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Common.NativeTextMutation.OriginalText">
+            <summary>The source text observed before the write.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Common.NativeTextMutation.AppliedText">
+            <summary>The replacement written by the handler.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.NativeTextMutation.Owns(System.String)">
+            <summary>Checks whether the field still contains this handler's replacement.</summary>
+            <param name="liveText">The text currently in the field.</param>
+            <returns>True when the replacement is still present.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.NativeTextMutation.WithReplacement(System.String,System.String)">
+            <summary>Records a replacement while retaining the original across consecutive plugin writes.</summary>
+            <param name="liveText">The text in the field just before this write.</param>
+            <param name="replacementText">The text to apply.</param>
+            <returns>The mutation record for the new replacement.</returns>
         </member>
     </members>
 </doc>
