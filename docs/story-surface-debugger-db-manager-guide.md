@@ -175,7 +175,7 @@ Keep these semantics unchanged:
 
 When touching this area, validate at least:
 
-1. `dotnet build Echoglossian.sln -c Debug --no-restore`
+1. `dotnet build Echoglossian.slnx -c Debug --no-restore`
 2. `dotnet test Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build`
 3. In game, for each touched surface:
    - the latest snapshot appears in `/eglotranslatordebugger`

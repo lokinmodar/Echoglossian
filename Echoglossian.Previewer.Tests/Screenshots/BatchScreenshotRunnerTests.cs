@@ -540,7 +540,7 @@ public sealed class BatchScreenshotRunnerTests
 
         while (directory != null)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.slnx")))
             {
                 return directory.FullName;
             }

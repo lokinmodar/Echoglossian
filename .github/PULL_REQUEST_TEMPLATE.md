@@ -6,7 +6,7 @@
 
 ## Validation
 
-- [ ] `dotnet build Echoglossian.sln -c Debug --no-restore`
+- [ ] `dotnet build Echoglossian.slnx -c Debug --no-restore`
 - [ ] `dotnet test Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build`
 - [ ] in-game verification was performed when runtime UI behavior changed
 

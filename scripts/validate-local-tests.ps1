@@ -10,7 +10,7 @@ try
         -ReportPath .\artifacts\issue-258\sync-db-hotpath-audit.md
 
     dotnet restore .\Echoglossian.Tests\Echoglossian.Tests.csproj
-    dotnet build .\Echoglossian.sln -c Debug --no-restore
+    dotnet build .\Echoglossian.slnx -c Debug --no-restore
     dotnet build .\Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-restore
     dotnet test .\Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build
 

@@ -13,7 +13,7 @@ import { buildDevelopmentWorkflowDiagram } from '../../../../components/diagrams
 
 ## Gune honetarako repository arauak
 
-- `Echoglossian.Docs/` nahita ez da `Echoglossian.sln`-en parte.
+- `Echoglossian.Docs/` nahita ez da `Echoglossian.slnx`-en parte.
 - Pluginaren erroko proiektuak docs zuhaitza esplizituki baztertzen du `Compile`, `EmbeddedResource` eta `None`-tik.
 - Docs deployment flow-a pluginaren eta D17ren release flow-etik bereizita dago.
 
@@ -22,7 +22,7 @@ import { buildDevelopmentWorkflowDiagram } from '../../../../components/diagrams
 Pluginaren balidazioa:
 
 ```powershell
-dotnet build .\Echoglossian.sln -c Debug --no-restore
+dotnet build .\Echoglossian.slnx -c Debug --no-restore
 dotnet test .\Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build
 ```
 

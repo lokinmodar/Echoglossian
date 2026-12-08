@@ -99,12 +99,12 @@ public sealed class TooltipAddonCacheContractTests
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current != null &&
-               !File.Exists(Path.Combine(current.FullName, "Echoglossian.sln")))
+               !File.Exists(Path.Combine(current.FullName, "Echoglossian.slnx")))
         {
             current = current.Parent;
         }
 
         return current ?? throw new DirectoryNotFoundException(
-            "Could not locate Echoglossian.sln from the test output directory.");
+            "Could not locate Echoglossian.slnx from the test output directory.");
     }
 }

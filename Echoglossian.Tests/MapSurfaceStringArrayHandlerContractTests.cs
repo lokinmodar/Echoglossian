@@ -373,7 +373,7 @@ public sealed class MapSurfaceStringArrayHandlerContractTests
         var current = new DirectoryInfo(Directory.GetCurrentDirectory());
         while (current is not null)
         {
-            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.slnx")))
             {
                 return current;
             }

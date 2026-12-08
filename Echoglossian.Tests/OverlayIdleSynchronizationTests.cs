@@ -125,7 +125,7 @@ public sealed class OverlayIdleSynchronizationTests
         var current = new DirectoryInfo(Directory.GetCurrentDirectory());
         while (current is not null)
         {
-            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.slnx")))
             {
                 return current;
             }

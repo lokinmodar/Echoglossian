@@ -13,7 +13,7 @@ import { buildDevelopmentWorkflowDiagram } from '../../../../components/diagrams
 
 ## Repository-regler for dette site
 
-- `Echoglossian.Docs/` er med vilje ikke en del af `Echoglossian.sln`.
+- `Echoglossian.Docs/` er med vilje ikke en del af `Echoglossian.slnx`.
 - Rodplugin-projektet udelukker eksplicit docs-træet fra `Compile`, `EmbeddedResource` og `None`.
 - Docs-deployflowet er adskilt fra pluginets og D17's releaseflow.
 
@@ -22,7 +22,7 @@ import { buildDevelopmentWorkflowDiagram } from '../../../../components/diagrams
 Plugin-validering:
 
 ```powershell
-dotnet build .\Echoglossian.sln -c Debug --no-restore
+dotnet build .\Echoglossian.slnx -c Debug --no-restore
 dotnet test .\Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build
 ```
 

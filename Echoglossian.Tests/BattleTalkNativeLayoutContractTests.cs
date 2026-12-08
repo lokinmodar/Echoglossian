@@ -134,12 +134,12 @@ public sealed class BattleTalkNativeLayoutContractTests
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory != null &&
-               !File.Exists(Path.Combine(directory.FullName, "Echoglossian.sln")))
+               !File.Exists(Path.Combine(directory.FullName, "Echoglossian.slnx")))
         {
             directory = directory.Parent;
         }
 
         return directory ?? throw new DirectoryNotFoundException(
-            "Could not locate Echoglossian.sln from the current test output path.");
+            "Could not locate Echoglossian.slnx from the current test output path.");
     }
 }

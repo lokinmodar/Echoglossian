@@ -94,7 +94,7 @@ If a developer wants to use the Visual Studio MAT integration locally, they can
 enable it explicitly:
 
 ```powershell
-dotnet build Echoglossian.sln -p:EnableVisualStudioMatTargets=true
+dotnet build Echoglossian.slnx -p:EnableVisualStudioMatTargets=true
 ```
 
 This is only intended for local workflows where MAT is installed. It must not
@@ -139,7 +139,7 @@ node .\Echoglossian.Docs\scripts\check-locales.mjs
 6. Build and run the main tests:
 
 ```powershell
-dotnet build Echoglossian.sln -c Debug --no-restore
+dotnet build Echoglossian.slnx -c Debug --no-restore
 dotnet test Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build
 ```
 
