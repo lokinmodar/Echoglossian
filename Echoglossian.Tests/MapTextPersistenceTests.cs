@@ -135,7 +135,7 @@ public sealed class MapTextPersistenceTests
     ///     with the same RowId without replacing either identity.
     /// </summary>
     [Fact]
-    public void MapTexts_SameReferenceIdAcrossKinds_CoexistInDatabaseAndCache()
+    public async Task MapTexts_SameReferenceIdAcrossKinds_CoexistInDatabaseAndCache()
     {
         var configDir = CreateTempConfigDir();
         ReferenceTextCacheRegistry.MapTexts.Clear();
@@ -164,11 +164,11 @@ public sealed class MapTextPersistenceTests
                 MapTextSourceKind.Weather,
                 weatherPayload);
 
-            ReferenceTextPersistenceHelper.InsertReferenceText(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 placeNameRow,
                 static context => context.MapTexts);
-            ReferenceTextPersistenceHelper.InsertReferenceText(
+            await CanonicalPersistenceFixture.UpsertAsync(
                 configDir,
                 weatherRow,
                 static context => context.MapTexts);

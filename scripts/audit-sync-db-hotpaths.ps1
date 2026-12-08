@@ -9,7 +9,8 @@ Audits synchronous database operations in production runtime source.
 Scans the production source tree for synchronous Entity Framework,
 SQLite, persistence-helper, and blocking operation patterns. The current
 findings must exactly match the checked-in baseline unless -UpdateBaseline is
-used to deliberately refresh that baseline.
+used to deliberately refresh that baseline. CI uses -Enforce to reject all
+prohibited findings even if a finding already appears in the baseline.
 
 .EXAMPLE
 .\scripts\audit-sync-db-hotpaths.ps1
@@ -24,11 +25,16 @@ param(
     [string]$RepositoryRoot,
     [string]$BaselinePath,
     [string]$ReportPath,
-    [switch]$UpdateBaseline
+    [switch]$UpdateBaseline,
+    [switch]$Enforce
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+if ($Enforce -and $UpdateBaseline) {
+    throw 'The enforced audit cannot update its baseline.'
+}
 
 $scriptDirectory = Split-Path -Parent $PSCommandPath
 if ([string]::IsNullOrWhiteSpace($RepositoryRoot)) {
@@ -260,7 +266,13 @@ function Add-DatabaseQueryMatchesForContent {
         [regex]::new(
             '\bEchoglossianDbContext\s*\??\s+(?<name>[A-Za-z_]\w*)'),
         [regex]::new(
-            '(?<name>[A-Za-z_]\w*)\s*=\s*new\s+EchoglossianDbContext\s*\(')
+            '(?<name>[A-Za-z_]\w*)\s*=\s*new\s+EchoglossianDbContext\s*\('),
+        [regex]::new(
+            '\b(?:var|EchoglossianDbContext)\s+(?<name>[A-Za-z_]\w*)\s*=\s*' +
+            '(?:await\s+)?[^;=]*?\.\s*CreateDbContext(?:Async)?\s*\('),
+        [regex]::new(
+            '\b(?:TryScheduleRead(?:<[^;]+?>)?|new\s+PersistenceWriteRequest)\s*\(' +
+            '[^;]*?\(\s*(?<name>[A-Za-z_]\w*)\s*,\s*[A-Za-z_]\w*\s*\)\s*=>')
     )
     foreach ($contextDeclarationPattern in $contextDeclarationPatterns) {
         foreach ($match in $contextDeclarationPattern.Matches($Content)) {
@@ -279,9 +291,13 @@ function Add-DatabaseQueryMatchesForContent {
         '\s+(?<name>[A-Za-z_]\w*)\s*=\s*(?<value>.+)$')
     $foreachPattern = [regex]::new(
         '(?s)\bforeach\s*\([^;{}]*?\bin\b(?<source>[^;{}]*?)\)')
-    $asyncMaterializationPattern = [regex]::new(
-        '(?s)^\s*await\b.*\.\s*' +
-        '(?:ToListAsync|ToArrayAsync|ToDictionaryAsync|ToHashSetAsync)\s*\(')
+    $asyncTerminalPattern = [regex]::new(
+        '(?s)^\s*await\b.*\.\s*' + $Pattern.ToString().Replace('\s*\(', 'Async\s*\('))
+    # Keep calls in a predicate separate from operators on the outer query.
+    # Balanced parentheses preserve the outer source across nested predicate calls.
+    $predicatePattern = [regex]::new(
+        '\.\s*(?:Where|Select|SelectMany|OrderBy(?:Descending)?|ThenBy(?:Descending)?|GroupBy)\s*' +
+        '\((?:[^()]|\((?<depth>)|\)(?<-depth>))*(?(depth)(?!))\)')
     $occurrences = @{}
     $statementStart = 0
     while ($statementStart -lt $Content.Length) {
@@ -302,14 +318,27 @@ function Add-DatabaseQueryMatchesForContent {
             $databaseSourcePattern.ToString() +
             '(?:\s*\.\s*[A-Za-z_]\w*)*\s*\.\s*Local\b')
         $queryMatches = @($Pattern.Matches($statement))
+        $predicates = @($predicatePattern.Matches($statement))
         $querySegmentStart = 0
+        $hasDatabaseTerminal = $false
         foreach ($match in $queryMatches) {
+            $prefixStart = $querySegmentStart
+            $predicate = $predicates | Where-Object {
+                $match.Index -gt $_.Index -and $match.Index -lt ($_.Index + $_.Length)
+            } | Select-Object -First 1
+            if ($null -ne $predicate) {
+                $prefixStart = [Math]::Max($prefixStart, $predicate.Index)
+            }
+            else {
+                $querySegmentStart = $match.Index + $match.Length
+            }
+
             $queryPrefix = $statement.Substring(
-                $querySegmentStart,
-                $match.Index - $querySegmentStart)
-            $querySegmentStart = $match.Index + $match.Length
+                $prefixStart,
+                $match.Index - $prefixStart)
             if ($databaseSourcePattern.IsMatch(
                     $localViewPattern.Replace($queryPrefix, ''))) {
+                $hasDatabaseTerminal = $true
                 $matchEvidence = ConvertTo-NormalizedEvidence -Evidence $match.Value
                 $occurrence = 1
                 if ($occurrences.ContainsKey($matchEvidence)) {
@@ -356,20 +385,132 @@ function Add-DatabaseQueryMatchesForContent {
                 -Line $line)) | Out-Null
         }
 
-        if ($queryMatches.Count -eq 0 -and $foreachMatches.Count -eq 0) {
+        if (-not $hasDatabaseTerminal -and $foreachMatches.Count -eq 0) {
             $queryAliasMatch = $queryAliasPattern.Match($statement)
-            if ($queryAliasMatch.Success -and
-                -not $asyncMaterializationPattern.IsMatch(
-                    $queryAliasMatch.Groups['value'].Value) -and
-                $databaseSourcePattern.IsMatch($localViewPattern.Replace(
-                    $queryAliasMatch.Groups['value'].Value, ''))) {
-                $databaseSourceNames.Add(
-                    $queryAliasMatch.Groups['name'].Value) | Out-Null
+            if ($queryAliasMatch.Success) {
+                $value = $localViewPattern.Replace($queryAliasMatch.Groups['value'].Value, '')
+                # The RHS must start from the DB source or a set selector taking
+                # that source. A mention in a nested lambda does not taint the alias.
+                $aliasSourcePattern = '^\s*(?:await\s+)?(?:' +
+                    $databaseSourcePattern.ToString() + '\s*(?:\.|$)|' +
+                    '(?:[A-Za-z_]\w*\s*\.\s*)*[A-Za-z_]\w*\s*\(\s*' +
+                    $databaseSourcePattern.ToString() + '\s*[,)]'
+                if (-not $asyncTerminalPattern.IsMatch($value) -and
+                    $value -cmatch ($aliasSourcePattern + ')')) {
+                    $databaseSourceNames.Add(
+                        $queryAliasMatch.Groups['name'].Value) | Out-Null
+                }
             }
         }
 
         $statementStart = $statementEnd + 1
     }
+}
+
+function Get-ReviewedCategory {
+    param(
+        [Parameter(Mandatory)][object]$Finding,
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines)
+
+    $index = $Finding.line - 1
+    $line = $Lines[$index].Trim()
+    $previousLine = if ($index -gt 0) { $Lines[$index - 1].Trim() } else { '' }
+
+    # These constructs stay visible in the report. Only the exact reviewed
+    # operations below are observations. Other calls in the same file still fail.
+    if ($Finding.category -eq 'direct-db-context') {
+        if ($Finding.path -ceq 'Echoglossian.cs' -and
+            $line -ceq 'await using (var context = new EchoglossianDbContext(ConfigDirectory))' -and
+            ($index + 2) -lt $Lines.Length -and
+            $Lines[$index + 2].Trim() -ceq 'await context.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);') {
+            return 'startup-db-context'
+        }
+        if ($Finding.path -ceq 'EFCoreSqlite/EchoglossianDbContextFactory.cs' -and
+            $line -ceq 'return new EchoglossianDbContext(optionsBuilder.Options);') {
+            return 'design-time-db-context'
+        }
+    }
+
+    if ($Finding.category -ne 'blocking-wait') {
+        return $Finding.category
+    }
+
+    switch -CaseSensitive ($Finding.path) {
+        'GeneralHelpers/AsyncSerialActionPump.cs' {
+            if ($line -cin @(
+                    'return this.idleSignal.Wait(timeout);',
+                    'var idleReached = this.idleSignal.Wait(timeout);',
+                    'return idleReached && workerToWait.Wait(timeout);',
+                    'this.queueSignal.Wait();')) {
+                return 'non-db-worker-wait'
+            }
+        }
+        'NativeUI/Helpers/ActionItemDetailUiRuntime.cs' {
+            if ($line -ceq 'overlay.Semaphore.Wait();') {
+                return 'non-db-overlay-wait'
+            }
+        }
+        'NativeUI/AddonHandlers/Common/TooltipHandler.cs' {
+            if ($Finding.evidence.StartsWith('.Result ') -and
+                $line -cin @(
+                    '!task.Result.HasValue ||',
+                    'task.Result.Value.TextNodes,',
+                    'task.Result.Value.AtkValues,',
+                    'task.Result.Value.StringArrayValues,') -and
+                (@($Lines[([Math]::Max(0, $index - 14))..$index]) -join ' ') -cmatch
+                    'if \(task.Status != TaskStatus\.RanToCompletion \|\|') {
+                return 'completed-task-result'
+            }
+        }
+        'PluginUI/TranslatorMetricsWindow.cs' {
+            if ($line -ceq 'var result = completedTask.GetAwaiter().GetResult();' -and
+                (@($Lines[([Math]::Max(0, $index - 24))..$index]) -join ' ') -cmatch
+                    'if \(this\.activeRetranslationTask is not \{ IsCompleted: true \} completedTask\)') {
+                return 'completed-task-result'
+            }
+        }
+        { $_ -cmatch '^Translators/(AmazonTranslate|GTranslate|LibreTranslate|Yandex)Translator\.cs$' } {
+            if ($line -ceq 'return this.TranslateAsync(text, sourceLanguage, targetLanguage).Result ?? string.Empty;') {
+                return 'non-db-provider-wait'
+            }
+        }
+        { $_ -cmatch '^Translators/(ChatGPT|Claude|DeepSeek|Gemini|LmStudio|Ollama|OpenRouter|YandexPublic)Translator\.cs$' } {
+            if ($previousLine -ceq 'return this.TranslateAsync(text, sourceLanguage, targetLanguage)' -and
+                $line -ceq '.GetAwaiter().GetResult() ?? string.Empty;') {
+                return 'non-db-provider-wait'
+            }
+        }
+        'Translators/MicrosoftTranslator.cs' {
+            if ($line -ceq 'return this.TranslateAsync(text, sourceLanguage, targetLanguage).GetAwaiter().GetResult() ?? string.Empty;') {
+                return 'non-db-provider-wait'
+            }
+        }
+        'Translators/GoogleTranslator.cs' {
+            if ($previousLine -ceq '2 => this.TranslateUsingV2(text, sourceLanguage, targetLanguage)' -and
+                $line -ceq '.GetAwaiter().GetResult() ?? string.Empty,') {
+                return 'non-db-provider-wait'
+            }
+        }
+        'Translators/DeepLTranslator.cs' {
+            if (($previousLine -ceq 'return this.FreeTranslateAsync(text, sourceLanguage, targetLanguage)' -and
+                 $line -ceq '.Result;') -or
+                ($index -ge 3 -and
+                 $Lines[$index - 3].Trim() -ceq 'var translation = this.deeplClient?.TranslateTextAsync(' -and
+                 $line -ceq 'FormatTargetLanguageCode(targetLanguage)).Result;')) {
+                return 'non-db-provider-wait'
+            }
+        }
+    }
+
+    return $Finding.category
+}
+
+function Test-ReviewedFinding {
+    param([Parameter(Mandatory)][object]$Finding)
+
+    return $Finding.category -cin @(
+        'startup-db-context', 'design-time-db-context', 'completed-task-result',
+        'non-db-worker-wait', 'non-db-overlay-wait', 'non-db-provider-wait')
 }
 
 function Get-BaselineFindings {
@@ -430,6 +571,11 @@ function Write-Report {
     $reportLines.Add('Generated by `scripts/audit-sync-db-hotpaths.ps1`.')
     $reportLines.Add('')
     $reportLines.Add("Total findings: $($Findings.Count)")
+    $reportLines.Add('')
+    $prohibited = @($Findings | Where-Object { -not (Test-ReviewedFinding $_) })
+    $reportLines.Add("Prohibited findings: $($prohibited.Count)")
+    $reportLines.Add('')
+    $reportLines.Add("Reviewed observations: $($Findings.Count - $prohibited.Count)")
 
     foreach ($stageGroup in ($Findings | Group-Object stage | Sort-Object Name)) {
         $reportLines.Add('')
@@ -527,16 +673,16 @@ $resolvedRepositoryRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path.TrimE
 $directPatterns = @(
     [pscustomobject]@{ Category = 'sync-ef-save'; Pattern = '(?<!Async)\bSaveChanges\s*\(' },
     [pscustomobject]@{ Category = 'sync-ef-transaction'; Pattern = '(?<!Async)\bBeginTransaction\s*\(' },
-    [pscustomobject]@{ Category = 'sync-ef-migrate'; Pattern = '\.Database\.(?:Migrate|EnsureCreated)\s*\(' },
+    [pscustomobject]@{ Category = 'sync-ef-migrate'; Pattern = '\.\s*Database\s*\.\s*(?:Migrate|EnsureCreated|EnsureDeleted|CanConnect|GetAppliedMigrations|GetPendingMigrations|OpenConnection)\s*\(' },
     [pscustomobject]@{
         Category = 'sync-sql-command'
-        Pattern = '\bExecute(?:SqlRaw|SqlInterpolated|NonQuery|Reader|Scalar)\s*\('
+        Pattern = '\b(?:Execute(?:Sql|SqlRaw|SqlInterpolated|NonQuery|Reader|Scalar)|OpenDbConnection)\s*\('
     },
     [pscustomobject]@{ Category = 'sync-ef-bulk-write'; Pattern = '\bExecute(?:Update|Delete)\s*\(' },
     [pscustomobject]@{ Category = 'direct-db-context'; Pattern = '\bnew\s+EchoglossianDbContext\s*\(' },
     [pscustomobject]@{
         Category = 'blocking-wait'
-        Pattern = '(?:\.Wait\s*\(|' +
+        Pattern = '(?:\.\s*Wait(?:All|Any)?\s*\(|' +
             '\.GetAwaiter\s*\(\s*\)\s*\.GetResult\s*\()'
     }
 )
@@ -570,6 +716,7 @@ foreach ($sourceFile in ($sourceFiles | Sort-Object FullName)) {
         continue
     }
 
+    $firstFindingIndex = $findings.Count
     $sourceContent = Get-Content -Raw -Encoding utf8 -LiteralPath $sourceFile.FullName
     $content = ConvertTo-CodeOnlyContent -Content $sourceContent
     foreach ($directPattern in $directPatterns) {
@@ -598,6 +745,18 @@ foreach ($sourceFile in ($sourceFiles | Sort-Object FullName)) {
         -Pattern $databaseQueryPattern `
         -RelativePath $relativePath `
         -Content $content
+
+    if ($findings.Count -gt $firstFindingIndex) {
+        $lines = $content -split '\r\n|\r|\n'
+        for ($index = $firstFindingIndex; $index -lt $findings.Count; $index++) {
+            $finding = $findings[$index]
+            $category = Get-ReviewedCategory -Finding $finding -Lines $lines
+            if ($category -cne $finding.category) {
+                $finding.category = $category
+                $finding.id = "$category|$($finding.path)|$($finding.evidence)"
+            }
+        }
+    }
 }
 
 $currentFindings = @($findings | Sort-Object id, line -Unique)
@@ -633,8 +792,15 @@ $changed = @($baselineFindings | Where-Object {
             -BaselineFinding $_)
     })
 
-if ($unexpected.Count -gt 0 -or $resolved.Count -gt 0 -or $changed.Count -gt 0) {
+$prohibited = @($currentFindings | Where-Object { -not (Test-ReviewedFinding $_) })
+if ($unexpected.Count -gt 0 -or $resolved.Count -gt 0 -or $changed.Count -gt 0 -or
+    ($Enforce -and $prohibited.Count -gt 0)) {
     $messages = [System.Collections.Generic.List[string]]::new()
+    if ($Enforce) {
+        foreach ($finding in $prohibited) {
+            $messages.Add("prohibited sync database finding: $($finding.id) (line $($finding.line))")
+        }
+    }
     foreach ($finding in $unexpected) {
         $messages.Add("unexpected sync database finding: $($finding.id)")
     }
@@ -650,7 +816,7 @@ if ($unexpected.Count -gt 0 -or $resolved.Count -gt 0 -or $changed.Count -gt 0) 
     throw ($messages -join [Environment]::NewLine)
 }
 
-Write-Host "Synchronous database hot-path audit passed: $($currentFindings.Count) finding(s)."
+Write-Host "Synchronous database hot-path audit passed: $($prohibited.Count) prohibited, $($currentFindings.Count - $prohibited.Count) reviewed."
 foreach ($stageGroup in ($currentFindings | Group-Object stage | Sort-Object Name)) {
     Write-Host "$($stageGroup.Name): $($stageGroup.Count)"
 }

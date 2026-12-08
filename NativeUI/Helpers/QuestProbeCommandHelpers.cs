@@ -9,6 +9,7 @@ using System.Reflection;
 using System.Text;
 
 using Echoglossian.EFCoreSqlite.Models.Journal;
+using Echoglossian.Persistence;
 using Lumina.Excel;
 using Lumina.Excel.Sheets;
 using Lumina.Text.ReadOnly;
@@ -123,7 +124,6 @@ public partial class Echoglossian
 
     this.LogQuestRow(questRow);
     this.LogQuestTextSheet(questRow);
-    this.LogQuestPlateRows(questIdText, questName);
 
     if (QuestProgressResolver.TryResolveQuestProgress(
             questIdText,
@@ -144,6 +144,8 @@ public partial class Echoglossian
       PluginRuntimeLog.Information(
           $"[QuestProbe] todo progress questId={questIdText} sequence={questTodoProgressSnapshot.QuestProgress.QuestSequence} objectiveProgress={questTodoProgressSnapshot.ObjectiveProgress} objectiveCount={questTodoProgressSnapshot.ObjectiveCount} questCount={questTodoProgressSnapshot.QuestCount}");
     }
+
+    this.ScheduleQuestPlateProbe(questIdText, questName);
   }
 
   /// <summary>
@@ -223,20 +225,43 @@ public partial class Echoglossian
     }
   }
 
-  /// <summary>
-  ///     Logs the QuestPlate rows currently stored for the quest.
-  /// </summary>
+  /// <summary>Schedules a detached diagnostic read after capturing live quest state.</summary>
+  /// <param name="questIdText">The quest id text.</param>
+  /// <param name="questName">The quest name as captured by the command.</param>
+  private void ScheduleQuestPlateProbe(string questIdText, string questName)
+  {
+    if (this.persistenceCoordinator is not { } persistence)
+    {
+      return;
+    }
+
+    var admission = persistence.TryScheduleRead(
+        new PersistenceWorkKey("QuestPlate-probe", $"{questIdText}:{questName}"),
+        PersistencePriority.Interactive,
+        (context, token) => context.QuestPlate.AsNoTracking()
+            .Where(row => row.QuestId == questIdText || row.QuestName == questName)
+            .OrderBy(row => row.TranslationLang)
+            .ThenBy(row => row.TranslationEngine)
+            .ThenBy(row => row.GameVersion)
+            .ThenBy(row => row.Id)
+            .ToListAsync(token),
+        rows => LogQuestPlateRows(questIdText, questName, rows),
+        out _);
+    if (admission is PersistenceAdmissionStatus.RejectedCapacity or PersistenceAdmissionStatus.RejectedShutdown)
+    {
+      PluginRuntimeLog.Warning($"[QuestProbe] questplate read was not scheduled ({admission}) questId={questIdText}");
+    }
+  }
+
+  /// <summary>Logs the detached diagnostic rows on the persistence worker.</summary>
   /// <param name="questIdText">The quest id text.</param>
   /// <param name="questName">The quest name.</param>
-  private void LogQuestPlateRows(string questIdText, string questName)
+  /// <param name="questRows">The sorted rows returned by the query.</param>
+  private static void LogQuestPlateRows(
+      string questIdText,
+      string questName,
+      IReadOnlyList<QuestPlate> questRows)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    var questRows = context.QuestPlate.AsNoTracking().Where(t =>
-        t.QuestId == questIdText || t.QuestName == questName).OrderBy(t =>
-        t.TranslationLang).ThenBy(t => t.TranslationEngine).ThenBy(t =>
-        t.GameVersion).ThenBy(t => t.Id).ToList();
-
     PluginRuntimeLog.Information(
         $"[QuestProbe] questplate rows matched={questRows.Count} questId={questIdText} questName='{questName}'");
 
