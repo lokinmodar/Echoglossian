@@ -9,6 +9,8 @@ It is intentionally high-signal rather than a verbatim dump of every commit.
 
 ## Submitted Release `v4.2601.1207.2331`
 
+### Interface and localization
+
 - Uses the Windows display language for the plugin interface in Auto mode,
   preserves explicit overrides and distinct Brazilian and European Portuguese
   resources, and falls back to English for missing strings.
@@ -16,12 +18,35 @@ It is intentionally high-signal rather than a verbatim dump of every commit.
   files for locale names, source keys, and matching format placeholders.
 - Shows the dialogue glossary when an LLM is selected for translation or
   dialogue is routed to an LLM.
+- Groups cutscene choices with selection dialogs and groups map-related
+  translation options together.
+
+### Map, quests, and native text
+
 - Restores original `ScenarioTree` text and `MainCommand` hover labels when
   translations are disabled or the plugin unloads.
-- Moves remaining runtime database work off Dalamud callbacks and coordinates
-  asynchronous startup and shutdown.
-- Reuses sheet-backed translations for map, teleport, and MainCommand text and
-  improves restoration and sizing for journal and tooltip text.
+- Reuses sheet-backed location translations across AreaMap, Aethernet,
+  Teleport, and area toasts. Keeps translated map labels when the game
+  refreshes or recreates the corresponding text nodes.
+- Reads MainCommand category names from game sheets and uses stable source
+  keys to reuse their translations.
+- Reapplies translated Journal titles after game updates and preserves the
+  original titles for restoration.
+- Fixes stale native tooltip geometry and keeps tooltip layout stable during
+  quest and map refreshes.
+
+### Runtime and maintenance
+
+- Moves remaining database reads and writes off Dalamud callbacks, including
+  quest, tooltip, nameplate, and translation-capability paths.
+- Coordinates asynchronous startup and shutdown with database work and the
+  database editor. Adds a CI gate against synchronous database access in
+  runtime callbacks.
+- Migrates the build solution to `Echoglossian.slnx` and updates the D17
+  submission workflow to generate a Discord-compatible pull request body.
+
+Resolved issues [#283](https://github.com/lokinmodar/Echoglossian/issues/283)
+and [#294](https://github.com/lokinmodar/Echoglossian/issues/294).
 
 ## Published Release `v4.2601.1128.2348`
 
