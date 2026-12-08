@@ -10,7 +10,7 @@ applyTo:
 # Runtime validation
 
 - Keep the standard validation path as the baseline:
-  - `dotnet build Echoglossian.sln -c Debug --no-restore`
+  - `dotnet build Echoglossian.slnx -c Debug --no-restore`
   - `dotnet test Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build`
 - For plugin-runtime investigations, inspect `C:\Users\lokin\AppData\Roaming\XIVLauncher\pluginConfigs\Echoglossian\Echoglossian.log` first. Use `dalamud.log` only when cross-plugin or launcher context is needed.
 - Purpose-built diagnostic files such as `accepted-quest-prefetch-activity.log` and `accepted-quest-prefetch-canonical.log` follow the same timestamped rollover policy; inspect the active file first and only then the archived timestamped file when needed.

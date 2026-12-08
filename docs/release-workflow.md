@@ -30,7 +30,7 @@ has merged.
 3. Run the complete validation set from the Echoglossian repository:
 
    ```powershell
-   dotnet build .\Echoglossian.sln -c Debug --no-restore
+   dotnet build .\Echoglossian.slnx -c Debug --no-restore
    dotnet test .\Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build
    dotnet build .\Echoglossian.csproj -c Release --no-restore
    ```

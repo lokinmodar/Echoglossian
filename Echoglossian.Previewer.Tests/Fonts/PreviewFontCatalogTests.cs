@@ -281,7 +281,7 @@ public sealed class PreviewFontCatalogTests
 
         while (directory is not null)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.slnx")))
             {
                 return directory.FullName;
             }

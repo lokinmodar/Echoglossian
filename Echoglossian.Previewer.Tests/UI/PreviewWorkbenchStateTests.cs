@@ -567,7 +567,7 @@ public sealed class PreviewWorkbenchStateTests
 
         while (directory is not null)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.slnx")))
             {
                 return directory.FullName;
             }

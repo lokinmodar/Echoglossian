@@ -245,7 +245,7 @@ them.
 Run the standard checks from the issue worktree:
 
 ```powershell
-dotnet build Echoglossian.sln -c Debug --no-restore
+dotnet build Echoglossian.slnx -c Debug --no-restore
 dotnet test Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build
 dotnet build Echoglossian.Mock.Tests\Echoglossian.Mock.Tests.csproj -c Debug --no-restore
 dotnet test Echoglossian.Mock.Tests\Echoglossian.Mock.Tests.csproj -c Debug --no-build -p:VSTestMaxCpuCount=1

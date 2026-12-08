@@ -215,7 +215,7 @@ When proposing or applying a change:
 5. Note behavior-sensitive risks.
 6. Keep the patch narrow.
 7. Validate with:
-   - `dotnet build Echoglossian.sln -c Debug --no-restore`
+   - `dotnet build Echoglossian.slnx -c Debug --no-restore`
    - `dotnet test Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build`
 8. Add `Echoglossian.Mock.Tests`/DalaMock validation when the change touches runtime integrations that pure unit tests cannot cover, especially real game data reads, addon lifecycle, or native UI payload capture/application.
 9. If runtime UI behavior changed, note what should be verified in-game.

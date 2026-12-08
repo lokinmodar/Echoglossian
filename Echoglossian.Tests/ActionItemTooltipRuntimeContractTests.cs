@@ -198,7 +198,7 @@ public sealed class ActionItemTooltipRuntimeContractTests
         var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
         while (directory is not null)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.slnx")))
             {
                 return File.ReadAllText(Path.Combine(directory.FullName, "NativeUI", "Helpers", file));
             }

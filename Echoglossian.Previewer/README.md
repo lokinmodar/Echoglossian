@@ -2,7 +2,7 @@
 
 `Echoglossian.Previewer` is a development-only Windows host for previewing and
 capturing Echoglossian translation overlay ImGui surfaces without launching
-FFXIV or Dalamud. It is intentionally kept out of `Echoglossian.sln` and out of
+FFXIV or Dalamud. It is intentionally kept out of `Echoglossian.slnx` and out of
 normal plugin build, deploy, and packaging flows.
 
 ## Prerequisites

@@ -65,7 +65,7 @@ public class PreviewerIsolationTests
     public void PreviewerProject_RemainsStandaloneAndUnpackable()
     {
         var solution = File.ReadAllText(
-            Path.Combine(this.RepositoryRoot, "Echoglossian.sln"));
+            Path.Combine(this.RepositoryRoot, "Echoglossian.slnx"));
         var previewerProjectPath = Path.Combine(
             this.RepositoryRoot,
             "Echoglossian.Previewer",
@@ -117,7 +117,7 @@ public class PreviewerIsolationTests
 
         while (directory != null)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.slnx")))
             {
                 return directory.FullName;
             }
