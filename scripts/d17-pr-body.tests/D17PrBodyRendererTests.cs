@@ -26,7 +26,7 @@ public sealed class D17PrBodyRendererTests
             EchoglossianPrUrl: "https://github.com/lokinmodar/Echoglossian/pull/310",
             ReleaseTagUrl: "https://github.com/lokinmodar/Echoglossian/releases/tag/v4.2601.0830.1200",
             IssueUrls: ["https://github.com/lokinmodar/Echoglossian/issues/274"],
-            AiDisclosureLevel: null,
+            AiDisclosureLevel: "Copilot",
             AiScopeLines: [],
             HumanVerificationLines: [],
             IncludeAssetDisclosure: false,
@@ -41,6 +41,9 @@ public sealed class D17PrBodyRendererTests
         rendered.Should().Contain("- Issue: https://github.com/lokinmodar/Echoglossian/issues/274");
         rendered.Should().NotContain("[issue #274](");
         rendered.Should().NotContain("- [ ]");
+        rendered.Should().Contain("`Copilot`");
+        rendered.Should().NotContain("AI scope");
+        rendered.Should().NotContain("Human verification");
     }
 
     /// <summary>

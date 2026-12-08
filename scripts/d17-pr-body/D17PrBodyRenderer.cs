@@ -89,17 +89,8 @@ public static partial class D17PrBodyRenderer
             builder.AppendLine();
             AppendSectionLabel(builder, "AI Usage Disclosure");
             builder.Append('`').Append(options.AiDisclosureLevel).AppendLine("`");
-            builder.AppendLine();
-            builder.AppendLine("AI scope").AppendLine();
-            AppendBullets(
-                builder,
-                options.AiScopeLines,
-                "add scope details");
-            builder.AppendLine().AppendLine("Human verification").AppendLine();
-            AppendBullets(
-                builder,
-                options.HumanVerificationLines,
-                "add verification details");
+            AppendOptionalBulletGroup(builder, "AI scope", options.AiScopeLines);
+            AppendOptionalBulletGroup(builder, "Human verification", options.HumanVerificationLines);
         }
 
         if (options.IncludeAssetDisclosure || options.AssetDisclosureLines.Count > 0)
@@ -123,6 +114,26 @@ public static partial class D17PrBodyRenderer
     private static void AppendBullet(StringBuilder builder, string line)
     {
         builder.Append("- ").AppendLine(line.Trim());
+    }
+
+    /// <summary>
+    /// Renders a disclosure group only when the maintainer supplied its text.
+    /// </summary>
+    /// <param name="builder">The body being rendered.</param>
+    /// <param name="label">The disclosure group label.</param>
+    /// <param name="lines">The maintainer's disclosure details.</param>
+    private static void AppendOptionalBulletGroup(StringBuilder builder, string label, IReadOnlyList<string> lines)
+    {
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        builder.AppendLine().AppendLine(label).AppendLine();
+        foreach (string line in lines)
+        {
+            AppendBullet(builder, line);
+        }
     }
 
     private static void AppendBullets(

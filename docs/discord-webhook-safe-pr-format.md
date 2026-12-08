@@ -85,9 +85,12 @@ Human verification
 
 ## Generate and Submit
 
-Generate the complete body with the repo-local helper. Pass one summary,
-validation, or disclosure item per argument, without a list marker. Include
-the disclosure arguments when the official policy applies.
+Use the repo-local helper to format the maintainer's human-written description
+and disclosure. Pass one summary, validation, or disclosure item per argument,
+without a list marker. Under the current Dalamud AI policy, the maintainer
+writes this text, and the helper applies the Markdown and adds the source URLs.
+
+https://dalamud.dev/plugin-publishing/ai-policy
 
 ```powershell
 $bodyPath = Join-Path ([IO.Path]::GetTempPath()) 'echoglossian-d17-pr.md'

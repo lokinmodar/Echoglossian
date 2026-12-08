@@ -88,8 +88,9 @@ For release submissions that update `DalamudPluginsD17` manifests:
 - Verify the same hash exists on the remote with `git ls-remote <remote> <hash>`.
 - After verifying the remote commit, write the `commit = "..."` field.
 - Generate the entire official `DalamudPluginsD17` PR body with
-  `.\scripts\new-d17-pr-body.ps1 -OutputPath <path>` and the structured release
-  inputs. Follow `docs/discord-webhook-safe-pr-format.md` for both creation and edits.
+  `.\scripts\new-d17-pr-body.ps1 -OutputPath <path>`. Use the maintainer's
+  human-written description and AI disclosure as inputs. Follow
+  `docs/discord-webhook-safe-pr-format.md` for both creation and edits.
 - Review the generated file and submit it verbatim with `gh pr create --body-file`
   or `gh pr edit --body-file`. Verify the stored body matches the generated file.
 
