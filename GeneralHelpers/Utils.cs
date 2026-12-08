@@ -656,10 +656,7 @@ public partial class Echoglossian
     var notification = new Notification
     {
       Title = Resources.Name,
-      Content = Resources.ResourceManager.GetString(
-                    nameof(Resources.ConfigVersionUpgradeRecommendedMessage),
-                    this.cultureInfo) ??
-                Resources.ConfigVersionUpgradeRecommendedMessage,
+      Content = Resources.ConfigVersionUpgradeRecommendedMessage,
       Icon = FontAwesomeIcon.ExclamationTriangle.ToNotificationIcon(),
       Type = NotificationType.Warning,
       UserDismissable = true,
@@ -670,10 +667,7 @@ public partial class Echoglossian
     var activeNotification = NotificationManager.AddNotification(notification);
     Action<Dalamud.Interface.ImGuiNotification.EventArgs.INotificationDrawArgs>?
         drawActions = null;
-    var openConfigurationLabel = Resources.ResourceManager.GetString(
-                                     nameof(Resources.OpenConfigurationButtonLabel),
-                                     this.cultureInfo) ??
-                                 Resources.OpenConfigurationButtonLabel;
+    var openConfigurationLabel = Resources.OpenConfigurationButtonLabel;
 
     drawActions = _ =>
     {
@@ -748,16 +742,8 @@ public partial class Echoglossian
       Title = Resources.Name,
       Content = blockReason ==
                 TranslationActivationGuard.BlockReason.MissingRequiredAssets
-          ? Resources.ResourceManager.GetString(
-                nameof(Resources
-                    .TranslationBlockedByMissingAssetsNotificationText),
-                this.cultureInfo) ??
-            Resources.TranslationBlockedByMissingAssetsNotificationText
-          : Resources.ResourceManager.GetString(
-                nameof(Resources
-                    .TranslationBlockedByEngineConfigurationNotificationText),
-                this.cultureInfo) ??
-            Resources.TranslationBlockedByEngineConfigurationNotificationText,
+          ? Resources.TranslationBlockedByMissingAssetsNotificationText
+          : Resources.TranslationBlockedByEngineConfigurationNotificationText,
       Icon = FontAwesomeIcon.ExclamationTriangle.ToNotificationIcon(),
       Type = NotificationType.Warning,
       UserDismissable = true,
@@ -768,10 +754,7 @@ public partial class Echoglossian
     var activeNotification = NotificationManager.AddNotification(notification);
     Action<Dalamud.Interface.ImGuiNotification.EventArgs.INotificationDrawArgs>?
         drawActions = null;
-    var openConfigurationLabel = Resources.ResourceManager.GetString(
-                                     nameof(Resources.OpenConfigurationButtonLabel),
-                                     this.cultureInfo) ??
-                                 Resources.OpenConfigurationButtonLabel;
+    var openConfigurationLabel = Resources.OpenConfigurationButtonLabel;
 
     drawActions = _ =>
     {

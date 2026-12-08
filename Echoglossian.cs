@@ -128,7 +128,7 @@ public partial class Echoglossian : IAsyncDalamudPlugin
 
   private Config configuration = null!;
 
-  private CultureInfo cultureInfo = null!;
+  private readonly Func<string?> getSystemUiLocale;
   private IDalamudTextureWrap cutsceneChoiceImage = null!;
   private IDalamudTextureWrap logo = null!;
   private ConfigurationSaveCoordinator configurationSaveCoordinator = null!;
@@ -220,9 +220,13 @@ public partial class Echoglossian : IAsyncDalamudPlugin
 
   /// <summary>Initializes the plugin with a framework dispatcher supplied by its host.</summary>
   /// <param name="dispatchFramework">Schedules a game-thread operation.</param>
-  internal Echoglossian(Func<Action, CancellationToken, Task> dispatchFramework)
+  /// <param name="getSystemUiLocale">An optional host-supplied display language source.</param>
+  internal Echoglossian(
+      Func<Action, CancellationToken, Task> dispatchFramework,
+      Func<string?>? getSystemUiLocale = null)
   {
     this.dispatchFramework = dispatchFramework;
+    this.getSystemUiLocale = getSystemUiLocale ?? PluginCultureLocaleHelper.GetWindowsDisplayLanguage;
     this.disposal = new Lazy<Task>(this.DisposeWithDeadlineAsync);
   }
 
@@ -242,8 +246,7 @@ public partial class Echoglossian : IAsyncDalamudPlugin
         normalizedPluginCulture,
         StringComparison.Ordinal);
     this.configuration.DefaultPluginCulture = normalizedPluginCulture;
-    this.cultureInfo = PluginCultureLocaleHelper.ApplyPersistedCultureName(
-        normalizedPluginCulture);
+    PluginCultureLocaleHelper.ApplyCulture(normalizedPluginCulture, this.getSystemUiLocale);
     var loadedConfigVersion = this.configuration.Version;
     var currentConfigVersion = new Config().Version;
     ConfigDirectory = PluginInterface.GetPluginConfigDirectory() +
@@ -388,10 +391,7 @@ public partial class Echoglossian : IAsyncDalamudPlugin
         TranslatorDebuggerWindowCommand,
         new CommandInfo(this.OnEgloTranslatorDebuggerCommand)
         {
-          HelpMessage = Resources.ResourceManager.GetString(
-                            "OpensTheTranslatorDebuggerAndMetricsWindow",
-                            this.cultureInfo) ??
-                        "Opens the Translator Debugger and Metrics window.",
+          HelpMessage = Resources.OpensTheTranslatorDebuggerAndMetricsWindow,
         });
 
 #if DEBUG

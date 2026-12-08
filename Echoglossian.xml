@@ -2253,7 +2253,7 @@
             <summary>API key for DeepSeek translation engine.</summary>
         </member>
         <member name="F:Echoglossian.Config.DefaultPluginCulture">
-            <summary>The default culture to use for plugin translations (e.g., "en", "ja").</summary>
+            <summary>The plugin UI locale override, or "auto" to follow the Windows display language.</summary>
         </member>
         <member name="F:Echoglossian.Config.FontChangeTime">
             <summary>Timestamp of the last font change (for internal overlay reset timing).</summary>
@@ -4257,9 +4257,10 @@
                 Initializes a new instance of the <see cref="T:Echoglossian.Echoglossian" /> class.
             </summary>
         </member>
-        <member name="M:Echoglossian.Echoglossian.#ctor(System.Func{System.Action,System.Threading.CancellationToken,System.Threading.Tasks.Task})">
+        <member name="M:Echoglossian.Echoglossian.#ctor(System.Func{System.Action,System.Threading.CancellationToken,System.Threading.Tasks.Task},System.Func{System.String})">
             <summary>Initializes the plugin with a framework dispatcher supplied by its host.</summary>
             <param name="dispatchFramework">Schedules a game-thread operation.</param>
+            <param name="getSystemUiLocale">An optional host-supplied display language source.</param>
         </member>
         <member name="M:Echoglossian.Echoglossian.LoadAsync(System.Threading.CancellationToken)">
             <inheritdoc />
@@ -14568,26 +14569,42 @@
             </summary>
         </member>
         <member name="T:Echoglossian.PluginCultureLocaleHelper">
-            <summary>
-                Normalizes persisted plugin resource culture names to the locale-
-                specific resource files used by the plugin UI.
-            </summary>
+            <summary>Resolves and applies the display language for plugin-owned resources.</summary>
         </member>
-        <member name="M:Echoglossian.PluginCultureLocaleHelper.ApplyPersistedCultureName(System.String)">
-            <summary>
-                Normalizes and applies the persisted plugin culture to the strongly
-                typed resource accessor used throughout the plugin UI.
-            </summary>
-            <param name="cultureName">The persisted culture name.</param>
-            <returns>The normalized culture applied to plugin resources.</returns>
+        <member name="F:Echoglossian.PluginCultureLocaleHelper.Automatic">
+            <summary>Persisted value that follows the Windows display language.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginCultureLocaleHelper.ApplyCulture(System.String,System.Func{System.String})">
+            <summary>Applies the effective display language to plugin resources.</summary>
+            <param name="persistedCultureName">The normalized configuration value.</param>
+            <param name="getSystemUiLocale">Reads the display language in automatic mode.</param>
+        </member>
+        <member name="M:Echoglossian.PluginCultureLocaleHelper.ResolveCulture(System.String)">
+            <summary>Resolves a supported locale, a deliberate alias, or the English root.</summary>
+            <param name="locale">A Windows display language or explicit override.</param>
+            <returns>The resource culture with invariant culture selecting the English root.</returns>
         </member>
         <member name="M:Echoglossian.PluginCultureLocaleHelper.NormalizePersistedCultureName(System.String)">
-            <summary>
-                Promotes legacy neutral culture codes to the canonical locale-
-                specific culture names used by localized plugin resources.
-            </summary>
+            <summary>Migrates the shipped English default to automatic and normalizes explicit overrides.</summary>
             <param name="cultureName">The persisted culture name.</param>
-            <returns>The canonical culture name to use for plugin resources.</returns>
+            <returns>The canonical configuration value.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginCultureLocaleHelper.GetWindowsDisplayLanguage">
+            <summary>Reads the first preferred Windows UI language for the current user.</summary>
+            <returns>The display language name, or <see langword="null"/> if unavailable.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginCultureLocaleHelper.GetUserPreferredUILanguages(System.UInt32,System.UInt32@,System.Char*,System.UInt32@)">
+            <summary>Requests the Windows user UI language list as null-separated locale names.</summary>
+            <param name="flags">The Windows language list format flags.</param>
+            <param name="languageCount">The number of names available.</param>
+            <param name="buffer">The destination buffer, or null to query its size.</param>
+            <param name="bufferLength">The destination size in UTF-16 code units.</param>
+            <returns>A nonzero Win32 BOOL on success.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginCultureLocaleHelper.NormalizeLocale(System.String)">
+            <summary>Prefers the published locale name and then tries deliberate aliases.</summary>
+            <param name="locale">The locale name to canonicalize.</param>
+            <returns>The canonical locale or the original value.</returns>
         </member>
         <member name="T:Echoglossian.PluginRuntimeFileLog">
             <summary>

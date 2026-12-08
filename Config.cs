@@ -181,8 +181,8 @@ public class Config : IPluginConfiguration
   /// <summary>API key for DeepSeek translation engine.</summary>
   [DefaultValue("")] public string? DeepSeekTranslatorApiKey = string.Empty;
 
-  /// <summary>The default culture to use for plugin translations (e.g., "en", "ja").</summary>
-  [DefaultValue("en")] public string DefaultPluginCulture = "en";
+  /// <summary>The plugin UI locale override, or "auto" to follow the Windows display language.</summary>
+  [DefaultValue(PluginCultureLocaleHelper.Automatic)] public string DefaultPluginCulture = PluginCultureLocaleHelper.Automatic;
 
   /// <summary>Timestamp of the last font change (for internal overlay reset timing).</summary>
   [NonSerialized] public long FontChangeTime = DateTime.Now.Ticks;

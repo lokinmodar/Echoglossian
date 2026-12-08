@@ -3,7 +3,9 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Autofac;
 using DalaMock.Core.Configuration;
+using DalaMock.Core.Mocks;
 using DalaMock.Core.Plugin;
 using Echoglossian.Mock.Hosting;
 using Microsoft.Data.Sqlite;
@@ -25,6 +27,7 @@ internal sealed class TestBoot
     private readonly Func<Func<Task>, Task> startPluginRunner;
     private readonly Func<MockContainer, global::Echoglossian.Echoglossian, DirectoryInfo, DirectoryInfo, FileInfo, Task> postStartValidation;
     private readonly bool useHostedSessionFactory;
+    private readonly string? systemUiLocale;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TestBoot"/> class.
@@ -41,14 +44,18 @@ internal sealed class TestBoot
     /// <param name="runStateRootFactory">Creates the isolated local state root for the current run.</param>
     /// <param name="startPluginRunner">Runs or overrides the plugin-startup action.</param>
     /// <param name="postStartValidation">Runs additional validation before returning the started plugin rail.</param>
+    /// <param name="systemUiLocale">Supplies the system display language for a hosted test.</param>
     internal TestBoot(
         Func<DirectoryInfo>? runStateRootFactory,
         Func<Func<Task>, Task>? startPluginRunner,
-        Func<MockContainer, global::Echoglossian.Echoglossian, DirectoryInfo, DirectoryInfo, FileInfo, Task>? postStartValidation)
+        Func<MockContainer, global::Echoglossian.Echoglossian, DirectoryInfo, DirectoryInfo, FileInfo, Task>? postStartValidation,
+        string? systemUiLocale = null)
     {
+        this.systemUiLocale = systemUiLocale;
         this.useHostedSessionFactory = runStateRootFactory is null &&
             startPluginRunner is null &&
-            postStartValidation is null;
+            postStartValidation is null &&
+            systemUiLocale is null;
         this.runStateRootFactory = runStateRootFactory ?? this.CreateRunStateRoot;
         this.startPluginRunner = startPluginRunner ?? RunStartPluginAsync;
         this.postStartValidation = postStartValidation ?? NoOpPostStartValidationAsync;
@@ -90,7 +97,13 @@ internal sealed class TestBoot
                     GamePath = this.ResolveSqpackDirectory(),
                     PluginSavePath = pluginSavePath,
                 },
-                builder => { },
+                builder =>
+                {
+                    if (this.systemUiLocale is not null)
+                    {
+                        builder.RegisterInstance(new MockSystemUiLocale(this.systemUiLocale)).As<IMockService>();
+                    }
+                },
                 [],
                 false);
 
