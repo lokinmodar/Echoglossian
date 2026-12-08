@@ -7,6 +7,22 @@ This changelog is curated from two sources:
 
 It is intentionally high-signal rather than a verbatim dump of every commit.
 
+## Submitted Release `v4.2601.1207.2331`
+
+- Uses the Windows display language for the plugin interface in Auto mode,
+  preserves explicit overrides and distinct Brazilian and European Portuguese
+  resources, and falls back to English for missing strings.
+- Restores reviewed community translations and validates Crowdin resource
+  files for locale names, source keys, and matching format placeholders.
+- Shows the dialogue glossary when an LLM is selected for translation or
+  dialogue is routed to an LLM.
+- Restores original `ScenarioTree` text and `MainCommand` hover labels when
+  translations are disabled or the plugin unloads.
+- Moves remaining runtime database work off Dalamud callbacks and coordinates
+  asynchronous startup and shutdown.
+- Reuses sheet-backed translations for map, teleport, and MainCommand text and
+  improves restoration and sizing for journal and tooltip text.
+
 ## Published Release `v4.2601.1128.2348`
 
 This release publishes the DB-5 and DB-6 persistence work merged through
