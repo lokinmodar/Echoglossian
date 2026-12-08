@@ -55,8 +55,8 @@ public sealed class ScenarioTreeHandlerContractTests
         Assert.Contains("ResolveScenarioTreeVisibleTitleTextNodes", source);
         Assert.Contains("AddonTextNodeResolvers.ResolveReadableTextNodes", source);
         Assert.Contains("ApplyScenarioTreeTextNodePresentation", source);
-        Assert.Contains("scenarioTreeNativeMutationTextNodeKeys", source);
-        Assert.Contains("TextNodeKey == textNodeKey", source);
+        Assert.Contains("scenarioTreeNodeMutations.GetValueOrDefault(textNodeKey)", source);
+        Assert.Contains("ResolveReadableTextNodes(addon, includeHidden: true)", source);
         Assert.Contains("textNodeKey: textNodeAddress", source);
     }
 
@@ -79,11 +79,11 @@ public sealed class ScenarioTreeHandlerContractTests
             "private unsafe void OnScenarioTreeCleanupEvent",
             StringComparison.Ordinal);
         var restoreCall = source.IndexOf(
-            "this.RestoreScenarioTreeOriginals(atkValues);",
+            "this.RestoreScenarioTreeOriginals(addon);",
             cleanupStart,
             StringComparison.Ordinal);
         var clearCall = source.IndexOf(
-            "this.scenarioTreeRuntimeEntries.Clear();",
+            "this.ResetScenarioTreeState();",
             cleanupStart,
             StringComparison.Ordinal);
 
