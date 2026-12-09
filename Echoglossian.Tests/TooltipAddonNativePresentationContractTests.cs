@@ -19,7 +19,7 @@ namespace Echoglossian.Tests;
 /// </summary>
 public sealed class TooltipAddonNativePresentationContractTests
 {
-    /// <summary>Ensures native Tooltip reflow requests compact baseline and wrapped heights.</summary>
+    /// <summary>Ensures the native Tooltip captures its compact text height before rebuilding.</summary>
     [Fact]
     public void TooltipHandler_RequestsCompactNativeReflowHeight()
     {
@@ -27,7 +27,6 @@ public sealed class TooltipAddonNativePresentationContractTests
             FindRepositoryRoot().FullName,
             "NativeUI", "AddonHandlers", "Common", "TooltipHandler.cs"));
 
-        Assert.Contains("preferCompactDetachedBaselineForHeight: true", source, StringComparison.Ordinal);
         Assert.Contains("preferCompactWrappedHeight: true", source, StringComparison.Ordinal);
     }
 
@@ -195,12 +194,11 @@ public sealed class TooltipAddonNativePresentationContractTests
         var source = File.ReadAllText(Path.Combine(
             FindRepositoryRoot().FullName,
             "NativeUI",
-            "AddonHandlers",
-            "Common",
-            "TooltipHandler.cs"));
+            "Helpers",
+            "NativeTextNodeLayoutHelper.cs"));
 
         Assert.Contains(
-            "NativeTextNodeLayoutHelper.SuspendAutoAdjustNodeSize(",
+            "textNode->TextFlags = ResolveSuspendedAutoAdjustTextFlags(textNode->TextFlags) |",
             source,
             StringComparison.Ordinal);
     }
@@ -239,11 +237,11 @@ public sealed class TooltipAddonNativePresentationContractTests
             helperSource,
             StringComparison.Ordinal);
         Assert.Contains(
-            "primaryContainerNode->SetHeight(exactHeight);",
+            "containerNode->SetHeight(exactHeight);",
             helperSource,
             StringComparison.Ordinal);
         Assert.Contains(
-            "secondaryContainerNode->SetHeight(exactHeight);",
+            "backgroundResNode->SetHeight(exactHeight);",
             helperSource,
             StringComparison.Ordinal);
     }

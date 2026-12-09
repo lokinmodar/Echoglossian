@@ -19,7 +19,6 @@ namespace Echoglossian.NativeUI.AddonHandlers.Common;
 /// </summary>
 internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
 {
-    private const ushort AdditionalTooltipWrapWidth = 8;
     private const int MinimumTooltipBackgroundHorizontalPadding = 8;
     private const int MinimumTooltipBackgroundVerticalPadding = 5;
     private readonly Dictionary<string, NativeTextNodeLayoutSnapshot>
@@ -575,20 +574,15 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
                     textNode,
                     targetText,
                     allowWidthGrowth: true,
-                    additionalWrapWidth: AdditionalTooltipWrapWidth,
-                    measureReplacementWidthBeforeApply: true,
                     minimumSecondaryHorizontalPadding:
                     MinimumTooltipBackgroundHorizontalPadding,
                     minimumSecondaryVerticalPadding:
                     MinimumTooltipBackgroundVerticalPadding,
-                    preferCompactDetachedBaselineForHeight: true,
                     replacementPayload: replacementPayload,
                     preferCompactWrappedHeight: true,
                     preferExactDetachedContainerGeometry: true);
             if (layoutSnapshot != null)
             {
-                NativeTextNodeLayoutHelper.SuspendAutoAdjustNodeSize(
-                    layoutSnapshot);
                 this.appliedLayoutSnapshots[textNodeKey] = layoutSnapshot;
             }
         }
@@ -1150,7 +1144,8 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
                 NativeTextNodeLayoutHelper.RestoreLayoutSnapshot(
                     layoutSnapshot,
                     string.Empty,
-                    restoreText: false);
+                    restoreText: false,
+                    restorePositions: false);
             }
             else
             {

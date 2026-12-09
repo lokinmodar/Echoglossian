@@ -387,12 +387,7 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
 
     // PluginRuntimeLog.Debug(
     //     $"[{this.addonName}] trigger={type} applying native replacement");
-    var layoutSnapshot = NativeTextNodeLayoutHelper.ApplyTextReplacementWithInferredReflow(
-        addon,
-        textNode,
-        replacementText,
-        allowWidthGrowth: true,
-        restoreHorizontalCentering: false);
+    var layoutSnapshot = this.ApplyNativeReplacement(addon, textNode, replacementText);
     if (layoutSnapshot != null)
     {
       lock (this.stateGate)
@@ -403,6 +398,24 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
     }
 
     this.updateOverlayBounds(addon, textNode);
+  }
+
+  /// <summary>Applies the toast family's native text and layout.</summary>
+  /// <param name="addon">The live toast addon.</param>
+  /// <param name="textNode">The toast text node.</param>
+  /// <param name="replacementText">The text to display.</param>
+  /// <returns>The original layout to restore when the toast is recycled.</returns>
+  protected virtual unsafe NativeTextNodeLayoutSnapshot? ApplyNativeReplacement(
+      AtkUnitBase* addon,
+      AtkTextNode* textNode,
+      string replacementText)
+  {
+    return NativeTextNodeLayoutHelper.ApplyTextReplacementWithInferredReflow(
+        addon,
+        textNode,
+        replacementText,
+        allowWidthGrowth: true,
+        restoreHorizontalCentering: false);
   }
 
   /// <summary>

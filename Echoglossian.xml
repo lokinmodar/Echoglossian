@@ -28348,6 +28348,13 @@
             <param name="type">The lifecycle event that triggered the handler.</param>
             <param name="args">The addon arguments associated with the update or draw.</param>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.ApplyNativeReplacement(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>Applies the toast family's native text and layout.</summary>
+            <param name="addon">The live toast addon.</param>
+            <param name="textNode">The toast text node.</param>
+            <param name="replacementText">The text to display.</param>
+            <returns>The original layout to restore when the toast is recycled.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.TryCaptureOrQueueToastSource(System.String,System.String)">
             <summary>
                 Resolves the source toast line against cache, database, or background
@@ -30030,6 +30037,9 @@
             <param name="isToastCachePreloaded">
                 Reports whether committed toast rows are available for DB-first lookup.
             </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.WideTextToastHandler.ApplyNativeReplacement(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <inheritdoc />
         </member>
         <member name="T:Echoglossian.NativeUI.Handlers.CombinedTranslationData">
             <summary>
@@ -32356,7 +32366,7 @@
             </param>
             <returns>The measured size after the text replacement.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResizeFromSnapshot(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot,Echoglossian.NativeUI.Helpers.NativeTextNodeResizeResult,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Boolean,System.Boolean,System.Int32,System.Int32,System.Boolean,System.Boolean,System.Boolean)">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResizeFromSnapshot(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot,Echoglossian.NativeUI.Helpers.NativeTextNodeResizeResult,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Boolean,System.Boolean,System.Int32,System.Int32,System.Boolean,System.Boolean)">
             <summary>
                 Resizes the supplied container nodes using the text delta captured in a
                 pre-replacement layout snapshot.
@@ -32399,11 +32409,6 @@
                 secondary-container widths must remain fixed to the captured baseline
                 instead of being recomputed from the resized text width.
             </param>
-            <param name="preferExactDetachedContainerGeometry">
-                Whether resolved root and background extents should be rebuilt from
-                measured text plus its live leading inset and requested trailing
-                padding, even when the root-like node is also in the ancestor chain.
-            </param>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.RestoreLayoutSnapshot(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot,System.String,System.Boolean,System.Boolean)">
             <summary>
@@ -32420,14 +32425,6 @@
                 Releases only the wrapped-text flags added by this helper while
                 preserving reflow flags that were already owned by the native node
                 and unrelated flags on the reused node.
-            </summary>
-            <param name="snapshot">The layout snapshot captured before replacement.</param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.SuspendAutoAdjustNodeSize(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot)">
-            <summary>
-                Suspends native auto-sizing after explicit translated geometry has
-                been committed while retaining wrapping and multiline rendering.
-                Restoring the owning snapshot reinstates the original flag set.
             </summary>
             <param name="snapshot">The layout snapshot captured before replacement.</param>
         </member>
@@ -32520,6 +32517,54 @@
                 Whether resolved root and background extents should use measured text
                 geometry instead of recycled live-container baselines.
             </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ApplyCenteredBannerText(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>
+                Fits a wide toast into its animated banner and preserves the
+                horizontal geometry of the game's background and root.
+            </summary>
+            <param name="addon">The live wide toast addon.</param>
+            <param name="textNode">The live message node.</param>
+            <param name="replacementText">The translated toast message.</param>
+            <returns>The original layout to restore when the toast is recycled.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveBannerTextWidth(System.UInt16,System.UInt16,System.UInt16)">
+            <summary>
+                Keeps the toast's text slot at its native width when the replacement
+                fits and lets longer text use the existing banner width.
+            </summary>
+            <param name="measuredWidth">The unwrapped replacement width.</param>
+            <param name="originalWidth">The native toast text width.</param>
+            <param name="bannerWidth">The native horizontal extent of the banner.</param>
+            <returns>The width for the translated toast text.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveMeasuredWrapWidth(System.UInt16,System.UInt16,System.UInt16)">
+            <summary>
+                Resolves a text width from a fresh draw measurement, bounded by the
+                available space and the native signed dimension range.
+            </summary>
+            <param name="measuredWidth">The unwrapped width of the widest line.</param>
+            <param name="fallbackWidth">The live text width if measurement fails.</param>
+            <param name="availableWidth">The available width for drawing the text.</param>
+            <returns>The width to assign before drawing, or zero if unavailable.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveCenteredTextX(System.Int16,System.UInt16,System.UInt16)">
+            <summary>Preserves the center of the game-owned text rectangle.</summary>
+            <param name="originalX">The original left edge of the text node.</param>
+            <param name="originalWidth">The original width of the text node.</param>
+            <param name="newWidth">The width of the translated text node.</param>
+            <returns>The left edge for the new text width.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ApplyTextAtMeasuredWidth(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String,System.UInt16,System.Byte[])">
+            <summary>
+                Writes text at a known width and measures its new height without
+                triggering native automatic resizing on the reused node.
+            </summary>
+            <param name="textNode">The live text node.</param>
+            <param name="replacementText">The text to display.</param>
+            <param name="wrapWidth">The local width for line wrapping.</param>
+            <param name="replacementPayload">Optional rich text to display.</param>
+            <returns>The assigned width and measured height.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveReplacementWrapWidth(System.UInt16,System.UInt16,System.Boolean)">
             <summary>
@@ -32847,6 +32892,11 @@
             <summary>
                 Gets or sets a value indicating whether the text node was originally
                 centered inside its immediate parent.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot.RestoresContainerWidthsAndPositions">
+            <summary>
+                Gets or sets whether restoration owns container widths and positions.
             </summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot.AncestorChain">
