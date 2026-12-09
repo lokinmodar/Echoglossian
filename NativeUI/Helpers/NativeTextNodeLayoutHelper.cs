@@ -13,6 +13,8 @@ namespace Echoglossian.NativeUI.Helpers;
 /// </summary>
 internal static unsafe class NativeTextNodeLayoutHelper
 {
+  private const ushort MaxNativeTextDimension = (ushort)short.MaxValue;
+
   private const TextFlags WrappedTextReflowFlags =
       TextFlags.WordWrap |
       TextFlags.MultiLine |
@@ -292,11 +294,6 @@ internal static unsafe class NativeTextNodeLayoutHelper
   ///     secondary-container widths must remain fixed to the captured baseline
   ///     instead of being recomputed from the resized text width.
   /// </param>
-  /// <param name="preferExactDetachedContainerGeometry">
-  ///     Whether resolved root and background extents should be rebuilt from
-  ///     measured text plus its live leading inset and requested trailing
-  ///     padding, even when the root-like node is also in the ancestor chain.
-  /// </param>
   public static void ResizeFromSnapshot(
       NativeTextNodeLayoutSnapshot snapshot,
       NativeTextNodeResizeResult resizeResult,
@@ -308,8 +305,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
       int minimumSecondaryHorizontalPadding = 0,
       int minimumSecondaryVerticalPadding = 0,
       bool preferCompactDetachedBaselineForHeight = false,
-      bool preserveHorizontalGeometry = false,
-      bool preferExactDetachedContainerGeometry = false)
+      bool preserveHorizontalGeometry = false)
   {
     var childWidth = resizeResult.Width;
     var childHeight = resizeResult.Height;
@@ -421,42 +417,6 @@ internal static unsafe class NativeTextNodeLayoutHelper
       }
     }
 
-    if (preferExactDetachedContainerGeometry)
-    {
-      if (allowWidthGrowth)
-      {
-        var exactWidth = ResolveExactDetachedContainerExtent(
-            resizeResult.Width,
-            snapshot.TextNodeOriginalX,
-            minimumSecondaryHorizontalPadding);
-        if (primaryContainerNode != null)
-        {
-          primaryContainerNode->SetWidth(exactWidth);
-        }
-
-        if (secondaryContainerNode != null)
-        {
-          secondaryContainerNode->SetWidth(exactWidth);
-        }
-
-        childWidth = exactWidth;
-      }
-
-      var exactHeight = ResolveExactDetachedContainerExtent(
-          resizeResult.Height,
-          snapshot.TextNodeOriginalY,
-          minimumSecondaryVerticalPadding);
-      if (primaryContainerNode != null)
-      {
-        primaryContainerNode->SetHeight(exactHeight);
-      }
-
-      if (secondaryContainerNode != null)
-      {
-        secondaryContainerNode->SetHeight(exactHeight);
-      }
-    }
-
     if (!preserveHorizontalGeometry &&
         anchoredXNode != null)
     {
@@ -548,7 +508,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
         continue;
       }
 
-      if (ancestorSnapshot.Width > 0)
+      if (snapshot.RestoresContainerWidthsAndPositions && ancestorSnapshot.Width > 0)
       {
         ancestorNode->SetWidth(ancestorSnapshot.Width);
       }
@@ -558,7 +518,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
         ancestorNode->SetHeight(ancestorSnapshot.Height);
       }
 
-      if (restorePositions)
+      if (restorePositions && snapshot.RestoresContainerWidthsAndPositions)
       {
         ancestorNode->SetXShort(ancestorSnapshot.OriginalX);
         ancestorNode->SetYShort(ancestorSnapshot.OriginalY);
@@ -570,7 +530,8 @@ internal static unsafe class NativeTextNodeLayoutHelper
       var detachedPrimaryContainerNode = (AtkResNode*)snapshot.DetachedPrimaryContainerAddress;
       if (detachedPrimaryContainerNode != null)
       {
-        if (snapshot.DetachedPrimaryContainerWidth > 0)
+        if (snapshot.RestoresContainerWidthsAndPositions &&
+            snapshot.DetachedPrimaryContainerWidth > 0)
         {
           detachedPrimaryContainerNode->SetWidth(snapshot.DetachedPrimaryContainerWidth);
         }
@@ -580,7 +541,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
           detachedPrimaryContainerNode->SetHeight(snapshot.DetachedPrimaryContainerHeight);
         }
 
-        if (restorePositions)
+        if (restorePositions && snapshot.RestoresContainerWidthsAndPositions)
         {
           detachedPrimaryContainerNode->SetXShort(snapshot.DetachedPrimaryContainerOriginalX);
           detachedPrimaryContainerNode->SetYShort(snapshot.DetachedPrimaryContainerOriginalY);
@@ -593,7 +554,8 @@ internal static unsafe class NativeTextNodeLayoutHelper
       var secondaryContainerNode = (AtkResNode*)snapshot.SecondaryContainerAddress;
       if (secondaryContainerNode != null)
       {
-        if (snapshot.SecondaryContainerWidth > 0)
+        if (snapshot.RestoresContainerWidthsAndPositions &&
+            snapshot.SecondaryContainerWidth > 0)
         {
           secondaryContainerNode->SetWidth(snapshot.SecondaryContainerWidth);
         }
@@ -603,7 +565,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
           secondaryContainerNode->SetHeight(snapshot.SecondaryContainerHeight);
         }
 
-        if (restorePositions)
+      if (restorePositions && snapshot.RestoresContainerWidthsAndPositions)
         {
           secondaryContainerNode->SetXShort(snapshot.SecondaryContainerOriginalX);
           secondaryContainerNode->SetYShort(snapshot.SecondaryContainerOriginalY);
@@ -645,30 +607,6 @@ internal static unsafe class NativeTextNodeLayoutHelper
     textNode->TextFlags = ResolveReleasedTextReflowFlags(
         textNode->TextFlags,
         snapshot.TextNodeTextFlags);
-  }
-
-  /// <summary>
-  ///     Suspends native auto-sizing after explicit translated geometry has
-  ///     been committed while retaining wrapping and multiline rendering.
-  ///     Restoring the owning snapshot reinstates the original flag set.
-  /// </summary>
-  /// <param name="snapshot">The layout snapshot captured before replacement.</param>
-  public static void SuspendAutoAdjustNodeSize(
-      NativeTextNodeLayoutSnapshot snapshot)
-  {
-    if (snapshot == null)
-    {
-      return;
-    }
-
-    var textNode = (AtkTextNode*)snapshot.TextNodeAddress;
-    if (textNode == null)
-    {
-      return;
-    }
-
-    textNode->TextFlags = ResolveSuspendedAutoAdjustTextFlags(
-        textNode->TextFlags);
   }
 
   /// <summary>
@@ -840,6 +778,47 @@ internal static unsafe class NativeTextNodeLayoutHelper
         containerNode,
         backgroundResNode,
         preferCompactWrappedHeight: preferCompactWrappedHeight);
+
+    if (preferExactDetachedContainerGeometry)
+    {
+      // A reused tooltip can report the previous hover's width or an unsigned
+      // underflow. Its background width also includes padding on both sides.
+      var wrapWidth = ResolveMeasuredWrapWidth(
+          MeasureReplacementCandidateWidth(textNode, replacementText),
+          snapshot.TextNodeWidth);
+      if (wrapWidth == 0)
+      {
+        return null;
+      }
+
+      var measured = ApplyTextAtMeasuredWidth(
+          textNode,
+          replacementText,
+          wrapWidth,
+          replacementPayload);
+      var exactWidth = ResolveExactDetachedContainerExtent(
+          measured.Width,
+          snapshot.TextNodeOriginalX,
+          minimumSecondaryHorizontalPadding);
+      var exactHeight = ResolveExactDetachedContainerExtent(
+          measured.Height,
+          snapshot.TextNodeOriginalY,
+          minimumSecondaryVerticalPadding);
+      if (containerNode != null)
+      {
+        containerNode->SetWidth(exactWidth);
+        containerNode->SetHeight(exactHeight);
+      }
+
+      if (backgroundResNode != null && backgroundResNode != containerNode)
+      {
+        backgroundResNode->SetWidth(exactWidth);
+        backgroundResNode->SetHeight(exactHeight);
+      }
+
+      return snapshot;
+    }
+
     var preferredWrapWidth = ResolvePreferredWrapWidth(
         textNode,
         containerNode,
@@ -869,10 +848,159 @@ internal static unsafe class NativeTextNodeLayoutHelper
         minimumSecondaryHorizontalPadding: minimumSecondaryHorizontalPadding,
         minimumSecondaryVerticalPadding: minimumSecondaryVerticalPadding,
         preferCompactDetachedBaselineForHeight:
-        preferCompactDetachedBaselineForHeight,
-        preferExactDetachedContainerGeometry:
-        preferExactDetachedContainerGeometry);
+        preferCompactDetachedBaselineForHeight);
     return snapshot;
+  }
+
+  /// <summary>
+  ///     Fits a wide toast into its animated banner and preserves the
+  ///     horizontal geometry of the game's background and root.
+  /// </summary>
+  /// <param name="addon">The live wide toast addon.</param>
+  /// <param name="textNode">The live message node.</param>
+  /// <param name="replacementText">The translated toast message.</param>
+  /// <returns>The original layout to restore when the toast is recycled.</returns>
+  public static NativeTextNodeLayoutSnapshot? ApplyCenteredBannerText(
+      AtkUnitBase* addon,
+      AtkTextNode* textNode,
+      string replacementText)
+  {
+    TryResolveContainerNodes(addon, textNode, out var container, out var background);
+    var backgroundNode = background != null ? &background->AtkResNode : null;
+    var snapshot = CaptureLayoutSnapshot(textNode, container, backgroundNode);
+    var bannerWidth = backgroundNode != null
+        ? snapshot.SecondaryContainerWidth
+        : container != null ? container->GetWidth() : snapshot.TextNodeWidth;
+    var measuredWidth = MeasureReplacementCandidateWidth(textNode, replacementText);
+    var wrapWidth = ResolveBannerTextWidth(
+        measuredWidth,
+        snapshot.TextNodeWidth,
+        bannerWidth);
+    if (wrapWidth == 0)
+    {
+      return null;
+    }
+
+    var measured = ApplyTextAtMeasuredWidth(textNode, replacementText, wrapWidth);
+    if (snapshot.TextNodeWidth > 0 && wrapWidth != snapshot.TextNodeWidth)
+    {
+      textNode->AtkResNode.SetXShort(ResolveCenteredTextX(
+          snapshot.TextNodeOriginalX,
+          snapshot.TextNodeWidth,
+          wrapWidth));
+    }
+
+    if (measured.Height > snapshot.TextHeight)
+    {
+      ResizeFromSnapshot(
+          snapshot,
+          measured,
+          container,
+          backgroundNode,
+          restoreHorizontalCentering: false);
+      snapshot.RestoresContainerWidthsAndPositions = false;
+    }
+    else
+    {
+      snapshot.AncestorChain.Clear();
+      snapshot.DetachedPrimaryContainerAddress = 0;
+      snapshot.SecondaryContainerAddress = 0;
+    }
+
+    return snapshot;
+  }
+
+  /// <summary>
+  ///     Keeps the toast's text slot at its native width when the replacement
+  ///     fits and lets longer text use the existing banner width.
+  /// </summary>
+  /// <param name="measuredWidth">The unwrapped replacement width.</param>
+  /// <param name="originalWidth">The native toast text width.</param>
+  /// <param name="bannerWidth">The native horizontal extent of the banner.</param>
+  /// <returns>The width for the translated toast text.</returns>
+  public static ushort ResolveBannerTextWidth(
+      ushort measuredWidth,
+      ushort originalWidth,
+      ushort bannerWidth)
+  {
+    var width = ResolveMeasuredWrapWidth(measuredWidth, originalWidth, bannerWidth);
+    return originalWidth <= MaxNativeTextDimension ? Math.Max(width, originalWidth) : width;
+  }
+
+  /// <summary>
+  ///     Resolves a text width from a fresh draw measurement, bounded by the
+  ///     available space and the native signed dimension range.
+  /// </summary>
+  /// <param name="measuredWidth">The unwrapped width of the widest line.</param>
+  /// <param name="fallbackWidth">The live text width if measurement fails.</param>
+  /// <param name="availableWidth">The available width for drawing the text.</param>
+  /// <returns>The width to assign before drawing, or zero if unavailable.</returns>
+  public static ushort ResolveMeasuredWrapWidth(
+      ushort measuredWidth,
+      ushort fallbackWidth,
+      ushort availableWidth = MaxNativeTextDimension)
+  {
+    var maxWidth = availableWidth is > 0 and <= MaxNativeTextDimension
+        ? availableWidth
+        : MaxNativeTextDimension;
+    var width = measuredWidth;
+    if (width == 0 || width > MaxNativeTextDimension)
+    {
+      width = fallbackWidth <= MaxNativeTextDimension ? fallbackWidth : (ushort)0;
+    }
+
+    return Math.Min(width, maxWidth);
+  }
+
+  /// <summary>Preserves the center of the game-owned text rectangle.</summary>
+  /// <param name="originalX">The original left edge of the text node.</param>
+  /// <param name="originalWidth">The original width of the text node.</param>
+  /// <param name="newWidth">The width of the translated text node.</param>
+  /// <returns>The left edge for the new text width.</returns>
+  public static short ResolveCenteredTextX(short originalX, ushort originalWidth, ushort newWidth)
+  {
+    return (short)Math.Clamp(
+        originalX + ((originalWidth - newWidth) / 2),
+        short.MinValue,
+        short.MaxValue);
+  }
+
+  /// <summary>
+  ///     Writes text at a known width and measures its new height without
+  ///     triggering native automatic resizing on the reused node.
+  /// </summary>
+  /// <param name="textNode">The live text node.</param>
+  /// <param name="replacementText">The text to display.</param>
+  /// <param name="wrapWidth">The local width for line wrapping.</param>
+  /// <param name="replacementPayload">Optional rich text to display.</param>
+  /// <returns>The assigned width and measured height.</returns>
+  private static NativeTextNodeResizeResult ApplyTextAtMeasuredWidth(
+      AtkTextNode* textNode,
+      string replacementText,
+      ushort wrapWidth,
+      byte[]? replacementPayload = null)
+  {
+    textNode->TextFlags = ResolveSuspendedAutoAdjustTextFlags(textNode->TextFlags) |
+                          TextFlags.WordWrap | TextFlags.MultiLine;
+    textNode->SetWidth(wrapWidth);
+    if (replacementPayload is { Length: > 0 })
+    {
+      textNode->SetText(replacementPayload);
+    }
+    else
+    {
+      textNode->SetText(replacementText);
+    }
+
+    ushort drawWidth = 0;
+    ushort drawHeight = 0;
+    textNode->GetTextDrawSize(&drawWidth, &drawHeight);
+    if (drawHeight is > 0 and <= MaxNativeTextDimension)
+    {
+      textNode->SetHeight(drawHeight);
+    }
+
+    return new NativeTextNodeResizeResult(wrapWidth, textNode->GetHeight());
   }
 
   /// <summary>
@@ -1080,7 +1208,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
     var originalTextFlags = textNode->TextFlags;
     try
     {
-      textNode->TextFlags &= ~(TextFlags.WordWrap | TextFlags.MultiLine);
+      textNode->TextFlags &= ~WrappedTextReflowFlags;
       ushort widestMeasuredWidth = 0;
       foreach (var measurementLine in SplitMeasurementLines(replacementText))
       {
@@ -1130,7 +1258,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
           utf8Pointer,
           0,
           -1,
-          true);
+          false);
     }
 
     return measuredWidth;
@@ -1188,7 +1316,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
                          Math.Max(0, (int)leadingInset) +
                          Math.Max(0, minimumTrailingPadding);
     return (ushort)Math.Min(
-        ushort.MaxValue,
+        MaxNativeTextDimension,
         Math.Max(1, resolvedExtent));
   }
 
@@ -1719,6 +1847,11 @@ internal sealed class NativeTextNodeLayoutSnapshot
   ///     centered inside its immediate parent.
   /// </summary>
   public bool TextNodeWasHorizontallyCentered { get; set; }
+
+  /// <summary>
+  ///     Gets or sets whether restoration owns container widths and positions.
+  /// </summary>
+  public bool RestoresContainerWidthsAndPositions { get; set; } = true;
 
   /// <summary>
   ///     Gets the wrapper chain that should be resized after a native text
