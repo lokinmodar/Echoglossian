@@ -39,9 +39,14 @@ visible diacritics. The matching text in the log is NFC. The Axis control
 capture covered the installer and scene, so it lacks the matching bubble for
 a side-by-side layout comparison.
 
+The maintainer confirmed that the native game icons and private-use glyphs
+looked correct with Noto Sans active. Noto Sans appeared slightly smaller
+than Axis (roughly two pixels by eye) and remained legible. Both faces use
+the same nominal size in this test. The apparent difference was not measured.
+
 An earlier run logged 16,081,145 replacement glyph lookups and a completed
-disable at 21:54:35. Visual restoration, native icons and private-use glyphs,
-Vietnamese NFD, and cleanup during reload and unload still need a client check.
+disable at 21:54:35. Visual restoration, Vietnamese NFD, and cleanup during
+reload and unload still need a client check.
 
 ## Status
 
