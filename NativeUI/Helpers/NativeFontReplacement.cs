@@ -122,7 +122,7 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
       PluginRuntimeLog.Information(
           LogScope,
           $"Enabled replacements for {this.originals.Count} faces from {this.replacedFamilies.Count} game font families " +
-          $"with {this.atlases.Count} texture pages.");
+          $"with {this.atlases.Sum(atlas => atlas.PageCount)} texture pages.");
     }
     catch
     {
@@ -205,7 +205,8 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
       string fallbackPath)
   {
     var family = selection.Family;
-    var pages = new Dictionary<(int Width, int Height), NativeFontAtlas>();
+    var atlases = new Dictionary<(int Width, int Height), NativeFontAtlas>();
+    var variants = new List<(int Index, string Name, int TextureCount)>();
     var faces = new List<NativeFontFace>();
     try
     {
@@ -220,17 +221,33 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
           continue;
         }
 
-        if (original->TextureCount >= AtkFontManager.Font.MaxTextures ||
-            !float.IsFinite(original->Size) || original->Size is < 4 or > 128)
+        if (original->TextureCount >= Font.MaxTextures)
         {
-          throw new InvalidOperationException("A loaded font has incompatible texture slots or size.");
+          throw new InvalidOperationException($"{name} has no free texture slots ({original->TextureCount}/{Font.MaxTextures} used).");
         }
 
+        if (!float.IsFinite(original->Size) || original->Size is < 4 or > 128)
+        {
+          throw new InvalidOperationException($"{name} has an incompatible size.");
+        }
+
+        variants.Add((index, name, original->TextureCount));
+      }
+
+      if (variants.Count == 0)
+      {
+        throw new InvalidOperationException("The game has not loaded a compatible variant of this font family.");
+      }
+
+      // Pack the variants that can address fewer atlas pages before the variants with more free slots.
+      foreach (var (index, name, _) in variants.OrderByDescending(variant => variant.TextureCount))
+      {
+        var original = this.manager->Fonts + index;
         var size = (Width: (int)original->TextureWidth, Height: (int)original->TextureHeight);
-        if (!pages.TryGetValue(size, out var atlas))
+        if (!atlases.TryGetValue(size, out var atlas))
         {
           atlas = new NativeFontAtlas(size.Width, size.Height);
-          pages.Add(size, atlas);
+          atlases.Add(size, atlas);
         }
 
         var numericVariant = family == FontType.Miedinger ||
@@ -239,31 +256,36 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
         Rune[]? characters = numericVariant
             ? "0123456789+-.".EnumerateRunes().ToArray()
             : null;
-        faces.Add(new NativeFontFace(original, selection, atlas, fallbackPath, characters));
+        try
+        {
+          faces.Add(new NativeFontFace(original, selection, atlas, fallbackPath, characters));
+        }
+        catch (InvalidDataException exception)
+        {
+          throw new InvalidDataException($"{name}: {exception.Message}", exception);
+        }
       }
 
-      if (faces.Count == 0)
+      foreach (var atlas in atlases.Values)
       {
-        throw new InvalidOperationException("The game has not loaded a compatible variant of this font family.");
-      }
-
-      foreach (var page in pages.Values)
-      {
-        page.Upload(textures);
+        atlas.Upload(textures);
       }
 
       var set = (nint)(this.manager->FontSets + (int)family);
       foreach (var face in faces)
       {
-        face.AttachTexture();
+        face.AttachTextures();
         this.originals.Add((set, (nint)face.Original), face);
         this.copies.Add((nint)face.Copy, face);
       }
 
-      this.atlases.AddRange(pages.Values);
+      var faceCount = faces.Count;
+      var pageCount = atlases.Values.Sum(atlas => atlas.PageCount);
+      this.atlases.AddRange(atlases.Values);
       this.replacedFamilies.Add(family);
       faces.Clear();
-      pages.Clear();
+      atlases.Clear();
+      PluginRuntimeLog.Information(LogScope, $"Prepared {family}: {faceCount} faces using {pageCount} texture pages.");
     }
     finally
     {
@@ -272,9 +294,9 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
         face.Dispose();
       }
 
-      foreach (var page in pages.Values)
+      foreach (var atlas in atlases.Values)
       {
-        page.Dispose();
+        atlas.Dispose();
       }
     }
   }

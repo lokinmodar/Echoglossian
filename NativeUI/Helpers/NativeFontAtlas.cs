@@ -11,18 +11,14 @@ using KernelTexture = FFXIVClientStructs.FFXIV.Client.Graphics.Kernel.Texture;
 
 namespace Echoglossian.NativeUI.Helpers;
 
-/// <summary>Owns one additional atlas page shared by native variants with the same texture dimensions.</summary>
+/// <summary>Owns additional atlas pages shared by native variants with the same texture dimensions.</summary>
 internal sealed unsafe class NativeFontAtlas : IDisposable
 {
   private readonly int width;
   private readonly int height;
-  private uint[]? pixels;
-  private IDalamudTextureWrap? wrap;
-  private int x = 1;
-  private int y = 1;
-  private int rowHeight;
+  private readonly List<Page> pages = new();
 
-  /// <summary>Allocates an empty page matching the native fonts' UV coordinate scale.</summary>
+  /// <summary>Creates an atlas matching the native fonts' page dimensions.</summary>
   /// <param name="width">Native page width.</param>
   /// <param name="height">Native page height.</param>
   public NativeFontAtlas(int width, int height)
@@ -34,11 +30,18 @@ internal sealed unsafe class NativeFontAtlas : IDisposable
 
     this.width = width;
     this.height = height;
-    this.pixels = new uint[width * height];
   }
 
-  /// <summary>Gets the owned native reference after upload.</summary>
-  public KernelTexture* Texture { get; private set; }
+  /// <summary>Gets the number of pages allocated on demand.</summary>
+  public int PageCount => this.pages.Count;
+
+  /// <summary>Gets a page's owned native texture after upload.</summary>
+  /// <param name="pageIndex">The page index relative to the start of the atlas.</param>
+  /// <returns>The uploaded texture.</returns>
+  public KernelTexture* GetTexture(int pageIndex)
+  {
+    return this.pages[pageIndex].Texture;
+  }
 
   /// <summary>Packs a grayscale mask using the game's baseline and advance conventions.</summary>
   /// <param name="key">The game's packed UTF-8 key.</param>
@@ -64,72 +67,160 @@ internal sealed unsafe class NativeFontAtlas : IDisposable
       Packed = (0, 0, 0, font->TextureCount),
     };
 
-    if (empty)
+    if (!empty && (width + 1 >= this.width || height + 1 >= this.height))
     {
-      return glyph;
+      throw new InvalidDataException(
+          $"A {width}x{height} replacement glyph exceeds the {this.width}x{this.height} atlas dimensions.");
     }
 
-    if (this.x + width >= this.width)
+    var availablePages = Math.Max(0, Font.MaxTextures - font->TextureCount);
+    for (var pageIndex = 0; pageIndex < availablePages; pageIndex++)
     {
-      this.x = 1;
-      this.y += this.rowHeight + 1;
-      this.rowHeight = 0;
-    }
-
-    if (this.x + width >= this.width || this.y + height >= this.height)
-    {
-      throw new InvalidDataException("The replacement glyphs exceed one atlas page.");
-    }
-
-    var pixels = this.pixels!;
-    var inkX = this.x + mask.Left - left;
-    var inkY = this.y + inkTop - top;
-    for (var row = 0; row < mask.Height; row++)
-    {
-      var source = row * mask.Width;
-      var destination = ((inkY + row) * this.width) + inkX;
-      for (var column = 0; column < mask.Width; column++)
+      if (pageIndex == this.pages.Count)
       {
-        pixels[destination + column] = mask.Alpha[source + column] * 0x01010101u;
+        this.pages.Add(new Page(this.width, this.height));
+      }
+
+      if (empty)
+      {
+        return glyph;
+      }
+
+      if (this.pages[pageIndex].TryAdd(glyph, mask, (mask.Left - left, inkTop - top), out var position))
+      {
+        glyph.Packed = (position.X, position.Y, 0, font->TextureCount + pageIndex);
+        return glyph;
       }
     }
 
-    glyph.Packed = (this.x, this.y, 0, font->TextureCount);
-    this.x += width + 1;
-    this.rowHeight = Math.Max(this.rowHeight, height);
-    return glyph;
+    throw new InvalidDataException(
+        $"Replacement glyphs exceed the {availablePages} available {this.width}x{this.height} atlas pages " +
+        $"({font->TextureCount}/{Font.MaxTextures} original texture slots used).");
   }
 
-  /// <summary>Uploads the populated page and acquires the native texture reference.</summary>
+  /// <summary>Uploads all populated pages and acquires their native texture references.</summary>
   /// <param name="textureProvider">Dalamud's GPU texture service.</param>
   public void Upload(ITextureProvider textureProvider)
   {
-    this.wrap = textureProvider.CreateFromRaw(
-        RawImageSpecification.Bgra32(this.width, this.height),
-        MemoryMarshal.AsBytes(this.pixels.AsSpan()),
-        "Echoglossian native font replacement");
-    this.Texture = (KernelTexture*)textureProvider.ConvertToKernelTexture(
-        this.wrap,
-        leaveWrapOpen: true);
-    if (this.Texture == null)
+    foreach (var page in this.pages)
     {
-      throw new InvalidOperationException("Dalamud failed to create the replacement kernel texture.");
+      page.Upload(textureProvider);
     }
-
-    this.pixels = null;
   }
 
   /// <inheritdoc />
   public void Dispose()
   {
-    if (this.Texture != null)
+    foreach (var page in this.pages)
     {
-      this.Texture->DecRef();
-      this.Texture = null;
+      page.Dispose();
     }
 
-    this.wrap?.Dispose();
-    this.wrap = null;
-    this.pixels = null;
+    this.pages.Clear();
+  }
+
+  /// <summary>Owns the packing state and texture references for one additional atlas page.</summary>
+  private sealed class Page : IDisposable
+  {
+    private readonly int width;
+    private readonly int height;
+    private uint[]? pixels;
+    private IDalamudTextureWrap? wrap;
+    private int x = 1;
+    private int y = 1;
+    private int rowHeight;
+
+    /// <summary>Allocates storage for one page.</summary>
+    /// <param name="width">Native page width.</param>
+    /// <param name="height">Native page height.</param>
+    public Page(int width, int height)
+    {
+      this.width = width;
+      this.height = height;
+      this.pixels = new uint[width * height];
+    }
+
+    /// <summary>Gets the owned native reference after upload.</summary>
+    public KernelTexture* Texture { get; private set; }
+
+    /// <summary>Packs a mask if its glyph rectangle fits on this page.</summary>
+    /// <param name="glyph">The glyph's padded dimensions.</param>
+    /// <param name="mask">The grayscale glyph bitmap.</param>
+    /// <param name="ink">The bitmap offset within the glyph rectangle.</param>
+    /// <param name="position">The packed glyph origin on success.</param>
+    /// <returns>Whether the glyph fit.</returns>
+    public bool TryAdd(
+        Glyph glyph,
+        NativeFontRasterizer.Glyph mask,
+        (int X, int Y) ink,
+        out (int X, int Y) position)
+    {
+      var x = this.x;
+      var y = this.y;
+      var rowHeight = this.rowHeight;
+      if (x + glyph.Width >= this.width)
+      {
+        x = 1;
+        y += rowHeight + 1;
+        rowHeight = 0;
+      }
+
+      position = (x, y);
+      if (y + glyph.Height >= this.height)
+      {
+        return false;
+      }
+
+      var pixels = this.pixels!;
+      var inkX = x + ink.X;
+      var inkY = y + ink.Y;
+      for (var row = 0; row < mask.Height; row++)
+      {
+        var source = row * mask.Width;
+        var destination = ((inkY + row) * this.width) + inkX;
+        for (var column = 0; column < mask.Width; column++)
+        {
+          pixels[destination + column] = mask.Alpha[source + column] * 0x01010101u;
+        }
+      }
+
+      this.x = x + glyph.Width + 1;
+      this.y = y;
+      this.rowHeight = Math.Max(rowHeight, glyph.Height);
+      return true;
+    }
+
+    /// <summary>Uploads this page and acquires the native texture reference.</summary>
+    /// <param name="textureProvider">Dalamud's GPU texture service.</param>
+    public void Upload(ITextureProvider textureProvider)
+    {
+      this.wrap = textureProvider.CreateFromRaw(
+          RawImageSpecification.Bgra32(this.width, this.height),
+          MemoryMarshal.AsBytes(this.pixels.AsSpan()),
+          "Echoglossian native font replacement");
+      this.Texture = (KernelTexture*)textureProvider.ConvertToKernelTexture(
+          this.wrap,
+          leaveWrapOpen: true);
+      if (this.Texture == null)
+      {
+        throw new InvalidOperationException("Dalamud failed to create the replacement kernel texture.");
+      }
+
+      this.pixels = null;
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+      if (this.Texture != null)
+      {
+        this.Texture->DecRef();
+        this.Texture = null;
+      }
+
+      this.wrap?.Dispose();
+      this.wrap = null;
+      this.pixels = null;
+    }
   }
 }

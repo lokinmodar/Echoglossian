@@ -94,6 +94,8 @@ public sealed unsafe class AxisReplacementFaceTests
       Assert.InRange(ordinary->X + ordinary->Width, 2, 4095);
       Assert.InRange(ordinary->Y + ordinary->Height, 2, 4095);
     }
+
+    Assert.Equal(1, atlas.PageCount);
   }
 
   /// <summary>Verifies that a decomposed Vietnamese vowel maps to the same atlas entry as its NFC form.</summary>

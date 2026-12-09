@@ -15,11 +15,12 @@ internal sealed unsafe class NativeFontFace : IDisposable
   private readonly Dictionary<(uint Base, uint First, uint Second), uint> compositions = new();
   private readonly HashSet<uint> compositionStarters = new();
   private Glyph* glyphs;
+  private int atlasPagesUsed;
 
   /// <summary>Builds one face at the native variant's pixel size.</summary>
   /// <param name="original">The game-owned font.</param>
   /// <param name="selection">The selected replacement font.</param>
-  /// <param name="atlas">The additional page shared by these variants.</param>
+  /// <param name="atlas">The additional pages shared by these variants.</param>
   /// <param name="fallbackPath">The bundled font supplying missing ordinary glyphs.</param>
   /// <param name="characters">The glyph subset for a numeric game face, or null for ordinary text.</param>
   public NativeFontFace(
@@ -54,8 +55,10 @@ internal sealed unsafe class NativeFontFace : IDisposable
       {
         var key = ToKey(character);
         var index = this.glyphIndices.Count;
-        this.glyphs[index] = atlas.Add(key, original, mask);
+        var glyph = atlas.Add(key, original, mask);
+        this.glyphs[index] = glyph;
         this.glyphIndices.Add(key, index);
+        this.atlasPagesUsed = Math.Max(this.atlasPagesUsed, glyph.TextureIndex - original->TextureCount + 1);
 
         var sequence = character.ToString().Normalize(NormalizationForm.FormD)
             .EnumerateRunes().ToArray();
@@ -83,17 +86,22 @@ internal sealed unsafe class NativeFontFace : IDisposable
   /// <summary>Gets the copy consumed by the renderer while the replacement is active.</summary>
   public Font* Copy { get; private set; }
 
-  /// <summary>Gets the additional page shared by this group of fonts.</summary>
+  /// <summary>Gets the atlas shared by this group of fonts.</summary>
   public NativeFontAtlas Atlas { get; }
 
   /// <summary>Gets the number of ordinary glyphs rasterized for this face.</summary>
   public int GlyphCount => this.glyphIndices.Count;
 
   /// <summary>Appends the uploaded atlas without changing the original texture slots.</summary>
-  public void AttachTexture()
+  public void AttachTextures()
   {
-    this.Copy->Textures[this.Copy->TextureCount] = this.Atlas.Texture;
-    this.Copy->TextureCount++;
+    var firstSlot = this.Original->TextureCount;
+    for (var pageIndex = 0; pageIndex < this.atlasPagesUsed; pageIndex++)
+    {
+      this.Copy->Textures[firstSlot + pageIndex] = this.Atlas.GetTexture(pageIndex);
+    }
+
+    this.Copy->TextureCount = (ushort)(firstSlot + this.atlasPagesUsed);
   }
 
   /// <summary>Finds a replacement using the same packed UTF-8 key as the game.</summary>

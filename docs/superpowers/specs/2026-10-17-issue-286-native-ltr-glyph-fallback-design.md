@@ -40,7 +40,11 @@ The replacements apply while an enabled translation surface uses native or
 swap presentation. The plugin restores the native fonts when translation
 stops or the active profile changes. Installed face names and file paths are
 stored in the plugin configuration. A family whose source cannot be opened
-uses the game font and reports a warning.
+uses the game font and reports a warning. When a page fills, the plugin
+allocates another page of the same dimensions if the variant has a free
+texture slot. If the family cannot fit within the native texture limit, it
+keeps the game font and the warning identifies the variant and its page
+budget.
 
 ### Debug client result
 

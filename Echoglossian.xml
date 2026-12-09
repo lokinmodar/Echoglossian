@@ -49435,15 +49435,20 @@
             <param name="glyphs">Grayscale masks produced by DirectWrite.</param>
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.NativeFontAtlas">
-            <summary>Owns one additional atlas page shared by native variants with the same texture dimensions.</summary>
+            <summary>Owns additional atlas pages shared by native variants with the same texture dimensions.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.#ctor(System.Int32,System.Int32)">
-            <summary>Allocates an empty page matching the native fonts' UV coordinate scale.</summary>
+            <summary>Creates an atlas matching the native fonts' page dimensions.</summary>
             <param name="width">Native page width.</param>
             <param name="height">Native page height.</param>
         </member>
-        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Texture">
-            <summary>Gets the owned native reference after upload.</summary>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontAtlas.PageCount">
+            <summary>Gets the number of pages allocated on demand.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.GetTexture(System.Int32)">
+            <summary>Gets a page's owned native texture after upload.</summary>
+            <param name="pageIndex">The page index relative to the start of the atlas.</param>
+            <returns>The uploaded texture.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Add(System.UInt32,FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*,Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph)">
             <summary>Packs a grayscale mask using the game's baseline and advance conventions.</summary>
@@ -49453,10 +49458,36 @@
             <returns>The native glyph pointing to this page.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Upload(Dalamud.Plugin.Services.ITextureProvider)">
-            <summary>Uploads the populated page and acquires the native texture reference.</summary>
+            <summary>Uploads all populated pages and acquires their native texture references.</summary>
             <param name="textureProvider">Dalamud's GPU texture service.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Dispose">
+            <inheritdoc />
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page">
+            <summary>Owns the packing state and texture references for one additional atlas page.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.#ctor(System.Int32,System.Int32)">
+            <summary>Allocates storage for one page.</summary>
+            <param name="width">Native page width.</param>
+            <param name="height">Native page height.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.Texture">
+            <summary>Gets the owned native reference after upload.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.TryAdd(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Glyph,Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph,System.ValueTuple{System.Int32,System.Int32},System.ValueTuple{System.Int32,System.Int32}@)">
+            <summary>Packs a mask if its glyph rectangle fits on this page.</summary>
+            <param name="glyph">The glyph's padded dimensions.</param>
+            <param name="mask">The grayscale glyph bitmap.</param>
+            <param name="ink">The bitmap offset within the glyph rectangle.</param>
+            <param name="position">The packed glyph origin on success.</param>
+            <returns>Whether the glyph fit.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.Upload(Dalamud.Plugin.Services.ITextureProvider)">
+            <summary>Uploads this page and acquires the native texture reference.</summary>
+            <param name="textureProvider">Dalamud's GPU texture service.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.Dispose">
             <inheritdoc />
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.NativeFontFace">
@@ -49466,7 +49497,7 @@
             <summary>Builds one face at the native variant's pixel size.</summary>
             <param name="original">The game-owned font.</param>
             <param name="selection">The selected replacement font.</param>
-            <param name="atlas">The additional page shared by these variants.</param>
+            <param name="atlas">The additional pages shared by these variants.</param>
             <param name="fallbackPath">The bundled font supplying missing ordinary glyphs.</param>
             <param name="characters">The glyph subset for a numeric game face, or null for ordinary text.</param>
         </member>
@@ -49477,12 +49508,12 @@
             <summary>Gets the copy consumed by the renderer while the replacement is active.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontFace.Atlas">
-            <summary>Gets the additional page shared by this group of fonts.</summary>
+            <summary>Gets the atlas shared by this group of fonts.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontFace.GlyphCount">
             <summary>Gets the number of ordinary glyphs rasterized for this face.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.AttachTexture">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.AttachTextures">
             <summary>Appends the uploaded atlas without changing the original texture slots.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.FindGlyph(System.UInt32)">
