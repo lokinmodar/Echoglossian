@@ -31,21 +31,50 @@ internal sealed unsafe class NativeFontFace : IDisposable
       string fallbackPath,
       IReadOnlyCollection<Rune>? characters = null,
       Predicate<Rune>? include = null)
+      : this(NativeFontMetrics.Capture(original), selection, atlas, fallbackPath, characters, include)
   {
-    this.Original = original;
+    try
+    {
+      this.Bind(original);
+    }
+    catch
+    {
+      this.Dispose();
+      throw;
+    }
+  }
+
+  /// <summary>Rasterizes and packs a variant with no reference to a live game font.</summary>
+  /// <param name="metrics">The captured geometry and texture slot count.</param>
+  /// <param name="selection">The selected replacement font.</param>
+  /// <param name="atlas">The pages shared by compatible variant sizes.</param>
+  /// <param name="fallbackPath">The bundled font supplying missing ordinary glyphs.</param>
+  /// <param name="characters">The requested subset, or null for ordinary text.</param>
+  /// <param name="include">An optional filter for available glyphs.</param>
+  /// <param name="cancellationToken">Cancels work between glyphs.</param>
+  public NativeFontFace(
+      NativeFontMetrics metrics,
+      NativeFontSelection selection,
+      NativeFontAtlas atlas,
+      string fallbackPath,
+      IReadOnlyCollection<Rune>? characters,
+      Predicate<Rune>? include = null,
+      CancellationToken cancellationToken = default)
+  {
     this.Atlas = atlas;
     this.FillMissingGameGlyphs = selection.FillMissingGameGlyphs;
-    if (selection.GameGlyphFallbackCharacters is { } repertoire)
+    if (characters == null && selection.GameGlyphFallbackCharacters is { } repertoire)
     {
       characters = repertoire.EnumerateRunes().Distinct().ToArray();
     }
 
     var masks = NativeFontRasterizer.Rasterize(
         selection,
-        original->Size,
+        metrics.Size,
         characters,
         this.FillMissingGameGlyphs ? null : fallbackPath,
-        include);
+        include,
+        cancellationToken);
     this.glyphIndices = new Dictionary<uint, int>(masks.Count);
     if (masks.Count == 0)
     {
@@ -58,27 +87,17 @@ internal sealed unsafe class NativeFontFace : IDisposable
     }
     try
     {
-      this.Copy = (Font*)NativeMemory.Alloc((nuint)sizeof(Font));
       this.glyphs = (Glyph*)NativeMemory.Alloc((nuint)masks.Count, (nuint)sizeof(Glyph));
-      *this.Copy = *original;
-
-      // The automatic fallback keeps native kerning and the secondary face.
-      if (!this.FillMissingGameGlyphs)
-      {
-        this.Copy->Secondary = null;
-        this.Copy->SecondaryRatio = 0;
-        this.Copy->Kerning = null;
-        this.Copy->KerningCount = 0;
-      }
 
       foreach (var (character, mask) in masks.OrderByDescending(pair => pair.Value.Height))
       {
+        cancellationToken.ThrowIfCancellationRequested();
         var key = ToKey(character);
         var index = this.glyphIndices.Count;
-        var glyph = atlas.Add(key, original, mask);
+        var glyph = atlas.Add(key, metrics, mask);
         this.glyphs[index] = glyph;
         this.glyphIndices.Add(key, index);
-        this.atlasPagesUsed = Math.Max(this.atlasPagesUsed, glyph.TextureIndex - original->TextureCount + 1);
+        this.atlasPagesUsed = Math.Max(this.atlasPagesUsed, glyph.TextureIndex - metrics.TextureCount + 1);
 
         var sequence = character.ToString().Normalize(NormalizationForm.FormD)
             .EnumerateRunes().ToArray();
@@ -101,7 +120,7 @@ internal sealed unsafe class NativeFontFace : IDisposable
   }
 
   /// <summary>Gets the game-owned font that supplies native glyphs and textures.</summary>
-  public Font* Original { get; }
+  public Font* Original { get; private set; }
 
   /// <summary>Gets the copy consumed by the renderer while the replacement is active.</summary>
   public Font* Copy { get; private set; }
@@ -114,6 +133,28 @@ internal sealed unsafe class NativeFontFace : IDisposable
 
   /// <summary>Gets the number of ordinary glyphs rasterized for this face.</summary>
   public int GlyphCount => this.glyphIndices.Count;
+
+  /// <summary>Copies the live game font on the framework thread after verifying its metrics.</summary>
+  /// <param name="original">The original loaded variant.</param>
+  public void Bind(Font* original)
+  {
+    this.Original = original;
+    if (this.GlyphCount == 0)
+    {
+      return;
+    }
+
+    this.Copy = (Font*)NativeMemory.Alloc((nuint)sizeof(Font));
+    *this.Copy = *original;
+
+    if (!this.FillMissingGameGlyphs)
+    {
+      this.Copy->Secondary = null;
+      this.Copy->SecondaryRatio = 0;
+      this.Copy->Kerning = null;
+      this.Copy->KerningCount = 0;
+    }
+  }
 
   /// <summary>Appends the uploaded atlas without changing the original texture slots.</summary>
   public void AttachTextures()

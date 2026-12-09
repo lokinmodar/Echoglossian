@@ -773,6 +773,7 @@ public partial class Echoglossian : IAsyncDalamudPlugin
           configurationDrain,
           translationDrain,
           retiredTranslationDrain,
+          this.DrainNativeFontPreparationAsync(),
           this.gameWindowPreloadTask ?? Task.CompletedTask,
           this.stringArrayDataPreloadTask ?? Task.CompletedTask,
           this.uiSurfacePreloadTask ?? Task.CompletedTask,

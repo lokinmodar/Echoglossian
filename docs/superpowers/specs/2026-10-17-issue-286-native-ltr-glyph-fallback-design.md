@@ -60,6 +60,12 @@ texture slot. If the family cannot fit within the native texture limit, it
 keeps the game font and the warning identifies the variant and its page
 budget.
 
+Font selection keeps the current faces in use while DirectWrite rasterizes
+the new glyphs and Dalamud uploads atlas pages asynchronously. The framework
+thread captures native metrics and installs only the newest request. Changing
+one family reuses the textures and font copies of the other active families.
+The log records capture, preparation, and application times for each update.
+
 ### Debug client result
 
 On December 8, 2026, the maintainer tested commit `c7ddc84` with Dalamud

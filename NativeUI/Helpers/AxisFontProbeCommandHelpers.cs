@@ -28,25 +28,24 @@ public partial class Echoglossian
 
           if (!enabled)
           {
-            if (this.debugAxisReplacement)
+            if (this.debugAxisProfile != null)
             {
-              this.debugAxisReplacement = false;
+              this.debugAxisProfile = null;
               this.StopNativeFontSession();
             }
 
             return;
           }
 
-          if (this.debugAxisReplacement || !FrameworkAccessGuard.IsClientReadyForFrameworkAccess() ||
+          if (this.debugAxisProfile != null || !FrameworkAccessGuard.IsClientReadyForFrameworkAccess() ||
               LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang))
           {
             return;
           }
 
-          this.StopNativeFontSession();
-          this.nativeFontAttempted = false;
-          this.debugAxisReplacement = this.TryStartNativeFontSession(
-              [new NativeFontSelection(this.configuration.Lang, FontType.Axis, null, GetBundledNativeFontPath())]);
+          this.CancelNativeFontPreparation();
+          this.debugAxisProfile =
+              [new NativeFontSelection(this.configuration.Lang, FontType.Axis, null, GetBundledNativeFontPath())];
         },
         CancellationToken.None).ConfigureAwait(false);
   }

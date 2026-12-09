@@ -41,14 +41,17 @@ internal static unsafe class NativeFontRasterizer
   /// <param name="characters">Specific characters, or null for the ordinary text repertoire of both faces.</param>
   /// <param name="fallbackPath">The bundled fallback file, if fallback is enabled.</param>
   /// <param name="include">An optional filter applied before rasterizing primary glyphs.</param>
+  /// <param name="cancellationToken">Cancels rasterization between glyphs.</param>
   /// <returns>The measured advance and grayscale masks.</returns>
   internal static Dictionary<Rune, Glyph> Rasterize(
       NativeFontSelection selection,
       float pixelSize,
       IReadOnlyCollection<Rune>? characters = null,
       string? fallbackPath = null,
-      Predicate<Rune>? include = null)
+      Predicate<Rune>? include = null,
+      CancellationToken cancellationToken = default)
   {
+    cancellationToken.ThrowIfCancellationRequested();
     var factory = SystemFontCatalog.CreateFactory();
     IDWriteFontFace* face = null;
     try
@@ -58,7 +61,7 @@ internal static unsafe class NativeFontRasterizer
           : OpenFileFace(factory, selection.FilePath);
 
       var glyphs = new Dictionary<Rune, Glyph>();
-      AddMissingGlyphs(factory, face, pixelSize, characters ?? ReadTextRepertoire(face), glyphs, include);
+      AddMissingGlyphs(factory, face, pixelSize, characters ?? ReadTextRepertoire(face), glyphs, cancellationToken, include);
 
       if (fallbackPath != null &&
           (selection.SystemFace != null || !string.Equals(selection.FilePath, fallbackPath, StringComparison.OrdinalIgnoreCase)) &&
@@ -67,7 +70,7 @@ internal static unsafe class NativeFontRasterizer
         var fallback = OpenFileFace(factory, fallbackPath);
         try
         {
-          AddMissingGlyphs(factory, fallback, pixelSize, characters ?? ReadTextRepertoire(fallback), glyphs);
+          AddMissingGlyphs(factory, fallback, pixelSize, characters ?? ReadTextRepertoire(fallback), glyphs, cancellationToken);
         }
         finally
         {
@@ -94,6 +97,7 @@ internal static unsafe class NativeFontRasterizer
   /// <param name="pixelSize">Size in renderer pixels.</param>
   /// <param name="characters">The characters to look up.</param>
   /// <param name="glyphs">The collected masks, in source order.</param>
+  /// <param name="cancellationToken">Cancels rasterization between glyphs.</param>
   /// <param name="include">An optional filter for requested characters.</param>
   private static void AddMissingGlyphs(
       IDWriteFactory2* factory,
@@ -101,12 +105,14 @@ internal static unsafe class NativeFontRasterizer
       float pixelSize,
       IEnumerable<Rune> characters,
       Dictionary<Rune, Glyph> glyphs,
+      CancellationToken cancellationToken,
       Predicate<Rune>? include = null)
   {
     DWRITE_FONT_METRICS metrics;
     face->GetMetrics(&metrics);
     foreach (var character in characters)
     {
+      cancellationToken.ThrowIfCancellationRequested();
       if (glyphs.ContainsKey(character) || include?.Invoke(character) == false)
       {
         continue;

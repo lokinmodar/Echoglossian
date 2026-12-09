@@ -21,10 +21,11 @@ public partial class Echoglossian
 
   private NativeFontSelection[] nativeFontProfile = [];
   private NativeFontReplacement? nativeFontReplacement;
+  private PendingNativeFonts? pendingNativeFonts;
   private bool nativeFontAttempted;
 
 #if DEBUG
-  private bool debugAxisReplacement;
+  private NativeFontSelection[]? debugAxisProfile;
 #endif
 
   /// <summary>Returns the selected language's native font requests when translation writes native text.</summary>
@@ -124,101 +125,193 @@ public partial class Echoglossian
     }
   }
 
-  /// <summary>Replaces the requested profile only after an effective configuration change.</summary>
+  /// <summary>Requests a new profile only after an effective configuration change.</summary>
   private void RefreshNativeFontProfile()
   {
-#if DEBUG
-    if (this.debugAxisReplacement && this.configuration.UseCustomFonts)
-    {
-      this.debugAxisReplacement = false;
-      this.StopNativeFontSession();
-    }
-#endif
     var fallbackPath = this.languagesDictionary.TryGetValue(this.configuration.Lang, out var language) &&
         language.NativeGlyphFallbackFontName is { } fileName
         ? UiFontFileNames.ResolvePath(PluginInterface.AssemblyLocation.DirectoryName!, fileName)
         : null;
     var next = GetActiveNativeFontProfile(this.configuration, fallbackPath, language?.NativeGlyphFallbackCharacters);
-    if (next.SequenceEqual(this.nativeFontProfile))
-    {
-      return;
-    }
-
+    var changed = !next.SequenceEqual(this.nativeFontProfile);
 #if DEBUG
-    this.debugAxisReplacement = false;
+    if (this.debugAxisProfile != null &&
+        (changed || this.configuration.UseCustomFonts || LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang)))
+    {
+      this.debugAxisProfile = null;
+      changed = true;
+    }
 #endif
-    this.StopNativeFontSession();
-    this.nativeFontProfile = next;
-    this.nativeFontAttempted = false;
+    if (changed)
+    {
+      this.nativeFontProfile = next;
+      this.CancelNativeFontPreparation();
+    }
   }
 
-  /// <summary>Applies a pending profile after login, and retires it after the game rebuilds its fonts.</summary>
+  /// <summary>Starts and collects asynchronous preparation without blocking the game tick.</summary>
   private void TickNativeFonts()
   {
-#if DEBUG
-    if (this.debugAxisReplacement)
+    var profile = this.nativeFontProfile;
+    var canApply = false;
+    if (!Volatile.Read(ref this.brokerShutdownStarted) && FrameworkAccessGuard.IsClientReadyForFrameworkAccess())
     {
-      if (!FrameworkAccessGuard.IsClientReadyForFrameworkAccess() ||
-          this.nativeFontReplacement?.IsInvalidated == true ||
-          LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang))
+#if DEBUG
+      if (this.debugAxisProfile != null)
       {
-        this.debugAxisReplacement = false;
-        this.StopNativeFontSession();
+        profile = this.debugAxisProfile;
+        canApply = !LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang);
+      }
+      else
+#endif
+      {
+        canApply = this.configuration.Translate && profile.Length != 0;
+      }
+    }
+
+    if (!canApply || this.nativeFontReplacement?.IsCurrent == false)
+    {
+#if DEBUG
+      if (this.debugAxisProfile != null)
+      {
+        this.debugAxisProfile = null;
+        canApply = false;
+      }
+#endif
+      this.StopNativeFontSession();
+    }
+
+    if (this.pendingNativeFonts is { } pending)
+    {
+      if (!pending.Work.IsCompleted)
+      {
+        return;
       }
 
-      return;
-    }
-#endif
-    if (this.nativeFontProfile.Length == 0)
-    {
-      return;
+      this.pendingNativeFonts = null;
+      this.CompleteNativeFontPreparation(pending, canApply);
     }
 
-    if (!FrameworkAccessGuard.IsClientReadyForFrameworkAccess() || !this.configuration.Translate)
+    if (canApply && !this.nativeFontAttempted)
     {
-      this.StopNativeFontSession();
-      this.nativeFontAttempted = false;
-      return;
+      this.nativeFontAttempted = true;
+      this.StartNativeFontPreparation(profile);
     }
-
-    if (this.nativeFontReplacement?.IsInvalidated == true)
-    {
-      this.StopNativeFontSession();
-      this.nativeFontAttempted = false;
-      return;
-    }
-
-    if (this.nativeFontAttempted)
-    {
-      return;
-    }
-
-    this.nativeFontAttempted = true;
-    this.TryStartNativeFontSession(this.nativeFontProfile);
   }
 
-  /// <summary>Starts a replacement generation while allowing translation to continue on native fonts if it fails.</summary>
-  /// <param name="profile">The configured native font replacements.</param>
-  /// <returns>Whether at least one family became active.</returns>
-  private bool TryStartNativeFontSession(IReadOnlyList<NativeFontSelection> profile)
+  /// <summary>Captures the requested variant data and starts the background work.</summary>
+  /// <param name="profile">The current native font selections.</param>
+  private void StartNativeFontPreparation(NativeFontSelection[] profile)
   {
     try
     {
-      this.nativeFontReplacement = new NativeFontReplacement(
-          profile,
+      var captureStart = Stopwatch.GetTimestamp();
+      this.nativeFontReplacement ??= new NativeFontReplacement(
           NativeFontInterop,
           TextureProvider,
-          GetBundledNativeFontPath(),
           family => ShowNativeFontWarning(
               string.Format(Resources.CustomFontsFailed, NativeFontSettings.FamilyLabel(family))));
-      return this.nativeFontReplacement.IsActive;
+      var requests = this.nativeFontReplacement.CaptureChanges(profile);
+      if (requests.Count == 0)
+      {
+        this.nativeFontReplacement.ApplyProfile(profile, []);
+        return;
+      }
+
+      var fallbackPath = GetBundledNativeFontPath();
+      var textures = TextureProvider;
+      var cancellation = new CancellationTokenSource();
+      var token = cancellation.Token;
+      var preparationStart = Stopwatch.GetTimestamp();
+      var work = Task.Run(() => NativeFontPreparation.BuildAsync(requests, textures, fallbackPath, token), token);
+      this.pendingNativeFonts = new(
+          profile, cancellation, work, Stopwatch.GetElapsedTime(captureStart, preparationStart), preparationStart);
     }
     catch (Exception exception)
     {
-      PluginRuntimeLog.Warning("NativeFontReplacement", $"Custom fonts failed to start: {exception.Message}");
-      ShowNativeFontWarning(Resources.CustomFontsUnavailable);
-      return false;
+      ReportNativeFontFailure(exception);
     }
+  }
+
+  /// <summary>Publishes the completed profile or releases its resources if it has been superseded.</summary>
+  /// <param name="pending">The preparation that the current tick has observed to be complete.</param>
+  /// <param name="canApply">Whether the game and settings still allow native fonts.</param>
+  private void CompleteNativeFontPreparation(PendingNativeFonts pending, bool canApply)
+  {
+    using var cancellation = pending.Cancellation;
+    try
+    {
+      // The tick only takes this path once the task has reached a terminal state.
+      var results = pending.Work.GetAwaiter().GetResult();
+      if (canApply && !cancellation.IsCancellationRequested && this.nativeFontReplacement is { IsCurrent: true } replacement)
+      {
+        var publishStart = Stopwatch.GetTimestamp();
+        replacement.ApplyProfile(pending.Profile, results);
+        PluginRuntimeLog.Information(
+            "NativeFontReplacement",
+            $"Font update for {results.Count} families took {pending.CaptureTime.TotalMilliseconds:F1} ms to capture, " +
+            $"{Stopwatch.GetElapsedTime(pending.PreparationStart, publishStart).TotalMilliseconds:F1} ms to prepare, " +
+            $"and {Stopwatch.GetElapsedTime(publishStart).TotalMilliseconds:F1} ms to apply.");
+      }
+      else
+      {
+        foreach (var result in results)
+        {
+          result.Dispose();
+        }
+      }
+    }
+    catch (Exception) when (cancellation.IsCancellationRequested)
+    {
+    }
+    catch (Exception exception)
+    {
+      ReportNativeFontFailure(exception);
+    }
+  }
+
+  /// <summary>Cancels stale work and lets the next tick admit the latest profile.</summary>
+  private void CancelNativeFontPreparation()
+  {
+    this.pendingNativeFonts?.Cancellation.Cancel();
+    this.nativeFontAttempted = false;
+  }
+
+  /// <summary>Releases any unfinished worker result after the framework update has been unregistered.</summary>
+  /// <returns>A task that completes after canceled work has released its resources.</returns>
+  private async Task DrainNativeFontPreparationAsync()
+  {
+    var pending = this.pendingNativeFonts;
+    this.pendingNativeFonts = null;
+    if (pending == null)
+    {
+      return;
+    }
+
+    using var cancellation = pending.Cancellation;
+    cancellation.Cancel();
+    try
+    {
+      foreach (var result in await pending.Work.ConfigureAwait(false))
+      {
+        result.Dispose();
+      }
+    }
+    catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+    {
+    }
+    catch (Exception exception)
+    {
+      PluginRuntimeLog.Warning("NativeFontReplacement", $"Font preparation failed during shutdown: {exception.Message}");
+    }
+  }
+
+  /// <summary>Reports an unexpected error while preparing or applying the font profile.</summary>
+  /// <param name="exception">The preparation or publication failure.</param>
+  private static void ReportNativeFontFailure(Exception exception)
+  {
+    PluginRuntimeLog.Warning("NativeFontReplacement", $"Font profile failed: {exception.Message}");
+    ShowNativeFontWarning(Resources.CustomFontsUnavailable);
   }
 
   /// <summary>Resolves the bundled Noto Sans file for the native font pipeline.</summary>
@@ -233,6 +326,7 @@ public partial class Echoglossian
   /// <summary>Restores the game fonts and releases the runtime's active replacement.</summary>
   private void StopNativeFontSession()
   {
+    this.CancelNativeFontPreparation();
     var replacement = this.nativeFontReplacement;
     this.nativeFontReplacement = null;
     try
@@ -255,4 +349,17 @@ public partial class Echoglossian
       Type = NotificationType.Warning,
     });
   }
+
+  /// <summary>An immutable request and the resources needed to cancel or collect its worker.</summary>
+  /// <param name="Profile">The requested font profile.</param>
+  /// <param name="Cancellation">The worker cancellation source.</param>
+  /// <param name="Work">The preparation task.</param>
+  /// <param name="CaptureTime">Time spent reading live font data.</param>
+  /// <param name="PreparationStart">Timestamp when work was scheduled.</param>
+  private sealed record PendingNativeFonts(
+      NativeFontSelection[] Profile,
+      CancellationTokenSource Cancellation,
+      Task<List<NativeFontPreparation>> Work,
+      TimeSpan CaptureTime,
+      long PreparationStart);
 }
