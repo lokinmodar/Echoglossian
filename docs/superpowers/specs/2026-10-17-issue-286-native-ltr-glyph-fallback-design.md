@@ -14,7 +14,19 @@ Load the Debug build while logged in, open a Talk dialogue, and run
 face and size, the native texture dimensions and slot count, and which composed
 sample characters are absent from Axis. It rasterizes the three samples in NFC
 and NFD with DirectWrite and uploads and releases a scratch kernel texture.
-Those measurements are inputs to the replacement and cache-restoration test.
+While logged in, use `/egloaddonprobe axis-font on` to select Noto Sans for
+the loaded Axis variants, and `/egloaddonprobe axis-font off` to restore Axis.
+Compare the same Talk or menu text before, during, and after the replacement.
+Include a visible game icon, a private-use glyph, and a title that uses another
+family. For Vietnamese, exercise both composed text and the decomposed form
+with the same base vowel and combining marks. Disable the diacritics-removal
+option during these checks.
+
+The `AxisFontReplacement` entries record the prepared sizes and uploaded
+pages on activation. The disable entry records replacement glyph lookups and
+canonical compositions consumed by native layout. Repeat the toggle, then
+try plugin reload and a return to the title screen. The client retires the
+Debug session when the game rebuilds or unloads its native fonts.
 
 ## Status
 

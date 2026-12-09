@@ -618,6 +618,11 @@ public partial class Echoglossian : IAsyncDalamudPlugin
   [PluginService]
   public static ITextureProvider TextureProvider { get; set; } = null!;
 
+#if DEBUG
+  [PluginService]
+  public static IGameInteropProvider AxisFontInterop { get; set; } = null!;
+#endif
+
   /// <summary>
   /// Gets the startup audit state used by local mock lifecycle assertions.
   /// </summary>
@@ -781,6 +786,9 @@ public partial class Echoglossian : IAsyncDalamudPlugin
   private void DisposeFrameworkResources()
   {
     this.runtimeConfigurationReady = false;
+#if DEBUG
+    this.StopAxisFontReplacement();
+#endif
     FrameworkInterface.Update -= this.Tick;
     this.startupAudit.Mark(PluginStartupStage.FrameworkUpdateUnregistered);
     PluginInterface.UiBuilder.OpenMainUi -= this.ConfigWindow;

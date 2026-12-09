@@ -25,6 +25,14 @@ public partial class Echoglossian
       return;
     }
 
+    if (trimmedArgs.Equals("axis-font on", StringComparison.OrdinalIgnoreCase) ||
+        trimmedArgs.Equals("axis-font off", StringComparison.OrdinalIgnoreCase))
+    {
+      _ = this.SetAxisFontReplacementAsync(
+          trimmedArgs.Equals("axis-font on", StringComparison.OrdinalIgnoreCase));
+      return;
+    }
+
     if (trimmedArgs.Equals("stop", StringComparison.OrdinalIgnoreCase) ||
         trimmedArgs.Equals("cancel", StringComparison.OrdinalIgnoreCase))
     {

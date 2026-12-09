@@ -49374,6 +49374,23 @@
             <param name="replacementText">The text to apply.</param>
             <returns>The mutation record for the new replacement.</returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.SetAxisFontReplacementAsync(System.Boolean)">
+            <summary>
+            Enables or stops the explicit Debug replacement on the framework thread.
+            </summary>
+            <param name="enabled">Whether to select the Noto replacement.</param>
+            <returns>A task that completes when the command has been applied.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TickAxisFontReplacement">
+            <summary>Restores Axis after logout, an incompatible mode or a native font rebuild.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.StopAxisFontReplacement">
+            <summary>Restores the original selection and releases the Debug session.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.GetAxisFontFilePath">
+            <summary>Resolves the bundled Noto Sans file used in the Axis experiment.</summary>
+            <returns>The full path to the font file.</returns>
+        </member>
         <member name="M:Echoglossian.Echoglossian.RunAxisFontProbeAsync">
             <summary>
             Runs the one-shot Axis probe between game updates and reports its outcome.
@@ -49385,12 +49402,11 @@
             Observes the live Axis face and exercises a scratch texture without publishing it to the renderer.
             </summary>
         </member>
-        <member name="M:Echoglossian.Echoglossian.ProbeAxisTexture(System.Int32,System.Int32,System.Collections.Generic.IEnumerable{Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Glyph})">
+        <member name="M:Echoglossian.Echoglossian.ProbeAxisTexture(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*,System.Collections.Generic.Dictionary{System.Text.Rune,Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Glyph})">
             <summary>
             Uploads the rasterized masks to a disposable texture without handing ownership to the game.
             </summary>
-            <param name="pageWidth">Width of the game font texture.</param>
-            <param name="pageHeight">Height of the game font texture.</param>
+            <param name="font">The original Axis face and its slot and page geometry.</param>
             <param name="glyphs">Grayscale masks produced by DirectWrite.</param>
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer">
@@ -49404,8 +49420,15 @@
             </summary>
             <param name="path">Path to the bundled font.</param>
             <param name="pixelSize">Size in renderer pixels.</param>
-            <param name="characters">Distinct Unicode characters to rasterize.</param>
+            <param name="characters">Distinct characters to rasterize, or null for the ordinary text in the face.</param>
             <returns>The measured advance and grayscale coverage of each requested character.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.ReadTextRepertoire(TerraFX.Interop.DirectX.IDWriteFontFace*)">
+            <summary>
+            Reads the face's ordinary text repertoire while leaving symbols and private-use characters to the game.
+            </summary>
+            <param name="face">The selected DirectWrite font face.</param>
+            <returns>The text characters mapped in the font.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.RasterizeGlyph(TerraFX.Interop.DirectX.IDWriteFactory2*,TerraFX.Interop.DirectX.IDWriteFontFace*,System.UInt16,System.Single,System.UInt16)">
             <summary>
@@ -49453,6 +49476,165 @@
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Glyph.Alpha">
             <summary>Tightly packed grayscale coverage.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.AxisFontReplacement">
+            <summary>Owns one explicit Debug session of native Axis replacement.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontReplacement.#ctor(System.String,Dalamud.Plugin.Services.IGameInteropProvider,Dalamud.Plugin.Services.ITextureProvider)">
+            <summary>Prepares all loaded Axis sizes and publishes the replacement once their texture pages are ready.</summary>
+            <param name="fontPath">The private replacement font.</param>
+            <param name="interop">Dalamud's native hook service.</param>
+            <param name="textures">Dalamud's texture service.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.AxisFontReplacement.IsActive">
+            <summary>Gets whether the client can still select the replacement.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontReplacement.Dispose">
+            <summary>Restores selection and caches before releasing the detached resources.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontReplacement.PrepareFaces(System.String,Dalamud.Plugin.Services.ITextureProvider)">
+            <summary>Builds owned copies using the loaded Axis variants and their native atlas dimensions.</summary>
+            <param name="fontPath">The source font.</param>
+            <param name="textures">Dalamud's texture service.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontReplacement.PickFont(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.FontSet*,System.Boolean)">
+            <summary>Selects the copy after the game chooses the original family and size.</summary>
+            <param name="set">The game's requested font set.</param>
+            <param name="useCache">Whether the game may reuse the current selection.</param>
+            <returns>The native font for the renderer to consume.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontReplacement.GetGlyph(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.FontSet*,System.UInt32,FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*)">
+            <summary>Looks up ordinary text in the replacement and other glyphs in the original game face.</summary>
+            <param name="set">The native font set.</param>
+            <param name="key">The game's packed UTF-8 key.</param>
+            <param name="font">The selected font pointer.</param>
+            <returns>The glyph chosen for this lookup.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontReplacement.LayOutCharacter(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontAnalyzerBase*,System.Byte**,FFXIVClientStructs.FFXIV.Component.GUI.AtkFontAnalyzerState*)">
+            <summary>Uses the composed glyph during native layout and consumes the marks with that character.</summary>
+            <param name="analyzer">The native layout or measurement analyzer.</param>
+            <param name="text">The live UTF-8 cursor.</param>
+            <param name="state">The original analysis state.</param>
+            <returns>The native layout return pointer.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontReplacement.BuildFontCache(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Prevents Axis caches from storing replacement font or glyph pointers.</summary>
+            <param name="node">The node whose cache the game is preparing.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontReplacement.BuildFont(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager*,System.UInt16)">
+            <summary>Stops the replacement before the original manager rebuilds a font.</summary>
+            <param name="fontManager">The manager that will rebuild a slot.</param>
+            <param name="index">The native font slot.</param>
+            <returns>The game's build result.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontReplacement.UnloadFonts(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager*)">
+            <summary>Stops the replacement before the original manager unloads its resources.</summary>
+            <param name="fontManager">The manager releasing its fonts.</param>
+            <returns>The game's unload result.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontReplacement.SuspendForFontChange(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager*)">
+            <summary>Withholds the replacement as soon as the original font generation changes.</summary>
+            <param name="fontManager">The manager being changed by the client.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontReplacement.ForgetCachedCopy(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager*)">
+            <summary>Clears the game's shared cached choice if it references one of our copies.</summary>
+            <param name="fontManager">The still-live native font manager.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontReplacement.RefreshAxisCaches(FFXIVClientStructs.FFXIV.Client.UI.RaptureAtkUnitManager*,System.Boolean)">
+            <summary>Refreshes only the Axis caches of currently loaded addons.</summary>
+            <param name="unitManager">The live addon manager.</param>
+            <param name="rebuild">Whether to restore original caches.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisFontReplacement.RefreshAxisCaches(FFXIVClientStructs.FFXIV.Component.GUI.AtkUldManager*,System.Boolean,System.Int32)">
+            <summary>Visits the text nodes of one loaded layout and its components.</summary>
+            <param name="layout">The native layout.</param>
+            <param name="rebuild">Whether to restore original caches.</param>
+            <param name="depth">The current component depth.</param>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.AxisFontReplacement.PickNativeFont">
+            <summary>Calls the resolved PickFont address with the game's one-byte boolean argument.</summary>
+            <param name="set">The native font set.</param>
+            <param name="useCache">Whether to reuse the native cached choice.</param>
+            <returns>The selected game font.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.AxisFontReplacement.Composition">
+            <summary>Records a composed glyph request during one native layout call.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.AxisReplacementAtlas">
+            <summary>Owns one additional atlas page shared by Axis variants with the same texture dimensions.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisReplacementAtlas.#ctor(System.Int32,System.Int32)">
+            <summary>Allocates an empty page matching the native fonts' UV coordinate scale.</summary>
+            <param name="width">Native page width.</param>
+            <param name="height">Native page height.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.AxisReplacementAtlas.Texture">
+            <summary>Gets the owned native reference after upload.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisReplacementAtlas.Add(System.UInt32,FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*,Echoglossian.NativeUI.Helpers.AxisFontProbeRasterizer.Glyph)">
+            <summary>Packs a grayscale mask using the game's baseline and advance conventions.</summary>
+            <param name="key">The game's packed UTF-8 key.</param>
+            <param name="font">The original font and its line metrics.</param>
+            <param name="mask">The DirectWrite glyph mask.</param>
+            <returns>The native glyph pointing to this page.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisReplacementAtlas.Upload(Dalamud.Plugin.Services.ITextureProvider)">
+            <summary>Uploads the populated page and acquires the native texture reference.</summary>
+            <param name="textureProvider">Dalamud's GPU texture service.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisReplacementAtlas.Dispose">
+            <inheritdoc />
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.AxisReplacementFace">
+            <summary>Owns one native Axis font copy and the glyphs supplied by the replacement face.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisReplacementFace.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*,System.String,Echoglossian.NativeUI.Helpers.AxisReplacementAtlas)">
+            <summary>Builds one face at the native variant's pixel size.</summary>
+            <param name="original">The game-owned Axis font.</param>
+            <param name="fontPath">The private replacement font file.</param>
+            <param name="atlas">The additional page shared by these variants.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.AxisReplacementFace.Original">
+            <summary>Gets the game-owned font that supplies native glyphs and textures.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.AxisReplacementFace.Copy">
+            <summary>Gets the copy consumed by the renderer while the replacement is active.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.AxisReplacementFace.Atlas">
+            <summary>Gets the additional page shared by this group of fonts.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.AxisReplacementFace.GlyphCount">
+            <summary>Gets the number of ordinary glyphs rasterized for this face.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisReplacementFace.AttachTexture">
+            <summary>Appends the uploaded atlas without changing the original texture slots.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisReplacementFace.FindGlyph(System.UInt32)">
+            <summary>Finds a replacement using the same packed UTF-8 key as the game.</summary>
+            <param name="key">The packed key.</param>
+            <returns>The replacement glyph, or null when the original game lookup applies.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisReplacementFace.Compose(System.Byte*,System.UInt32@,System.Int32@,System.UInt32@)">
+            <summary>Finds a precomposed equivalent for up to two canonical combining marks.</summary>
+            <param name="text">The current UTF-8 character and its following bytes.</param>
+            <param name="baseKey">The first character's packed UTF-8 key.</param>
+            <param name="baseLength">The width of the first character in bytes.</param>
+            <param name="composedKey">The replacement glyph to select.</param>
+            <returns>The number of combining-mark bytes this glyph consumes, or zero.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisReplacementFace.Dispose">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisReplacementFace.ToKey(System.Text.Rune)">
+            <summary>Converts a Unicode scalar to the game's big-endian packed UTF-8 key.</summary>
+            <param name="rune">The scalar to encode.</param>
+            <returns>The packed key.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.AxisReplacementFace.ReadKey(System.Byte*,System.Int32@)">
+            <summary>Reads one UTF-8 key without crossing a terminator or macro introducer.</summary>
+            <param name="text">The character position.</param>
+            <param name="length">The number of valid character bytes.</param>
+            <returns>The packed key, or zero at a terminator, macro or invalid sequence.</returns>
         </member>
     </members>
 </doc>

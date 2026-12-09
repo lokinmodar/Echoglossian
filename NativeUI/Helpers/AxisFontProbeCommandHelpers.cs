@@ -4,12 +4,6 @@
 // </copyright>
 
 #if DEBUG
-using System.Buffers.Binary;
-
-using Dalamud.Interface.Textures;
-
-using KernelTexture = FFXIVClientStructs.FFXIV.Client.Graphics.Kernel.Texture;
-
 namespace Echoglossian;
 
 public partial class Echoglossian
@@ -18,6 +12,97 @@ public partial class Echoglossian
   private const string AxisFontProbeText =
       "Zażółć gęślą jaźń Yapılandırma, ç, ş, ğ, ı, İ, ö, ü " +
       "Tiếng Việt: Tôi muốn thưởng thức cà phê sữa đá ở phố Nguyễn Huệ.";
+
+  private AxisFontReplacement? axisFontReplacement;
+
+  /// <summary>
+  /// Enables or stops the explicit Debug replacement on the framework thread.
+  /// </summary>
+  /// <param name="enabled">Whether to select the Noto replacement.</param>
+  /// <returns>A task that completes when the command has been applied.</returns>
+  private async Task SetAxisFontReplacementAsync(bool enabled)
+  {
+    try
+    {
+      await this.dispatchFramework(
+          () =>
+          {
+            if (Volatile.Read(ref this.brokerShutdownStarted))
+            {
+              return;
+            }
+
+            if (!enabled)
+            {
+              this.StopAxisFontReplacement();
+              return;
+            }
+
+            if (this.axisFontReplacement?.IsActive == true)
+            {
+              return;
+            }
+
+            this.StopAxisFontReplacement();
+            if (!FrameworkAccessGuard.IsClientReadyForFrameworkAccess() ||
+                LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang))
+            {
+              PluginRuntimeLog.Information(
+                  AxisFontProbeScope,
+                  "Axis replacement requires a logged-in session and a native-capable language.");
+              return;
+            }
+
+            this.axisFontReplacement = new AxisFontReplacement(
+                GetAxisFontFilePath(),
+                AxisFontInterop,
+                TextureProvider);
+          },
+          CancellationToken.None).ConfigureAwait(false);
+    }
+    catch (Exception exception)
+    {
+      PluginRuntimeLog.Warning(
+          AxisFontProbeScope,
+          $"Axis replacement command failed: {exception}");
+    }
+  }
+
+  /// <summary>Restores Axis after logout, an incompatible mode or a native font rebuild.</summary>
+  private void TickAxisFontReplacement()
+  {
+    if (this.axisFontReplacement != null &&
+        (!this.axisFontReplacement.IsActive ||
+         !FrameworkAccessGuard.IsClientReadyForFrameworkAccess() ||
+         LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang)))
+    {
+      this.StopAxisFontReplacement();
+    }
+  }
+
+  /// <summary>Restores the original selection and releases the Debug session.</summary>
+  private void StopAxisFontReplacement()
+  {
+    var replacement = this.axisFontReplacement;
+    this.axisFontReplacement = null;
+    try
+    {
+      replacement?.Dispose();
+    }
+    catch (Exception exception)
+    {
+      PluginRuntimeLog.Error(AxisFontProbeScope, $"Axis restoration failed: {exception}");
+    }
+  }
+
+  /// <summary>Resolves the bundled Noto Sans file used in the Axis experiment.</summary>
+  /// <returns>The full path to the font file.</returns>
+  private static string GetAxisFontFilePath()
+  {
+    return UiFontFileNames.ResolvePath(
+        PluginInterface.AssemblyLocation.DirectoryName!,
+        UiFontFileNames.BaseFontFileName);
+  }
 
   /// <summary>
   /// Runs the one-shot Axis probe between game updates and reports its outcome.
@@ -98,19 +183,15 @@ public partial class Echoglossian
         $"native page={font->TextureWidth}x{font->TextureHeight}; textures={font->TextureCount}/" +
         $"{AtkFontManager.Font.MaxTextures}.");
 
-    var path = UiFontFileNames.ResolvePath(
-        PluginInterface.AssemblyLocation.DirectoryName!,
-        UiFontFileNames.BaseFontFileName);
+    var path = GetAxisFontFilePath();
     var decomposedText = AxisFontProbeText.Normalize(NormalizationForm.FormD);
     var characters = (AxisFontProbeText + decomposedText).EnumerateRunes().Distinct().ToArray();
     var nativeMisses = new List<string>();
-    Span<byte> packedUtf8 = stackalloc byte[4];
     foreach (var character in AxisFontProbeText.EnumerateRunes().Distinct())
     {
-      packedUtf8.Clear();
-      character.EncodeToUtf8(packedUtf8[(4 - character.Utf8SequenceLength)..]);
-      var key = BinaryPrimitives.ReadUInt32BigEndian(packedUtf8);
-      if (axisSet->GetGlyph(key, font) == null)
+      var key = AxisReplacementFace.ToKey(character);
+      var glyph = axisSet->GetGlyph(key, font);
+      if (glyph == null || glyph->Utf8Value != key)
       {
         nativeMisses.Add($"U+{character.Value:X4}");
       }
@@ -118,7 +199,7 @@ public partial class Echoglossian
 
     PluginRuntimeLog.Information(
         AxisFontProbeScope,
-        $"Native Axis misses for the composed samples: {nativeMisses.Count} " +
+        $"Native Axis lookups without the exact glyph in the composed samples: {nativeMisses.Count} " +
         $"[{string.Join(", ", nativeMisses)}].");
 
     var glyphs = AxisFontProbeRasterizer.Rasterize(path, font->Size, characters);
@@ -129,7 +210,7 @@ public partial class Echoglossian
       throw new InvalidDataException($"Bundled face is missing {string.Join(", ", missing)}.");
     }
 
-    ProbeAxisTexture(font->TextureWidth, font->TextureHeight, glyphs.Values);
+    ProbeAxisTexture(font, glyphs);
     PluginRuntimeLog.Information(
         AxisFontProbeScope,
         $"DirectWrite supplied {glyphs.Count} glyphs for the three samples in NFC and NFD. " +
@@ -139,67 +220,19 @@ public partial class Echoglossian
   /// <summary>
   /// Uploads the rasterized masks to a disposable texture without handing ownership to the game.
   /// </summary>
-  /// <param name="pageWidth">Width of the game font texture.</param>
-  /// <param name="pageHeight">Height of the game font texture.</param>
+  /// <param name="font">The original Axis face and its slot and page geometry.</param>
   /// <param name="glyphs">Grayscale masks produced by DirectWrite.</param>
   private static unsafe void ProbeAxisTexture(
-      int pageWidth,
-      int pageHeight,
-      IEnumerable<AxisFontProbeRasterizer.Glyph> glyphs)
+      AtkFontManager.Font* font,
+      Dictionary<Rune, AxisFontProbeRasterizer.Glyph> glyphs)
   {
-    if (pageWidth is < 1 or > 4096 || pageHeight is < 1 or > 4096)
+    using var atlas = new AxisReplacementAtlas(font->TextureWidth, font->TextureHeight);
+    foreach (var (character, glyph) in glyphs)
     {
-      throw new InvalidDataException("The native font texture dimensions are outside the glyph coordinate range.");
+      atlas.Add(AxisReplacementFace.ToKey(character), font, glyph);
     }
 
-    var pixels = new byte[pageWidth * pageHeight * 4];
-    var x = 1;
-    var y = 1;
-    var rowHeight = 0;
-    foreach (var glyph in glyphs)
-    {
-      if (glyph.Alpha.Length == 0)
-      {
-        continue;
-      }
-
-      if (x + glyph.Width >= pageWidth)
-      {
-        x = 1;
-        y += rowHeight + 1;
-        rowHeight = 0;
-      }
-
-      if (x + glyph.Width >= pageWidth || y + glyph.Height >= pageHeight)
-      {
-        throw new InvalidDataException("Axis probe glyphs exceed the scratch page.");
-      }
-
-      for (var row = 0; row < glyph.Height; row++)
-      {
-        for (var column = 0; column < glyph.Width; column++)
-        {
-          var alpha = glyph.Alpha[(row * glyph.Width) + column];
-          var pixelOffset = (((y + row) * pageWidth) + x + column) * 4;
-          pixels.AsSpan(pixelOffset, 4).Fill(alpha);
-        }
-      }
-
-      x += glyph.Width + 1;
-      rowHeight = Math.Max(rowHeight, glyph.Height);
-    }
-
-    using var wrap = TextureProvider.CreateFromRaw(
-        RawImageSpecification.Bgra32(pageWidth, pageHeight),
-        pixels,
-        AxisFontProbeScope);
-    var texture = (KernelTexture*)TextureProvider.ConvertToKernelTexture(wrap, leaveWrapOpen: true);
-    if (texture == null)
-    {
-      throw new InvalidOperationException("Dalamud did not return a scratch kernel texture.");
-    }
-
-    texture->DecRef();
+    atlas.Upload(TextureProvider);
   }
 }
 #endif

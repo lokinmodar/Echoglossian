@@ -19,6 +19,7 @@ public partial class Echoglossian
   {
 #if DEBUG
     this.TickAddonProbeInfrastructure();
+    this.TickAxisFontReplacement();
 #endif
 
     this.ApplyPendingRuntimeConfigurationChanges();

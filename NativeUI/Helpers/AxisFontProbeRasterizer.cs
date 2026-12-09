@@ -27,12 +27,12 @@ internal static unsafe class AxisFontProbeRasterizer
   /// </summary>
   /// <param name="path">Path to the bundled font.</param>
   /// <param name="pixelSize">Size in renderer pixels.</param>
-  /// <param name="characters">Distinct Unicode characters to rasterize.</param>
+  /// <param name="characters">Distinct characters to rasterize, or null for the ordinary text in the face.</param>
   /// <returns>The measured advance and grayscale coverage of each requested character.</returns>
   internal static Dictionary<Rune, Glyph> Rasterize(
       string path,
       float pixelSize,
-      IEnumerable<Rune> characters)
+      IEnumerable<Rune>? characters = null)
   {
     IDWriteFactory2* factory = null;
     IDWriteFontFile* file = null;
@@ -70,7 +70,7 @@ internal static unsafe class AxisFontProbeRasterizer
       DWRITE_FONT_METRICS metrics;
       face->GetMetrics(&metrics);
       var glyphs = new Dictionary<Rune, Glyph>();
-      foreach (var character in characters)
+      foreach (var character in characters ?? ReadTextRepertoire(face))
       {
         var codePoint = (uint)character.Value;
         ushort glyphIndex;
@@ -104,6 +104,51 @@ internal static unsafe class AxisFontProbeRasterizer
       {
         factory->Release();
       }
+    }
+  }
+
+  /// <summary>
+  /// Reads the face's ordinary text repertoire while leaving symbols and private-use characters to the game.
+  /// </summary>
+  /// <param name="face">The selected DirectWrite font face.</param>
+  /// <returns>The text characters mapped in the font.</returns>
+  private static List<Rune> ReadTextRepertoire(IDWriteFontFace* face)
+  {
+    var id = IID.IID_IDWriteFontFace1;
+    IDWriteFontFace1* faceWithRanges = null;
+    Marshal.ThrowExceptionForHR(face->QueryInterface(&id, (void**)&faceWithRanges));
+    try
+    {
+      uint count;
+      faceWithRanges->GetUnicodeRanges(0, null, &count);
+      var ranges = new DWRITE_UNICODE_RANGE[count];
+      fixed (DWRITE_UNICODE_RANGE* data = ranges)
+      {
+        Marshal.ThrowExceptionForHR(faceWithRanges->GetUnicodeRanges(count, data, &count));
+      }
+
+      var characters = new List<Rune>();
+      foreach (var range in ranges)
+      {
+        for (var value = range.first; value <= range.last; value++)
+        {
+          if (Rune.TryCreate((int)value, out var character) &&
+              (Rune.IsLetterOrDigit(character) ||
+               Rune.IsNumber(character) ||
+               Rune.IsPunctuation(character) ||
+               Rune.GetUnicodeCategory(character) is UnicodeCategory.NonSpacingMark
+                   or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.SpaceSeparator))
+          {
+            characters.Add(character);
+          }
+        }
+      }
+
+      return characters;
+    }
+    finally
+    {
+      faceWithRanges->Release();
     }
   }
 
