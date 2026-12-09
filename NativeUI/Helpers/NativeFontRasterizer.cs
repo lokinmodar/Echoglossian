@@ -30,20 +30,22 @@ internal static unsafe class NativeFontRasterizer
   internal static Dictionary<Rune, Glyph> Rasterize(
       string path,
       float pixelSize,
-      IEnumerable<Rune>? characters = null)
+      IReadOnlyCollection<Rune>? characters = null)
   {
     return Rasterize(new NativeFontSelection(0, FontType.Axis, null, path), pixelSize, characters);
   }
 
-  /// <summary>Rasterizes ordinary text from the exact installed face or font file.</summary>
+  /// <summary>Rasterizes the selected face and fills missing text glyphs from an optional fallback.</summary>
   /// <param name="selection">The selected source.</param>
   /// <param name="pixelSize">Size in renderer pixels.</param>
-  /// <param name="characters">Specific characters, or null for the face's ordinary text repertoire.</param>
+  /// <param name="characters">Specific characters, or null for the ordinary text repertoire of both faces.</param>
+  /// <param name="fallbackPath">The bundled fallback file, if fallback is enabled.</param>
   /// <returns>The measured advance and grayscale masks.</returns>
   internal static Dictionary<Rune, Glyph> Rasterize(
       NativeFontSelection selection,
       float pixelSize,
-      IEnumerable<Rune>? characters = null)
+      IReadOnlyCollection<Rune>? characters = null,
+      string? fallbackPath = null)
   {
     var factory = SystemFontCatalog.CreateFactory();
     IDWriteFontFace* face = null;
@@ -53,22 +55,21 @@ internal static unsafe class NativeFontRasterizer
           ? SystemFontCatalog.OpenFace(factory, installed)
           : OpenFileFace(factory, selection.FilePath);
 
-      DWRITE_FONT_METRICS metrics;
-      face->GetMetrics(&metrics);
       var glyphs = new Dictionary<Rune, Glyph>();
-      foreach (var character in characters ?? ReadTextRepertoire(face))
+      AddMissingGlyphs(factory, face, pixelSize, characters ?? ReadTextRepertoire(face), glyphs);
+
+      if (fallbackPath != null &&
+          (selection.SystemFace != null || !string.Equals(selection.FilePath, fallbackPath, StringComparison.OrdinalIgnoreCase)) &&
+          (characters == null || glyphs.Count < characters.Count))
       {
-        var codePoint = (uint)character.Value;
-        ushort glyphIndex;
-        Marshal.ThrowExceptionForHR(face->GetGlyphIndices(&codePoint, 1, &glyphIndex));
-        if (glyphIndex != 0)
+        var fallback = OpenFileFace(factory, fallbackPath);
+        try
         {
-          glyphs.Add(character, RasterizeGlyph(
-              factory,
-              face,
-              glyphIndex,
-              pixelSize,
-              metrics.designUnitsPerEm));
+          AddMissingGlyphs(factory, fallback, pixelSize, characters ?? ReadTextRepertoire(fallback), glyphs);
+        }
+        finally
+        {
+          fallback->Release();
         }
       }
 
@@ -85,7 +86,44 @@ internal static unsafe class NativeFontRasterizer
     }
   }
 
-  /// <summary>Opens a standalone TTF or OTF selected by the user.</summary>
+  /// <summary>Adds mapped glyphs without replacing any entries already supplied by another face.</summary>
+  /// <param name="factory">DirectWrite factory.</param>
+  /// <param name="face">The face supplying glyphs.</param>
+  /// <param name="pixelSize">Size in renderer pixels.</param>
+  /// <param name="characters">The characters to look up.</param>
+  /// <param name="glyphs">The collected masks, in source order.</param>
+  private static void AddMissingGlyphs(
+      IDWriteFactory2* factory,
+      IDWriteFontFace* face,
+      float pixelSize,
+      IEnumerable<Rune> characters,
+      Dictionary<Rune, Glyph> glyphs)
+  {
+    DWRITE_FONT_METRICS metrics;
+    face->GetMetrics(&metrics);
+    foreach (var character in characters)
+    {
+      if (glyphs.ContainsKey(character))
+      {
+        continue;
+      }
+
+      var codePoint = (uint)character.Value;
+      ushort glyphIndex;
+      Marshal.ThrowExceptionForHR(face->GetGlyphIndices(&codePoint, 1, &glyphIndex));
+      if (glyphIndex != 0)
+      {
+        glyphs.Add(character, RasterizeGlyph(
+            factory,
+            face,
+            glyphIndex,
+            pixelSize,
+            metrics.designUnitsPerEm));
+      }
+    }
+  }
+
+  /// <summary>Opens a standalone TTF or OTF file.</summary>
   /// <param name="factory">The DirectWrite factory.</param>
   /// <param name="path">The full file path.</param>
   /// <returns>A font face reference owned by the caller.</returns>

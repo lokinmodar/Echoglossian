@@ -167,6 +167,7 @@ public partial class Echoglossian
           profile,
           NativeFontInterop,
           TextureProvider,
+          GetBundledNativeFontPath(),
           family => ShowNativeFontWarning(
               string.Format(Resources.CustomFontsFailed, NativeFontSettings.FamilyLabel(family))));
       return this.nativeFontReplacement.IsActive;
@@ -177,6 +178,15 @@ public partial class Echoglossian
       ShowNativeFontWarning(Resources.CustomFontsUnavailable);
       return false;
     }
+  }
+
+  /// <summary>Resolves the bundled Noto Sans file for the native font pipeline.</summary>
+  /// <returns>The full path to the font file.</returns>
+  private static string GetBundledNativeFontPath()
+  {
+    return UiFontFileNames.ResolvePath(
+        PluginInterface.AssemblyLocation.DirectoryName!,
+        UiFontFileNames.BaseFontFileName);
   }
 
   /// <summary>Restores the game fonts and releases the runtime's active replacement.</summary>

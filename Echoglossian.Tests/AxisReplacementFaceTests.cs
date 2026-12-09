@@ -22,7 +22,7 @@ public sealed unsafe class AxisReplacementFaceTests
   {
     using var atlas = new NativeFontAtlas(1024, 1024);
     var original = CreateNativeFace(12);
-    using var axis = new NativeFontFace(&original, new NativeFontSelection(80, FontType.Axis, null, GetFontPath()), atlas);
+    using var axis = new NativeFontFace(&original, new NativeFontSelection(80, FontType.Axis, null, GetFontPath()), atlas, GetFontPath());
 
     var ordinary = axis.FindGlyph('A');
     Assert.True(ordinary != null);
@@ -39,6 +39,42 @@ public sealed unsafe class AxisReplacementFaceTests
     Assert.True(axis.Copy != &original);
   }
 
+  /// <summary>Checks that the chosen face wins and Noto fills missing Polish, Turkish and Vietnamese letters.</summary>
+  [Fact]
+  public void Prepare_MissingTextGlyphs_AddsNotoWithoutOverridingSelection()
+  {
+    const int pixelSize = 24;
+    var selectedPath = Path.Combine(AppContext.BaseDirectory, "Font", "NotoSansGujarati-Medium.ttf");
+    var notoPath = GetFontPath();
+    var selection = new NativeFontSelection(110, FontType.Axis, null, selectedPath);
+    Rune[] samples = [new('0'), new('\u0141'), new('\u0130'), new('\u1EC7')];
+    var selected = NativeFontRasterizer.Rasterize(selection, pixelSize, samples);
+    var noto = NativeFontRasterizer.Rasterize(notoPath, pixelSize, samples);
+    Assert.Single(selected);
+    var digit = new Rune('0');
+    var selectedAdvance = (int)MathF.Round(selected[digit].Advance);
+    Assert.NotEqual((int)MathF.Round(noto[digit].Advance), selectedAdvance);
+
+    using var atlas = new NativeFontAtlas(2048, 2048);
+    var original = CreateNativeFace(pixelSize);
+    original.TextureWidth = 2048;
+    original.TextureHeight = 2048;
+    using var face = new NativeFontFace(&original, selection, atlas, notoPath);
+
+    var digitGlyph = face.FindGlyph('0');
+    Assert.True(digitGlyph != null);
+    Assert.Equal(selectedAdvance, digitGlyph->Width + digitGlyph->OffsetX);
+    foreach (var missing in samples[1..])
+    {
+      var fallbackGlyph = face.FindGlyph(NativeFontFace.ToKey(missing));
+      Assert.True(fallbackGlyph != null);
+      Assert.Equal(original.TextureCount, fallbackGlyph->TextureIndex);
+      Assert.Equal((int)MathF.Round(noto[missing].Advance), fallbackGlyph->Width + fallbackGlyph->OffsetX);
+    }
+
+    Assert.True(face.FindGlyph(0xEE8080) == null); // U+E000
+  }
+
   /// <summary>Verifies that the Axis size variants can share the observed 4096-pixel atlas page.</summary>
   [Fact]
   public void Prepare_AxisSizeVariants_ShareOnePage()
@@ -49,7 +85,7 @@ public sealed unsafe class AxisReplacementFaceTests
       var original = CreateNativeFace(size);
       original.TextureWidth = 4096;
       original.TextureHeight = 4096;
-      using var axis = new NativeFontFace(&original, new NativeFontSelection(80, FontType.Axis, null, GetFontPath()), atlas);
+      using var axis = new NativeFontFace(&original, new NativeFontSelection(80, FontType.Axis, null, GetFontPath()), atlas, GetFontPath());
 
       var ordinary = axis.FindGlyph('A');
       Assert.Equal(size, axis.Copy->Size);
@@ -71,7 +107,7 @@ public sealed unsafe class AxisReplacementFaceTests
   {
     using var atlas = new NativeFontAtlas(1024, 1024);
     var original = CreateNativeFace(12);
-    using var axis = new NativeFontFace(&original, new NativeFontSelection(80, FontType.Axis, null, GetFontPath()), atlas);
+    using var axis = new NativeFontFace(&original, new NativeFontSelection(80, FontType.Axis, null, GetFontPath()), atlas, GetFontPath());
     var utf8 = Encoding.UTF8.GetBytes(vowel.Normalize(NormalizationForm.FormD) + "\0");
 
     fixed (byte* cursor = utf8)

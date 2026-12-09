@@ -42,11 +42,13 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
   /// <param name="selections">The requested native font families and their sources.</param>
   /// <param name="interop">Dalamud's native hook service.</param>
   /// <param name="textures">Dalamud's texture service.</param>
+  /// <param name="fallbackPath">The bundled font supplying missing ordinary glyphs.</param>
   /// <param name="onRejected">Reports a configured family that could not be prepared.</param>
   public NativeFontReplacement(
       IReadOnlyList<NativeFontSelection> selections,
       IGameInteropProvider interop,
       ITextureProvider textures,
+      string fallbackPath,
       Action<FontType> onRejected)
   {
     var stage = AtkStage.Instance();
@@ -74,7 +76,7 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
       {
         try
         {
-          this.PrepareFamily(selection, table, textures);
+          this.PrepareFamily(selection, table, textures, fallbackPath);
         }
         catch (Exception exception)
         {
@@ -195,10 +197,12 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
   /// <param name="selection">The requested family and font source.</param>
   /// <param name="table">The current game font table.</param>
   /// <param name="textures">Dalamud's texture service.</param>
+  /// <param name="fallbackPath">The bundled font supplying missing ordinary glyphs.</param>
   private void PrepareFamily(
       NativeFontSelection selection,
       AtkFontManager.FontTableEntry* table,
-      ITextureProvider textures)
+      ITextureProvider textures,
+      string fallbackPath)
   {
     var family = selection.Family;
     var pages = new Dictionary<(int Width, int Height), NativeFontAtlas>();
@@ -235,7 +239,7 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
         Rune[]? characters = numericVariant
             ? "0123456789+-.".EnumerateRunes().ToArray()
             : null;
-        faces.Add(new NativeFontFace(original, selection, atlas, characters));
+        faces.Add(new NativeFontFace(original, selection, atlas, fallbackPath, characters));
       }
 
       if (faces.Count == 0)

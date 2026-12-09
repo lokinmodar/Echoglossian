@@ -32,7 +32,9 @@ Debug session when the game rebuilds or unloads its native fonts.
 The first configuration tab shows **Use custom fonts** below the target
 language. Enable it to choose an installed Windows face or a TTF/OTF file for
 each native game font family. Each target language keeps its own choices, and
-**Use game font** clears a family's override.
+**Use game font** clears a family's override. For an active override, bundled
+Noto Sans Medium supplies ordinary text glyphs missing from the chosen face.
+The game still supplies its private-use and special glyphs.
 
 The replacements apply while an enabled translation surface uses native or
 swap presentation. The plugin restores the native fonts when translation

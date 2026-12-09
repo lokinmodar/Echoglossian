@@ -44,18 +44,9 @@ public partial class Echoglossian
           }
 
           this.debugAxisReplacement = this.TryStartNativeFontSession(
-              [new NativeFontSelection(this.configuration.Lang, FontType.Axis, null, GetAxisFontFilePath())]);
+              [new NativeFontSelection(this.configuration.Lang, FontType.Axis, null, GetBundledNativeFontPath())]);
         },
         CancellationToken.None).ConfigureAwait(false);
-  }
-
-  /// <summary>Resolves the bundled Noto Sans file used in the Axis experiment.</summary>
-  /// <returns>The full path to the font file.</returns>
-  private static string GetAxisFontFilePath()
-  {
-    return UiFontFileNames.ResolvePath(
-        PluginInterface.AssemblyLocation.DirectoryName!,
-        UiFontFileNames.BaseFontFileName);
   }
 
   /// <summary>
@@ -137,7 +128,7 @@ public partial class Echoglossian
         $"native page={font->TextureWidth}x{font->TextureHeight}; textures={font->TextureCount}/" +
         $"{AtkFontManager.Font.MaxTextures}.");
 
-    var path = GetAxisFontFilePath();
+    var path = GetBundledNativeFontPath();
     var decomposedText = AxisFontProbeText.Normalize(NormalizationForm.FormD);
     var characters = (AxisFontProbeText + decomposedText).EnumerateRunes().Distinct().ToArray();
     var nativeMisses = new List<string>();

@@ -20,16 +20,18 @@ internal sealed unsafe class NativeFontFace : IDisposable
   /// <param name="original">The game-owned font.</param>
   /// <param name="selection">The selected replacement font.</param>
   /// <param name="atlas">The additional page shared by these variants.</param>
+  /// <param name="fallbackPath">The bundled font supplying missing ordinary glyphs.</param>
   /// <param name="characters">The glyph subset for a numeric game face, or null for ordinary text.</param>
   public NativeFontFace(
       Font* original,
       NativeFontSelection selection,
       NativeFontAtlas atlas,
-      IEnumerable<Rune>? characters = null)
+      string fallbackPath,
+      IReadOnlyCollection<Rune>? characters = null)
   {
     this.Original = original;
     this.Atlas = atlas;
-    var masks = NativeFontRasterizer.Rasterize(selection, original->Size, characters);
+    var masks = NativeFontRasterizer.Rasterize(selection, original->Size, characters, fallbackPath);
     if (masks.Count == 0)
     {
       throw new InvalidDataException("The selected font has no glyphs for this game family.");
