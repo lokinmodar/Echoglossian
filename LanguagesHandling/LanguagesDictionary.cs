@@ -27,12 +27,42 @@ public partial class Echoglossian
         110,
     ];
 
-    private static readonly int[] NativeGlyphFallbackLanguageIds =
+    private const string NativeGlyphFallbackCommonCharacters =
+        "abcdefghijklmnopqrstuvwxyz0123456789 .,!?:;()[]'\"«»‘’“”„…" + "\u2010\u2013\u2014";
+
+    // Basic Latin and common punctuation are shared across these repertoires.
+    // Restrict automatic atlases to the selected language's ordinary characters.
+    private static readonly (int LanguageId, string Letters)[] NativeGlyphFallbackRepertoires =
     [
-        // Latin alphabets with known gaps in the game's native text fonts.
-        12, 24, 25, 29, 41, 44, 46, 60, 61, 68, 69, 80, 83, 91, 92, 104, 110, 113, 125, 145,
-        // Greek and Cyrillic. Overlay-only languages remain gated by the presentation policy.
-        8, 37, 53, 55, 64, 99, 101, 107, 171,
+        (12, "čćžđš"), // Bosnian
+        (24, "čćžđš"), // Croatian
+        (25, "áčďéěíňóřšťúůýž"), // Czech
+        (29, "ĉĝĥĵŝŭ"), // Esperanto
+        (41, "āēīōūʻ"), // Hawaiian
+        (44, "áéíóöőúüű"), // Hungarian
+        (46, "ịṅọụ"), // Igbo
+        (60, "āčēģīķļņšūž"), // Latvian
+        (61, "ąčęėįšųūž"), // Lithuanian
+        (68, "àċèġħìòùż"), // Maltese
+        (69, "āēīōū"), // Maori
+        (80, "ąćęłńóśźż"), // Polish
+        (83, "ăâîșț"), // Romanian
+        (91, "áäčďéíĺľňóôŕšťúýž"), // Slovak
+        (92, "čšž"), // Slovenian
+        (104, "çğıİöşü"), // Turkish
+        (110, "àảãáạăằẳẵắặâầẩẫấậđèẻẽéẹêềểễếệìỉĩíịòỏõóọôồổỗốộơờởỡớợùủũúụưừửữứựỳỷỹýỵ"), // Vietnamese
+        (113, "áàâäéèêëíìîïóòôöúùûüẃẁŵẅýỳŷÿ"), // Welsh
+        (125, "çəğıİöşü"), // Azerbaijani (Latin)
+        (145, "čćžđš"), // Serbian (Latin)
+        (8, "абвгджзеёійклмнопрстуўфхцчшыьэюяʼ"), // Belarusian
+        (37, "αάβγδεέζηήθιίϊΐκλμνξοόπρσςτυύϋΰφχψωώ"), // Modern Greek
+        (53, "аәбвгғдеёжзийкқлмнңоөпрстуұүфхһцчшщъыіьэюя"), // Kazakh
+        (55, "абгдеёжзийклмнңоөпрстуүхчшъыэюя"), // Kyrgyz
+        (64, "абвгдѓежзѕијклљмнњопрстќуфхцчџш"), // Macedonian
+        (99, "абвгғдеёжзиӣйкқлмнопрстуӯфхҳчҷшъэюя"), // Tajik
+        (101, "аәбвгдеёжҗзийклмнңоөпрстуүфхһцчшщъыьэюя"), // Tatar
+        (107, "абвгґдеєжзиіїйклмнопрстуфхцчшщьюяʼ"), // Ukrainian
+        (171, "абвгдђежзијклљмнњопрстћуфхцчџш"), // Serbian (Cyrillic)
     ];
 
     private readonly Dictionary<int, LanguageInfo> languagesDictionary = CreateLanguagesDictionary();
@@ -1200,9 +1230,12 @@ public partial class Echoglossian
         };
 
         ApplyNativeReplacementDiacriticsFallbackEligibility(languages);
-        foreach (var languageId in NativeGlyphFallbackLanguageIds)
+        foreach (var (languageId, letters) in NativeGlyphFallbackRepertoires)
         {
-            languages[languageId].NativeGlyphFallbackFontName = UiFontFileNames.BaseFontFileName;
+            var language = languages[languageId];
+            language.NativeGlyphFallbackFontName = UiFontFileNames.BaseFontFileName;
+            var characters = NativeGlyphFallbackCommonCharacters + letters;
+            language.NativeGlyphFallbackCharacters = characters + characters.ToUpperInvariant();
         }
 
         return languages;

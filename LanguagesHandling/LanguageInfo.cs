@@ -52,6 +52,9 @@ public class LanguageInfo
     /// </summary>
     public string? NativeGlyphFallbackFontName { get; set; }
 
+    /// <summary>Gets or sets the ordinary text repertoire for the automatic native atlas.</summary>
+    public string? NativeGlyphFallbackCharacters { get; set; }
+
     public bool IsEngineSupported(int engineId)
     {
         return this.SupportedEngines?.Contains(engineId) == true;

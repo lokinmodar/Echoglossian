@@ -35,6 +35,11 @@ internal sealed unsafe class NativeFontFace : IDisposable
     this.Original = original;
     this.Atlas = atlas;
     this.FillMissingGameGlyphs = selection.FillMissingGameGlyphs;
+    if (selection.GameGlyphFallbackCharacters is { } repertoire)
+    {
+      characters = repertoire.EnumerateRunes().Distinct().ToArray();
+    }
+
     var masks = NativeFontRasterizer.Rasterize(
         selection,
         original->Size,

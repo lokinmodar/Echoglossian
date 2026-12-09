@@ -15962,6 +15962,9 @@
                 Gets or sets the bundled font used for missing native glyphs, when native mode is allowed.
             </summary>
         </member>
+        <member name="P:Echoglossian.LanguagesHandling.LanguageInfo.NativeGlyphFallbackCharacters">
+            <summary>Gets or sets the ordinary text repertoire for the automatic native atlas.</summary>
+        </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.ActionMenu.ActionMenuWindowHandler">
             <summary>
                 Handles DB-first translation for the <c>ActionMenu</c> addon while
@@ -49389,10 +49392,11 @@
             <param name="selection">The new selection, or null to restore the game's font.</param>
             <returns>Whether the selection changed.</returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.GetActiveNativeFontProfile(Echoglossian.Config,System.String)">
+        <member name="M:Echoglossian.Echoglossian.GetActiveNativeFontProfile(Echoglossian.Config,System.String,System.String)">
             <summary>Returns the selected language's native font requests when translation writes native text.</summary>
             <param name="config">The current plugin configuration.</param>
             <param name="glyphFallbackPath">The bundled font configured for automatic glyph fallback.</param>
+            <param name="glyphFallbackCharacters">The language repertoire for automatic glyph fallback.</param>
             <returns>The valid active profile, in family order.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.RefreshNativeFontProfile">
@@ -49804,6 +49808,9 @@
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.FilePath">
             <summary>The absolute path, when selected from a TTF or OTF file.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.GameGlyphFallbackCharacters">
+            <summary>Gets the language repertoire for a runtime-only automatic fallback.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.FillMissingGameGlyphs">
             <summary>Gets whether this runtime selection only supplements missing glyphs.</summary>

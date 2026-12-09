@@ -29,8 +29,11 @@ public sealed record NativeFontSelection(
     SystemFontSelection? SystemFace,
     string? FilePath)
 {
+  /// <summary>Gets the language repertoire for a runtime-only automatic fallback.</summary>
+  internal string? GameGlyphFallbackCharacters { get; init; }
+
   /// <summary>Gets whether this runtime selection only supplements missing glyphs.</summary>
-  internal bool FillMissingGameGlyphs { get; init; }
+  internal bool FillMissingGameGlyphs => this.GameGlyphFallbackCharacters != null;
 
   /// <summary>Checks whether a path identifies an accepted local font file.</summary>
   /// <param name="path">The user-selected path.</param>

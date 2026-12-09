@@ -30,8 +30,12 @@ public partial class Echoglossian
   /// <summary>Returns the selected language's native font requests when translation writes native text.</summary>
   /// <param name="config">The current plugin configuration.</param>
   /// <param name="glyphFallbackPath">The bundled font configured for automatic glyph fallback.</param>
+  /// <param name="glyphFallbackCharacters">The language repertoire for automatic glyph fallback.</param>
   /// <returns>The valid active profile, in family order.</returns>
-  internal static NativeFontSelection[] GetActiveNativeFontProfile(Config config, string? glyphFallbackPath = null)
+  internal static NativeFontSelection[] GetActiveNativeFontProfile(
+      Config config,
+      string? glyphFallbackPath = null,
+      string? glyphFallbackCharacters = null)
   {
     if (!config.Translate ||
         LanguagePresentationPolicy.RequiresOverlayOnly(config.Lang) ||
@@ -56,13 +60,16 @@ public partial class Echoglossian
       }
     }
 
-    if (NativeFontSelection.IsFontPath(glyphFallbackPath))
+    if (NativeFontSelection.IsFontPath(glyphFallbackPath) && !string.IsNullOrEmpty(glyphFallbackCharacters))
     {
       foreach (var family in NativeTextFontFamilies)
       {
         profile.TryAdd(
             family,
-            new NativeFontSelection(config.Lang, family, null, glyphFallbackPath) { FillMissingGameGlyphs = true });
+            new NativeFontSelection(config.Lang, family, null, glyphFallbackPath)
+            {
+              GameGlyphFallbackCharacters = glyphFallbackCharacters,
+            });
       }
     }
 
@@ -131,7 +138,7 @@ public partial class Echoglossian
         language.NativeGlyphFallbackFontName is { } fileName
         ? UiFontFileNames.ResolvePath(PluginInterface.AssemblyLocation.DirectoryName!, fileName)
         : null;
-    var next = GetActiveNativeFontProfile(this.configuration, fallbackPath);
+    var next = GetActiveNativeFontProfile(this.configuration, fallbackPath, language?.NativeGlyphFallbackCharacters);
     if (next.SequenceEqual(this.nativeFontProfile))
     {
       return;

@@ -32,9 +32,14 @@ Debug session when the game rebuilds or unloads its native fonts.
 Languages with a configured native glyph fallback font can use it automatically
 in native and swap modes. Each native size keeps the game's glyphs, kerning,
 and texture slots. The plugin builds additional glyphs only for characters
-missing from the game font. An explicit custom font selection takes priority
+in the selected language's repertoire that are missing from the game font. An explicit custom font selection takes priority
 for that family. Overlay-only languages remain gated by the language
 presentation policy, including RTL and the existing CJK restrictions.
+
+Offline packing used the installed global client's FDT geometry
+(2026.11.25.0000.0000) and assumed seven original texture slots per variant.
+The Vietnamese repertoire fit on one 1024 x 1024 page per tested family.
+The client still needs to confirm texture use, readability, and restoration.
 
 ### Custom font settings
 

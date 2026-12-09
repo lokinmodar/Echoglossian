@@ -79,7 +79,7 @@ public sealed unsafe class AxisReplacementFaceTests
   [Fact]
   public void Prepare_AutomaticFallback_PreservesGameMetricsAndPacksOnlyMissingGlyph()
   {
-    var selected = new NativeFontSelection(80, FontType.Axis, null, GetFontPath()) { FillMissingGameGlyphs = true };
+    var selected = new NativeFontSelection(80, FontType.Axis, null, GetFontPath()) { GameGlyphFallbackCharacters = "A\u0141" };
     var missing = new Rune('\u0141');
     using var atlas = new NativeFontAtlas(1024, 1024);
     var original = CreateNativeFace(12);
@@ -87,11 +87,12 @@ public sealed unsafe class AxisReplacementFaceTests
     original.Secondary = &secondary;
     original.SecondaryRatio = 0.8f;
     original.KerningCount = 3;
-    using var face = new NativeFontFace(&original, selected, atlas, GetFontPath(), include: rune => rune == missing);
+    using var face = new NativeFontFace(&original, selected, atlas, GetFontPath(), include: rune => rune.Value != 'A');
 
     Assert.Equal(1, face.GlyphCount);
     Assert.True(face.FindGlyph(NativeFontFace.ToKey(missing)) != null);
     Assert.True(face.FindGlyph('A') == null);
+    Assert.True(face.FindGlyph(NativeFontFace.ToKey(new Rune('\u1EC7'))) == null);
     Assert.True(face.FindGlyph(0xEE8080) == null); // U+E000
     Assert.Equal((nint)original.Secondary, (nint)face.Copy->Secondary);
     Assert.Equal(original.SecondaryRatio, face.Copy->SecondaryRatio);
@@ -103,7 +104,7 @@ public sealed unsafe class AxisReplacementFaceTests
   [Fact]
   public void Prepare_AutomaticFallbackWithFullCoverage_LeavesNoCopyOrPage()
   {
-    var selected = new NativeFontSelection(80, FontType.Axis, null, GetFontPath()) { FillMissingGameGlyphs = true };
+    var selected = new NativeFontSelection(80, FontType.Axis, null, GetFontPath()) { GameGlyphFallbackCharacters = "A" };
     using var atlas = new NativeFontAtlas(1024, 1024);
     var original = CreateNativeFace(12);
     using var face = new NativeFontFace(&original, selected, atlas, GetFontPath(), include: _ => false);

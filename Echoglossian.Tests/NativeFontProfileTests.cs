@@ -130,7 +130,7 @@ public sealed class NativeFontProfileTests
         var path = language.NativeGlyphFallbackFontName is { } fileName
             ? Path.Combine(AppContext.BaseDirectory, "Font", fileName)
             : null;
-        var profile = Echoglossian.GetActiveNativeFontProfile(config, path);
+        var profile = Echoglossian.GetActiveNativeFontProfile(config, path, language.NativeGlyphFallbackCharacters);
 
         if (!expected)
         {
@@ -146,6 +146,7 @@ public sealed class NativeFontProfileTests
             Assert.Equal(languageId, item.LanguageId);
             Assert.Equal(path, item.FilePath);
             Assert.True(item.FillMissingGameGlyphs);
+            Assert.Equal(language.NativeGlyphFallbackCharacters, item.GameGlyphFallbackCharacters);
         });
     }
 
@@ -165,11 +166,11 @@ public sealed class NativeFontProfileTests
         };
         var fallbackPath = Path.Combine(AppContext.BaseDirectory, "Font", "NotoSans-Medium.ttf");
 
-        var profile = Echoglossian.GetActiveNativeFontProfile(config, fallbackPath);
+        var profile = Echoglossian.GetActiveNativeFontProfile(config, fallbackPath, "A\u0141");
 
         Assert.Equal(selected, Assert.Single(profile, item => item.Family == FontType.Axis));
         Assert.All(profile.Where(item => item.Family != FontType.Axis), item => Assert.True(item.FillMissingGameGlyphs));
-        Assert.DoesNotContain(nameof(NativeFontSelection.FillMissingGameGlyphs), JsonConvert.SerializeObject(profile));
+        Assert.DoesNotContain(nameof(NativeFontSelection.GameGlyphFallbackCharacters), JsonConvert.SerializeObject(profile));
     }
 
     /// <summary>Verifies that loaded FDT variants map to the chosen native family.</summary>
