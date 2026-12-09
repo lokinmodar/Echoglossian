@@ -3,7 +3,6 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-#if DEBUG
 using System.Text;
 
 using Echoglossian.NativeUI.Helpers;
@@ -21,9 +20,9 @@ public sealed unsafe class AxisReplacementFaceTests
   [Fact]
   public void Prepare_OrdinaryTextAndPrivateUse_KeepsTheOriginalAndProvidesNewGlyphs()
   {
-    using var atlas = new AxisReplacementAtlas(1024, 1024);
+    using var atlas = new NativeFontAtlas(1024, 1024);
     var original = CreateNativeFace(12);
-    using var axis = new AxisReplacementFace(&original, GetFontPath(), atlas);
+    using var axis = new NativeFontFace(&original, new NativeFontSelection(80, FontType.Axis, null, GetFontPath()), atlas);
 
     var ordinary = axis.FindGlyph('A');
     Assert.True(ordinary != null);
@@ -44,13 +43,13 @@ public sealed unsafe class AxisReplacementFaceTests
   [Fact]
   public void Prepare_AxisSizeVariants_ShareOnePage()
   {
-    using var atlas = new AxisReplacementAtlas(4096, 4096);
+    using var atlas = new NativeFontAtlas(4096, 4096);
     foreach (var size in new[] { 9.6f, 12f, 14f, 18f, 36f })
     {
       var original = CreateNativeFace(size);
       original.TextureWidth = 4096;
       original.TextureHeight = 4096;
-      using var axis = new AxisReplacementFace(&original, GetFontPath(), atlas);
+      using var axis = new NativeFontFace(&original, new NativeFontSelection(80, FontType.Axis, null, GetFontPath()), atlas);
 
       var ordinary = axis.FindGlyph('A');
       Assert.Equal(size, axis.Copy->Size);
@@ -70,9 +69,9 @@ public sealed unsafe class AxisReplacementFaceTests
       uint expectedKey,
       int suffixBytes)
   {
-    using var atlas = new AxisReplacementAtlas(1024, 1024);
+    using var atlas = new NativeFontAtlas(1024, 1024);
     var original = CreateNativeFace(12);
-    using var axis = new AxisReplacementFace(&original, GetFontPath(), atlas);
+    using var axis = new NativeFontFace(&original, new NativeFontSelection(80, FontType.Axis, null, GetFontPath()), atlas);
     var utf8 = Encoding.UTF8.GetBytes(vowel.Normalize(NormalizationForm.FormD) + "\0");
 
     fixed (byte* cursor = utf8)
@@ -109,4 +108,3 @@ public sealed unsafe class AxisReplacementFaceTests
     return Path.Combine(AppContext.BaseDirectory, "Font", "NotoSans-Medium.ttf");
   }
 }
-#endif

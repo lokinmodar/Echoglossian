@@ -1,9 +1,8 @@
-// <copyright file="AxisFontReplacement.cs" company="lokinmodar">
+// <copyright file="NativeFontReplacement.cs" company="lokinmodar">
 // Copyright (c) lokinmodar. All rights reserved.
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-#if DEBUG
 using Dalamud.Hooking;
 
 using Font = FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font;
@@ -12,20 +11,20 @@ using Glyph = FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Glyph;
 
 namespace Echoglossian.NativeUI.Helpers;
 
-/// <summary>Owns one explicit Debug session of native Axis replacement.</summary>
-internal sealed unsafe class AxisFontReplacement : IDisposable
+/// <summary>Owns a generation of configured native font replacements.</summary>
+internal sealed unsafe class NativeFontReplacement : IDisposable
 {
-  private const string LogScope = "AxisFontReplacement";
+  private const string LogScope = "NativeFontReplacement";
   private const ushort FirstComponentNodeType = 1000;
 
   [ThreadStatic]
   private static Composition currentComposition;
 
   private readonly AtkFontManager* manager;
-  private readonly FontSet* axisSet;
-  private readonly Dictionary<nint, AxisReplacementFace> originals = new();
-  private readonly Dictionary<nint, AxisReplacementFace> copies = new();
-  private readonly Dictionary<(int Width, int Height), AxisReplacementAtlas> atlases = new();
+  private readonly Dictionary<(nint Set, nint Font), NativeFontFace> originals = new();
+  private readonly Dictionary<nint, NativeFontFace> copies = new();
+  private readonly List<NativeFontAtlas> atlases = new();
+  private readonly HashSet<FontType> replacedFamilies = new();
   private Hook<PickNativeFont>? pickFont;
   private Hook<FontSet.Delegates.GetGlyph>? getGlyph;
   private Hook<AtkFontAnalyzerBase.Delegates.LayOutCharacter>? layOutCharacter;
@@ -33,16 +32,22 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
   private Hook<AtkFontManager.Delegates.BuildFont>? buildFont;
   private Hook<AtkFontManager.Delegates.UnloadFonts>? unloadFonts;
   private bool active;
+  private bool invalidated;
   private bool published;
   private bool disposed;
   private long glyphHits;
   private long composedClusters;
 
-  /// <summary>Prepares all loaded Axis sizes and publishes the replacement once their texture pages are ready.</summary>
-  /// <param name="fontPath">The private replacement font.</param>
+  /// <summary>Prepares configured families and publishes the replacement once their texture pages are ready.</summary>
+  /// <param name="selections">The requested native font families and their sources.</param>
   /// <param name="interop">Dalamud's native hook service.</param>
   /// <param name="textures">Dalamud's texture service.</param>
-  public AxisFontReplacement(string fontPath, IGameInteropProvider interop, ITextureProvider textures)
+  /// <param name="onRejected">Reports a configured family that could not be prepared.</param>
+  public NativeFontReplacement(
+      IReadOnlyList<NativeFontSelection> selections,
+      IGameInteropProvider interop,
+      ITextureProvider textures,
+      Action<FontType> onRejected)
   {
     var stage = AtkStage.Instance();
     this.manager = stage == null ? null : stage->AtkFontManager;
@@ -52,15 +57,36 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
       throw new InvalidOperationException("The game font manager is unavailable.");
     }
 
-    this.axisSet = &this.manager->FontSets[(int)FontType.Axis];
     try
     {
       if (AtkTextNode.Addresses.FreeFontCache.Value == 0)
       {
-        throw new InvalidOperationException("The native Axis cache release routine is unavailable.");
+        throw new InvalidOperationException("The native font cache release routine is unavailable.");
       }
 
-      this.PrepareFaces(fontPath, textures);
+      var table = AtkFontManager.GameFontTable();
+      if (table == null)
+      {
+        throw new InvalidOperationException("The native game font table is unavailable.");
+      }
+
+      foreach (var selection in selections)
+      {
+        try
+        {
+          this.PrepareFamily(selection, table, textures);
+        }
+        catch (Exception exception)
+        {
+          PluginRuntimeLog.Warning(LogScope, $"Font selection for {selection.Family} failed: {exception.Message}");
+          onRejected(selection.Family);
+        }
+      }
+
+      if (this.originals.Count == 0)
+      {
+        return;
+      }
       this.getGlyph = interop.HookFromAddress<FontSet.Delegates.GetGlyph>(
           FontSet.Addresses.GetGlyph.Value,
           this.GetGlyph);
@@ -87,13 +113,13 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
       this.getGlyph.Enable();
       this.pickFont.Enable();
 
-      // Axis caches may already contain layout calculated using the original metrics.
+      // Existing caches may contain layout calculated using the original metrics.
       this.published = true;
-      this.RefreshAxisCaches(stage->RaptureAtkUnitManager, rebuild: false);
+      this.RefreshFontCaches(stage->RaptureAtkUnitManager, rebuild: false);
       Volatile.Write(ref this.active, true);
       PluginRuntimeLog.Information(
           LogScope,
-          $"Enabled Noto Sans for {this.originals.Count} Axis faces " +
+          $"Enabled replacements for {this.originals.Count} faces from {this.replacedFamilies.Count} game font families " +
           $"with {this.atlases.Count} texture pages.");
     }
     catch
@@ -105,6 +131,9 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
 
   /// <summary>Gets whether the client can still select the replacement.</summary>
   public bool IsActive => Volatile.Read(ref this.active);
+
+  /// <summary>Gets whether the owning game font generation was unloaded or rebuilt.</summary>
+  public bool IsInvalidated => Volatile.Read(ref this.invalidated);
 
   /// <summary>Restores selection and caches before releasing the detached resources.</summary>
   public void Dispose()
@@ -125,10 +154,10 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
         var stage = AtkStage.Instance();
         if (stage != null && stage->AtkFontManager == this.manager)
         {
-          this.ForgetCachedCopy(this.manager);
+          this.ForgetCachedCopies(this.manager);
           if (stage->RaptureAtkUnitManager != null)
           {
-            this.RefreshAxisCaches(stage->RaptureAtkUnitManager, rebuild: true);
+            this.RefreshFontCaches(stage->RaptureAtkUnitManager, rebuild: true);
           }
         }
       }
@@ -147,7 +176,7 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
         face.Dispose();
       }
 
-      foreach (var atlas in this.atlases.Values)
+      foreach (var atlas in this.atlases)
       {
         atlas.Dispose();
       }
@@ -157,68 +186,112 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
     {
       PluginRuntimeLog.Information(
           LogScope,
-          $"Disabled Noto Sans after {this.glyphHits} replacement glyph lookups and " +
+          $"Disabled custom fonts after {this.glyphHits} replacement glyph lookups and " +
           $"{this.composedClusters} canonical compositions.");
     }
   }
 
-  /// <summary>Builds owned copies using the loaded Axis variants and their native atlas dimensions.</summary>
-  /// <param name="fontPath">The source font.</param>
+  /// <summary>Prepares a family's variants as one unit so that a failed source leaves that family native.</summary>
+  /// <param name="selection">The requested family and font source.</param>
+  /// <param name="table">The current game font table.</param>
   /// <param name="textures">Dalamud's texture service.</param>
-  private void PrepareFaces(string fontPath, ITextureProvider textures)
+  private void PrepareFamily(
+      NativeFontSelection selection,
+      AtkFontManager.FontTableEntry* table,
+      ITextureProvider textures)
   {
-    var table = AtkFontManager.GameFontTable();
-    if (table == null)
+    var family = selection.Family;
+    var pages = new Dictionary<(int Width, int Height), NativeFontAtlas>();
+    var faces = new List<NativeFontFace>();
+    try
     {
-      throw new InvalidOperationException("The native game font table is unavailable.");
-    }
-
-    var count = Math.Min((int)this.manager->FontCount, AtkFontManager.FontTableEntry.Count);
-    for (var index = 0; index < count; index++)
-    {
-      var original = this.manager->Fonts + index;
-      if (!table[index].FdtName.ToString().StartsWith("AXIS_", StringComparison.OrdinalIgnoreCase) ||
-          !original->Flags.HasFlag(AtkFontManager.FontFlags.Ready))
+      var count = Math.Min((int)this.manager->FontCount, AtkFontManager.FontTableEntry.Count);
+      for (var index = 0; index < count; index++)
       {
-        continue;
+        var original = this.manager->Fonts + index;
+        var name = table[index].FdtName.ToString();
+        if (!IsFamilyVariant(family, name) ||
+            !original->Flags.HasFlag(AtkFontManager.FontFlags.Ready))
+        {
+          continue;
+        }
+
+        if (original->TextureCount >= AtkFontManager.Font.MaxTextures ||
+            !float.IsFinite(original->Size) || original->Size is < 4 or > 128)
+        {
+          throw new InvalidOperationException("A loaded font has incompatible texture slots or size.");
+        }
+
+        var size = (Width: (int)original->TextureWidth, Height: (int)original->TextureHeight);
+        if (!pages.TryGetValue(size, out var atlas))
+        {
+          atlas = new NativeFontAtlas(size.Width, size.Height);
+          pages.Add(size, atlas);
+        }
+
+        var numericVariant = family == FontType.Miedinger ||
+            name.Equals("Jupiter_45.fdt", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("Jupiter_90.fdt", StringComparison.OrdinalIgnoreCase);
+        Rune[]? characters = numericVariant
+            ? "0123456789+-.".EnumerateRunes().ToArray()
+            : null;
+        faces.Add(new NativeFontFace(original, selection, atlas, characters));
       }
 
-      if (original->TextureCount >= AtkFontManager.Font.MaxTextures ||
-          !float.IsFinite(original->Size) || original->Size is < 4 or > 64)
+      if (faces.Count == 0)
       {
-        throw new InvalidOperationException("An active Axis face has incompatible texture slots or size.");
+        throw new InvalidOperationException("The game has not loaded a compatible variant of this font family.");
       }
 
-      var size = ((int)original->TextureWidth, (int)original->TextureHeight);
-      if (!this.atlases.TryGetValue(size, out var atlas))
+      foreach (var page in pages.Values)
       {
-        atlas = new AxisReplacementAtlas(size.Item1, size.Item2);
-        this.atlases.Add(size, atlas);
+        page.Upload(textures);
       }
 
-      var face = new AxisReplacementFace(original, fontPath, atlas);
-      this.originals.Add((nint)original, face);
-      this.copies.Add((nint)face.Copy, face);
-      PluginRuntimeLog.Information(
-          LogScope,
-          $"Prepared {table[index].FdtName} at {original->Size:0.##} px " +
-          $"with {face.GlyphCount} ordinary glyphs.");
-    }
+      var set = (nint)(this.manager->FontSets + (int)family);
+      foreach (var face in faces)
+      {
+        face.AttachTexture();
+        this.originals.Add((set, (nint)face.Original), face);
+        this.copies.Add((nint)face.Copy, face);
+      }
 
-    if (this.originals.Count == 0)
-    {
-      throw new InvalidOperationException("No loaded Axis faces were found in the game font table.");
+      this.atlases.AddRange(pages.Values);
+      this.replacedFamilies.Add(family);
+      faces.Clear();
+      pages.Clear();
     }
+    finally
+    {
+      foreach (var face in faces)
+      {
+        face.Dispose();
+      }
 
-    foreach (var atlas in this.atlases.Values)
-    {
-      atlas.Upload(textures);
+      foreach (var page in pages.Values)
+      {
+        page.Dispose();
+      }
     }
+  }
 
-    foreach (var face in this.originals.Values)
+  /// <summary>Identifies a native variant by the stable FDT prefix in the game font table.</summary>
+  /// <param name="family">The configured game font family.</param>
+  /// <param name="name">The native FDT filename.</param>
+  /// <returns>Whether this family may select the variant.</returns>
+  internal static bool IsFamilyVariant(FontType family, string name)
+  {
+    return family switch
     {
-      face.AttachTexture();
-    }
+      FontType.Axis => name.StartsWith("Axis_", StringComparison.OrdinalIgnoreCase),
+      FontType.Miedinger => name.StartsWith("Meidinger_", StringComparison.OrdinalIgnoreCase) ||
+          name.StartsWith("Miedinger_", StringComparison.OrdinalIgnoreCase),
+      FontType.MiedingerMed => name.StartsWith("MiedingerMid_", StringComparison.OrdinalIgnoreCase),
+      FontType.TrumpGothic => name.StartsWith("TrumpGothic_", StringComparison.OrdinalIgnoreCase),
+      FontType.Jupiter or FontType.JupiterLarge =>
+          name.StartsWith("Jupiter_", StringComparison.OrdinalIgnoreCase),
+      _ => false,
+    };
   }
 
   /// <summary>Selects the copy after the game chooses the original family and size.</summary>
@@ -233,9 +306,9 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
       original = cached.Original;
     }
 
-    if (set != this.axisSet || !this.IsActive ||
+    if (!this.IsActive ||
         !FrameworkInterface.IsInFrameworkUpdateThread ||
-        !this.originals.TryGetValue((nint)original, out var face))
+        !this.originals.TryGetValue(((nint)set, (nint)original), out var face))
     {
       return original;
     }
@@ -317,11 +390,11 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
     }
   }
 
-  /// <summary>Prevents Axis caches from storing replacement font or glyph pointers.</summary>
+  /// <summary>Prevents caches for custom families from storing temporary font or glyph pointers.</summary>
   /// <param name="node">The node whose cache the game is preparing.</param>
   private void BuildFontCache(AtkTextNode* node)
   {
-    if (this.IsActive && node != null && node->FontType == FontType.Axis)
+    if (this.IsActive && node != null && this.replacedFamilies.Contains(node->FontType))
     {
       node->FreeFontCache();
       return;
@@ -356,31 +429,35 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
     if (fontManager == this.manager && this.IsActive)
     {
       Volatile.Write(ref this.active, false);
-      this.ForgetCachedCopy(fontManager);
+      Volatile.Write(ref this.invalidated, true);
+      this.ForgetCachedCopies(fontManager);
     }
   }
 
   /// <summary>Clears the game's shared cached choice if it references one of our copies.</summary>
   /// <param name="fontManager">The still-live native font manager.</param>
-  private void ForgetCachedCopy(AtkFontManager* fontManager)
+  private void ForgetCachedCopies(AtkFontManager* fontManager)
   {
     if (fontManager->FontSets == null)
     {
       return;
     }
 
-    var set = &fontManager->FontSets[(int)FontType.Axis];
-    if (this.copies.ContainsKey((nint)set->CurrentFont))
+    foreach (var family in this.replacedFamilies)
     {
-      set->CurrentFont = null;
-      set->CurrentFontSize = 0;
+      var set = &fontManager->FontSets[(int)family];
+      if (this.copies.ContainsKey((nint)set->CurrentFont))
+      {
+        set->CurrentFont = null;
+        set->CurrentFontSize = 0;
+      }
     }
   }
 
-  /// <summary>Refreshes only the Axis caches of currently loaded addons.</summary>
+  /// <summary>Refreshes the caches of the replaced families in currently loaded addons.</summary>
   /// <param name="unitManager">The live addon manager.</param>
   /// <param name="rebuild">Whether to restore original caches.</param>
-  private void RefreshAxisCaches(RaptureAtkUnitManager* unitManager, bool rebuild)
+  private void RefreshFontCaches(RaptureAtkUnitManager* unitManager, bool rebuild)
   {
     ref var loaded = ref unitManager->AtkUnitManager.AllLoadedUnitsList;
     var entries = loaded.Entries;
@@ -389,7 +466,7 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
       var addon = entries[i].Value;
       if (addon != null)
       {
-        this.RefreshAxisCaches(&addon->UldManager, rebuild, 0);
+        this.RefreshFontCaches(&addon->UldManager, rebuild, 0);
       }
     }
   }
@@ -398,7 +475,7 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
   /// <param name="layout">The native layout.</param>
   /// <param name="rebuild">Whether to restore original caches.</param>
   /// <param name="depth">The current component depth.</param>
-  private void RefreshAxisCaches(AtkUldManager* layout, bool rebuild, int depth)
+  private void RefreshFontCaches(AtkUldManager* layout, bool rebuild, int depth)
   {
     if (layout->NodeList == null || depth > 16)
     {
@@ -418,13 +495,13 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
         var component = ((AtkComponentNode*)node)->Component;
         if (component != null)
         {
-          this.RefreshAxisCaches(&component->UldManager, rebuild, depth + 1);
+          this.RefreshFontCaches(&component->UldManager, rebuild, depth + 1);
         }
 
         continue;
       }
 
-      if (node->Type != NodeType.Text || ((AtkTextNode*)node)->FontType != FontType.Axis)
+      if (node->Type != NodeType.Text || !this.replacedFamilies.Contains(((AtkTextNode*)node)->FontType))
       {
         continue;
       }
@@ -455,10 +532,9 @@ internal sealed unsafe class AxisFontReplacement : IDisposable
   /// <summary>Records a composed glyph request during one native layout call.</summary>
   private struct Composition
   {
-    public AxisReplacementFace? Face;
+    public NativeFontFace? Face;
     public uint BaseKey;
     public uint ComposedKey;
     public bool Used;
   }
 }
-#endif

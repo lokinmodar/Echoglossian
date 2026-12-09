@@ -1,0 +1,146 @@
+// <copyright file="NativeFontProfileTests.cs" company="lokinmodar">
+// Copyright (c) lokinmodar. All rights reserved.
+// Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
+// </copyright>
+
+using System.Text;
+
+using Echoglossian.NativeUI.Helpers;
+
+using FFXIVClientStructs.FFXIV.Component.GUI;
+
+using Newtonsoft.Json;
+
+using Xunit;
+
+namespace Echoglossian.Tests;
+
+/// <summary>Verifies selection persistence, activation and installed font resolution.</summary>
+public sealed class NativeFontProfileTests
+{
+    private const int Polish = 80;
+    private const int Vietnamese = 110;
+
+    /// <summary>Verifies that the two source types survive saving without aliasing queued snapshots.</summary>
+    [Fact]
+    public void SetNativeFontSelection_StoresSourcesByLanguageAndFamily_AndPreservesOlderSnapshot()
+    {
+        var system = new NativeFontSelection(
+            Polish,
+            FontType.Axis,
+            new SystemFontSelection("Arial", "Bold", 700, 5, 0),
+            null);
+        var file = new NativeFontSelection(Vietnamese, FontType.Jupiter, null, @"C:\Fonts\Title.otf");
+        var config = new Config { UseCustomFonts = true };
+
+        Assert.True(config.SetNativeFontSelection(Polish, FontType.Axis, system));
+        var queued = config.CreatePersistenceSnapshot();
+        Assert.True(config.SetNativeFontSelection(Vietnamese, FontType.Jupiter, file));
+        Assert.False(config.SetNativeFontSelection(Vietnamese, FontType.Jupiter, file));
+
+        var loaded = JsonConvert.DeserializeObject<Config>(JsonConvert.SerializeObject(config));
+        Assert.NotNull(loaded);
+        Assert.True(loaded.UseCustomFonts);
+        Assert.Equal(new[] { system, file }, loaded.NativeFontSelections);
+        Assert.Equal(system, Assert.Single(queued.NativeFontSelections));
+
+        Assert.True(config.SetNativeFontSelection(Polish, FontType.Axis, null));
+        Assert.Equal(file, Assert.Single(config.NativeFontSelections));
+    }
+
+    /// <summary>Verifies that profiles require a supported native or swap presentation.</summary>
+    /// <param name="enabled">The custom fonts toggle.</param>
+    /// <param name="translate">The main translation toggle.</param>
+    /// <param name="lang">The selected language.</param>
+    /// <param name="mode">The selected Talk mode.</param>
+    /// <param name="expected">Whether the installed face should be used.</param>
+    [Theory]
+    [InlineData(false, true, Polish, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    [InlineData(true, false, Polish, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    [InlineData(true, true, Polish, JournalTranslationDisplayMode.TooltipTranslation, false)]
+    [InlineData(true, true, 2, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    [InlineData(true, true, Polish, JournalTranslationDisplayMode.NativeUiTranslation, true)]
+    [InlineData(true, true, Vietnamese, JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips, true)]
+    public void GetActiveNativeFontProfile_ActivationFollowsLanguageAndDisplayMode(
+        bool enabled,
+        bool translate,
+        int lang,
+        JournalTranslationDisplayMode mode,
+        bool expected)
+    {
+        var expectedSelection = new NativeFontSelection(lang, FontType.Axis, null, @"C:\Fonts\Dialogue.ttf");
+        var config = new Config
+        {
+            UseCustomFonts = enabled,
+            Translate = translate,
+            Lang = lang,
+            TranslateTalk = true,
+            TalkTranslationDisplayMode = mode,
+            NativeFontSelections =
+            [
+                new NativeFontSelection(lang + 1, FontType.Axis, null, @"C:\Fonts\Other.ttf"),
+                expectedSelection,
+            ],
+        };
+
+        var profile = Echoglossian.GetActiveNativeFontProfile(config);
+        if (expected)
+        {
+            Assert.Equal(expectedSelection, Assert.Single(profile));
+        }
+        else
+        {
+            Assert.Empty(profile);
+        }
+    }
+
+    /// <summary>Verifies that loaded FDT variants map to the chosen native family.</summary>
+    /// <param name="family">The configured family.</param>
+    /// <param name="fdtName">An actual native filename shape.</param>
+    /// <param name="expected">Whether the family may use this variant.</param>
+    [Theory]
+    [InlineData(FontType.Axis, "AXIS_12.fdt", true)]
+    [InlineData(FontType.Jupiter, "Jupiter_20.fdt", true)]
+    [InlineData(FontType.JupiterLarge, "Jupiter_46.fdt", true)]
+    [InlineData(FontType.TrumpGothic, "TrumpGothic_23.fdt", true)]
+    [InlineData(FontType.MiedingerMed, "MiedingerMid_14.fdt", true)]
+    [InlineData(FontType.Miedinger, "Meidinger_20.fdt", true)]
+    [InlineData(FontType.Miedinger, "MiedingerMid_14.fdt", false)]
+    [InlineData(FontType.Axis, "Jupiter_16.fdt", false)]
+    public void IsFamilyVariant_KeepsGameFontFamiliesSeparate(FontType family, string fdtName, bool expected)
+    {
+        Assert.Equal(expected, NativeFontReplacement.IsFamilyVariant(family, fdtName));
+    }
+
+    /// <summary>Checks that a standalone OpenType file can be rasterized directly from its path.</summary>
+    [Fact]
+    public void Rasterize_SelectedOtfFile_UsesItsGlyphs()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Font", "NotoSans-Medium-Custom2.otf");
+        var selection = new NativeFontSelection(Polish, FontType.Jupiter, null, path);
+        var capitalA = new Rune('A');
+
+        var glyphs = NativeFontRasterizer.Rasterize(selection, 14, [capitalA]);
+
+        Assert.Contains(glyphs[capitalA].Alpha, alpha => alpha != 0);
+    }
+
+    /// <summary>Checks that the documented system source resolves and rasterizes its exact face.</summary>
+    [Fact]
+    public void OpenSystemFace_EnumeratedWindowsFace_RasterizesPolishTurkishAndVietnamese()
+    {
+        var selected = SystemFontCatalog.GetInstalledFaces().First(
+            face => face.FamilyName == "Arial" && face.Weight == 700 &&
+                face.Stretch == 5 && face.Style == 0);
+        var config = new NativeFontSelection(Vietnamese, FontType.Axis, selected, null);
+        Rune[] characters = [new('Ł'), new('İ'), new('ệ')];
+
+        var glyphs = NativeFontRasterizer.Rasterize(config, 14, characters);
+
+        Assert.Equal(characters.Length, glyphs.Count);
+        foreach (var character in characters)
+        {
+            Assert.Contains(glyphs[character].Alpha, alpha => alpha != 0);
+        }
+    }
+}

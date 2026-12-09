@@ -48,6 +48,7 @@ public partial class Echoglossian
         this.configuration,
         this.languagesDictionary);
     this.EnforceTranslationActivationConstraints();
+    this.RefreshNativeFontProfile();
     this.TryShowTranslationActivationBlockedNotification();
     PluginInterface.UiBuilder.DisableCutsceneUiHide =
         this.configuration.ShowInCutscenes;

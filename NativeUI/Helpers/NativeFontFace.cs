@@ -1,16 +1,15 @@
-// <copyright file="AxisReplacementFace.cs" company="lokinmodar">
+// <copyright file="NativeFontFace.cs" company="lokinmodar">
 // Copyright (c) lokinmodar. All rights reserved.
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-#if DEBUG
 using Font = FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font;
 using Glyph = FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Glyph;
 
 namespace Echoglossian.NativeUI.Helpers;
 
-/// <summary>Owns one native Axis font copy and the glyphs supplied by the replacement face.</summary>
-internal sealed unsafe class AxisReplacementFace : IDisposable
+/// <summary>Owns one native game font copy and the glyphs supplied by the replacement face.</summary>
+internal sealed unsafe class NativeFontFace : IDisposable
 {
   private readonly Dictionary<uint, int> glyphIndices;
   private readonly Dictionary<(uint Base, uint First, uint Second), uint> compositions = new();
@@ -18,14 +17,24 @@ internal sealed unsafe class AxisReplacementFace : IDisposable
   private Glyph* glyphs;
 
   /// <summary>Builds one face at the native variant's pixel size.</summary>
-  /// <param name="original">The game-owned Axis font.</param>
-  /// <param name="fontPath">The private replacement font file.</param>
+  /// <param name="original">The game-owned font.</param>
+  /// <param name="selection">The selected replacement font.</param>
   /// <param name="atlas">The additional page shared by these variants.</param>
-  public AxisReplacementFace(Font* original, string fontPath, AxisReplacementAtlas atlas)
+  /// <param name="characters">The glyph subset for a numeric game face, or null for ordinary text.</param>
+  public NativeFontFace(
+      Font* original,
+      NativeFontSelection selection,
+      NativeFontAtlas atlas,
+      IEnumerable<Rune>? characters = null)
   {
     this.Original = original;
     this.Atlas = atlas;
-    var masks = AxisFontProbeRasterizer.Rasterize(fontPath, original->Size);
+    var masks = NativeFontRasterizer.Rasterize(selection, original->Size, characters);
+    if (masks.Count == 0)
+    {
+      throw new InvalidDataException("The selected font has no glyphs for this game family.");
+    }
+
     this.glyphIndices = new Dictionary<uint, int>(masks.Count);
     try
     {
@@ -73,7 +82,7 @@ internal sealed unsafe class AxisReplacementFace : IDisposable
   public Font* Copy { get; private set; }
 
   /// <summary>Gets the additional page shared by this group of fonts.</summary>
-  public AxisReplacementAtlas Atlas { get; }
+  public NativeFontAtlas Atlas { get; }
 
   /// <summary>Gets the number of ordinary glyphs rasterized for this face.</summary>
   public int GlyphCount => this.glyphIndices.Count;
@@ -186,4 +195,3 @@ internal sealed unsafe class AxisReplacementFace : IDisposable
     return key;
   }
 }
-#endif

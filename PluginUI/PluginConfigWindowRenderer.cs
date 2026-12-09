@@ -14,6 +14,8 @@ namespace Echoglossian.PluginUI;
 /// </summary>
 public sealed class PluginConfigWindowRenderer
 {
+    private readonly NativeFontSettings nativeFontSettings = new();
+
     /// <summary>
     /// Gets the bounds captured during the most recent successful draw.
     /// </summary>
@@ -91,6 +93,7 @@ public sealed class PluginConfigWindowRenderer
             }
         }
 
+        changed |= this.nativeFontSettings.DrawDialogs();
         PluginConfigWindowFooter.DrawFooter(
             ref isOpen,
             ref changed,
@@ -204,6 +207,8 @@ public sealed class PluginConfigWindowRenderer
         changed |= this.DrawTranslationLanguageSelectionSection(
             context,
             languages);
+        ImGui.Spacing();
+        changed |= this.nativeFontSettings.Draw(context.Configuration);
         this.DrawTranslationSetupSectionBreak();
 
         this.DrawTranslationSetupSectionHeader(

@@ -41,6 +41,7 @@ public partial class Echoglossian
   /// </summary>
   private void DisableTranslationRuntime()
   {
+    this.RefreshNativeFontProfile();
     this.queuedTranslationBroker.Dispose();
     this.ClearAcceptedQuestPrefetchState();
     this.ClearActionDetailPrefetchState();
@@ -69,6 +70,7 @@ public partial class Echoglossian
   /// </summary>
   private void EnableTranslationRuntime()
   {
+    this.RefreshNativeFontProfile();
     this.RebuildQueuedTranslationBroker();
     this.RebuildToastGuiRuntimes();
     this.namePlateTranslationRuntime = this.CreateNamePlateTranslationRuntime();

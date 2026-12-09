@@ -792,4 +792,40 @@
   <data name="ActionAndItemTooltipsDisplayModeLabel" xml:space="preserve">
     <value>Modo de exibição da tradução</value>
   </data>
+  <data name="UseCustomFonts" xml:space="preserve">
+    <value>Usar fontes personalizadas</value>
+  </data>
+  <data name="CustomFontsDescription" xml:space="preserve">
+    <value>Escolha uma fonte para cada família do jogo no idioma selecionado. Essas escolhas se aplicam enquanto a tradução nativa estiver ativa.</value>
+  </data>
+  <data name="CustomFontsNativeLanguageOnly" xml:space="preserve">
+    <value>Este idioma usa apresentação em sobreposição.</value>
+  </data>
+  <data name="CustomFontsSystemFonts" xml:space="preserve">
+    <value>Fontes do sistema</value>
+  </data>
+  <data name="CustomFontsChooseFile" xml:space="preserve">
+    <value>Escolher arquivo TTF/OTF</value>
+  </data>
+  <data name="CustomFontsUseGameFont" xml:space="preserve">
+    <value>Usar fonte do jogo</value>
+  </data>
+  <data name="CustomFontsSearch" xml:space="preserve">
+    <value>Buscar fontes</value>
+  </data>
+  <data name="CustomFontsNoSystemFonts" xml:space="preserve">
+    <value>As fontes do Windows estão indisponíveis.</value>
+  </data>
+  <data name="CustomFontsMiedingerNumbers" xml:space="preserve">
+    <value>Miedinger (números)</value>
+  </data>
+  <data name="CustomFontsJupiterLarge" xml:space="preserve">
+    <value>Jupiter grande</value>
+  </data>
+  <data name="CustomFontsFailed" xml:space="preserve">
+    <value>Não foi possível aplicar a fonte selecionada para {0}.</value>
+  </data>
+  <data name="CustomFontsUnavailable" xml:space="preserve">
+    <value>Não foi possível iniciar as fontes personalizadas do jogo.</value>
+  </data>
 </root>

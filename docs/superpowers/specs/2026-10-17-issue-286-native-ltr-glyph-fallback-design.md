@@ -2,9 +2,8 @@
 
 ## Axis replacement prototype
 
-The current prototype replaces all ordinary text in one native font family,
-starting with Axis and the bundled Noto Sans face for Polish, Turkish, and
-Vietnamese. The replacement must carry the original family's private-use and
+The first prototype replaced the ordinary text in Axis with the bundled Noto
+Sans face for Polish, Turkish, and Vietnamese. The replacement must carry the original family's private-use and
 special glyphs. The fallback design below records the original investigation
 and the upstream binding baseline.
 
@@ -22,11 +21,24 @@ family. For Vietnamese, exercise both composed text and the decomposed form
 with the same base vowel and combining marks. Disable the diacritics-removal
 option during these checks.
 
-The `AxisFontReplacement` entries record the prepared sizes and uploaded
+The `NativeFontReplacement` entries record the prepared sizes and uploaded
 pages on activation. The disable entry records replacement glyph lookups and
 canonical compositions consumed by native layout. Repeat the toggle, then
 try plugin reload and a return to the title screen. The client retires the
 Debug session when the game rebuilds or unloads its native fonts.
+
+### Custom font settings
+
+The first configuration tab shows **Use custom fonts** below the target
+language. Enable it to choose an installed Windows face or a TTF/OTF file for
+each native game font family. Each target language keeps its own choices, and
+**Use game font** clears a family's override.
+
+The replacements apply while an enabled translation surface uses native or
+swap presentation. The plugin restores the native fonts when translation
+stops or the active profile changes. Installed face names and file paths are
+stored in the plugin configuration. A family whose source cannot be opened
+uses the game font and reports a warning.
 
 ### Debug client result
 

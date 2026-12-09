@@ -1,13 +1,11 @@
-// <copyright file="AxisFontProbeRasterizer.cs" company="lokinmodar">
+// <copyright file="NativeFontRasterizer.cs" company="lokinmodar">
 // Copyright (c) lokinmodar. All rights reserved.
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-#if DEBUG
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 
-using static TerraFX.Interop.DirectX.DWRITE_FACTORY_TYPE;
 using static TerraFX.Interop.DirectX.DWRITE_FONT_SIMULATIONS;
 using static TerraFX.Interop.DirectX.DWRITE_GRID_FIT_MODE;
 using static TerraFX.Interop.DirectX.DWRITE_MEASURING_MODE;
@@ -18,9 +16,9 @@ using static TerraFX.Interop.DirectX.DWRITE_TEXTURE_TYPE;
 namespace Echoglossian.NativeUI.Helpers;
 
 /// <summary>
-/// Prepares text glyphs from one private DirectWrite face for the Axis font probe.
+/// Prepares text glyphs from a selected DirectWrite font face.
 /// </summary>
-internal static unsafe class AxisFontProbeRasterizer
+internal static unsafe class NativeFontRasterizer
 {
   /// <summary>
   /// Opens a local font and rasterizes each requested character at one pixel size.
@@ -34,38 +32,26 @@ internal static unsafe class AxisFontProbeRasterizer
       float pixelSize,
       IEnumerable<Rune>? characters = null)
   {
-    IDWriteFactory2* factory = null;
-    IDWriteFontFile* file = null;
+    return Rasterize(new NativeFontSelection(0, FontType.Axis, null, path), pixelSize, characters);
+  }
+
+  /// <summary>Rasterizes ordinary text from the exact installed face or font file.</summary>
+  /// <param name="selection">The selected source.</param>
+  /// <param name="pixelSize">Size in renderer pixels.</param>
+  /// <param name="characters">Specific characters, or null for the face's ordinary text repertoire.</param>
+  /// <returns>The measured advance and grayscale masks.</returns>
+  internal static Dictionary<Rune, Glyph> Rasterize(
+      NativeFontSelection selection,
+      float pixelSize,
+      IEnumerable<Rune>? characters = null)
+  {
+    var factory = SystemFontCatalog.CreateFactory();
     IDWriteFontFace* face = null;
     try
     {
-      var factoryId = IID.IID_IDWriteFactory2;
-      Marshal.ThrowExceptionForHR(DirectX.DWriteCreateFactory(
-          DWRITE_FACTORY_TYPE_ISOLATED,
-          &factoryId,
-          (IUnknown**)&factory));
-      fixed (char* filePath = path)
-      {
-        Marshal.ThrowExceptionForHR(factory->CreateFontFileReference(filePath, null, &file));
-      }
-
-      BOOL supported;
-      DWRITE_FONT_FILE_TYPE fileType;
-      DWRITE_FONT_FACE_TYPE faceType;
-      uint faceCount;
-      Marshal.ThrowExceptionForHR(file->Analyze(&supported, &fileType, &faceType, &faceCount));
-      if (supported.Value == 0 || faceCount != 1)
-      {
-        throw new InvalidDataException("The Axis probe requires a single DirectWrite face.");
-      }
-
-      Marshal.ThrowExceptionForHR(factory->CreateFontFace(
-          faceType,
-          1,
-          &file,
-          0,
-          DWRITE_FONT_SIMULATIONS_NONE,
-          &face));
+      face = selection.SystemFace is { } installed
+          ? SystemFontCatalog.OpenFace(factory, installed)
+          : OpenFileFace(factory, selection.FilePath);
 
       DWRITE_FONT_METRICS metrics;
       face->GetMetrics(&metrics);
@@ -95,14 +81,54 @@ internal static unsafe class AxisFontProbeRasterizer
         face->Release();
       }
 
+      factory->Release();
+    }
+  }
+
+  /// <summary>Opens a standalone TTF or OTF selected by the user.</summary>
+  /// <param name="factory">The DirectWrite factory.</param>
+  /// <param name="path">The full file path.</param>
+  /// <returns>A font face reference owned by the caller.</returns>
+  private static IDWriteFontFace* OpenFileFace(IDWriteFactory2* factory, string? path)
+  {
+    if (!NativeFontSelection.IsFontPath(path) || !File.Exists(path))
+    {
+      throw new FileNotFoundException("The selected TTF or OTF file is unavailable.");
+    }
+
+    IDWriteFontFile* file = null;
+    try
+    {
+      fixed (char* filePath = path)
+      {
+        Marshal.ThrowExceptionForHR(factory->CreateFontFileReference(filePath, null, &file));
+      }
+
+      BOOL supported;
+      DWRITE_FONT_FILE_TYPE fileType;
+      DWRITE_FONT_FACE_TYPE faceType;
+      uint faceCount;
+      Marshal.ThrowExceptionForHR(file->Analyze(&supported, &fileType, &faceType, &faceCount));
+      if (supported.Value == 0 || faceCount != 1)
+      {
+        throw new InvalidDataException("The font file must contain one supported DirectWrite face.");
+      }
+
+      IDWriteFontFace* face = null;
+      Marshal.ThrowExceptionForHR(factory->CreateFontFace(
+          faceType,
+          1,
+          &file,
+          0,
+          DWRITE_FONT_SIMULATIONS_NONE,
+          &face));
+      return face;
+    }
+    finally
+    {
       if (file != null)
       {
         file->Release();
-      }
-
-      if (factory != null)
-      {
-        factory->Release();
       }
     }
   }
@@ -236,4 +262,3 @@ internal static unsafe class AxisFontProbeRasterizer
       float Advance,
       byte[] Alpha);
 }
-#endif

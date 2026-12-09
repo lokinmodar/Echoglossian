@@ -3,7 +3,6 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-#if DEBUG
 using System.Text;
 using Echoglossian.NativeUI.Helpers;
 using Xunit;
@@ -32,7 +31,7 @@ public sealed class AxisFontProbeRasterizerTests
     var sampleText = Samples + Samples.Normalize(NormalizationForm.FormD);
     var characters = sampleText.EnumerateRunes().Distinct().ToArray();
 
-    var glyphs = AxisFontProbeRasterizer.Rasterize(path, pixelSize, characters);
+    var glyphs = NativeFontRasterizer.Rasterize(path, pixelSize, characters);
 
     Assert.Equal(characters.Length, glyphs.Count);
     foreach (var character in characters)
@@ -61,11 +60,10 @@ public sealed class AxisFontProbeRasterizerTests
     var path = Path.Combine(AppContext.BaseDirectory, "Font", "NotoSans-Medium.ttf");
     var unsupported = new Rune(0x10FFFF);
 
-    var glyphs = AxisFontProbeRasterizer.Rasterize(path, 14, [new Rune('A'), unsupported]);
+    var glyphs = NativeFontRasterizer.Rasterize(path, 14, [new Rune('A'), unsupported]);
 
     Assert.Single(glyphs);
     Assert.Contains(new Rune('A'), glyphs.Keys);
     Assert.DoesNotContain(unsupported, glyphs.Keys);
   }
 }
-#endif

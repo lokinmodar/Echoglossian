@@ -1,9 +1,8 @@
-// <copyright file="AxisReplacementAtlas.cs" company="lokinmodar">
+// <copyright file="NativeFontAtlas.cs" company="lokinmodar">
 // Copyright (c) lokinmodar. All rights reserved.
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-#if DEBUG
 using Dalamud.Interface.Textures;
 
 using Font = FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font;
@@ -12,8 +11,8 @@ using KernelTexture = FFXIVClientStructs.FFXIV.Client.Graphics.Kernel.Texture;
 
 namespace Echoglossian.NativeUI.Helpers;
 
-/// <summary>Owns one additional atlas page shared by Axis variants with the same texture dimensions.</summary>
-internal sealed unsafe class AxisReplacementAtlas : IDisposable
+/// <summary>Owns one additional atlas page shared by native variants with the same texture dimensions.</summary>
+internal sealed unsafe class NativeFontAtlas : IDisposable
 {
   private readonly int width;
   private readonly int height;
@@ -26,11 +25,11 @@ internal sealed unsafe class AxisReplacementAtlas : IDisposable
   /// <summary>Allocates an empty page matching the native fonts' UV coordinate scale.</summary>
   /// <param name="width">Native page width.</param>
   /// <param name="height">Native page height.</param>
-  public AxisReplacementAtlas(int width, int height)
+  public NativeFontAtlas(int width, int height)
   {
     if (width is < 1 or > 4096 || height is < 1 or > 4096)
     {
-      throw new InvalidDataException("The Axis texture dimensions exceed the glyph coordinate range.");
+      throw new InvalidDataException("The native texture dimensions exceed the glyph coordinate range.");
     }
 
     this.width = width;
@@ -46,7 +45,7 @@ internal sealed unsafe class AxisReplacementAtlas : IDisposable
   /// <param name="font">The original font and its line metrics.</param>
   /// <param name="mask">The DirectWrite glyph mask.</param>
   /// <returns>The native glyph pointing to this page.</returns>
-  public Glyph Add(uint key, Font* font, AxisFontProbeRasterizer.Glyph mask)
+  public Glyph Add(uint key, Font* font, NativeFontRasterizer.Glyph mask)
   {
     var empty = mask.Alpha.Length == 0;
     var left = Math.Min(mask.Left, 0);
@@ -79,7 +78,7 @@ internal sealed unsafe class AxisReplacementAtlas : IDisposable
 
     if (this.x + width >= this.width || this.y + height >= this.height)
     {
-      throw new InvalidDataException("The Axis replacement glyphs exceed one atlas page.");
+      throw new InvalidDataException("The replacement glyphs exceed one atlas page.");
     }
 
     var pixels = this.pixels!;
@@ -108,13 +107,13 @@ internal sealed unsafe class AxisReplacementAtlas : IDisposable
     this.wrap = textureProvider.CreateFromRaw(
         RawImageSpecification.Bgra32(this.width, this.height),
         MemoryMarshal.AsBytes(this.pixels.AsSpan()),
-        "Echoglossian Axis replacement");
+        "Echoglossian native font replacement");
     this.Texture = (KernelTexture*)textureProvider.ConvertToKernelTexture(
         this.wrap,
         leaveWrapOpen: true);
     if (this.Texture == null)
     {
-      throw new InvalidOperationException("Dalamud failed to create the Axis kernel texture.");
+      throw new InvalidOperationException("Dalamud failed to create the replacement kernel texture.");
     }
 
     this.pixels = null;
@@ -134,4 +133,3 @@ internal sealed unsafe class AxisReplacementAtlas : IDisposable
     this.pixels = null;
   }
 }
-#endif

@@ -1,4 +1,4 @@
-﻿// <copyright file="Config.cs" company="lokinmodar">
+// <copyright file="Config.cs" company="lokinmodar">
 // Copyright (c) lokinmodar. All rights reserved.
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
@@ -1459,6 +1459,33 @@ public class Config : IPluginConfiguration
 
   /// <summary>Paid API key for Yandex Cloud translation service.</summary>
   [DefaultValue("")] public string YandexPaidApiKey = string.Empty;
+
+  /// <summary>Gets or sets whether translated native UI uses the configured fonts.</summary>
+  public bool UseCustomFonts { get; set; }
+
+  /// <summary>Gets or sets the saved selections by target language and game font family.</summary>
+  public NativeFontSelection[] NativeFontSelections { get; set; } = [];
+
+  /// <summary>Replaces one selection without mutating an array shared with a queued save.</summary>
+  /// <param name="languageId">The language whose profile is edited.</param>
+  /// <param name="family">The game font family to edit.</param>
+  /// <param name="selection">The new selection, or null to restore the game's font.</param>
+  /// <returns>Whether the selection changed.</returns>
+  internal bool SetNativeFontSelection(int languageId, FontType family, NativeFontSelection? selection)
+  {
+    var selections = this.NativeFontSelections ?? [];
+    if (EqualityComparer<NativeFontSelection>.Default.Equals(
+            selections.LastOrDefault(item => item?.LanguageId == languageId && item.Family == family),
+            selection))
+    {
+      return false;
+    }
+
+    var retained = selections.Where(item => item != null &&
+        (item.LanguageId != languageId || item.Family != family));
+    this.NativeFontSelections = selection == null ? [.. retained] : [.. retained, selection];
+    return true;
+  }
 
   /// <summary>Plugin configuration version number (used during migration).</summary>
   [DefaultValue(16)]

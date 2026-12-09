@@ -1837,4 +1837,40 @@
   <data name="TranslationToggleTransitioningTooltip" xml:space="preserve">
     <value>Translation state is changing. You can still drag this button.</value>
   </data>
+  <data name="UseCustomFonts" xml:space="preserve">
+    <value>Use custom fonts</value>
+  </data>
+  <data name="CustomFontsDescription" xml:space="preserve">
+    <value>Choose a font for each game family in the selected language. These choices apply while native translation is active.</value>
+  </data>
+  <data name="CustomFontsNativeLanguageOnly" xml:space="preserve">
+    <value>This language uses overlay presentation.</value>
+  </data>
+  <data name="CustomFontsSystemFonts" xml:space="preserve">
+    <value>System fonts</value>
+  </data>
+  <data name="CustomFontsChooseFile" xml:space="preserve">
+    <value>Choose TTF/OTF file</value>
+  </data>
+  <data name="CustomFontsUseGameFont" xml:space="preserve">
+    <value>Use game font</value>
+  </data>
+  <data name="CustomFontsSearch" xml:space="preserve">
+    <value>Search fonts</value>
+  </data>
+  <data name="CustomFontsNoSystemFonts" xml:space="preserve">
+    <value>Windows fonts are unavailable.</value>
+  </data>
+  <data name="CustomFontsMiedingerNumbers" xml:space="preserve">
+    <value>Miedinger (numbers)</value>
+  </data>
+  <data name="CustomFontsJupiterLarge" xml:space="preserve">
+    <value>Jupiter Large</value>
+  </data>
+  <data name="CustomFontsFailed" xml:space="preserve">
+    <value>The selected font for {0} could not be applied.</value>
+  </data>
+  <data name="CustomFontsUnavailable" xml:space="preserve">
+    <value>Custom game fonts could not be started.</value>
+  </data>
 </root>

@@ -13,86 +13,40 @@ public partial class Echoglossian
       "Zażółć gęślą jaźń Yapılandırma, ç, ş, ğ, ı, İ, ö, ü " +
       "Tiếng Việt: Tôi muốn thưởng thức cà phê sữa đá ở phố Nguyễn Huệ.";
 
-  private AxisFontReplacement? axisFontReplacement;
-
-  /// <summary>
-  /// Enables or stops the explicit Debug replacement on the framework thread.
-  /// </summary>
-  /// <param name="enabled">Whether to select the Noto replacement.</param>
-  /// <returns>A task that completes when the command has been applied.</returns>
+  /// <summary>Starts or stops the manual Axis probe through the shared runtime owner.</summary>
+  /// <param name="enabled">Whether to start the diagnostic font replacement.</param>
+  /// <returns>A task that completes once the command has run on the framework.</returns>
   private async Task SetAxisFontReplacementAsync(bool enabled)
   {
-    try
-    {
-      await this.dispatchFramework(
-          () =>
+    await this.dispatchFramework(
+        () =>
+        {
+          if (Volatile.Read(ref this.brokerShutdownStarted) || this.configuration.UseCustomFonts)
           {
-            if (Volatile.Read(ref this.brokerShutdownStarted))
+            return;
+          }
+
+          if (!enabled)
+          {
+            if (this.debugAxisReplacement)
             {
-              return;
+              this.debugAxisReplacement = false;
+              this.StopNativeFontSession();
             }
 
-            if (!enabled)
-            {
-              this.StopAxisFontReplacement();
-              return;
-            }
+            return;
+          }
 
-            if (this.axisFontReplacement?.IsActive == true)
-            {
-              return;
-            }
+          if (this.debugAxisReplacement || !FrameworkAccessGuard.IsClientReadyForFrameworkAccess() ||
+              LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang))
+          {
+            return;
+          }
 
-            this.StopAxisFontReplacement();
-            if (!FrameworkAccessGuard.IsClientReadyForFrameworkAccess() ||
-                LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang))
-            {
-              PluginRuntimeLog.Information(
-                  AxisFontProbeScope,
-                  "Axis replacement requires a logged-in session and a native-capable language.");
-              return;
-            }
-
-            this.axisFontReplacement = new AxisFontReplacement(
-                GetAxisFontFilePath(),
-                AxisFontInterop,
-                TextureProvider);
-          },
-          CancellationToken.None).ConfigureAwait(false);
-    }
-    catch (Exception exception)
-    {
-      PluginRuntimeLog.Warning(
-          AxisFontProbeScope,
-          $"Axis replacement command failed: {exception}");
-    }
-  }
-
-  /// <summary>Restores Axis after logout, an incompatible mode or a native font rebuild.</summary>
-  private void TickAxisFontReplacement()
-  {
-    if (this.axisFontReplacement != null &&
-        (!this.axisFontReplacement.IsActive ||
-         !FrameworkAccessGuard.IsClientReadyForFrameworkAccess() ||
-         LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang)))
-    {
-      this.StopAxisFontReplacement();
-    }
-  }
-
-  /// <summary>Restores the original selection and releases the Debug session.</summary>
-  private void StopAxisFontReplacement()
-  {
-    var replacement = this.axisFontReplacement;
-    this.axisFontReplacement = null;
-    try
-    {
-      replacement?.Dispose();
-    }
-    catch (Exception exception)
-    {
-      PluginRuntimeLog.Error(AxisFontProbeScope, $"Axis restoration failed: {exception}");
-    }
+          this.debugAxisReplacement = this.TryStartNativeFontSession(
+              [new NativeFontSelection(this.configuration.Lang, FontType.Axis, null, GetAxisFontFilePath())]);
+        },
+        CancellationToken.None).ConfigureAwait(false);
   }
 
   /// <summary>Resolves the bundled Noto Sans file used in the Axis experiment.</summary>
@@ -189,7 +143,7 @@ public partial class Echoglossian
     var nativeMisses = new List<string>();
     foreach (var character in AxisFontProbeText.EnumerateRunes().Distinct())
     {
-      var key = AxisReplacementFace.ToKey(character);
+      var key = NativeFontFace.ToKey(character);
       var glyph = axisSet->GetGlyph(key, font);
       if (glyph == null || glyph->Utf8Value != key)
       {
@@ -202,7 +156,7 @@ public partial class Echoglossian
         $"Native Axis lookups without the exact glyph in the composed samples: {nativeMisses.Count} " +
         $"[{string.Join(", ", nativeMisses)}].");
 
-    var glyphs = AxisFontProbeRasterizer.Rasterize(path, font->Size, characters);
+    var glyphs = NativeFontRasterizer.Rasterize(path, font->Size, characters);
     if (glyphs.Count != characters.Length)
     {
       var missing = characters.Where(character => !glyphs.ContainsKey(character))
@@ -224,12 +178,12 @@ public partial class Echoglossian
   /// <param name="glyphs">Grayscale masks produced by DirectWrite.</param>
   private static unsafe void ProbeAxisTexture(
       AtkFontManager.Font* font,
-      Dictionary<Rune, AxisFontProbeRasterizer.Glyph> glyphs)
+      Dictionary<Rune, NativeFontRasterizer.Glyph> glyphs)
   {
-    using var atlas = new AxisReplacementAtlas(font->TextureWidth, font->TextureHeight);
+    using var atlas = new NativeFontAtlas(font->TextureWidth, font->TextureHeight);
     foreach (var (character, glyph) in glyphs)
     {
-      atlas.Add(AxisReplacementFace.ToKey(character), font, glyph);
+      atlas.Add(NativeFontFace.ToKey(character), font, glyph);
     }
 
     atlas.Upload(TextureProvider);

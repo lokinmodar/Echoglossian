@@ -32,7 +32,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="TerraFX.Interop.Windows" Condition="'$(Configuration)' == 'Debug'">
+    <Reference Include="TerraFX.Interop.Windows">
       <HintPath>$(DalamudLibPath)\TerraFX.Interop.Windows.dll</HintPath>
       <Private>true</Private>
     </Reference>
