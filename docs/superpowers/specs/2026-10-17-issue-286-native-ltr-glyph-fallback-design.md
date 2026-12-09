@@ -28,6 +28,21 @@ canonical compositions consumed by native layout. Repeat the toggle, then
 try plugin reload and a return to the title screen. The client retires the
 Debug session when the game rebuilds or unloads its native fonts.
 
+### Debug client result
+
+On December 8, 2026, the maintainer tested commit `c7ddc84` with Dalamud
+`15.0.4.2`. At 21:59:36 local time, the runtime activated Noto Sans for five
+Axis faces on one shared page. The client then translated the Gold Saucer
+Attendant's tournament announcement in native `BattleTalk` mode. The
+maintainer's screenshot shows the Vietnamese text in the native bubble with
+visible diacritics. The matching text in the log is NFC. The Axis control
+capture covered the installer and scene, so it lacks the matching bubble for
+a side-by-side layout comparison.
+
+An earlier run logged 16,081,145 replacement glyph lookups and a completed
+disable at 21:54:35. Visual restoration, native icons and private-use glyphs,
+Vietnamese NFD, and cleanup during reload and unload still need a client check.
+
 ## Status
 
 The official Dalamud and FFXIVClientStructs baseline now contains the native
