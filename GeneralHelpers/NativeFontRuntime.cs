@@ -10,6 +10,15 @@ namespace Echoglossian;
 /// <summary>Applies the active language's native font profile on the game framework thread.</summary>
 public partial class Echoglossian
 {
+  private static readonly FontType[] NativeTextFontFamilies =
+  [
+    FontType.Axis,
+    FontType.Jupiter,
+    FontType.JupiterLarge,
+    FontType.MiedingerMed,
+    FontType.TrumpGothic,
+  ];
+
   private NativeFontSelection[] nativeFontProfile = [];
   private NativeFontReplacement? nativeFontReplacement;
   private bool nativeFontAttempted;
@@ -18,28 +27,46 @@ public partial class Echoglossian
   private bool debugAxisReplacement;
 #endif
 
-  /// <summary>Returns the selected language's overrides when translation writes native text.</summary>
+  /// <summary>Returns the selected language's native font requests when translation writes native text.</summary>
   /// <param name="config">The current plugin configuration.</param>
+  /// <param name="glyphFallbackPath">The bundled font configured for automatic glyph fallback.</param>
   /// <returns>The valid active profile, in family order.</returns>
-  internal static NativeFontSelection[] GetActiveNativeFontProfile(Config config)
+  internal static NativeFontSelection[] GetActiveNativeFontProfile(Config config, string? glyphFallbackPath = null)
   {
-    if (!config.UseCustomFonts || !config.Translate ||
+    if (!config.Translate ||
         LanguagePresentationPolicy.RequiresOverlayOnly(config.Lang) ||
         !UsesNativeTranslation(config))
     {
       return [];
     }
 
-    return (config.NativeFontSelections ?? [])
-        .Where(selection => selection != null && selection.LanguageId == config.Lang &&
+    var profile = new Dictionary<FontType, NativeFontSelection>();
+    if (config.UseCustomFonts)
+    {
+      foreach (var selection in config.NativeFontSelections ?? [])
+      {
+        if (selection != null && selection.LanguageId == config.Lang &&
             Enum.IsDefined(selection.Family) &&
             (selection.SystemFace is { } face
                 ? !string.IsNullOrWhiteSpace(face.FamilyName) && !string.IsNullOrWhiteSpace(face.FaceName)
                 : NativeFontSelection.IsFontPath(selection.FilePath)))
-        .GroupBy(selection => selection.Family)
-        .OrderBy(group => group.Key)
-        .Select(group => group.Last())
-        .ToArray();
+        {
+          profile[selection.Family] = selection;
+        }
+      }
+    }
+
+    if (NativeFontSelection.IsFontPath(glyphFallbackPath))
+    {
+      foreach (var family in NativeTextFontFamilies)
+      {
+        profile.TryAdd(
+            family,
+            new NativeFontSelection(config.Lang, family, null, glyphFallbackPath) { FillMissingGameGlyphs = true });
+      }
+    }
+
+    return profile.Values.OrderBy(selection => selection.Family).ToArray();
   }
 
   /// <summary>Checks the configured translation surfaces for native or swap presentation.</summary>
@@ -100,12 +127,19 @@ public partial class Echoglossian
       this.StopNativeFontSession();
     }
 #endif
-    var next = GetActiveNativeFontProfile(this.configuration);
+    var fallbackPath = this.languagesDictionary.TryGetValue(this.configuration.Lang, out var language) &&
+        language.NativeGlyphFallbackFontName is { } fileName
+        ? UiFontFileNames.ResolvePath(PluginInterface.AssemblyLocation.DirectoryName!, fileName)
+        : null;
+    var next = GetActiveNativeFontProfile(this.configuration, fallbackPath);
     if (next.SequenceEqual(this.nativeFontProfile))
     {
       return;
     }
 
+#if DEBUG
+    this.debugAxisReplacement = false;
+#endif
     this.StopNativeFontSession();
     this.nativeFontProfile = next;
     this.nativeFontAttempted = false;

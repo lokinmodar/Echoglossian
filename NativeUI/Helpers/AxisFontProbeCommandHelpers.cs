@@ -43,6 +43,8 @@ public partial class Echoglossian
             return;
           }
 
+          this.StopNativeFontSession();
+          this.nativeFontAttempted = false;
           this.debugAxisReplacement = this.TryStartNativeFontSession(
               [new NativeFontSelection(this.configuration.Lang, FontType.Axis, null, GetBundledNativeFontPath())]);
         },

@@ -15957,6 +15957,11 @@
                 eligible for the optional native UI replacement diacritics fallback.
             </summary>
         </member>
+        <member name="P:Echoglossian.LanguagesHandling.LanguageInfo.NativeGlyphFallbackFontName">
+            <summary>
+                Gets or sets the bundled font used for missing native glyphs, when native mode is allowed.
+            </summary>
+        </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.ActionMenu.ActionMenuWindowHandler">
             <summary>
                 Handles DB-first translation for the <c>ActionMenu</c> addon while
@@ -49384,9 +49389,10 @@
             <param name="selection">The new selection, or null to restore the game's font.</param>
             <returns>Whether the selection changed.</returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.GetActiveNativeFontProfile(Echoglossian.Config)">
-            <summary>Returns the selected language's overrides when translation writes native text.</summary>
+        <member name="M:Echoglossian.Echoglossian.GetActiveNativeFontProfile(Echoglossian.Config,System.String)">
+            <summary>Returns the selected language's native font requests when translation writes native text.</summary>
             <param name="config">The current plugin configuration.</param>
+            <param name="glyphFallbackPath">The bundled font configured for automatic glyph fallback.</param>
             <returns>The valid active profile, in family order.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.RefreshNativeFontProfile">
@@ -49493,13 +49499,14 @@
         <member name="T:Echoglossian.NativeUI.Helpers.NativeFontFace">
             <summary>Owns one native game font copy and the glyphs supplied by the replacement face.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*,Echoglossian.NativeUI.Helpers.NativeFontSelection,Echoglossian.NativeUI.Helpers.NativeFontAtlas,System.String,System.Collections.Generic.IReadOnlyCollection{System.Text.Rune})">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*,Echoglossian.NativeUI.Helpers.NativeFontSelection,Echoglossian.NativeUI.Helpers.NativeFontAtlas,System.String,System.Collections.Generic.IReadOnlyCollection{System.Text.Rune},System.Predicate{System.Text.Rune})">
             <summary>Builds one face at the native variant's pixel size.</summary>
             <param name="original">The game-owned font.</param>
             <param name="selection">The selected replacement font.</param>
             <param name="atlas">The additional pages shared by these variants.</param>
             <param name="fallbackPath">The bundled font supplying missing ordinary glyphs.</param>
             <param name="characters">The glyph subset for a numeric game face, or null for ordinary text.</param>
+            <param name="include">Restricts rasterization to missing glyphs in an automatic fallback.</param>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontFace.Original">
             <summary>Gets the game-owned font that supplies native glyphs and textures.</summary>
@@ -49509,6 +49516,9 @@
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontFace.Atlas">
             <summary>Gets the atlas shared by this group of fonts.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontFace.FillMissingGameGlyphs">
+            <summary>Gets whether the font only provides glyphs missing from the game.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontFace.GlyphCount">
             <summary>Gets the number of ordinary glyphs rasterized for this face.</summary>
@@ -49557,21 +49567,23 @@
             <param name="characters">Distinct characters to rasterize, or null for the ordinary text in the face.</param>
             <returns>The measured advance and grayscale coverage of each requested character.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Rasterize(Echoglossian.NativeUI.Helpers.NativeFontSelection,System.Single,System.Collections.Generic.IReadOnlyCollection{System.Text.Rune},System.String)">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Rasterize(Echoglossian.NativeUI.Helpers.NativeFontSelection,System.Single,System.Collections.Generic.IReadOnlyCollection{System.Text.Rune},System.String,System.Predicate{System.Text.Rune})">
             <summary>Rasterizes the selected face and fills missing text glyphs from an optional fallback.</summary>
             <param name="selection">The selected source.</param>
             <param name="pixelSize">Size in renderer pixels.</param>
             <param name="characters">Specific characters, or null for the ordinary text repertoire of both faces.</param>
             <param name="fallbackPath">The bundled fallback file, if fallback is enabled.</param>
+            <param name="include">An optional filter applied before rasterizing primary glyphs.</param>
             <returns>The measured advance and grayscale masks.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.AddMissingGlyphs(TerraFX.Interop.DirectX.IDWriteFactory2*,TerraFX.Interop.DirectX.IDWriteFontFace*,System.Single,System.Collections.Generic.IEnumerable{System.Text.Rune},System.Collections.Generic.Dictionary{System.Text.Rune,Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph})">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.AddMissingGlyphs(TerraFX.Interop.DirectX.IDWriteFactory2*,TerraFX.Interop.DirectX.IDWriteFontFace*,System.Single,System.Collections.Generic.IEnumerable{System.Text.Rune},System.Collections.Generic.Dictionary{System.Text.Rune,Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph},System.Predicate{System.Text.Rune})">
             <summary>Adds mapped glyphs without replacing any entries already supplied by another face.</summary>
             <param name="factory">DirectWrite factory.</param>
             <param name="face">The face supplying glyphs.</param>
             <param name="pixelSize">Size in renderer pixels.</param>
             <param name="characters">The characters to look up.</param>
             <param name="glyphs">The collected masks, in source order.</param>
+            <param name="include">An optional filter for requested characters.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.OpenFileFace(TerraFX.Interop.DirectX.IDWriteFactory2*,System.String)">
             <summary>Opens a standalone TTF or OTF file.</summary>
@@ -49659,6 +49671,13 @@
             <param name="table">The current game font table.</param>
             <param name="textures">Dalamud's texture service.</param>
             <param name="fallbackPath">The bundled font supplying missing ordinary glyphs.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.HasExactGlyph(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.FontSet*,FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*,System.Text.Rune)">
+            <summary>Verifies exact coverage because the native lookup may return a substitute glyph.</summary>
+            <param name="set">The native family for the lookup.</param>
+            <param name="font">The original loaded variant.</param>
+            <param name="rune">The character to check.</param>
+            <returns>Whether the lookup returned the requested code point.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.IsFamilyVariant(FFXIVClientStructs.FFXIV.Component.GUI.FontType,System.String)">
             <summary>Identifies a native variant by the stable FDT prefix in the game font table.</summary>
@@ -49785,6 +49804,9 @@
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.FilePath">
             <summary>The absolute path, when selected from a TTF or OTF file.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.FillMissingGameGlyphs">
+            <summary>Gets whether this runtime selection only supplements missing glyphs.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontSelection.IsFontPath(System.String)">
             <summary>Checks whether a path identifies an accepted local font file.</summary>

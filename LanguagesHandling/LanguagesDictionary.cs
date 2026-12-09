@@ -27,6 +27,14 @@ public partial class Echoglossian
         110,
     ];
 
+    private static readonly int[] NativeGlyphFallbackLanguageIds =
+    [
+        // Latin alphabets with known gaps in the game's native text fonts.
+        12, 24, 25, 29, 41, 44, 46, 60, 61, 68, 69, 80, 83, 91, 92, 104, 110, 113, 125, 145,
+        // Greek and Cyrillic. Overlay-only languages remain gated by the presentation policy.
+        8, 37, 53, 55, 64, 99, 101, 107, 171,
+    ];
+
     private readonly Dictionary<int, LanguageInfo> languagesDictionary = CreateLanguagesDictionary();
 
     /// <summary>
@@ -1192,6 +1200,11 @@ public partial class Echoglossian
         };
 
         ApplyNativeReplacementDiacriticsFallbackEligibility(languages);
+        foreach (var languageId in NativeGlyphFallbackLanguageIds)
+        {
+            languages[languageId].NativeGlyphFallbackFontName = UiFontFileNames.BaseFontFileName;
+        }
+
         return languages;
     }
 

@@ -29,6 +29,9 @@ public sealed record NativeFontSelection(
     SystemFontSelection? SystemFace,
     string? FilePath)
 {
+  /// <summary>Gets whether this runtime selection only supplements missing glyphs.</summary>
+  internal bool FillMissingGameGlyphs { get; init; }
+
   /// <summary>Checks whether a path identifies an accepted local font file.</summary>
   /// <param name="path">The user-selected path.</param>
   /// <returns>Whether the path is fully qualified and has a supported extension.</returns>

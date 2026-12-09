@@ -75,6 +75,44 @@ public sealed unsafe class AxisReplacementFaceTests
     Assert.True(face.FindGlyph(0xEE8080) == null); // U+E000
   }
 
+  /// <summary>Checks that automatic fallback only adds approved missing glyphs and keeps native font metrics.</summary>
+  [Fact]
+  public void Prepare_AutomaticFallback_PreservesGameMetricsAndPacksOnlyMissingGlyph()
+  {
+    var selected = new NativeFontSelection(80, FontType.Axis, null, GetFontPath()) { FillMissingGameGlyphs = true };
+    var missing = new Rune('\u0141');
+    using var atlas = new NativeFontAtlas(1024, 1024);
+    var original = CreateNativeFace(12);
+    var secondary = CreateNativeFace(9.6f);
+    original.Secondary = &secondary;
+    original.SecondaryRatio = 0.8f;
+    original.KerningCount = 3;
+    using var face = new NativeFontFace(&original, selected, atlas, GetFontPath(), include: rune => rune == missing);
+
+    Assert.Equal(1, face.GlyphCount);
+    Assert.True(face.FindGlyph(NativeFontFace.ToKey(missing)) != null);
+    Assert.True(face.FindGlyph('A') == null);
+    Assert.True(face.FindGlyph(0xEE8080) == null); // U+E000
+    Assert.Equal((nint)original.Secondary, (nint)face.Copy->Secondary);
+    Assert.Equal(original.SecondaryRatio, face.Copy->SecondaryRatio);
+    Assert.Equal(original.KerningCount, face.Copy->KerningCount);
+    Assert.Equal(original.LineHeight, face.Copy->LineHeight);
+  }
+
+  /// <summary>Checks that fully covered variants need neither a copy nor a texture page.</summary>
+  [Fact]
+  public void Prepare_AutomaticFallbackWithFullCoverage_LeavesNoCopyOrPage()
+  {
+    var selected = new NativeFontSelection(80, FontType.Axis, null, GetFontPath()) { FillMissingGameGlyphs = true };
+    using var atlas = new NativeFontAtlas(1024, 1024);
+    var original = CreateNativeFace(12);
+    using var face = new NativeFontFace(&original, selected, atlas, GetFontPath(), include: _ => false);
+
+    Assert.True(face.Copy == null);
+    Assert.Equal(0, face.GlyphCount);
+    Assert.Equal(0, atlas.PageCount);
+  }
+
   /// <summary>Verifies that the Axis size variants can share the observed 4096-pixel atlas page.</summary>
   [Fact]
   public void Prepare_AxisSizeVariants_ShareOnePage()

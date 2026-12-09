@@ -23,33 +23,48 @@ internal sealed unsafe class NativeFontFace : IDisposable
   /// <param name="atlas">The additional pages shared by these variants.</param>
   /// <param name="fallbackPath">The bundled font supplying missing ordinary glyphs.</param>
   /// <param name="characters">The glyph subset for a numeric game face, or null for ordinary text.</param>
+  /// <param name="include">Restricts rasterization to missing glyphs in an automatic fallback.</param>
   public NativeFontFace(
       Font* original,
       NativeFontSelection selection,
       NativeFontAtlas atlas,
       string fallbackPath,
-      IReadOnlyCollection<Rune>? characters = null)
+      IReadOnlyCollection<Rune>? characters = null,
+      Predicate<Rune>? include = null)
   {
     this.Original = original;
     this.Atlas = atlas;
-    var masks = NativeFontRasterizer.Rasterize(selection, original->Size, characters, fallbackPath);
+    this.FillMissingGameGlyphs = selection.FillMissingGameGlyphs;
+    var masks = NativeFontRasterizer.Rasterize(
+        selection,
+        original->Size,
+        characters,
+        this.FillMissingGameGlyphs ? null : fallbackPath,
+        include);
+    this.glyphIndices = new Dictionary<uint, int>(masks.Count);
     if (masks.Count == 0)
     {
-      throw new InvalidDataException("The selected font has no glyphs for this game family.");
-    }
+      if (!this.FillMissingGameGlyphs)
+      {
+        throw new InvalidDataException("The selected font has no glyphs for this game family.");
+      }
 
-    this.glyphIndices = new Dictionary<uint, int>(masks.Count);
+      return;
+    }
     try
     {
       this.Copy = (Font*)NativeMemory.Alloc((nuint)sizeof(Font));
       this.glyphs = (Glyph*)NativeMemory.Alloc((nuint)masks.Count, (nuint)sizeof(Glyph));
       *this.Copy = *original;
 
-      // Preserve the game's baseline and original texture slots for native symbols.
-      this.Copy->Secondary = null;
-      this.Copy->SecondaryRatio = 0;
-      this.Copy->Kerning = null;
-      this.Copy->KerningCount = 0;
+      // The automatic fallback keeps native kerning and the secondary face.
+      if (!this.FillMissingGameGlyphs)
+      {
+        this.Copy->Secondary = null;
+        this.Copy->SecondaryRatio = 0;
+        this.Copy->Kerning = null;
+        this.Copy->KerningCount = 0;
+      }
 
       foreach (var (character, mask) in masks.OrderByDescending(pair => pair.Value.Height))
       {
@@ -88,6 +103,9 @@ internal sealed unsafe class NativeFontFace : IDisposable
 
   /// <summary>Gets the atlas shared by this group of fonts.</summary>
   public NativeFontAtlas Atlas { get; }
+
+  /// <summary>Gets whether the font only provides glyphs missing from the game.</summary>
+  public bool FillMissingGameGlyphs { get; }
 
   /// <summary>Gets the number of ordinary glyphs rasterized for this face.</summary>
   public int GlyphCount => this.glyphIndices.Count;

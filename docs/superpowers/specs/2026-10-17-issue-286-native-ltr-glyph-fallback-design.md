@@ -27,6 +27,15 @@ canonical compositions consumed by native layout. Repeat the toggle, then
 try plugin reload and a return to the title screen. The client retires the
 Debug session when the game rebuilds or unloads its native fonts.
 
+### Automatic glyph fallback
+
+Languages with a configured native glyph fallback font can use it automatically
+in native and swap modes. Each native size keeps the game's glyphs, kerning,
+and texture slots. The plugin builds additional glyphs only for characters
+missing from the game font. An explicit custom font selection takes priority
+for that family. Overlay-only languages remain gated by the language
+presentation policy, including RTL and the existing CJK restrictions.
+
 ### Custom font settings
 
 The first configuration tab shows **Use custom fonts** below the target

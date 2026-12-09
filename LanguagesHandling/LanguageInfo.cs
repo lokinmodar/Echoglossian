@@ -47,6 +47,11 @@ public class LanguageInfo
     /// </summary>
     public bool SupportsNativeReplacementDiacriticsFallback { get; set; }
 
+    /// <summary>
+    ///     Gets or sets the bundled font used for missing native glyphs, when native mode is allowed.
+    /// </summary>
+    public string? NativeGlyphFallbackFontName { get; set; }
+
     public bool IsEngineSupported(int engineId)
     {
         return this.SupportedEngines?.Contains(engineId) == true;

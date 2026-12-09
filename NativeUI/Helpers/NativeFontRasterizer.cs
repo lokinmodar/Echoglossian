@@ -40,12 +40,14 @@ internal static unsafe class NativeFontRasterizer
   /// <param name="pixelSize">Size in renderer pixels.</param>
   /// <param name="characters">Specific characters, or null for the ordinary text repertoire of both faces.</param>
   /// <param name="fallbackPath">The bundled fallback file, if fallback is enabled.</param>
+  /// <param name="include">An optional filter applied before rasterizing primary glyphs.</param>
   /// <returns>The measured advance and grayscale masks.</returns>
   internal static Dictionary<Rune, Glyph> Rasterize(
       NativeFontSelection selection,
       float pixelSize,
       IReadOnlyCollection<Rune>? characters = null,
-      string? fallbackPath = null)
+      string? fallbackPath = null,
+      Predicate<Rune>? include = null)
   {
     var factory = SystemFontCatalog.CreateFactory();
     IDWriteFontFace* face = null;
@@ -56,7 +58,7 @@ internal static unsafe class NativeFontRasterizer
           : OpenFileFace(factory, selection.FilePath);
 
       var glyphs = new Dictionary<Rune, Glyph>();
-      AddMissingGlyphs(factory, face, pixelSize, characters ?? ReadTextRepertoire(face), glyphs);
+      AddMissingGlyphs(factory, face, pixelSize, characters ?? ReadTextRepertoire(face), glyphs, include);
 
       if (fallbackPath != null &&
           (selection.SystemFace != null || !string.Equals(selection.FilePath, fallbackPath, StringComparison.OrdinalIgnoreCase)) &&
@@ -92,18 +94,20 @@ internal static unsafe class NativeFontRasterizer
   /// <param name="pixelSize">Size in renderer pixels.</param>
   /// <param name="characters">The characters to look up.</param>
   /// <param name="glyphs">The collected masks, in source order.</param>
+  /// <param name="include">An optional filter for requested characters.</param>
   private static void AddMissingGlyphs(
       IDWriteFactory2* factory,
       IDWriteFontFace* face,
       float pixelSize,
       IEnumerable<Rune> characters,
-      Dictionary<Rune, Glyph> glyphs)
+      Dictionary<Rune, Glyph> glyphs,
+      Predicate<Rune>? include = null)
   {
     DWRITE_FONT_METRICS metrics;
     face->GetMetrics(&metrics);
     foreach (var character in characters)
     {
-      if (glyphs.ContainsKey(character))
+      if (glyphs.ContainsKey(character) || include?.Invoke(character) == false)
       {
         continue;
       }

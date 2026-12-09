@@ -61,9 +61,10 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
 
     try
     {
-      if (AtkTextNode.Addresses.FreeFontCache.Value == 0)
+      if (AtkTextNode.Addresses.FreeFontCache.Value == 0 ||
+          FontSet.Addresses.GetGlyph.Value == 0)
       {
-        throw new InvalidOperationException("The native font cache release routine is unavailable.");
+        throw new InvalidOperationException("Native glyph lookup or font cache release is unavailable.");
       }
 
       var table = AtkFontManager.GameFontTable();
@@ -81,7 +82,10 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
         catch (Exception exception)
         {
           PluginRuntimeLog.Warning(LogScope, $"Font selection for {selection.Family} failed: {exception.Message}");
-          onRejected(selection.Family);
+          if (!selection.FillMissingGameGlyphs)
+          {
+            onRejected(selection.Family);
+          }
         }
       }
 
@@ -205,6 +209,7 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
       string fallbackPath)
   {
     var family = selection.Family;
+    var set = this.manager->FontSets + (int)family;
     var atlases = new Dictionary<(int Width, int Height), NativeFontAtlas>();
     var variants = new List<(int Index, string Name, int TextureCount)>();
     var faces = new List<NativeFontFace>();
@@ -243,6 +248,14 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
       foreach (var (index, name, _) in variants.OrderByDescending(variant => variant.TextureCount))
       {
         var original = this.manager->Fonts + index;
+        var numericVariant = family == FontType.Miedinger ||
+            name.Equals("Jupiter_45.fdt", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("Jupiter_90.fdt", StringComparison.OrdinalIgnoreCase);
+        if (numericVariant && selection.FillMissingGameGlyphs)
+        {
+          continue;
+        }
+
         var size = (Width: (int)original->TextureWidth, Height: (int)original->TextureHeight);
         if (!atlases.TryGetValue(size, out var atlas))
         {
@@ -250,15 +263,22 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
           atlases.Add(size, atlas);
         }
 
-        var numericVariant = family == FontType.Miedinger ||
-            name.Equals("Jupiter_45.fdt", StringComparison.OrdinalIgnoreCase) ||
-            name.Equals("Jupiter_90.fdt", StringComparison.OrdinalIgnoreCase);
         Rune[]? characters = numericVariant
             ? "0123456789+-.".EnumerateRunes().ToArray()
             : null;
         try
         {
-          faces.Add(new NativeFontFace(original, selection, atlas, fallbackPath, characters));
+          Predicate<Rune>? include = selection.FillMissingGameGlyphs
+              ? rune => !HasExactGlyph(set, original, rune)
+              : null;
+          var face = new NativeFontFace(original, selection, atlas, fallbackPath, characters, include);
+          if (face.GlyphCount == 0)
+          {
+            face.Dispose();
+            continue;
+          }
+
+          faces.Add(face);
         }
         catch (InvalidDataException exception)
         {
@@ -266,16 +286,20 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
         }
       }
 
+      if (faces.Count == 0)
+      {
+        return;
+      }
+
       foreach (var atlas in atlases.Values)
       {
         atlas.Upload(textures);
       }
 
-      var set = (nint)(this.manager->FontSets + (int)family);
       foreach (var face in faces)
       {
         face.AttachTextures();
-        this.originals.Add((set, (nint)face.Original), face);
+        this.originals.Add(((nint)set, (nint)face.Original), face);
         this.copies.Add((nint)face.Copy, face);
       }
 
@@ -285,7 +309,10 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
       this.replacedFamilies.Add(family);
       faces.Clear();
       atlases.Clear();
-      PluginRuntimeLog.Information(LogScope, $"Prepared {family}: {faceCount} faces using {pageCount} texture pages.");
+      var operation = selection.FillMissingGameGlyphs ? "glyph fallback" : "font replacement";
+      PluginRuntimeLog.Information(
+          LogScope,
+          $"Prepared {family} {operation}: {faceCount} faces using {pageCount} texture pages.");
     }
     finally
     {
@@ -299,6 +326,18 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
         atlas.Dispose();
       }
     }
+  }
+
+  /// <summary>Verifies exact coverage because the native lookup may return a substitute glyph.</summary>
+  /// <param name="set">The native family for the lookup.</param>
+  /// <param name="font">The original loaded variant.</param>
+  /// <param name="rune">The character to check.</param>
+  /// <returns>Whether the lookup returned the requested code point.</returns>
+  private static bool HasExactGlyph(FontSet* set, Font* font, Rune rune)
+  {
+    var key = NativeFontFace.ToKey(rune);
+    var glyph = set->GetGlyph(key, font);
+    return glyph != null && glyph->Utf8Value == key;
   }
 
   /// <summary>Identifies a native variant by the stable FDT prefix in the game font table.</summary>
@@ -358,9 +397,24 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
     if (this.IsActive && FrameworkInterface.IsInFrameworkUpdateThread)
     {
       var compose = ReferenceEquals(currentComposition.Face, face) && currentComposition.BaseKey == key;
-      var glyph = face.FindGlyph(compose ? currentComposition.ComposedKey : key);
+      var glyphKey = compose ? currentComposition.ComposedKey : key;
+      var glyph = face.FindGlyph(glyphKey);
       if (glyph != null)
       {
+        if (face.FillMissingGameGlyphs)
+        {
+          var originalGlyph = this.getGlyph!.Original(set, glyphKey, face.Original);
+          if (originalGlyph != null && originalGlyph->Utf8Value == glyphKey)
+          {
+            if (compose)
+            {
+              currentComposition.Used = true;
+            }
+
+            return originalGlyph;
+          }
+        }
+
         if (compose)
         {
           currentComposition.Used = true;

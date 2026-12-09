@@ -94,6 +94,84 @@ public sealed class NativeFontProfileTests
         }
     }
 
+    /// <summary>Checks the default glyph fallback for the language and display mode.</summary>
+    /// <param name="languageId">The target language ID.</param>
+    /// <param name="translate">Whether translation is enabled.</param>
+    /// <param name="mode">The Talk display mode.</param>
+    /// <param name="expected">Whether the automatic fallback activates.</param>
+    [Theory]
+    [InlineData(80, true, JournalTranslationDisplayMode.NativeUiTranslation, true)]
+    [InlineData(110, true, JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips, true)]
+    [InlineData(113, true, JournalTranslationDisplayMode.NativeUiTranslation, true)]
+    [InlineData(171, true, JournalTranslationDisplayMode.NativeUiTranslation, true)]
+    [InlineData(80, false, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    [InlineData(80, true, JournalTranslationDisplayMode.TooltipTranslation, false)]
+    [InlineData(37, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    [InlineData(107, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    [InlineData(2, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    [InlineData(21, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    [InlineData(56, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    [InlineData(84, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    public void GetActiveNativeFontProfile_AutomaticFallbackRespectsLanguageAndNativeMode(
+        int languageId,
+        bool translate,
+        JournalTranslationDisplayMode mode,
+        bool expected)
+    {
+        var config = new Config
+        {
+            UseCustomFonts = false,
+            Translate = translate,
+            TranslateTalk = true,
+            TalkTranslationDisplayMode = mode,
+            Lang = languageId,
+        };
+        var language = Echoglossian.CreateLanguagesDictionary()[languageId];
+        var path = language.NativeGlyphFallbackFontName is { } fileName
+            ? Path.Combine(AppContext.BaseDirectory, "Font", fileName)
+            : null;
+        var profile = Echoglossian.GetActiveNativeFontProfile(config, path);
+
+        if (!expected)
+        {
+            Assert.Empty(profile);
+            return;
+        }
+
+        Assert.Equal(5, profile.Length);
+        Assert.Contains(profile, item => item.Family == FontType.Axis);
+        Assert.DoesNotContain(profile, item => item.Family == FontType.Miedinger);
+        Assert.All(profile, item =>
+        {
+            Assert.Equal(languageId, item.LanguageId);
+            Assert.Equal(path, item.FilePath);
+            Assert.True(item.FillMissingGameGlyphs);
+        });
+    }
+
+    /// <summary>Checks that a custom font replaces the automatic request for its family only.</summary>
+    [Fact]
+    public void GetActiveNativeFontProfile_CustomSelectionWinsForItsFamily()
+    {
+        var selected = new NativeFontSelection(Polish, FontType.Axis, null, @"C:\Fonts\Custom.ttf");
+        var config = new Config
+        {
+            UseCustomFonts = true,
+            Translate = true,
+            TranslateTalk = true,
+            TalkTranslationDisplayMode = JournalTranslationDisplayMode.NativeUiTranslation,
+            Lang = Polish,
+            NativeFontSelections = [selected],
+        };
+        var fallbackPath = Path.Combine(AppContext.BaseDirectory, "Font", "NotoSans-Medium.ttf");
+
+        var profile = Echoglossian.GetActiveNativeFontProfile(config, fallbackPath);
+
+        Assert.Equal(selected, Assert.Single(profile, item => item.Family == FontType.Axis));
+        Assert.All(profile.Where(item => item.Family != FontType.Axis), item => Assert.True(item.FillMissingGameGlyphs));
+        Assert.DoesNotContain(nameof(NativeFontSelection.FillMissingGameGlyphs), JsonConvert.SerializeObject(profile));
+    }
+
     /// <summary>Verifies that loaded FDT variants map to the chosen native family.</summary>
     /// <param name="family">The configured family.</param>
     /// <param name="fdtName">An actual native filename shape.</param>
