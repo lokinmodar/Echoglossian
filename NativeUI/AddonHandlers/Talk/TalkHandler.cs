@@ -23,7 +23,7 @@ public sealed class TalkHandler :
   private const string TalkAddonName = "Talk";
   private const int NameNodeId = 2;
   private const int TextNodeId = 3;
-  private const int ParentNodeId = 10;
+  private const int BubbleNodeId = 10;
 
   private readonly Action clearOverlay;
   private readonly Config config;
@@ -51,12 +51,9 @@ public sealed class TalkHandler :
   private string currentReplacementText = string.Empty;
   private string currentTranslatedName = string.Empty;
   private string currentTranslatedText = string.Empty;
-  private bool nativeTalkTextNodeStateCaptured;
-  private bool nativeTalkTextNodeStateDirty;
-  private byte originalTalkFontSize;
-  private float originalTalkTextWidth;
-  private TextFlags originalTalkTextFlags;
-  private string nativeTalkTextNodeStateCapturedForSourceText = string.Empty;
+  // These snapshots are owned by the framework-thread addon callbacks.
+  private TalkNodeMutation? nativeBodyMutation;
+  private TalkNodeMutation? nativeNameMutation;
   private bool translationInFlight;
 
   /// <summary>
@@ -461,30 +458,12 @@ public sealed class TalkHandler :
 
     this.InvalidateStateForSource(sourceLanguage);
 
-    this.RemapTranslatedRefreshSourceToOriginal(
-        ref originalName,
-        ref originalText);
+    // Release the previous line's dimensions before the game lays out the next one.
+    this.RestoreTrackedNativeMutation();
 
     if (string.IsNullOrWhiteSpace(originalText))
     {
       return;
-    }
-
-    if (this.ShouldApplyNativeTalkText())
-    {
-      var addonPtr = GameGuiInterface.GetAddonByName(TalkAddonName);
-      if (addonPtr.Address != IntPtr.Zero)
-      {
-        var talkAddon = (AtkUnitBase*)addonPtr.Address;
-        if (talkAddon != null && talkAddon->IsVisible)
-        {
-          var textNode = talkAddon->GetTextNodeById(TextNodeId);
-          if (textNode != null && !textNode->NodeText.IsEmpty)
-          {
-            this.CaptureOriginalTalkTextNodeState(textNode, originalText);
-          }
-        }
-      }
     }
 
     if (this.TryGetCachedTranslation(
@@ -499,14 +478,6 @@ public sealed class TalkHandler :
           originalText,
           translatedName,
           translatedText);
-
-      if (this.ShouldApplyNativeTalkText())
-      {
-        this.ApplyTranslatedRefreshValues(
-            atkValues,
-            translatedName,
-            translatedText);
-      }
 
       return;
     }
@@ -542,87 +513,74 @@ public sealed class TalkHandler :
 
     this.InvalidateStateForSource(sourceLanguage);
 
-    var addonPtr = GameGuiInterface.GetAddonByName(TalkAddonName);
-    if (addonPtr.Address == IntPtr.Zero)
-    {
-      return;
-    }
-
-    var talkAddon = (AtkUnitBase*)addonPtr.Address;
-    if (talkAddon == null || !talkAddon->IsVisible)
+    var talkAddon = GameGuiInterface.GetAddonByName<AtkUnitBase>(TalkAddonName, 1);
+    if (talkAddon == null || !talkAddon->IsFullyLoaded() || !talkAddon->IsVisible)
     {
       return;
     }
 
     var nameNode = talkAddon->GetTextNodeById(NameNodeId);
     var textNode = talkAddon->GetTextNodeById(TextNodeId);
-    var parentNode = talkAddon->GetNodeById(ParentNodeId);
-
-    if (textNode == null || textNode->NodeText.IsEmpty || parentNode == null)
-    {
-      return;
-    }
-
-    var shouldApplyNativeTalkText = this.ShouldApplyNativeTalkText();
-    if (!shouldApplyNativeTalkText)
-    {
-      return;
-    }
-
-    if (!this.TryGetCurrentResolvedTranslation(
+    if (!this.ShouldApplyNativeTalkText() ||
+        !this.TryGetCurrentResolvedTranslation(
             sourceLanguage,
             out var translatedName,
             out var translatedText,
             out var replacementName,
             out var replacementText))
     {
-      this.TryRestoreOriginalTalkText(
-          nameNode,
-          textNode);
-
+      this.RestoreTalkNodes(nameNode, textNode);
       return;
     }
 
-    var visibleName = this.ReadNodeText(nameNode);
-    var visibleText = this.ReadNodeText(textNode);
-
-    if (!shouldApplyNativeTalkText)
-    {
-      this.TryRestoreOriginalTalkText(
-          nameNode,
-          textNode);
-
-      return;
-    }
-
-    if (this.IsNativeTalkAlreadyApplied(
-            visibleName,
-            visibleText,
-            replacementName,
-            replacementText))
+    var bubbleNode = talkAddon->GetNodeById(BubbleNodeId);
+    if (textNode == null || textNode->NodeText.IsEmpty || bubbleNode == null)
     {
       return;
     }
 
-    if (this.ShouldTranslateTalkNpcNames() &&
-        nameNode != null &&
-        !string.IsNullOrWhiteSpace(translatedName) &&
-        visibleName != replacementName)
+    if (this.nativeBodyMutation?.OwnsText(textNode, replacementText) != true)
     {
-      nameNode->SetText(replacementName);
+      this.nativeBodyMutation?.Restore(textNode);
+      this.nativeBodyMutation = null;
+      if (this.ReadNodeText(textNode) != replacementText)
+      {
+        var mutation = new TalkNodeMutation(textNode, replacementText);
+        var wrapWidth = NativeTextNodeLayoutHelper.ResolvePreferredWrapWidth(textNode, bubbleNode);
+        textNode->TextFlags = (textNode->TextFlags | TextFlags.WordWrap | TextFlags.MultiLine) &
+                              ~(TextFlags.Ellipsis | TextFlags.AutoAdjustNodeSize);
+        textNode->FontSize = (byte)(translatedText.Length >= 350
+            ? 11
+            : translatedText.Length >= 256 ? 12 : 14);
+        textNode->SetWidth(wrapWidth);
+        textNode->SetText(replacementText);
+        ushort drawWidth = 0;
+        ushort drawHeight = 0;
+        textNode->GetTextDrawSize(&drawWidth, &drawHeight);
+        textNode->SetHeight(Math.Max(mutation.OriginalHeight, drawHeight));
+        mutation.CaptureAppliedState(textNode);
+        this.nativeBodyMutation = mutation;
+      }
     }
 
-    this.CaptureOriginalTalkTextNodeState(textNode, visibleText);
-    textNode->TextFlags = TextFlags.WordWrap
-                          | TextFlags.MultiLine
-                          | TextFlags.AutoAdjustNodeSize;
-    textNode->FontSize = (byte)(translatedText.Length >= 350
-        ? 11
-        : translatedText.Length >= 256 ? 12 : 14);
-    textNode->SetWidth(parentNode->GetWidth());
-    textNode->SetText(replacementText);
-    textNode->ResizeNodeForCurrentText();
-    this.nativeTalkTextNodeStateDirty = true;
+    if (!this.ShouldTranslateTalkNpcNames() || nameNode == null ||
+        string.IsNullOrWhiteSpace(translatedName))
+    {
+      this.nativeNameMutation?.Restore(nameNode);
+      this.nativeNameMutation = null;
+    }
+    else if (this.nativeNameMutation?.OwnsText(nameNode, replacementName) != true)
+    {
+      this.nativeNameMutation?.Restore(nameNode);
+      this.nativeNameMutation = null;
+      if (this.ReadNodeText(nameNode) != replacementName)
+      {
+        var mutation = new TalkNodeMutation(nameNode, replacementName);
+        nameNode->SetText(replacementName);
+        mutation.CaptureAppliedState(nameNode);
+        this.nativeNameMutation = mutation;
+      }
+    }
   }
 
   /// <summary>
@@ -679,17 +637,21 @@ public sealed class TalkHandler :
   /// </summary>
   private unsafe void RestoreTrackedNativeMutation()
   {
-    var addonPtr = GameGuiInterface.GetAddonByName(TalkAddonName);
-    if (addonPtr.Address != IntPtr.Zero)
+    if (this.nativeBodyMutation == null && this.nativeNameMutation == null)
     {
-      var talkAddon = (AtkUnitBase*)addonPtr.Address;
-      if (talkAddon != null && talkAddon->IsVisible)
-      {
-        this.TryRestoreOriginalTalkText(
-            talkAddon->GetTextNodeById(NameNodeId),
-            talkAddon->GetTextNodeById(TextNodeId));
-      }
+      return;
     }
+
+    var addon = GameGuiInterface.GetAddonByName<AtkUnitBase>(TalkAddonName, 1);
+    if (addon == null || !addon->IsFullyLoaded())
+    {
+      this.RestoreTalkNodes(null, null);
+      return;
+    }
+
+    this.RestoreTalkNodes(
+        addon->GetTextNodeById(NameNodeId),
+        addon->GetTextNodeById(TextNodeId));
   }
 
   /// <summary>
@@ -705,22 +667,7 @@ public sealed class TalkHandler :
       return;
     }
 
-    var addonPtr = GameGuiInterface.GetAddonByName(TalkAddonName);
-    if (addonPtr.Address != IntPtr.Zero)
-    {
-      var talkAddon = (AtkUnitBase*)addonPtr.Address;
-      if (talkAddon != null &&
-          talkAddon->IsVisible &&
-          this.ShouldApplyNativeTalkText())
-      {
-        var nameNode = talkAddon->GetTextNodeById(NameNodeId);
-        var textNode = talkAddon->GetTextNodeById(TextNodeId);
-        if (nameNode != null || textNode != null)
-        {
-          this.TryRestoreOriginalTalkText(nameNode, textNode);
-        }
-      }
-    }
+    this.RestoreTrackedNativeMutation();
 
     lock (this.stateGate)
     {
@@ -736,98 +683,18 @@ public sealed class TalkHandler :
     }
 
     VisibleStorySurfaceDiagnosticsStore.Clear(VisibleStorySurfaceKind.Talk);
-    this.nativeTalkTextNodeStateCaptured = false;
-    this.nativeTalkTextNodeStateDirty = false;
-    this.nativeTalkTextNodeStateCapturedForSourceText = string.Empty;
     this.clearOverlay();
   }
 
-  /// <summary>
-  ///     Captures the original Talk text-node presentation so it can be restored
-  ///     after native replacement or when the handler is disabled mid-stream.
-  /// </summary>
-  /// <param name="textNode">The Talk text node to snapshot.</param>
-  private unsafe void CaptureOriginalTalkTextNodeState(
-      AtkTextNode* textNode,
-      string sourceText)
+  /// <summary>Releases the native text and layout owned by this handler.</summary>
+  /// <param name="nameNode">The live speaker node, if available.</param>
+  /// <param name="textNode">The live dialogue body, if available.</param>
+  private unsafe void RestoreTalkNodes(AtkTextNode* nameNode, AtkTextNode* textNode)
   {
-    if (textNode == null || string.IsNullOrWhiteSpace(sourceText))
-    {
-      return;
-    }
-
-    if (this.nativeTalkTextNodeStateCaptured &&
-        this.nativeTalkTextNodeStateCapturedForSourceText == sourceText)
-    {
-      return;
-    }
-
-    this.originalTalkTextFlags = textNode->TextFlags;
-    this.originalTalkFontSize = textNode->FontSize;
-    this.originalTalkTextWidth = textNode->GetWidth();
-    this.nativeTalkTextNodeStateCaptured = true;
-    this.nativeTalkTextNodeStateCapturedForSourceText = sourceText;
-  }
-
-  /// <summary>
-  ///     Restores the original Talk text node presentation for the active line.
-  /// </summary>
-  /// <param name="nameNode">The Talk sender-name node.</param>
-  /// <param name="textNode">The Talk message text node.</param>
-  /// <returns>True when at least one node was restored.</returns>
-  private unsafe bool TryRestoreOriginalTalkText(
-      AtkTextNode* nameNode,
-      AtkTextNode* textNode)
-  {
-    lock (this.stateGate)
-    {
-      if (!this.nativeTalkTextNodeStateCaptured ||
-          !this.nativeTalkTextNodeStateDirty ||
-          this.nativeTalkTextNodeStateCapturedForSourceText != this.currentOriginalText ||
-          string.IsNullOrWhiteSpace(this.currentOriginalText))
-      {
-        return false;
-      }
-
-      var originalName = this.currentOriginalName;
-      var originalText = this.currentOriginalText;
-      var replacementName = this.currentReplacementName;
-      var replacementText = this.currentReplacementText;
-      var restoredAny = false;
-
-      if (nameNode != null)
-      {
-        var nameNodeAddress = (nint)nameNode;
-        restoredAny |= NativeMutationOwnership.TryRestore(
-            this.ReadNodeText(nameNode),
-            replacementName,
-            originalName,
-            restoredText => ((AtkTextNode*)nameNodeAddress)->SetText(
-                restoredText));
-      }
-
-      if (textNode != null)
-      {
-        var textNodeAddress = (nint)textNode;
-        restoredAny |= NativeMutationOwnership.TryRestore(
-            this.ReadNodeText(textNode),
-            replacementText,
-            originalText,
-            restoredText =>
-            {
-              var liveTextNode = (AtkTextNode*)textNodeAddress;
-              liveTextNode->SetWidth((ushort)Math.Max(
-                  0f,
-                  this.originalTalkTextWidth));
-              liveTextNode->TextFlags = this.originalTalkTextFlags;
-              liveTextNode->FontSize = this.originalTalkFontSize;
-              liveTextNode->SetText(restoredText);
-            });
-      }
-
-      this.nativeTalkTextNodeStateDirty = false;
-      return restoredAny;
-    }
+    this.nativeBodyMutation?.Restore(textNode);
+    this.nativeNameMutation?.Restore(nameNode);
+    this.nativeBodyMutation = null;
+    this.nativeNameMutation = null;
   }
 
   /// <summary>
@@ -857,30 +724,6 @@ public sealed class TalkHandler :
         rtlLangTranslationImageData: null,
         DateTime.Now,
         DateTime.Now);
-  }
-
-  /// <summary>
-  ///     Applies translated values directly to Talk refresh arguments when a cached
-  ///     translation is already available.
-  /// </summary>
-  /// <param name="atkValues">The refresh ATK values.</param>
-  /// <param name="translatedName">The translated sender name.</param>
-  /// <param name="translatedText">The translated Talk text.</param>
-  private unsafe void ApplyTranslatedRefreshValues(
-      AtkValue* atkValues,
-      string translatedName,
-      string translatedText)
-  {
-    if (!string.IsNullOrWhiteSpace(translatedText))
-    {
-      atkValues[0].SetManagedString(this.NormalizeForReplacement(translatedText));
-    }
-
-    if (this.ShouldTranslateTalkNpcNames() &&
-        !string.IsNullOrWhiteSpace(translatedName))
-    {
-      atkValues[1].SetManagedString(this.NormalizeForReplacement(translatedName));
-    }
   }
 
   /// <summary>
@@ -921,41 +764,6 @@ public sealed class TalkHandler :
             out _,
             (nint)textNode->NodeText.StringPtr.Value)
         : string.Empty;
-  }
-
-  /// <summary>
-  ///     Determines whether the native Talk addon already shows the translated
-  ///     replacement text for the active line.
-  /// </summary>
-  /// <param name="visibleName">The sender name currently visible in the addon.</param>
-  /// <param name="visibleText">The Talk text currently visible in the addon.</param>
-  /// <param name="replacementName">
-  ///     The pre-normalized sender name that should be written to the native UI.
-  /// </param>
-  /// <param name="replacementText">
-  ///     The pre-normalized Talk text that should be written to the native UI.
-  /// </param>
-  /// <returns>
-  ///     <see langword="true" /> when the visible native UI already matches the
-  ///     translated replacement state; otherwise, <see langword="false" />.
-  /// </returns>
-  private bool IsNativeTalkAlreadyApplied(
-      string visibleName,
-      string visibleText,
-      string replacementName,
-      string replacementText)
-  {
-    if (string.IsNullOrWhiteSpace(replacementText))
-    {
-      return false;
-    }
-
-    var textMatches = visibleText == replacementText;
-    var nameMatches = !this.ShouldTranslateTalkNpcNames() ||
-                      string.IsNullOrWhiteSpace(replacementName) ||
-                      visibleName == replacementName;
-
-    return textMatches && nameMatches;
   }
 
   /// <summary>
@@ -1726,6 +1534,119 @@ public sealed class TalkHandler :
              NativeRuntimeSourceScope.MatchesSource(
                  this.currentSourceLanguageCode,
                  sourceLanguage);
+    }
+  }
+
+  /// <summary>Tracks one native node's original and plugin-applied presentation.</summary>
+  private sealed unsafe class TalkNodeMutation
+  {
+    private readonly nint nodeAddress;
+    private readonly byte[] originalText;
+    private readonly string replacement;
+    private readonly NodeLayout originalLayout;
+    private byte[] appliedText = [];
+    private NodeLayout appliedLayout;
+
+    /// <summary>Captures the game's visible payload and layout before replacement.</summary>
+    /// <param name="node">The node about to be edited.</param>
+    /// <param name="replacement">The requested replacement before native wrapping.</param>
+    internal TalkNodeMutation(AtkTextNode* node, string replacement)
+    {
+      this.nodeAddress = (nint)node;
+      this.replacement = replacement;
+      var visibleText = node->NodeText.AsSpan();
+      this.originalText = new byte[visibleText.Length + 1];
+      visibleText.CopyTo(this.originalText);
+      this.originalLayout = new NodeLayout(node);
+    }
+
+    /// <summary>Gets the original node height.</summary>
+    internal ushort OriginalHeight => this.originalLayout.Height;
+
+    /// <summary>Records what the game actually rendered after the write.</summary>
+    /// <param name="node">The edited node.</param>
+    internal void CaptureAppliedState(AtkTextNode* node)
+    {
+      this.appliedText = node->NodeText.AsSpan().ToArray();
+      this.appliedLayout = new NodeLayout(node);
+    }
+
+    /// <summary>Checks whether the node still shows this replacement.</summary>
+    /// <param name="node">The live node.</param>
+    /// <param name="replacement">The requested replacement for the active line.</param>
+    /// <returns>Whether the plugin's rendered text is still visible.</returns>
+    internal bool OwnsText(AtkTextNode* node, string replacement)
+    {
+      return this.replacement == replacement && this.MatchesAppliedText(node);
+    }
+
+    /// <summary>Restores the payload and any layout still owned by this mutation.</summary>
+    /// <param name="node">The live node at cleanup time, if available.</param>
+    internal void Restore(AtkTextNode* node)
+    {
+      if (node == null || (nint)node != this.nodeAddress)
+      {
+        return;
+      }
+
+      if (this.MatchesAppliedText(node))
+      {
+        // The captured visible payload already contains the game's line breaks.
+        node->TextFlags = this.originalLayout.Flags &
+                         ~(TextFlags.WordWrap | TextFlags.Ellipsis | TextFlags.AutoAdjustNodeSize);
+        node->FontSize = this.originalLayout.FontSize;
+        try
+        {
+          node->SetText(this.originalText.AsSpan());
+        }
+        finally
+        {
+          this.originalLayout.Apply(node);
+        }
+      }
+      else if (this.appliedLayout != this.originalLayout && new NodeLayout(node) == this.appliedLayout)
+      {
+        // The game repainted the text while our layout was still active.
+        this.originalLayout.Apply(node);
+        if (node->OriginalTextPointer.Value != null)
+        {
+          node->ApplyTextFlow();
+        }
+      }
+    }
+
+    /// <summary>Compares the live node with the actual bytes produced by the game.</summary>
+    /// <param name="node">The live node to inspect.</param>
+    /// <returns>Whether this mutation still owns the visible bytes.</returns>
+    private bool MatchesAppliedText(AtkTextNode* node)
+    {
+      return node != null && (nint)node == this.nodeAddress &&
+             node->NodeText.AsSpan().SequenceEqual(this.appliedText);
+    }
+
+    /// <summary>Stores the dimensions and text settings changed by a native replacement.</summary>
+    /// <param name="Width">The native node width.</param>
+    /// <param name="Height">The native node height.</param>
+    /// <param name="Flags">The native text flags.</param>
+    /// <param name="FontSize">The native font size.</param>
+    private readonly record struct NodeLayout(ushort Width, ushort Height, TextFlags Flags, byte FontSize)
+    {
+      /// <summary>Captures the current layout of a live node.</summary>
+      /// <param name="node">The native node to read.</param>
+      internal NodeLayout(AtkTextNode* node)
+          : this(node->GetWidth(), node->GetHeight(), node->TextFlags, node->FontSize)
+      {
+      }
+
+      /// <summary>Applies the saved layout to the same live node.</summary>
+      /// <param name="node">The native node to restore.</param>
+      internal void Apply(AtkTextNode* node)
+      {
+        node->SetWidth(this.Width);
+        node->SetHeight(this.Height);
+        node->TextFlags = this.Flags;
+        node->FontSize = this.FontSize;
+      }
     }
   }
 }

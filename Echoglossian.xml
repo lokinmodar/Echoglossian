@@ -27467,20 +27467,10 @@
             <param name="type">The lifecycle event that triggered the reset.</param>
             <param name="args">The addon arguments associated with the reset.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.CaptureOriginalTalkTextNodeState(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
-            <summary>
-                Captures the original Talk text-node presentation so it can be restored
-                after native replacement or when the handler is disabled mid-stream.
-            </summary>
-            <param name="textNode">The Talk text node to snapshot.</param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TryRestoreOriginalTalkText(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
-            <summary>
-                Restores the original Talk text node presentation for the active line.
-            </summary>
-            <param name="nameNode">The Talk sender-name node.</param>
-            <param name="textNode">The Talk message text node.</param>
-            <returns>True when at least one node was restored.</returns>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.RestoreTalkNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Releases the native text and layout owned by this handler.</summary>
+            <param name="nameNode">The live speaker node, if available.</param>
+            <param name="textNode">The live dialogue body, if available.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.BuildLookupMessage(System.String,System.String,Echoglossian.SourceClientLanguage,System.Nullable{Echoglossian.TranslationReuseScope})">
             <summary>
@@ -27491,15 +27481,6 @@
             <param name="originalText">The original Talk message text.</param>
             <param name="sourceLanguage">The resolved source language.</param>
             <returns>A formatted <see cref="T:Echoglossian.EFCoreSqlite.Models.TalkMessage" /> suitable for DB lookup.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.ApplyTranslatedRefreshValues(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*,System.String,System.String)">
-            <summary>
-                Applies translated values directly to Talk refresh arguments when a cached
-                translation is already available.
-            </summary>
-            <param name="atkValues">The refresh ATK values.</param>
-            <param name="translatedName">The translated sender name.</param>
-            <param name="translatedText">The translated Talk text.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.NormalizeForReplacement(System.String)">
             <summary>
@@ -27525,24 +27506,6 @@
             </summary>
             <param name="textNode">The text node to inspect.</param>
             <returns>The visible node text, or an empty string when unavailable.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.IsNativeTalkAlreadyApplied(System.String,System.String,System.String,System.String)">
-            <summary>
-                Determines whether the native Talk addon already shows the translated
-                replacement text for the active line.
-            </summary>
-            <param name="visibleName">The sender name currently visible in the addon.</param>
-            <param name="visibleText">The Talk text currently visible in the addon.</param>
-            <param name="replacementName">
-                The pre-normalized sender name that should be written to the native UI.
-            </param>
-            <param name="replacementText">
-                The pre-normalized Talk text that should be written to the native UI.
-            </param>
-            <returns>
-                <see langword="true" /> when the visible native UI already matches the
-                translated replacement state; otherwise, <see langword="false" />.
-            </returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.RemapTranslatedRefreshSourceToOriginal(System.String@,System.String@)">
             <summary>
@@ -27749,6 +27712,70 @@
                 <see langword="true" /> when the request remains current; otherwise,
                 <see langword="false" />.
             </returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation">
+            <summary>Tracks one native node's original and plugin-applied presentation.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>Captures the game's visible payload and layout before replacement.</summary>
+            <param name="node">The node about to be edited.</param>
+            <param name="replacement">The requested replacement before native wrapping.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.OriginalHeight">
+            <summary>Gets the original node height.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.CaptureAppliedState(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Records what the game actually rendered after the write.</summary>
+            <param name="node">The edited node.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.OwnsText(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>Checks whether the node still shows this replacement.</summary>
+            <param name="node">The live node.</param>
+            <param name="replacement">The requested replacement for the active line.</param>
+            <returns>Whether the plugin's rendered text is still visible.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.Restore(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Restores the payload and any layout still owned by this mutation.</summary>
+            <param name="node">The live node at cleanup time, if available.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.MatchesAppliedText(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Compares the live node with the actual bytes produced by the game.</summary>
+            <param name="node">The live node to inspect.</param>
+            <returns>Whether this mutation still owns the visible bytes.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout">
+            <summary>Stores the dimensions and text settings changed by a native replacement.</summary>
+            <param name="Width">The native node width.</param>
+            <param name="Height">The native node height.</param>
+            <param name="Flags">The native text flags.</param>
+            <param name="FontSize">The native font size.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.#ctor(System.UInt16,System.UInt16,FFXIVClientStructs.FFXIV.Component.GUI.TextFlags,System.Byte)">
+            <summary>Stores the dimensions and text settings changed by a native replacement.</summary>
+            <param name="Width">The native node width.</param>
+            <param name="Height">The native node height.</param>
+            <param name="Flags">The native text flags.</param>
+            <param name="FontSize">The native font size.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.Width">
+            <summary>The native node width.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.Height">
+            <summary>The native node height.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.Flags">
+            <summary>The native text flags.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.FontSize">
+            <summary>The native font size.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Captures the current layout of a live node.</summary>
+            <param name="node">The native node to read.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.Apply(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Applies the saved layout to the same live node.</summary>
+            <param name="node">The native node to restore.</param>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Talk.TalkSubtitleHandler">
             <summary>

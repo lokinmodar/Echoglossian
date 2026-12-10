@@ -108,6 +108,23 @@ Offline preparation rasterized all seven sample words for each of the five
 Axis sizes in the installed FDTs. Their masks fit on one 4096 x 4096 page
 with the live Axis slot count from the earlier probe.
 
+On 2026-12-10, the maintainer's screenshots from Debug build `a18fed2`
+showed the fixed Hindi sample in two lines with composed Devanagari words and
+the game icon. The original English already overflowed before activation.
+Two probe cycles logged a captured and restored body of 110 x 299 px, each
+with the same original visible payload on exit. The installed `ui/uld/Talk.uld`
+defines body node 3 at 556 x 90 px and its background group (node 10, a
+sibling of the body) at 544 x 144 px. These are template dimensions, separate
+from the game client's live geometry.
+
+The Talk handler now lets the game consume the original refresh values and
+applies both cached and newly resolved translations through the same node
+update. It keeps the chosen wrap width fixed and restores the captured payload
+and presentation before the next game refresh, when leaving native mode, and
+on hide or unload. In-game verification is pending. On a fresh client, compare
+a long original line before translation and after disable, then advance the
+line and repeat with a cache hit and with the Hindi probe.
+
 ### Initial Korean Talk test
 
 On 2026-12-09, the maintainer tested the Windows Debug build from `ed22599` in
