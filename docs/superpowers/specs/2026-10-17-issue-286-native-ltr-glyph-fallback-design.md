@@ -121,7 +121,10 @@ The Talk handler now lets the game consume the original refresh values and
 applies both cached and newly resolved translations through the same node
 update. It keeps the chosen wrap width fixed and restores the captured payload
 and presentation before the next game refresh, when leaving native mode, and
-on hide or unload. In-game verification is pending. On a fresh client, compare
+on hide or unload.
+
+On 2026-12-10, the maintainer confirmed the Talk layout fix in game using the
+Windows Debug build from `dd7f0b0`. To repeat the check on a fresh client, compare
 a long original line before translation and after disable, then advance the
 line and repeat with a cache hit and with the Hindi probe.
 
