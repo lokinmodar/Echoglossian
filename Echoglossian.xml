@@ -2552,6 +2552,12 @@
                Controls whether the translations should only be displayed as overlays because of missing native game font support for the selected language.
             </summary>
         </member>
+        <member name="P:Echoglossian.Config.KoreanTalkProbeActive">
+            <summary>Gets or sets whether the Debug probe has installed the Korean Axis fallback for Talk.</summary>
+        </member>
+        <member name="P:Echoglossian.Config.EffectiveTalkDisplayMode">
+            <summary>Gets the Talk display mode after applying the language policy and any active Debug probe.</summary>
+        </member>
         <member name="F:Echoglossian.Config.TextGimmickHintBackgroundOpacity">
             <summary>Background opacity used by Text Gimmick Hint overlays.</summary>
         </member>
@@ -49472,6 +49478,19 @@
             <param name="enabled">Whether to start the diagnostic font replacement.</param>
             <returns>A task that completes once the command has run on the framework.</returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.IsVisibleTalkBodyUsingAxis">
+            <summary>Checks the live Talk body before requesting the Korean test profile.</summary>
+            <returns>Whether the visible body is ready and uses Axis.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CanRunAxisProbe(System.Int32)">
+            <summary>Checks whether the diagnostic request still matches the current configuration.</summary>
+            <param name="languageId">The language for which the probe was requested.</param>
+            <returns>Whether the probe may run.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CreateKoreanAxisProbeSelection">
+            <summary>Uses the bundled Korean face for the modern Hangul syllable block.</summary>
+            <returns>The diagnostic request for the Axis family.</returns>
+        </member>
         <member name="M:Echoglossian.Echoglossian.RunAxisFontProbeAsync">
             <summary>
             Runs the one-shot Axis probe between game updates and reports its outcome.
@@ -49877,6 +49896,11 @@
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontReplacement.IsCurrent">
             <summary>Gets whether the captured manager and its fonts can still be used.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.IsInstalled(Echoglossian.NativeUI.Helpers.NativeFontSelection)">
+            <summary>Checks that the current generation has installed an exact diagnostic selection.</summary>
+            <param name="selection">The diagnostic request.</param>
+            <returns>Whether the selection has published glyphs.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.CaptureChanges(System.Collections.Generic.IReadOnlyList{Echoglossian.NativeUI.Helpers.NativeFontSelection})">
             <summary>Captures native geometry and coverage only for families that need preparation.</summary>

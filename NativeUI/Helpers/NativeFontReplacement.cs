@@ -115,6 +115,19 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
     }
   }
 
+#if DEBUG
+  /// <summary>Checks that the current generation has installed an exact diagnostic selection.</summary>
+  /// <param name="selection">The diagnostic request.</param>
+  /// <returns>Whether the selection has published glyphs.</returns>
+  internal bool IsInstalled(NativeFontSelection selection)
+  {
+    return this.IsCurrent &&
+           this.families.TryGetValue(selection.Family, out var installed) &&
+           installed.Selection == selection &&
+           installed.Faces.Count != 0;
+  }
+#endif
+
   /// <summary>Captures native geometry and coverage only for families that need preparation.</summary>
   /// <param name="profile">The latest requested selections.</param>
   /// <returns>Requests suitable for background processing.</returns>

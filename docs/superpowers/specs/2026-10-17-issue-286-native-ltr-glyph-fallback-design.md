@@ -40,6 +40,22 @@ The same support is available for Belarusian, classical Belarusian, Bulgarian,
 Kazakh, Kyrgyz, Macedonian, Mongolian in Cyrillic, Serbian, Tajik, Tatar, and
 Ukrainian.
 
+### Korean Debug probe
+
+In a Debug build, select Korean and enable Talk translation. With custom fonts
+off and an NPC dialogue visible, run `/egloaddonprobe axis-font on`. The probe
+adds modern Hangul syllables from the bundled Noto Sans CJK KR to Axis. Once the
+font is published, the translated dialogue body renders in Talk. Run
+`/egloaddonprobe axis-font off` with the dialogue still visible to check
+restoration and the return to the overlay.
+
+Across five Axis sizes from the installed client, offline packing used two
+4096 x 4096 pages for all 11,172 syllables, with three texture slots available
+under the live geometry previously observed. The 1024 x 1024 geometry in the
+FDT files did not fit the same repertoire within the slot budget. Verify
+rendering, line wrapping, and restoration in the client before extending the
+pilot. This probe covers precomposed Hangul syllables.
+
 Plugin font copies disable indexed secondary-font pairing. Native layout
 uses a primary glyph's position in the game's glyph array to index the
 secondary array. A glyph supplied from the plugin atlas lives in a separate
