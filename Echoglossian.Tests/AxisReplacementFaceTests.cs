@@ -164,6 +164,28 @@ public sealed unsafe class AxisReplacementFaceTests
     }
   }
 
+  /// <summary>Checks that Japanese kana with decomposed voicing can use a precomposed CJK glyph.</summary>
+  [Fact]
+  public void Compose_DecomposedKana_UsesTheVoicedFallbackGlyph()
+  {
+    var path = Path.Combine(AppContext.BaseDirectory, "Font", "NotoSansCJKkr-Regular.otf");
+    const char voicedKana = '\u304C';
+    var selection = new NativeFontSelection(50, FontType.Jupiter, null, path)
+    {
+      GameGlyphFallbackCharacters = voicedKana.ToString(),
+    };
+    using var atlas = new NativeFontAtlas(1024, 1024);
+    var original = CreateNativeFace(12);
+    using var face = new NativeFontFace(&original, selection, atlas, path);
+    var bytes = Encoding.UTF8.GetBytes("\u304B\u3099\0");
+    fixed (byte* text = bytes)
+    {
+      Assert.Equal(3, face.Compose(text, out _, out _, out var composed));
+      Assert.Equal(NativeFontFace.ToKey(new Rune(voicedKana)), composed);
+      Assert.True(face.FindGlyph(composed) != null);
+    }
+  }
+
   /// <summary>Checks that fully covered variants need neither a copy nor a texture page.</summary>
   [Fact]
   public void Prepare_AutomaticFallbackWithFullCoverage_LeavesNoCopyOrPage()

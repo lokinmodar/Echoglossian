@@ -103,6 +103,41 @@ public sealed class NativeFontPreparationTests
         Assert.Equal(new byte[] { 121, 77, 33, 165 }, provider.LastPixels.Slice(pixelOffset, 4).ToArray());
     }
 
+    /// <summary>Checks that matching variants reuse atlas coordinates and own independent native glyph arrays.</summary>
+    [Fact]
+    public async Task BuildAsync_MatchingVariantsReuseTheSameAtlasGlyphs()
+    {
+        var textures = DispatchProxy.Create<ITextureProvider, DeferredTextureProvider>();
+        var provider = (DeferredTextureProvider)(object)textures;
+        provider.FirstWrap = new TrackingTextureWrap();
+        var baseline = CreateRequest(FontType.Axis);
+        var original = Assert.Single(baseline.Variants);
+        var same = original with { Index = 1, Characters = [new Rune('A')] };
+        var different = original with { Index = 2, Characters = [new Rune('B')] };
+        var request = baseline with { Variants = [original, same, different] };
+
+        using var result = Assert.Single(await NativeFontPreparation.BuildAsync(
+            [request], textures, request.Selection.FilePath!, CancellationToken.None));
+
+        Assert.Null(result.Error);
+        Assert.Equal(3, result.Faces.Count);
+        unsafe
+        {
+            var first = result.Faces[0].Face;
+            var second = result.Faces[1].Face;
+            var third = result.Faces[2].Face;
+            var firstA = first.FindGlyph('A');
+            var secondA = second.FindGlyph('A');
+            Assert.True(firstA != null && secondA != null);
+            Assert.True(firstA != secondA);
+            Assert.Equal(firstA->Packed, secondA->Packed);
+            Assert.True(third.FindGlyph('A') == null);
+            Assert.True(third.FindGlyph('B') != null);
+            first.Dispose();
+            Assert.Equal((uint)'A', second.FindGlyph('A')->Utf8Value);
+        }
+    }
+
     /// <summary>Creates a small captured variant with one ordinary glyph.</summary>
     /// <param name="family">The native family to prepare.</param>
     /// <returns>A request using the bundled Noto font.</returns>

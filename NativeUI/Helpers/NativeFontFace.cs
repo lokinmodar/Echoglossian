@@ -12,8 +12,8 @@ namespace Echoglossian.NativeUI.Helpers;
 internal sealed unsafe class NativeFontFace : IDisposable
 {
   private readonly Dictionary<uint, int> glyphIndices;
-  private readonly Dictionary<(uint Base, uint First, uint Second), uint> compositions = new();
-  private readonly HashSet<uint> compositionStarters = new();
+  private readonly Dictionary<(uint Base, uint First, uint Second), uint> compositions;
+  private readonly HashSet<uint> compositionStarters;
   private Glyph* glyphs;
   private int atlasPagesUsed;
 
@@ -63,6 +63,8 @@ internal sealed unsafe class NativeFontFace : IDisposable
   {
     this.Atlas = atlas;
     this.FillMissingGameGlyphs = selection.FillMissingGameGlyphs;
+    this.compositions = new();
+    this.compositionStarters = new();
     if (characters == null && (selection.GameGlyphFallbackCharacters ?? selection.ReplacementCharacters) is { } repertoire)
     {
       characters = repertoire.EnumerateRunes().Distinct().ToArray();
@@ -120,6 +122,25 @@ internal sealed unsafe class NativeFontFace : IDisposable
       throw;
     }
   }
+
+  /// <summary>Copies immutable layout data so another native face can use the same atlas locations.</summary>
+  /// <param name="prepared">An unbound face with matching metrics and character coverage.</param>
+  private NativeFontFace(NativeFontFace prepared)
+  {
+    this.Atlas = prepared.Atlas;
+    this.FillMissingGameGlyphs = prepared.FillMissingGameGlyphs;
+    this.glyphIndices = prepared.glyphIndices;
+    this.compositions = prepared.compositions;
+    this.compositionStarters = prepared.compositionStarters;
+    this.atlasPagesUsed = prepared.atlasPagesUsed;
+    var bytes = checked((nuint)this.GlyphCount * (nuint)sizeof(Glyph));
+    this.glyphs = (Glyph*)NativeMemory.Alloc(bytes);
+    NativeMemory.Copy(prepared.glyphs, this.glyphs, bytes);
+  }
+
+  /// <summary>Creates an independently owned native glyph array for a matching variant.</summary>
+  /// <returns>An unbound face with the same immutable layout and atlas positions.</returns>
+  internal NativeFontFace CopyPreparedGlyphs() => new(this);
 
   /// <summary>Gets the game-owned font that supplies native glyphs and textures.</summary>
   public Font* Original { get; private set; }
@@ -196,8 +217,8 @@ internal sealed unsafe class NativeFontFace : IDisposable
     }
 
     var first = ReadKey(text + baseLength, out var firstLength);
-    // The existing canonical marks and the modern Hangul medial jamo can start a suffix.
-    if (first is not (>= 0xCC80 and <= 0xCDAF) and not (>= 0xE185A1 and <= 0xE185B5))
+    // A suffix can start with a combining diacritic, Hangul medial jamo, or kana mark.
+    if (first is not (>= 0xCC80 and <= 0xCDAF) and not (>= 0xE185A1 and <= 0xE185B5) and not (0xE38299 or 0xE3829A))
     {
       return 0;
     }

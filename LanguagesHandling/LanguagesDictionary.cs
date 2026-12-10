@@ -12,6 +12,8 @@ public partial class Echoglossian
 {
     internal const int KoreanLanguageId = 56;
 
+    private const int LiteraryChineseLanguageId = 163;
+
     private static readonly HashSet<int> NativeReplacementDiacriticsFallbackLanguageIds =
     [
         24,
@@ -36,6 +38,19 @@ public partial class Echoglossian
     private const string MongolianCyrillicLetters = "абвгдеёжзийклмноөпрстуүфхцчшщъыьэюя";
     private const string SerbianCyrillicLetters = "абвгдђежзијклљмнњопрстћуфхцчџш";
     private const string SerbianLatinLetters = "čćžđš";
+
+    private static readonly IReadOnlyDictionary<string, string> DedicatedNativeRepertoires =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["NotoSansArmenian-Medium.ttf"] = NativeScriptCharacters((0x0530, 0x058F), (0xFB13, 0xFB17)),
+            ["NotoSansGeorgian-Medium.ttf"] = NativeScriptCharacters((0x10A0, 0x10FF), (0x1C90, 0x1CBF), (0x2D00, 0x2D2F)),
+            ["NotoSansEthiopic-Medium.ttf"] = NativeScriptCharacters((0x1200, 0x137F)),
+            ["NotoSansOlChiki-Regular.ttf"] = NativeScriptCharacters((0x1C50, 0x1C7F)),
+            ["NotoSansCanadianAboriginal-Regular.ttf"] = NativeScriptCharacters((0x1400, 0x167F), (0x18B0, 0x18FF)),
+            ["NotoSansCJKjp-Regular.otf"] = NativeEncodedCharacters(51932, 0xA1, 0xF4, (0xA1, 0xFE)),
+            ["NotoSansCJKsc-Regular.otf"] = NativeEncodedCharacters(20936, 0xA1, 0xF7, (0xA1, 0xFE)),
+            ["NotoSansCJKtc-Regular.otf"] = NativeEncodedCharacters(950, 0xA1, 0xF9, (0x40, 0x7E), (0xA1, 0xFE)),
+        };
 
     // Basic Latin and common punctuation are shared across these repertoires.
     // Restrict automatic atlases to the selected language's ordinary characters.
@@ -1065,7 +1080,7 @@ public partial class Echoglossian
             "NotoSans-Medium.ttf",
             string.Empty,
             new List<int>()),
-        [163] = new LanguageInfo(
+        [LiteraryChineseLanguageId] = new LanguageInfo(
             "lzh",
             "Literary Chinese",
             "NotoSansCJKsc-Regular.otf",
@@ -1255,7 +1270,73 @@ public partial class Echoglossian
         korean.NativeGlyphFallbackCharacters = new string(
             korean.ExclusiveCharsToAdd.Where(character => character is >= '\uAC00' and <= '\uD7A3').ToArray());
 
+        foreach (var language in languages.Values)
+        {
+            if (DedicatedNativeRepertoires.TryGetValue(language.FontName, out var characters))
+            {
+                language.NativeGlyphFallbackFontName = language.FontName;
+                language.NativeGlyphFallbackCharacters = characters;
+            }
+        }
+
+        // Literary Chinese commonly uses traditional characters even with the existing SC face.
+        languages[LiteraryChineseLanguageId].NativeGlyphFallbackCharacters =
+            DedicatedNativeRepertoires["NotoSansCJKtc-Regular.otf"];
+
         return languages;
+    }
+
+    /// <summary>Builds an ordinary native text repertoire from Unicode script ranges.</summary>
+    /// <param name="ranges">The inclusive blocks used by the selected script.</param>
+    /// <returns>The assigned non-private characters in those ranges.</returns>
+    private static string NativeScriptCharacters(params (int Start, int End)[] ranges)
+    {
+        return string.Concat(ranges
+            .SelectMany(range => Enumerable.Range(range.Start, range.End - range.Start + 1))
+            .Select(value => (char)value)
+            .Where(IsNativeRepertoireCharacter));
+    }
+
+    /// <summary>Builds a bounded repertoire from the public two-byte range of a legacy CJK encoding.</summary>
+    /// <param name="codePage">The decoding table for EUC-JP, GB2312, or Big5.</param>
+    /// <param name="firstLead">The first lead byte in the two-byte range.</param>
+    /// <param name="lastLead">The last lead byte in the two-byte range.</param>
+    /// <param name="trails">The valid inclusive ranges of trail bytes.</param>
+    /// <returns>The distinct ordinary characters represented by those code pairs.</returns>
+    private static string NativeEncodedCharacters(int codePage, int firstLead, int lastLead, params (int Start, int End)[] trails)
+    {
+        var encoding = CodePagesEncodingProvider.Instance.GetEncoding(
+            codePage, EncoderFallback.ReplacementFallback, new DecoderReplacementFallback("\uFFFD"))!;
+        var characters = new HashSet<char>();
+        Span<byte> pair = stackalloc byte[2];
+        Span<char> decoded = stackalloc char[2];
+        for (var lead = firstLead; lead <= lastLead; lead++)
+        {
+            pair[0] = (byte)lead;
+            foreach (var (start, end) in trails)
+            {
+                for (var trail = start; trail <= end; trail++)
+                {
+                    pair[1] = (byte)trail;
+                    if (encoding.GetChars(pair, decoded) == 1 && IsNativeRepertoireCharacter(decoded[0]))
+                    {
+                        characters.Add(decoded[0]);
+                    }
+                }
+            }
+        }
+
+        return new string(characters.Order().ToArray());
+    }
+
+    /// <summary>Excludes control characters and game-reserved private-use code points from font fallbacks.</summary>
+    /// <param name="character">A potential text character from a script or code page.</param>
+    /// <returns>Whether it is an ordinary non-ASCII text character.</returns>
+    private static bool IsNativeRepertoireCharacter(char character)
+    {
+        return character is > '\u007F' and not '\uFFFD' &&
+            char.GetUnicodeCategory(character) is not (UnicodeCategory.Control or UnicodeCategory.Format or
+                UnicodeCategory.PrivateUse or UnicodeCategory.Surrogate or UnicodeCategory.OtherNotAssigned);
     }
 
     /// <summary>

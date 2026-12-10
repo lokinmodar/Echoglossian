@@ -57,6 +57,33 @@ each, and Trump Gothic three. The nine BGRA32 pages total 576 MiB of raw
 texels under the simulated geometry. The live texture dimensions, memory
 use, and rendering for the additional families still need a client pass.
 
+### Other dedicated native text faces
+
+Native and swap modes use the existing Noto assets for Armenian, Georgian,
+Ol Chiki (Santali), Ethiopic (Tigrinya), Canadian Aboriginal syllabics
+(Inuktitut and Inuinnaqtun), Japanese, and Chinese. The Chinese profiles
+include Simplified Chinese, Traditional Chinese, Cantonese, and Literary
+Chinese. The default fallback keeps stock game glyphs wherever the face
+already covers the character, including private-use glyphs.
+
+The CJK profiles use bounded JIS X 0208, GB2312, and Big5 repertoires as
+decoded by the Windows-compatible code pages. Literary Chinese uses the
+traditional repertoire with its existing Noto face. Rare ideographs and
+characters outside those standards depend on the game font. Native coverage
+for scripts that need contextual shaping or vertical layout requires
+additional work, including Thai, the Indic scripts, Khmer, Tibetan, and
+traditional Mongolian.
+
+Matching variants with identical glyph coverage and geometry reuse atlas
+coordinates and each own their native glyph array. In the offline simulation
+with 4096 x 4096 textures and seven occupied slots, Japanese used four pages
+across its five families, Simplified Chinese five, and Traditional Chinese
+eight. Korean used six, down from nine before reuse. Big5 fit even in Trump
+Gothic, where the previous duplicate packing exceeded the three free slots.
+The smaller scripts fit the 1024 x 1024 simulation. These checks exercise font
+coverage and atlas packing. Line wrapping and visual rendering on the new
+profiles still need a client pass.
+
 ### Initial Korean Talk test
 
 On 2026-12-09, the maintainer tested the Windows Debug build from `ed22599` in

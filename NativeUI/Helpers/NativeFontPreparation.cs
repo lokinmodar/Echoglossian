@@ -150,14 +150,21 @@ internal sealed class NativeFontPreparation : IDisposable
       if (!this.atlases.TryGetValue(size, out var atlas))
       {
         atlas = new NativeFontAtlas(
-            size.Width, size.Height, packedChannels: this.Selection.LanguageId == Echoglossian.KoreanLanguageId);
+            size.Width, size.Height, packedChannels: this.Selection.UsesPackedTextureChannels);
         this.atlases.Add(size, atlas);
       }
 
       try
       {
-        var face = new NativeFontFace(
-            variant.Metrics, this.Selection, atlas, fallbackPath, variant.Characters, cancellationToken: cancellationToken);
+        var matching = this.Faces.FirstOrDefault(built =>
+            built.Variant.Metrics == variant.Metrics &&
+            (ReferenceEquals(built.Variant.Characters, variant.Characters) ||
+             (built.Variant.Characters != null && variant.Characters != null &&
+              built.Variant.Characters.AsSpan().SequenceEqual(variant.Characters))));
+        var face = matching.Face != null
+            ? matching.Face.CopyPreparedGlyphs()
+            : new NativeFontFace(
+                variant.Metrics, this.Selection, atlas, fallbackPath, variant.Characters, cancellationToken: cancellationToken);
         if (face.GlyphCount != 0)
         {
           this.Faces.Add((variant, face));

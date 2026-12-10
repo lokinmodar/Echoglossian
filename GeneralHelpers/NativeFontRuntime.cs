@@ -56,7 +56,7 @@ public partial class Echoglossian
                 ? !string.IsNullOrWhiteSpace(face.FamilyName) && !string.IsNullOrWhiteSpace(face.FaceName)
                 : NativeFontSelection.IsFontPath(selection.FilePath)))
         {
-          profile[selection.Family] = config.Lang == KoreanLanguageId && !string.IsNullOrEmpty(glyphFallbackCharacters)
+          profile[selection.Family] = NativeFontSelection.IsLargeRepertoire(glyphFallbackCharacters)
               ? selection with
               {
                 ReplacementCharacters = NativeGlyphFallbackCommonCharacters +

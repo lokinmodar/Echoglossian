@@ -35,8 +35,17 @@ public sealed record NativeFontSelection(
   /// <summary>Gets the runtime repertoire for a custom face whose target script needs a bounded atlas.</summary>
   internal string? ReplacementCharacters { get; init; }
 
+  /// <summary>Gets whether the requested repertoire uses the compact atlas packing path.</summary>
+  internal bool UsesPackedTextureChannels =>
+      IsLargeRepertoire(this.GameGlyphFallbackCharacters ?? this.ReplacementCharacters);
+
   /// <summary>Gets whether this runtime selection only supplements missing glyphs.</summary>
   internal bool FillMissingGameGlyphs => this.GameGlyphFallbackCharacters != null;
+
+  /// <summary>Distinguishes large syllabary and CJK repertoires from smaller alphabet fallbacks.</summary>
+  /// <param name="characters">The selected native text repertoire.</param>
+  /// <returns>Whether the repertoire needs the compact atlas packing path.</returns>
+  internal static bool IsLargeRepertoire(string? characters) => characters is { Length: > 512 };
 
   /// <summary>Checks whether a path identifies an accepted local font file.</summary>
   /// <param name="path">The user-selected path.</param>

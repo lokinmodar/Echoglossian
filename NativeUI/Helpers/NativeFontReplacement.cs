@@ -338,7 +338,7 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
       var characters = repertoire;
       if (characters != null && selection.FillMissingGameGlyphs)
       {
-        if (selection.LanguageId == Echoglossian.KoreanLanguageId)
+        if (selection.UsesPackedTextureChannels)
         {
           var stock = ReadGlyphKeys(original);
           characters = characters.Where(rune => !stock.Contains(NativeFontFace.ToKey(rune))).ToArray();

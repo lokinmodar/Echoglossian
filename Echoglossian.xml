@@ -4763,6 +4763,24 @@
             </summary>
             <returns>The default language metadata dictionary.</returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.NativeScriptCharacters(System.ValueTuple{System.Int32,System.Int32}[])">
+            <summary>Builds an ordinary native text repertoire from Unicode script ranges.</summary>
+            <param name="ranges">The inclusive blocks used by the selected script.</param>
+            <returns>The assigned non-private characters in those ranges.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.NativeEncodedCharacters(System.Int32,System.Int32,System.Int32,System.ValueTuple{System.Int32,System.Int32}[])">
+            <summary>Builds a bounded repertoire from the public two-byte range of a legacy CJK encoding.</summary>
+            <param name="codePage">The decoding table for EUC-JP, GB2312, or Big5.</param>
+            <param name="firstLead">The first lead byte in the two-byte range.</param>
+            <param name="lastLead">The last lead byte in the two-byte range.</param>
+            <param name="trails">The valid inclusive ranges of trail bytes.</param>
+            <returns>The distinct ordinary characters represented by those code pairs.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.IsNativeRepertoireCharacter(System.Char)">
+            <summary>Excludes control characters and game-reserved private-use code points from font fallbacks.</summary>
+            <param name="character">A potential text character from a script or code page.</param>
+            <returns>Whether it is an ordinary non-ASCII text character.</returns>
+        </member>
         <member name="M:Echoglossian.Echoglossian.ApplyNativeReplacementDiacriticsFallbackEligibility(System.Collections.Generic.Dictionary{System.Int32,Echoglossian.LanguagesHandling.LanguageInfo})">
             <summary>
                 Marks the current manually-curated language set that may expose the
@@ -49619,6 +49637,14 @@
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontFace.GlyphCount">
             <summary>Gets the number of ordinary glyphs rasterized for this face.</summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.#ctor(Echoglossian.NativeUI.Helpers.NativeFontFace)">
+            <summary>Copies immutable layout data so another native face can use the same atlas locations.</summary>
+            <param name="prepared">An unbound face with matching metrics and character coverage.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.CopyPreparedGlyphs">
+            <summary>Creates an independently owned native glyph array for a matching variant.</summary>
+            <returns>An unbound face with the same immutable layout and atlas positions.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.Bind(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*)">
             <summary>Copies the live game font on the framework thread after verifying its metrics.</summary>
             <param name="original">The original loaded variant.</param>
@@ -50064,8 +50090,16 @@
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.ReplacementCharacters">
             <summary>Gets the runtime repertoire for a custom face whose target script needs a bounded atlas.</summary>
         </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.UsesPackedTextureChannels">
+            <summary>Gets whether the requested repertoire uses the compact atlas packing path.</summary>
+        </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.FillMissingGameGlyphs">
             <summary>Gets whether this runtime selection only supplements missing glyphs.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontSelection.IsLargeRepertoire(System.String)">
+            <summary>Distinguishes large syllabary and CJK repertoires from smaller alphabet fallbacks.</summary>
+            <param name="characters">The selected native text repertoire.</param>
+            <returns>Whether the repertoire needs the compact atlas packing path.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontSelection.IsFontPath(System.String)">
             <summary>Checks whether a path identifies an accepted local font file.</summary>

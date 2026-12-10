@@ -121,7 +121,9 @@ public sealed class NativeFontProfileTests
     [InlineData(107, true, JournalTranslationDisplayMode.NativeUiTranslation, true)]
     [InlineData(164, true, JournalTranslationDisplayMode.NativeUiTranslation, true)]
     [InlineData(2, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
-    [InlineData(21, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    [InlineData(21, true, JournalTranslationDisplayMode.NativeUiTranslation, true)]
+    [InlineData(43, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    [InlineData(103, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
     [InlineData(Echoglossian.KoreanLanguageId, true, JournalTranslationDisplayMode.NativeUiTranslation, true)]
     [InlineData(Echoglossian.KoreanLanguageId, true, JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips, true)]
     [InlineData(Echoglossian.KoreanLanguageId, true, JournalTranslationDisplayMode.TooltipTranslation, false)]
@@ -163,6 +165,51 @@ public sealed class NativeFontProfileTests
             Assert.Equal(path, item.FilePath);
             Assert.True(item.FillMissingGameGlyphs);
             Assert.Equal(language.NativeGlyphFallbackCharacters, item.GameGlyphFallbackCharacters);
+        });
+    }
+
+    /// <summary>Checks the source face, sample character, and atlas size class for each dedicated repertoire.</summary>
+    /// <param name="languageId">The target language.</param>
+    /// <param name="fileName">The dedicated Noto asset.</param>
+    /// <param name="sample">An ordinary character that the repertoire must provide.</param>
+    /// <param name="packedChannels">Whether the repertoire requires compact packing.</param>
+    [Theory]
+    [InlineData(4, "NotoSansArmenian-Medium.ttf", '\u0561', false)]
+    [InlineData(35, "NotoSansGeorgian-Medium.ttf", '\u10D0', false)]
+    [InlineData(50, "NotoSansCJKjp-Regular.otf", '\u3042', true)]
+    [InlineData(21, "NotoSansCJKsc-Regular.otf", '\u6C49', true)]
+    [InlineData(16, "NotoSansCJKtc-Regular.otf", '\u9F9C', true)]
+    [InlineData(22, "NotoSansCJKtc-Regular.otf", '\u9F9C', true)]
+    [InlineData(163, "NotoSansCJKsc-Regular.otf", '\u6F22', true)]
+    [InlineData(175, "NotoSansCJKtc-Regular.otf", '\u9F9C', true)]
+    [InlineData(143, "NotoSansOlChiki-Regular.ttf", '\u1C5A', false)]
+    [InlineData(146, "NotoSansEthiopic-Medium.ttf", '\u1200', false)]
+    [InlineData(190, "NotoSansCanadianAboriginal-Regular.ttf", '\u1403', true)]
+    [InlineData(191, "NotoSansCanadianAboriginal-Regular.ttf", '\u1403', true)]
+    public void GetActiveNativeFontProfile_DedicatedScriptsUseTheirOwnFace(
+        int languageId, string fileName, char sample, bool packedChannels)
+    {
+        var language = Echoglossian.CreateLanguagesDictionary()[languageId];
+        Assert.Equal(fileName, language.NativeGlyphFallbackFontName);
+        var repertoire = Assert.IsType<string>(language.NativeGlyphFallbackCharacters);
+        Assert.Contains(sample, repertoire);
+        Assert.DoesNotContain(repertoire, character => character is >= '\uE000' and <= '\uF8FF');
+
+        var config = new Config
+        {
+            Lang = languageId,
+            Translate = true,
+            TranslateJournal = true,
+            JournalTranslationDisplayMode = JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips,
+        };
+        var path = Path.Combine(AppContext.BaseDirectory, "Font", fileName);
+        var profile = Echoglossian.GetActiveNativeFontProfile(config, path, repertoire);
+
+        Assert.Equal(5, profile.Length);
+        Assert.All(profile, selection =>
+        {
+            Assert.Equal(path, selection.FilePath);
+            Assert.Equal(packedChannels, selection.UsesPackedTextureChannels);
         });
     }
 

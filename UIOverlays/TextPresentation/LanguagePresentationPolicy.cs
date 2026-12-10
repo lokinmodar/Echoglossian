@@ -56,17 +56,12 @@ internal static class LanguagePresentationPolicy
 
   private static readonly HashSet<int> OverlayOnlyLanguageIds =
   [
-    4,
     10,
     12,
     15,
-    16,
     18,
     19,
-    21,
-    22,
     29,
-    35,
     38,
     41,
     43,
