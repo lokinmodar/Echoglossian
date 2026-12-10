@@ -18,11 +18,14 @@ namespace Echoglossian.Tests;
 public sealed class TargetLanguageRuntimeStateTests
 {
     /// <summary>
-    /// Ensures Arabic configuration repairs stale runtime mirrors and applies
-    /// the current overlay presentation flags.
+    /// Ensures synchronization repairs stale runtime mirrors and presentation flags.
     /// </summary>
-    [Fact]
-    public void Synchronize_ArabicConfiguration_RepairsStaleLegacyMirrors()
+    /// <param name="languageId">The persisted target language.</param>
+    /// <param name="overlayOnly">Whether the selected language requires an overlay.</param>
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(37, false)]
+    public void Synchronize_LanguageConfiguration_RepairsStaleLegacyMirrors(int languageId, bool overlayOnly)
     {
         var previousLanguageInt = PluginEntry.LanguageInt;
         var previousSelectedLanguage = PluginEntry.SelectedLanguage;
@@ -31,7 +34,7 @@ public sealed class TargetLanguageRuntimeStateTests
         try
         {
             var languages = PluginEntry.CreateLanguagesDictionary();
-            var configuration = new Config { Lang = 2 };
+            var configuration = new Config { Lang = languageId, OverlayOnlyLanguage = !overlayOnly };
             PluginEntry.LanguageInt = 28;
             PluginEntry.SelectedLanguage = languages[28];
 
@@ -39,11 +42,11 @@ public sealed class TargetLanguageRuntimeStateTests
                 configuration,
                 languages);
 
-            Assert.Same(languages[2], selected);
-            Assert.Equal(2, PluginEntry.LanguageInt);
-            Assert.Same(languages[2], PluginEntry.SelectedLanguage);
+            Assert.Same(languages[languageId], selected);
+            Assert.Equal(languageId, PluginEntry.LanguageInt);
+            Assert.Same(languages[languageId], PluginEntry.SelectedLanguage);
             Assert.Same(languages, PluginEntry.LangDict);
-            Assert.True(configuration.OverlayOnlyLanguage);
+            Assert.Equal(overlayOnly, configuration.OverlayOnlyLanguage);
             Assert.False(configuration.UnsupportedLanguage);
         }
         finally

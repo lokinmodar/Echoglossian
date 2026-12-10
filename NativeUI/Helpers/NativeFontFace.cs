@@ -147,10 +147,12 @@ internal sealed unsafe class NativeFontFace : IDisposable
     this.Copy = (Font*)NativeMemory.Alloc((nuint)sizeof(Font));
     *this.Copy = *original;
 
+    // Native layout indexes Secondary by the primary glyph's position in Font.Glyphs.
+    // Glyphs returned from the plugin atlas live in a separate allocation.
+    this.Copy->Secondary = null;
+    this.Copy->SecondaryRatio = 0;
     if (!this.FillMissingGameGlyphs)
     {
-      this.Copy->Secondary = null;
-      this.Copy->SecondaryRatio = 0;
       this.Copy->Kerning = null;
       this.Copy->KerningCount = 0;
     }

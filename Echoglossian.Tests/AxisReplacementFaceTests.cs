@@ -94,10 +94,46 @@ public sealed unsafe class AxisReplacementFaceTests
     Assert.True(face.FindGlyph('A') == null);
     Assert.True(face.FindGlyph(NativeFontFace.ToKey(new Rune('\u1EC7'))) == null);
     Assert.True(face.FindGlyph(0xEE8080) == null); // U+E000
-    Assert.Equal((nint)original.Secondary, (nint)face.Copy->Secondary);
-    Assert.Equal(original.SecondaryRatio, face.Copy->SecondaryRatio);
+    Assert.True(face.Copy->Secondary == null);
+    Assert.Equal(0f, face.Copy->SecondaryRatio);
+    Assert.True(original.Secondary == &secondary);
+    Assert.Equal(0.8f, original.SecondaryRatio);
     Assert.Equal(original.KerningCount, face.Copy->KerningCount);
     Assert.Equal(original.LineHeight, face.Copy->LineHeight);
+  }
+
+  /// <summary>Checks that a face backed by plugin glyphs disables native secondary indexing.</summary>
+  /// <param name="languageId">The target language.</param>
+  /// <param name="character">A glyph served from the plugin atlas.</param>
+  /// <param name="automaticFallback">Whether the original primary kerning is retained.</param>
+  [Theory]
+  [InlineData(37, '\u03AC', true)]
+  [InlineData(171, '\u0458', true)]
+  [InlineData(80, '\u0141', false)]
+  public void Bind_FaceWithAtlasGlyphs_DisablesSecondaryIndexing(
+      int languageId, char character, bool automaticFallback)
+  {
+    var selection = new NativeFontSelection(languageId, FontType.Axis, null, GetFontPath())
+    {
+      GameGlyphFallbackCharacters = automaticFallback ? character.ToString() : null,
+    };
+    using var atlas = new NativeFontAtlas(1024, 1024);
+    var original = CreateNativeFace(12);
+    var secondary = CreateNativeFace(9.6f);
+    original.Secondary = &secondary;
+    original.SecondaryRatio = 0.8f;
+    original.KerningCount = 3;
+    using var face = new NativeFontFace(
+        NativeFontMetrics.Capture(&original), selection, atlas, GetFontPath(), [new Rune(character)]);
+
+    face.Bind(&original);
+
+    Assert.True(face.FindGlyph(NativeFontFace.ToKey(new Rune(character))) != null);
+    Assert.True(face.Copy->Secondary == null);
+    Assert.Equal(0f, face.Copy->SecondaryRatio);
+    Assert.Equal(automaticFallback ? 3u : 0u, face.Copy->KerningCount);
+    Assert.True(original.Secondary == &secondary);
+    Assert.Equal(0.8f, original.SecondaryRatio);
   }
 
   /// <summary>Checks that fully covered variants need neither a copy nor a texture page.</summary>
