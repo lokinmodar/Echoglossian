@@ -11,7 +11,7 @@ public partial class Echoglossian
   private const string HindiTalkProbeScope = "HindiTalkProbe";
   private HindiTalkProbeState? hindiTalkProbe;
 
-  /// <summary>Starts or stops the single-line native Hindi diagnostic on the framework thread.</summary>
+  /// <summary>Starts or stops the native Hindi diagnostic on the framework thread.</summary>
   /// <param name="enabled">Whether to begin a probe.</param>
   /// <returns>A task that settles when the framework has handled the command.</returns>
   private async Task SetHindiTalkProbeAsync(bool enabled)
@@ -76,7 +76,9 @@ public partial class Echoglossian
     var language = this.languagesDictionary[HindiTalkProbeSample.LanguageId];
     var file = UiFontFileNames.ResolvePath(PluginInterface.AssemblyLocation.DirectoryName!, language.FontName);
     this.CancelNativeFontPreparation();
-    this.hindiTalkProbe = new HindiTalkProbeState((nint)addon, (nint)body, original, visible.ToArray());
+    this.hindiTalkProbe = new HindiTalkProbeState(
+        (nint)addon, (nint)body, original, visible.ToArray(),
+        body->GetWidth(), body->GetHeight(), body->TextFlags);
     this.debugAxisProfile =
     [
       new NativeFontSelection(HindiTalkProbeSample.LanguageId, FontType.Axis, null, file)
@@ -125,17 +127,26 @@ public partial class Echoglossian
 
     var body = GetHindiProbeTalkBody(out var addon);
     if (body == null || !addon->IsVisible || (nint)addon != probe.Addon || (nint)body != probe.Node ||
-        !body->NodeText.AsSpan().SequenceEqual(probe.VisibleText))
+        !body->NodeText.AsSpan().SequenceEqual(probe.VisibleText) ||
+        body->GetWidth() != probe.Width || body->GetHeight() != probe.Height || body->TextFlags != probe.TextFlags)
     {
       return false;
     }
 
+    // Keep reflow from splitting the UTF-8 words before the layout hook can match them.
+    probe.OwnedText = probe.VisibleText;
+    body->TextFlags = HindiTalkProbeSample.GetExplicitLineFlags(probe.TextFlags);
     body->SetText(HindiTalkProbeSample.Text);
+    probe.RestoreDimensions(body);
     probe.OwnedText = body->NodeText.AsSpan().ToArray();
+    var explicitBreaks = probe.OwnedText.Count(value => value == (byte)'\n');
+    PluginRuntimeLog.Information(
+        HindiTalkProbeScope,
+        $"Hindi probe layout: {body->GetWidth()}x{body->GetHeight()}, {explicitBreaks} line breaks.");
     return true;
   }
 
-  /// <summary>Restores the original payload while the node still displays the probe's sample.</summary>
+  /// <summary>Releases the probe's layout and restores its original payload if the dialogue has not advanced.</summary>
   private unsafe void RestoreHindiTalkProbe()
   {
     var probe = this.hindiTalkProbe;
@@ -149,12 +160,50 @@ public partial class Echoglossian
     try
     {
       var body = GetHindiProbeTalkBody(out var addon);
-      if (body != null && (nint)addon == probe.Addon && (nint)body == probe.Node &&
-          body->NodeText.AsSpan().SequenceEqual(owned))
+      if (body == null || (nint)addon != probe.Addon || (nint)body != probe.Node)
       {
-        body->SetText(probe.OriginalText.AsSpan());
-        PluginRuntimeLog.Information(HindiTalkProbeScope, "Restored the native Talk body.");
+        return;
       }
+
+      var liveFlags = body->TextFlags;
+      var restoredFlags = HindiTalkProbeSample.RestoreTextFlags(probe.TextFlags, liveFlags);
+      body->TextFlags = restoredFlags;
+      if (!body->NodeText.AsSpan().SequenceEqual(owned))
+      {
+        // The game supplied a new line while the sample's flags were active.
+        if (restoredFlags != liveFlags && body->OriginalTextPointer.Value != null)
+        {
+          body->ApplyTextFlow();
+        }
+
+        return;
+      }
+
+      probe.RestoreDimensions(body);
+      body->SetText(probe.OriginalText.AsSpan());
+      var restoredVisible = body->NodeText.AsSpan().SequenceEqual(probe.VisibleText);
+      if (!restoredVisible)
+      {
+        // SetText points OriginalTextPointer at NodeText. If the game reflows the copied source
+        // differently, put back its captured visible payload with its original line breaks.
+        var visible = new byte[probe.VisibleText.Length + 1];
+        probe.VisibleText.CopyTo(visible, 0);
+        try
+        {
+          body->TextFlags = HindiTalkProbeSample.GetExplicitLineFlags(restoredFlags);
+          body->SetText(visible.AsSpan());
+        }
+        finally
+        {
+          body->TextFlags = restoredFlags;
+        }
+      }
+
+      probe.RestoreDimensions(body);
+      PluginRuntimeLog.Information(
+          HindiTalkProbeScope,
+          $"Restored the native Talk body at {body->GetWidth()}x{body->GetHeight()}. " +
+          $"Captured visible text matches: {body->NodeText.AsSpan().SequenceEqual(probe.VisibleText)}.");
     }
     catch (Exception exception)
     {
@@ -177,10 +226,22 @@ public partial class Echoglossian
   /// <param name="Node">Identity of its body text node.</param>
   /// <param name="OriginalText">Null-terminated original SeString payload.</param>
   /// <param name="VisibleText">The visible bytes at the start of the probe.</param>
-  private sealed record HindiTalkProbeState(nint Addon, nint Node, byte[] OriginalText, byte[] VisibleText)
+  /// <param name="Width">The original native wrap width.</param>
+  /// <param name="Height">The original native node height.</param>
+  /// <param name="TextFlags">The original text flow flags.</param>
+  private sealed record HindiTalkProbeState(
+      nint Addon, nint Node, byte[] OriginalText, byte[] VisibleText, ushort Width, ushort Height, TextFlags TextFlags)
   {
     /// <summary>Gets or sets the visible bytes after the probe has replaced the body.</summary>
     internal byte[]? OwnedText { get; set; }
+
+    /// <summary>Resets the diagnostic node to its baseline dimensions.</summary>
+    /// <param name="body">The live body verified by the diagnostic.</param>
+    internal unsafe void RestoreDimensions(AtkTextNode* body)
+    {
+      body->SetWidth(this.Width);
+      body->SetHeight(this.Height);
+    }
   }
 }
 #endif

@@ -49491,7 +49491,7 @@
             <returns>A task that completes once the command has run on the framework.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.SetHindiTalkProbeAsync(System.Boolean)">
-            <summary>Starts or stops the single-line native Hindi diagnostic on the framework thread.</summary>
+            <summary>Starts or stops the native Hindi diagnostic on the framework thread.</summary>
             <param name="enabled">Whether to begin a probe.</param>
             <returns>A task that settles when the framework has handled the command.</returns>
         </member>
@@ -49509,7 +49509,7 @@
             <returns>Whether the sample was displayed.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.RestoreHindiTalkProbe">
-            <summary>Restores the original payload while the node still displays the probe's sample.</summary>
+            <summary>Releases the probe's layout and restores its original payload if the dialogue has not advanced.</summary>
         </member>
         <member name="M:Echoglossian.Echoglossian.GetHindiProbeTalkBody(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*@)">
             <summary>Resolves the live Talk body on the established Axis surface.</summary>
@@ -49522,13 +49522,32 @@
             <param name="Node">Identity of its body text node.</param>
             <param name="OriginalText">Null-terminated original SeString payload.</param>
             <param name="VisibleText">The visible bytes at the start of the probe.</param>
+            <param name="Width">The original native wrap width.</param>
+            <param name="Height">The original native node height.</param>
+            <param name="TextFlags">The original text flow flags.</param>
         </member>
-        <member name="M:Echoglossian.Echoglossian.HindiTalkProbeState.#ctor(System.IntPtr,System.IntPtr,System.Byte[],System.Byte[])">
+        <member name="M:Echoglossian.Echoglossian.HindiTalkProbeState.#ctor(System.IntPtr,System.IntPtr,System.Byte[],System.Byte[],System.UInt16,System.UInt16,FFXIVClientStructs.FFXIV.Component.GUI.TextFlags)">
             <summary>Owns a snapshot for one Talk line without retaining dereferenceable game pointers.</summary>
             <param name="Addon">Identity of the loaded Talk addon.</param>
             <param name="Node">Identity of its body text node.</param>
             <param name="OriginalText">Null-terminated original SeString payload.</param>
             <param name="VisibleText">The visible bytes at the start of the probe.</param>
+            <param name="Width">The original native wrap width.</param>
+            <param name="Height">The original native node height.</param>
+            <param name="TextFlags">The original text flow flags.</param>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.Width">
+            <summary>The original native wrap width.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.Height">
+            <summary>The original native node height.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.TextFlags">
+            <summary>The original text flow flags.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.HindiTalkProbeState.RestoreDimensions(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Resets the diagnostic node to its baseline dimensions.</summary>
+            <param name="body">The live body verified by the diagnostic.</param>
         </member>
         <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.Addon">
             <summary>Identity of the loaded Talk addon.</summary>
@@ -49660,6 +49679,17 @@
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample">
             <summary>The bounded sample and its internal glyph lookup keys for the Debug Talk probe.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.GetExplicitLineFlags(FFXIVClientStructs.FFXIV.Component.GUI.TextFlags)">
+            <summary>Keeps authored line breaks while suspending the game's wrapping and node sizing.</summary>
+            <param name="flags">The text node's current flags.</param>
+            <returns>The flags to use while displaying the fixed sample.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.RestoreTextFlags(FFXIVClientStructs.FFXIV.Component.GUI.TextFlags,FFXIVClientStructs.FFXIV.Component.GUI.TextFlags)">
+            <summary>Releases the flags changed by the sample, preserving other live node flags.</summary>
+            <param name="original">The flags before the sample was applied.</param>
+            <param name="live">The flags on the current node.</param>
+            <returns>The flags to use after the probe ends.</returns>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Words">
             <summary>Gets the shaped words. Noncharacters serve only as internal atlas keys.</summary>

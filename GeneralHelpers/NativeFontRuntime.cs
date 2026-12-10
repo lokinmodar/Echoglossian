@@ -372,10 +372,6 @@ public partial class Echoglossian
     this.CancelNativeFontPreparation();
     var replacement = this.nativeFontReplacement;
     this.nativeFontReplacement = null;
-#if DEBUG
-    this.RestoreHindiTalkProbe();
-#endif
-
     try
     {
       replacement?.Dispose();
@@ -384,6 +380,12 @@ public partial class Echoglossian
     {
       PluginRuntimeLog.Error("NativeFontReplacement", $"Game font restoration failed: {exception}");
     }
+#if DEBUG
+    finally
+    {
+      this.RestoreHindiTalkProbe();
+    }
+#endif
   }
 
   /// <summary>Reports a native font application failure through the localized plugin notifications.</summary>

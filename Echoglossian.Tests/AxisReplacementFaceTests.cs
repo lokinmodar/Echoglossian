@@ -17,6 +17,22 @@ namespace Echoglossian.Tests;
 public sealed unsafe class AxisReplacementFaceTests
 {
 #if DEBUG
+  /// <summary>Checks that the sample suspends reflow and releases only the flags it changed.</summary>
+  [Fact]
+  public void ExplicitHindiProbeLines_RestoreOriginalFlowAndPreserveLiveStyle()
+  {
+    const TextFlags original = TextFlags.WordWrap | TextFlags.AutoAdjustNodeSize | TextFlags.Ellipsis | TextFlags.Bold;
+    var sample = HindiTalkProbeSample.GetExplicitLineFlags(original);
+
+    Assert.Equal(TextFlags.MultiLine | TextFlags.Bold, sample);
+    Assert.Equal(
+        TextFlags.WordWrap | TextFlags.AutoAdjustNodeSize | TextFlags.Ellipsis | TextFlags.Italic,
+        HindiTalkProbeSample.RestoreTextFlags(original, (sample & ~TextFlags.Bold) | TextFlags.Italic));
+    Assert.Equal(
+        TextFlags.MultiLine | TextFlags.FontCache,
+        HindiTalkProbeSample.RestoreTextFlags(TextFlags.MultiLine, TextFlags.MultiLine | TextFlags.FontCache));
+  }
+
   /// <summary>Checks that DirectWrite applies conjunct shaping to a Devanagari word.</summary>
   [Fact]
   public void RasterizeHindiProbe_ConjunctUsesPositionedGlyphRun()

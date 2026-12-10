@@ -12,6 +12,25 @@ internal static unsafe class HindiTalkProbeSample
   internal const int LanguageId = 43;
   internal const string Text = "कृपया किताब खोलिए.\nशिक्षक ने प्रश्न पूछा. \uE03C";
 
+  /// <summary>Keeps authored line breaks while suspending the game's wrapping and node sizing.</summary>
+  /// <param name="flags">The text node's current flags.</param>
+  /// <returns>The flags to use while displaying the fixed sample.</returns>
+  internal static TextFlags GetExplicitLineFlags(TextFlags flags)
+  {
+    return (flags & ~(TextFlags.WordWrap | TextFlags.AutoAdjustNodeSize | TextFlags.Ellipsis)) |
+        TextFlags.MultiLine;
+  }
+
+  /// <summary>Releases the flags changed by the sample, preserving other live node flags.</summary>
+  /// <param name="original">The flags before the sample was applied.</param>
+  /// <param name="live">The flags on the current node.</param>
+  /// <returns>The flags to use after the probe ends.</returns>
+  internal static TextFlags RestoreTextFlags(TextFlags original, TextFlags live)
+  {
+    var changed = original ^ GetExplicitLineFlags(original);
+    return (live & ~changed) | (original & changed);
+  }
+
   /// <summary>Gets the shaped words. Noncharacters serve only as internal atlas keys.</summary>
   internal static IReadOnlyList<Word> Words { get; } = Text
       .Split([' ', '\n', '.'], StringSplitOptions.RemoveEmptyEntries)
