@@ -84,6 +84,21 @@ The smaller scripts fit the 1024 x 1024 simulation. These checks exercise font
 coverage and atlas packing. Line wrapping and visual rendering on the new
 profiles still need a client pass.
 
+### Simplified Chinese client check
+
+Select Chinese Simplified and enable native translation for Talk and Journal.
+Start with **Use custom fonts** off. Check a long Talk line and a quest title,
+then repeat with the shipped `NotoSansCJKsc-Regular.otf` selected for the
+families used by those nodes. Compare line breaks and game icons, disable
+translation while the dialogue is open, and check that the original returns.
+Use `/egloaddonprobe Talk` and `/egloaddonprobe Journal` to confirm the node
+families if needed. Compare page counts and apply times in `NativeFontReplacement`.
+
+The installed global client's Axis 12, 14, and 18 FDTs lack `请`, `认`, `奖`,
+and `续`. The Simplified Chinese repertoire includes them. Seeing any of
+these characters render in Axis with automatic fallback tests coverage the
+stock font does not provide. Client validation is pending.
+
 ### Hindi Talk Debug probe
 
 Use a Debug build, select Hindi, and turn off translation for Talk. Open an
