@@ -41,7 +41,11 @@ public partial class Echoglossian
   /// </summary>
   private void DisableTranslationRuntime()
   {
-    this.RefreshNativeFontProfile();
+#if DEBUG
+    this.debugAxisProfile = null;
+#endif
+    this.nativeFontProfile = [];
+    this.StopNativeFontSession();
     this.queuedTranslationBroker.Dispose();
     this.ClearAcceptedQuestPrefetchState();
     this.ClearActionDetailPrefetchState();
