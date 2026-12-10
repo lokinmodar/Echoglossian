@@ -52,9 +52,16 @@ restoration and the return to the overlay.
 Across five Axis sizes from the installed client, offline packing used two
 4096 x 4096 pages for all 11,172 syllables, with three texture slots available
 under the live geometry previously observed. The 1024 x 1024 geometry in the
-FDT files did not fit the same repertoire within the slot budget. Verify
-rendering, line wrapping, and restoration in the client before extending the
-pilot. This probe covers precomposed Hangul syllables.
+FDT files did not fit the same repertoire within the slot budget. This probe
+covers precomposed Hangul syllables.
+
+On 2026-12-09, the maintainer tested the Windows Debug build from `ed22599` in
+the global client. They confirmed readable Hangul in the native Talk body,
+correct wrapping on long lines, and restoration of the original dialogue when
+the probe was turned off. The plugin log records five Axis sizes using two
+texture pages, 1,301.5 ms of preparation, 3.7 ms to apply, and successful
+disable after 231,622 fallback glyph lookups. This run validates the Talk
+body with manual activation and disable.
 
 Plugin font copies disable indexed secondary-font pairing. Native layout
 uses a primary glyph's position in the game's glyph array to index the
