@@ -36,6 +36,9 @@ in the selected language's repertoire that are missing from the game font. An ex
 for that family. Overlay-only languages remain gated by the language
 presentation policy, including RTL and the existing CJK restrictions. Modern
 Greek supports native and swap presentation through automatic glyph fallback.
+The same support is available for Belarusian, classical Belarusian, Bulgarian,
+Kazakh, Kyrgyz, Macedonian, Mongolian in Cyrillic, Serbian, Tajik, Tatar, and
+Ukrainian.
 
 Plugin font copies disable indexed secondary-font pairing. Native layout
 uses a primary glyph's position in the game's glyph array to index the

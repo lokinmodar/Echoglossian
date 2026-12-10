@@ -30,6 +30,11 @@ public partial class Echoglossian
     private const string NativeGlyphFallbackCommonCharacters =
         "abcdefghijklmnopqrstuvwxyz0123456789 .,!?:;()[]'\"«»‘’“”„…" + "\u2010\u2013\u2014";
 
+    private const string BelarusianLetters = "абвгджзеёійклмнопрстуўфхцчшыьэюяʼ";
+    private const string MongolianCyrillicLetters = "абвгдеёжзийклмноөпрстуүфхцчшщъыьэюя";
+    private const string SerbianCyrillicLetters = "абвгдђежзијклљмнњопрстћуфхцчџш";
+    private const string SerbianLatinLetters = "čćžđš";
+
     // Basic Latin and common punctuation are shared across these repertoires.
     // Restrict automatic atlases to the selected language's ordinary characters.
     private static readonly (int LanguageId, string Letters)[] NativeGlyphFallbackRepertoires =
@@ -53,16 +58,21 @@ public partial class Echoglossian
         (110, "àảãáạăằẳẵắặâầẩẫấậđèẻẽéẹêềểễếệìỉĩíịòỏõóọôồổỗốộơờởỡớợùủũúụưừửữứựỳỷỹýỵ"), // Vietnamese
         (113, "áàâäéèêëíìîïóòôöúùûüẃẁŵẅýỳŷÿ"), // Welsh
         (125, "çəğıİöşü"), // Azerbaijani (Latin)
-        (145, "čćžđš"), // Serbian (Latin)
-        (8, "абвгджзеёійклмнопрстуўфхцчшыьэюяʼ"), // Belarusian
+        (145, SerbianLatinLetters), // Serbian (Latin)
+        (8, BelarusianLetters), // Belarusian
+        (9, BelarusianLetters), // Belarusian (classical orthography)
+        (14, "абвгдежзийклмнопрстуфхцчшщъьюяѝ"), // Bulgarian
         (37, "αάβγδεέζηήθιίϊΐκλμνξοόπρσςτυύϋΰφχψωώ"), // Modern Greek
         (53, "аәбвгғдеёжзийкқлмнңоөпрстуұүфхһцчшщъыіьэюя"), // Kazakh
         (55, "абгдеёжзийклмнңоөпрстуүхчшъыэюя"), // Kyrgyz
         (64, "абвгдѓежзѕијклљмнњопрстќуфхцчџш"), // Macedonian
+        (71, MongolianCyrillicLetters), // Mongolian
+        (86, SerbianCyrillicLetters + SerbianLatinLetters), // Serbian
         (99, "абвгғдеёжзиӣйкқлмнопрстуӯфхҳчҷшъэюя"), // Tajik
         (101, "аәбвгдеёжҗзийклмнңоөпрстуүфхһцчшщъыьэюя"), // Tatar
         (107, "абвгґдеєжзиіїйклмнопрстуфхцчшщьюяʼ"), // Ukrainian
-        (171, "абвгдђежзијклљмнњопрстћуфхцчџш"), // Serbian (Cyrillic)
+        (164, MongolianCyrillicLetters), // Mongolian (Cyrillic)
+        (171, SerbianCyrillicLetters), // Serbian (Cyrillic)
     ];
 
     private readonly Dictionary<int, LanguageInfo> languagesDictionary = CreateLanguagesDictionary();
