@@ -33,6 +33,13 @@ public partial class Echoglossian
       return;
     }
 
+    if (trimmedArgs.Equals("hindi-font on", StringComparison.OrdinalIgnoreCase) ||
+        trimmedArgs.Equals("hindi-font off", StringComparison.OrdinalIgnoreCase))
+    {
+      _ = this.SetHindiTalkProbeAsync(trimmedArgs.Equals("hindi-font on", StringComparison.OrdinalIgnoreCase));
+      return;
+    }
+
     if (trimmedArgs.Equals("stop", StringComparison.OrdinalIgnoreCase) ||
         trimmedArgs.Equals("cancel", StringComparison.OrdinalIgnoreCase))
     {

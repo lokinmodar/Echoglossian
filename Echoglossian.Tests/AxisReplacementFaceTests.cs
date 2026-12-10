@@ -16,6 +16,60 @@ namespace Echoglossian.Tests;
 /// <summary>Validates the replacement glyphs and their native geometry before GPU upload.</summary>
 public sealed unsafe class AxisReplacementFaceTests
 {
+#if DEBUG
+  /// <summary>Checks that DirectWrite applies conjunct shaping to a Devanagari word.</summary>
+  [Fact]
+  public void RasterizeHindiProbe_ConjunctUsesPositionedGlyphRun()
+  {
+    const int pixelSize = 24;
+    var path = Path.Combine(AppContext.BaseDirectory, "Font", "NotoSansDevanagari-Medium.ttf");
+    var word = Assert.Single(HindiTalkProbeSample.Words, entry => entry.Text == "प्रश्न");
+    var masks = NativeFontRasterizer.RasterizeHindiProbe(path, pixelSize, CancellationToken.None);
+    var scalars = word.Text.EnumerateRunes().ToArray();
+    var independent = NativeFontRasterizer.Rasterize(path, pixelSize, scalars.Distinct().ToArray());
+
+    Assert.Equal(HindiTalkProbeSample.Words.Count, masks.Count);
+    Assert.All(masks.Values, mask =>
+    {
+      Assert.True(mask.Advance > 0);
+      Assert.Contains(mask.Alpha, coverage => coverage != 0);
+    });
+    Assert.True(masks[word.Glyph].Advance < scalars.Sum(scalar => independent[scalar].Advance));
+  }
+
+  /// <summary>Checks that the Hindi probe consumes only complete sample words.</summary>
+  [Fact]
+  public void Compose_HindiProbe_MatchesOnlyACompleteSampleWord()
+  {
+    var path = Path.Combine(AppContext.BaseDirectory, "Font", "NotoSansDevanagari-Medium.ttf");
+    var word = Assert.Single(HindiTalkProbeSample.Words, entry => entry.Text == "किताब");
+    var selection = new NativeFontSelection(HindiTalkProbeSample.LanguageId, FontType.Axis, null, path)
+    {
+      HindiTalkProbe = true,
+      GameGlyphFallbackCharacters = "\uFDD0",
+    };
+    var original = CreateNativeFace(36);
+    using var atlas = new NativeFontAtlas(1024, 1024);
+    using var face = new NativeFontFace(&original, selection, atlas, path);
+    var line = Encoding.UTF8.GetBytes("किताब.\0");
+    var truncated = Encoding.UTF8.GetBytes("कि\0");
+    var longer = Encoding.UTF8.GetBytes("किताबें\0");
+
+    fixed (byte* text = line)
+    fixed (byte* shortText = truncated)
+    fixed (byte* longerText = longer)
+    {
+      Assert.Equal(word.Utf8.Length - 3, face.Compose(text, out var start, out var length, out var key));
+      Assert.Equal(word.InitialKey, start);
+      Assert.Equal(3, length);
+      Assert.Equal(NativeFontFace.ToKey(word.Glyph), key);
+      Assert.True(face.FindGlyph(key) != null);
+      Assert.Equal(0, face.Compose(shortText, out _, out _, out _));
+      Assert.Equal(0, face.Compose(longerText, out _, out _, out _));
+    }
+  }
+#endif
+
   /// <summary>Verifies the replacement renders ordinary text while preserving the original font for private-use characters.</summary>
   [Fact]
   public void Prepare_OrdinaryTextAndPrivateUse_KeepsTheOriginalAndProvidesNewGlyphs()

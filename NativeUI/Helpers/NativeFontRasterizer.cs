@@ -18,7 +18,7 @@ namespace Echoglossian.NativeUI.Helpers;
 /// <summary>
 /// Prepares text glyphs from a selected DirectWrite font face.
 /// </summary>
-internal static unsafe class NativeFontRasterizer
+internal static unsafe partial class NativeFontRasterizer
 {
   /// <summary>
   /// Opens a local font and rasterizes each requested character at one pixel size.
@@ -51,6 +51,13 @@ internal static unsafe class NativeFontRasterizer
       Predicate<Rune>? include = null,
       CancellationToken cancellationToken = default)
   {
+#if DEBUG
+    if (selection.HindiTalkProbe)
+    {
+      return RasterizeHindiProbe(selection.FilePath, pixelSize, cancellationToken);
+    }
+#endif
+
     cancellationToken.ThrowIfCancellationRequested();
     var factory = SystemFontCatalog.CreateFactory();
     IDWriteFontFace* face = null;
@@ -254,11 +261,21 @@ internal static unsafe class NativeFontRasterizer
       glyphAdvances = &advance,
     };
 
+    return RasterizeGlyphRun(factory, &run, advance);
+  }
+
+  /// <summary>Renders the positioned glyphs in a DirectWrite run into a grayscale mask.</summary>
+  /// <param name="factory">The DirectWrite factory.</param>
+  /// <param name="run">The positioned glyphs and their font face.</param>
+  /// <param name="advance">The horizontal advance of the complete run.</param>
+  /// <returns>The glyph run bounds, advance, and alpha mask.</returns>
+  private static Glyph RasterizeGlyphRun(IDWriteFactory2* factory, DWRITE_GLYPH_RUN* run, float advance)
+  {
     IDWriteGlyphRunAnalysis* analysis = null;
     try
     {
       Marshal.ThrowExceptionForHR(factory->CreateGlyphRunAnalysis(
-          &run,
+          run,
           null,
           DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
           DWRITE_MEASURING_MODE_NATURAL,

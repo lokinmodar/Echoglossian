@@ -141,11 +141,14 @@ public partial class Echoglossian
     var next = GetActiveNativeFontProfile(this.configuration, fallbackPath, language?.NativeGlyphFallbackCharacters);
     var changed = !next.SequenceEqual(this.nativeFontProfile);
 #if DEBUG
-    if (this.debugAxisProfile != null &&
-        (changed || this.configuration.UseCustomFonts || LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang)))
+    if (this.debugAxisProfile is [var diagnostic] && (changed || !this.CanRunDebugAxisProfile(diagnostic)))
     {
       this.debugAxisProfile = null;
       changed = true;
+      if (diagnostic.HindiTalkProbe)
+      {
+        this.StopNativeFontSession();
+      }
     }
 #endif
     if (changed)
@@ -166,7 +169,7 @@ public partial class Echoglossian
       if (this.debugAxisProfile != null)
       {
         profile = this.debugAxisProfile;
-        canApply = !LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang);
+        canApply = this.CanRunDebugAxisProfile(profile[0]);
       }
       else
 #endif
@@ -238,6 +241,14 @@ public partial class Echoglossian
     }
     catch (Exception exception)
     {
+#if DEBUG
+      if (profile is [{ HindiTalkProbe: true }])
+      {
+        this.debugAxisProfile = null;
+        this.StopNativeFontSession();
+      }
+#endif
+
       ReportNativeFontFailure(exception);
     }
   }
@@ -256,6 +267,21 @@ public partial class Echoglossian
       {
         var publishStart = Stopwatch.GetTimestamp();
         replacement.ApplyProfile(pending.Profile, results);
+#if DEBUG
+        if (pending.Profile is [var diagnostic] && diagnostic.HindiTalkProbe)
+        {
+          if (replacement.IsInstalled(diagnostic) && this.TryShowHindiTalkProbe())
+          {
+            PluginRuntimeLog.Information(HindiTalkProbeScope, "Hindi sample applied to the native Talk body.");
+          }
+          else
+          {
+            this.debugAxisProfile = null;
+            this.StopNativeFontSession();
+          }
+        }
+#endif
+
         PluginRuntimeLog.Information(
             "NativeFontReplacement",
             $"Font update for {results.Count} families took {pending.CaptureTime.TotalMilliseconds:F1} ms to capture, " +
@@ -275,6 +301,14 @@ public partial class Echoglossian
     }
     catch (Exception exception)
     {
+#if DEBUG
+      if (pending.Profile is [{ HindiTalkProbe: true }])
+      {
+        this.debugAxisProfile = null;
+        this.StopNativeFontSession();
+      }
+#endif
+
       ReportNativeFontFailure(exception);
     }
   }
@@ -338,6 +372,10 @@ public partial class Echoglossian
     this.CancelNativeFontPreparation();
     var replacement = this.nativeFontReplacement;
     this.nativeFontReplacement = null;
+#if DEBUG
+    this.RestoreHindiTalkProbe();
+#endif
+
     try
     {
       replacement?.Dispose();

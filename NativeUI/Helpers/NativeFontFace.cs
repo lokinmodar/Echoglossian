@@ -16,6 +16,9 @@ internal sealed unsafe class NativeFontFace : IDisposable
   private readonly HashSet<uint> compositionStarters;
   private Glyph* glyphs;
   private int atlasPagesUsed;
+#if DEBUG
+  private readonly bool hindiTalkProbe;
+#endif
 
   /// <summary>Builds one face at the native variant's pixel size.</summary>
   /// <param name="original">The game-owned font.</param>
@@ -70,6 +73,9 @@ internal sealed unsafe class NativeFontFace : IDisposable
       characters = repertoire.EnumerateRunes().Distinct().ToArray();
     }
 
+#if DEBUG
+    this.hindiTalkProbe = selection.HindiTalkProbe;
+#endif
     var masks = NativeFontRasterizer.Rasterize(
         selection,
         metrics.Size,
@@ -133,6 +139,9 @@ internal sealed unsafe class NativeFontFace : IDisposable
     this.compositions = prepared.compositions;
     this.compositionStarters = prepared.compositionStarters;
     this.atlasPagesUsed = prepared.atlasPagesUsed;
+#if DEBUG
+    this.hindiTalkProbe = prepared.hindiTalkProbe;
+#endif
     var bytes = checked((nuint)this.GlyphCount * (nuint)sizeof(Glyph));
     this.glyphs = (Glyph*)NativeMemory.Alloc(bytes);
     NativeMemory.Copy(prepared.glyphs, this.glyphs, bytes);
@@ -211,6 +220,13 @@ internal sealed unsafe class NativeFontFace : IDisposable
   {
     baseKey = ReadKey(text, out baseLength);
     composedKey = 0;
+#if DEBUG
+    if (this.hindiTalkProbe)
+    {
+      return HindiTalkProbeSample.MatchWord(text, baseKey, baseLength, out composedKey);
+    }
+#endif
+
     if (!this.compositionStarters.Contains(baseKey))
     {
       return 0;

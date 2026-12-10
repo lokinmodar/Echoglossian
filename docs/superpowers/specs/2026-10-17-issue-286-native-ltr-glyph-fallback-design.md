@@ -84,6 +84,26 @@ The smaller scripts fit the 1024 x 1024 simulation. These checks exercise font
 coverage and atlas packing. Line wrapping and visual rendering on the new
 profiles still need a client pass.
 
+### Hindi Talk Debug probe
+
+Use a Debug build, select Hindi, and turn off translation for Talk. Open an
+NPC dialogue and run `/egloaddonprobe hindi-font on`. The probe displays a
+fixed Devanagari sample in the native Axis body. Check the vowel in
+`किताब`, the conjuncts in `शिक्षक` and `प्रश्न`, the line break, and the
+game icon at the end. With the same dialogue open, run
+`/egloaddonprobe hindi-font off` and verify that its original text returns.
+Advancing the dialogue also ends the probe.
+
+DirectWrite analyzes each sample word, applies glyph substitutions and
+placements with the existing Noto Sans Devanagari face, and rasterizes the
+positioned glyphs into the diagnostic atlas. The native layout hook consumes
+the matching UTF-8 word at its original position. Spaces, line breaks, and
+the game icon still pass through the game's layout. This probe covers the
+fixed sample. Ordinary Hindi translation continues to use overlay mode.
+Offline preparation rasterized all seven sample words for each of the five
+Axis sizes in the installed FDTs. Their masks fit on one 4096 x 4096 page
+with the live Axis slot count from the earlier probe.
+
 ### Initial Korean Talk test
 
 On 2026-12-09, the maintainer tested the Windows Debug build from `ed22599` in

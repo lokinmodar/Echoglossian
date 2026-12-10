@@ -35,6 +35,11 @@ public sealed record NativeFontSelection(
   /// <summary>Gets the runtime repertoire for a custom face whose target script needs a bounded atlas.</summary>
   internal string? ReplacementCharacters { get; init; }
 
+#if DEBUG
+  /// <summary>Gets whether this request uses the fixed, shaped Hindi Talk sample.</summary>
+  internal bool HindiTalkProbe { get; init; }
+#endif
+
   /// <summary>Gets whether the requested repertoire uses the compact atlas packing path.</summary>
   internal bool UsesPackedTextureChannels =>
       IsLargeRepertoire(this.GameGlyphFallbackCharacters ?? this.ReplacementCharacters);

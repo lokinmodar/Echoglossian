@@ -49490,6 +49490,61 @@
             <param name="enabled">Whether to start the diagnostic font replacement.</param>
             <returns>A task that completes once the command has run on the framework.</returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.SetHindiTalkProbeAsync(System.Boolean)">
+            <summary>Starts or stops the single-line native Hindi diagnostic on the framework thread.</summary>
+            <param name="enabled">Whether to begin a probe.</param>
+            <returns>A task that settles when the framework has handled the command.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.SetHindiTalkProbe(System.Boolean)">
+            <summary>Captures the current Talk line and queues the sample font through the shared runtime.</summary>
+            <param name="enabled">Whether to begin a probe.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CanRunDebugAxisProfile(Echoglossian.NativeUI.Helpers.NativeFontSelection)">
+            <summary>Checks whether a diagnostic still owns its configuration and target.</summary>
+            <param name="selection">The requested diagnostic profile.</param>
+            <returns>Whether the profile can remain active.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryShowHindiTalkProbe">
+            <summary>Replaces the body only if the dialogue captured at command time is still visible.</summary>
+            <returns>Whether the sample was displayed.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.RestoreHindiTalkProbe">
+            <summary>Restores the original payload while the node still displays the probe's sample.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.GetHindiProbeTalkBody(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*@)">
+            <summary>Resolves the live Talk body on the established Axis surface.</summary>
+            <param name="addon">The addon resolved for this lookup.</param>
+            <returns>The loaded Axis text node, if available.</returns>
+        </member>
+        <member name="T:Echoglossian.Echoglossian.HindiTalkProbeState">
+            <summary>Owns a snapshot for one Talk line without retaining dereferenceable game pointers.</summary>
+            <param name="Addon">Identity of the loaded Talk addon.</param>
+            <param name="Node">Identity of its body text node.</param>
+            <param name="OriginalText">Null-terminated original SeString payload.</param>
+            <param name="VisibleText">The visible bytes at the start of the probe.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.HindiTalkProbeState.#ctor(System.IntPtr,System.IntPtr,System.Byte[],System.Byte[])">
+            <summary>Owns a snapshot for one Talk line without retaining dereferenceable game pointers.</summary>
+            <param name="Addon">Identity of the loaded Talk addon.</param>
+            <param name="Node">Identity of its body text node.</param>
+            <param name="OriginalText">Null-terminated original SeString payload.</param>
+            <param name="VisibleText">The visible bytes at the start of the probe.</param>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.Addon">
+            <summary>Identity of the loaded Talk addon.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.Node">
+            <summary>Identity of its body text node.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.OriginalText">
+            <summary>Null-terminated original SeString payload.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.VisibleText">
+            <summary>The visible bytes at the start of the probe.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.OwnedText">
+            <summary>Gets or sets the visible bytes after the probe has replaced the body.</summary>
+        </member>
         <member name="M:Echoglossian.Echoglossian.RunAxisFontProbeAsync">
             <summary>
             Runs the one-shot Axis probe between game updates and reports its outcome.
@@ -49602,6 +49657,46 @@
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.NativeFontFace">
             <summary>Owns one native game font copy and the glyphs supplied by the replacement face.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample">
+            <summary>The bounded sample and its internal glyph lookup keys for the Debug Talk probe.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Words">
+            <summary>Gets the shaped words. Noncharacters serve only as internal atlas keys.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.MatchWord(System.Byte*,System.UInt32,System.Int32,System.UInt32@)">
+            <summary>Matches a complete sample word without reading past the terminating byte.</summary>
+            <param name="text">The game's UTF-8 cursor.</param>
+            <param name="baseKey">The first scalar's packed UTF-8 key.</param>
+            <param name="baseLength">The game's width of the initial scalar in bytes.</param>
+            <param name="key">The internal key of the positioned word.</param>
+            <returns>The number of additional bytes to advance after the native layout succeeds.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Word">
+            <summary>Stores a sample word and its match keys.</summary>
+            <param name="Text">The original Hindi word.</param>
+            <param name="Utf8">Its UTF-8 bytes.</param>
+            <param name="InitialKey">Its first packed UTF-8 scalar.</param>
+            <param name="Glyph">The internal rasterized glyph key.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Word.#ctor(System.String,System.Byte[],System.UInt32,System.Text.Rune)">
+            <summary>Stores a sample word and its match keys.</summary>
+            <param name="Text">The original Hindi word.</param>
+            <param name="Utf8">Its UTF-8 bytes.</param>
+            <param name="InitialKey">Its first packed UTF-8 scalar.</param>
+            <param name="Glyph">The internal rasterized glyph key.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Word.Text">
+            <summary>The original Hindi word.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Word.Utf8">
+            <summary>Its UTF-8 bytes.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Word.InitialKey">
+            <summary>Its first packed UTF-8 scalar.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Word.Glyph">
+            <summary>The internal rasterized glyph key.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*,Echoglossian.NativeUI.Helpers.NativeFontSelection,Echoglossian.NativeUI.Helpers.NativeFontAtlas,System.String,System.Collections.Generic.IReadOnlyCollection{System.Text.Rune},System.Predicate{System.Text.Rune})">
             <summary>Builds one face at the native variant's pixel size.</summary>
@@ -49812,6 +49907,103 @@
             Prepares text glyphs from a selected DirectWrite font face.
             </summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.RasterizeGlyphRun(TerraFX.Interop.DirectX.IDWriteFactory2*,TerraFX.Interop.DirectX.DWRITE_GLYPH_RUN*,System.Single)">
+            <summary>Renders the positioned glyphs in a DirectWrite run into a grayscale mask.</summary>
+            <param name="factory">The DirectWrite factory.</param>
+            <param name="run">The positioned glyphs and their font face.</param>
+            <param name="advance">The horizontal advance of the complete run.</param>
+            <returns>The glyph run bounds, advance, and alpha mask.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.RasterizeHindiProbe(System.String,System.Single,System.Threading.CancellationToken)">
+            <summary>Shapes and rasterizes the words in the fixed Hindi dialogue sample.</summary>
+            <param name="path">The bundled Devanagari face.</param>
+            <param name="pixelSize">The renderer's native font size.</param>
+            <param name="cancellationToken">Cancels preparation between runs.</param>
+            <returns>The positioned word masks by their internal lookup keys.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.RasterizeHindiWord(TerraFX.Interop.DirectX.IDWriteFactory2*,TerraFX.Interop.DirectX.IDWriteTextAnalyzer*,TerraFX.Interop.DirectX.IDWriteFontFace*,System.String,System.Single)">
+            <summary>Shapes one text run and rasterizes the resulting glyph placements.</summary>
+            <param name="factory">The DirectWrite factory.</param>
+            <param name="analyzer">The DirectWrite script analyzer.</param>
+            <param name="face">The selected Noto font face.</param>
+            <param name="word">One Devanagari word from the sample.</param>
+            <param name="pixelSize">The desired font size.</param>
+            <returns>The positioned mask and its total advance.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSource">
+            <summary>Provides the IDWriteTextAnalysisSource ABI for the pinned sample word.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSource.GetTextAtPosition(System.UInt32,System.Char**,System.UInt32*)">
+            <summary>Returns text starting at the requested position.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSource.GetTextBeforePosition(System.UInt32,System.Char**,System.UInt32*)">
+            <summary>Returns text preceding the requested position.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSource.GetParagraphReadingDirection">
+            <summary>Returns the direction of the sample paragraph.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSource.GetLocaleName(System.UInt32,System.UInt32*,System.Char**)">
+            <summary>Returns the locale of the sample word.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSource.GetNumberSubstitution(System.UInt32,System.UInt32*,TerraFX.Interop.DirectX.IDWriteNumberSubstitution**)">
+            <summary>Indicates whether the sample needs digit substitution.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSink">
+            <summary>Provides the IDWriteTextAnalysisSink ABI for the script result.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSink.SetScriptAnalysis(System.UInt32,System.UInt32,TerraFX.Interop.DirectX.DWRITE_SCRIPT_ANALYSIS*)">
+            <summary>Receives the script analysis of the sample word.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSink.SetLineBreakpoints(System.UInt32,System.UInt32,TerraFX.Interop.DirectX.DWRITE_LINE_BREAKPOINT*)">
+            <summary>Receives optional line-break results.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSink.SetBidiLevel(System.UInt32,System.UInt32,System.Byte,System.Byte)">
+            <summary>Receives optional bidirectional results.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSink.SetNumberSubstitution(System.UInt32,System.UInt32,TerraFX.Interop.DirectX.IDWriteNumberSubstitution*)">
+            <summary>Receives optional digit substitution results.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis">
+            <summary>Provides a single left-to-right word to DirectWrite's synchronous script analysis.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.#ctor(System.Char*,System.UInt32,System.Char*)">
+            <summary>Provides a single left-to-right word to DirectWrite's synchronous script analysis.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.Analyze(TerraFX.Interop.DirectX.IDWriteTextAnalyzer*,System.Char*,System.UInt32,System.Char*)">
+            <summary>Obtains the script identifier from DirectWrite for the supplied word.</summary>
+            <param name="analyzer">The DirectWrite text analyzer.</param>
+            <param name="text">The pinned text.</param>
+            <param name="length">The number of UTF-16 code units in the word.</param>
+            <param name="locale">The pinned, null-terminated locale name.</param>
+            <returns>The script analysis for the complete word.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.GetTextAtPosition(System.UInt32,System.Char**,System.UInt32*)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.GetTextBeforePosition(System.UInt32,System.Char**,System.UInt32*)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.GetParagraphReadingDirection">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.GetLocaleName(System.UInt32,System.UInt32*,System.Char**)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.GetNumberSubstitution(System.UInt32,System.UInt32*,TerraFX.Interop.DirectX.IDWriteNumberSubstitution**)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.SetScriptAnalysis(System.UInt32,System.UInt32,TerraFX.Interop.DirectX.DWRITE_SCRIPT_ANALYSIS*)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.SetLineBreakpoints(System.UInt32,System.UInt32,TerraFX.Interop.DirectX.DWRITE_LINE_BREAKPOINT*)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.SetBidiLevel(System.UInt32,System.UInt32,System.Byte,System.Byte)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.SetNumberSubstitution(System.UInt32,System.UInt32,TerraFX.Interop.DirectX.IDWriteNumberSubstitution*)">
+            <inheritdoc/>
+        </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Rasterize(System.String,System.Single,System.Collections.Generic.IReadOnlyCollection{System.Text.Rune})">
             <summary>
             Opens a local font and rasterizes each requested character at one pixel size.
@@ -49912,6 +50104,11 @@
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontReplacement.IsCurrent">
             <summary>Gets whether the captured manager and its fonts can still be used.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.IsInstalled(Echoglossian.NativeUI.Helpers.NativeFontSelection)">
+            <summary>Checks that the diagnostic selection published at least one native face.</summary>
+            <param name="selection">The exact diagnostic selection that was applied.</param>
+            <returns>Whether that family is installed for this live manager.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.CaptureChanges(System.Collections.Generic.IReadOnlyList{Echoglossian.NativeUI.Helpers.NativeFontSelection})">
             <summary>Captures native geometry and coverage only for families that need preparation.</summary>
@@ -50089,6 +50286,9 @@
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.ReplacementCharacters">
             <summary>Gets the runtime repertoire for a custom face whose target script needs a bounded atlas.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.HindiTalkProbe">
+            <summary>Gets whether this request uses the fixed, shaped Hindi Talk sample.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.UsesPackedTextureChannels">
             <summary>Gets whether the requested repertoire uses the compact atlas packing path.</summary>
