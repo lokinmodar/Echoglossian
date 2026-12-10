@@ -63,7 +63,7 @@ internal sealed unsafe class NativeFontFace : IDisposable
   {
     this.Atlas = atlas;
     this.FillMissingGameGlyphs = selection.FillMissingGameGlyphs;
-    if (characters == null && selection.GameGlyphFallbackCharacters is { } repertoire)
+    if (characters == null && (selection.GameGlyphFallbackCharacters ?? selection.ReplacementCharacters) is { } repertoire)
     {
       characters = repertoire.EnumerateRunes().Distinct().ToArray();
     }
@@ -101,8 +101,10 @@ internal sealed unsafe class NativeFontFace : IDisposable
 
         var sequence = character.ToString().Normalize(NormalizationForm.FormD)
             .EnumerateRunes().ToArray();
-        if (sequence.Length is 2 or 3 && sequence.Skip(1).All(
-            rune => Rune.GetUnicodeCategory(rune) == UnicodeCategory.NonSpacingMark))
+        var hangulSyllable = selection.LanguageId == Echoglossian.KoreanLanguageId &&
+            character.Value is >= 0xAC00 and <= 0xD7A3;
+        if (sequence.Length is 2 or 3 && (hangulSyllable || sequence.Skip(1).All(
+            rune => Rune.GetUnicodeCategory(rune) == UnicodeCategory.NonSpacingMark)))
         {
           var baseKey = ToKey(sequence[0]);
           var first = ToKey(sequence[1]);
@@ -178,12 +180,12 @@ internal sealed unsafe class NativeFontFace : IDisposable
     return this.glyphIndices.TryGetValue(key, out var index) ? this.glyphs + index : null;
   }
 
-  /// <summary>Finds a precomposed equivalent for up to two canonical combining marks.</summary>
+  /// <summary>Finds a precomposed equivalent for canonical marks or a modern Hangul sequence.</summary>
   /// <param name="text">The current UTF-8 character and its following bytes.</param>
   /// <param name="baseKey">The first character's packed UTF-8 key.</param>
   /// <param name="baseLength">The width of the first character in bytes.</param>
   /// <param name="composedKey">The replacement glyph to select.</param>
-  /// <returns>The number of combining-mark bytes this glyph consumes, or zero.</returns>
+  /// <returns>The number of suffix bytes this glyph consumes, or zero.</returns>
   public int Compose(byte* text, out uint baseKey, out int baseLength, out uint composedKey)
   {
     baseKey = ReadKey(text, out baseLength);
@@ -194,8 +196,8 @@ internal sealed unsafe class NativeFontFace : IDisposable
     }
 
     var first = ReadKey(text + baseLength, out var firstLength);
-    // This Latin proof only composes marks in the Combining Diacritical Marks block.
-    if (first is < 0xCC80 or > 0xCDAF)
+    // The existing canonical marks and the modern Hangul medial jamo can start a suffix.
+    if (first is not (>= 0xCC80 and <= 0xCDAF) and not (>= 0xE185A1 and <= 0xE185B5))
     {
       return 0;
     }

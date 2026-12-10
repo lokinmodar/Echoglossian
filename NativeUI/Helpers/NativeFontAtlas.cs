@@ -3,6 +3,7 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Dalamud.Interface.GameFonts;
 using Dalamud.Interface.Textures;
 
 using Font = FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font;
@@ -16,12 +17,14 @@ internal sealed class NativeFontAtlas : IDisposable
 {
   private readonly int width;
   private readonly int height;
+  private readonly bool packedChannels;
   private readonly List<Page> pages = new();
 
   /// <summary>Creates an atlas matching the native fonts' page dimensions.</summary>
   /// <param name="width">Native page width.</param>
   /// <param name="height">Native page height.</param>
-  public NativeFontAtlas(int width, int height)
+  /// <param name="packedChannels">Whether each game texture channel holds independent masks.</param>
+  public NativeFontAtlas(int width, int height, bool packedChannels = false)
   {
     if (width is < 1 or > 4096 || height is < 1 or > 4096)
     {
@@ -30,6 +33,7 @@ internal sealed class NativeFontAtlas : IDisposable
 
     this.width = width;
     this.height = height;
+    this.packedChannels = packedChannels;
   }
 
   /// <summary>Gets the number of pages allocated on demand.</summary>
@@ -88,7 +92,7 @@ internal sealed class NativeFontAtlas : IDisposable
     {
       if (pageIndex == this.pages.Count)
       {
-        this.pages.Add(new Page(this.width, this.height));
+        this.pages.Add(new Page(this.width, this.height, this.packedChannels));
       }
 
       if (empty)
@@ -98,7 +102,7 @@ internal sealed class NativeFontAtlas : IDisposable
 
       if (this.pages[pageIndex].TryAdd(glyph, mask, (mask.Left - left, inkTop - top), out var position))
       {
-        glyph.Packed = (position.X, position.Y, 0, font.TextureCount + pageIndex);
+        glyph.Packed = (position.X, position.Y, position.Channel, font.TextureCount + pageIndex);
         return glyph;
       }
     }
@@ -156,19 +160,20 @@ internal sealed class NativeFontAtlas : IDisposable
   {
     private readonly int width;
     private readonly int height;
+    private readonly (int X, int Y, int RowHeight)[] channels;
     private byte[]? pixels;
     private IDalamudTextureWrap? wrap;
-    private int x = 1;
-    private int y = 1;
-    private int rowHeight;
 
     /// <summary>Allocates storage for one page.</summary>
     /// <param name="width">Native page width.</param>
     /// <param name="height">Native page height.</param>
-    public Page(int width, int height)
+    /// <param name="packedChannels">Whether each game texture channel has its own packing state.</param>
+    public Page(int width, int height, bool packedChannels)
     {
       this.width = width;
       this.height = height;
+      this.channels = new (int X, int Y, int RowHeight)[packedChannels ? sizeof(uint) : 1];
+      Array.Fill(this.channels, (1, 1, 0));
       this.pixels = new byte[checked(width * height * sizeof(uint))];
     }
 
@@ -185,41 +190,54 @@ internal sealed class NativeFontAtlas : IDisposable
         Glyph glyph,
         NativeFontRasterizer.Glyph mask,
         (int X, int Y) ink,
-        out (int X, int Y) position)
+        out (int X, int Y, int Channel) position)
     {
-      var x = this.x;
-      var y = this.y;
-      var rowHeight = this.rowHeight;
-      if (x + glyph.Width >= this.width)
+      for (var channel = 0; channel < this.channels.Length; channel++)
       {
-        x = 1;
-        y += rowHeight + 1;
-        rowHeight = 0;
+        var (x, y, rowHeight) = this.channels[channel];
+        if (x + glyph.Width >= this.width)
+        {
+          x = 1;
+          y += rowHeight + 1;
+          rowHeight = 0;
+        }
+
+        if (y + glyph.Height >= this.height)
+        {
+          continue;
+        }
+
+        var channelEntry = new FdtReader.FontTableEntry { TextureIndex = (ushort)channel };
+        var coverageMultiplier = this.channels.Length == 1
+            ? 0x01010101u
+            : 1u << (channelEntry.TextureChannelByteIndex * 8);
+        this.WriteMask(mask, x + ink.X, y + ink.Y, coverageMultiplier);
+        this.channels[channel] = (x + glyph.Width + 1, y, Math.Max(rowHeight, glyph.Height));
+        position = (x, y, channel);
+        return true;
       }
 
-      position = (x, y);
-      if (y + glyph.Height >= this.height)
-      {
-        return false;
-      }
+      position = default;
+      return false;
+    }
 
+    /// <summary>Writes the mask without overwriting glyphs in adjacent channels.</summary>
+    /// <param name="mask">The grayscale glyph bitmap.</param>
+    /// <param name="x">Left offset in the texture.</param>
+    /// <param name="y">Top offset in the texture.</param>
+    /// <param name="coverageMultiplier">The bit pattern used to place each coverage byte.</param>
+    private void WriteMask(NativeFontRasterizer.Glyph mask, int x, int y, uint coverageMultiplier)
+    {
       var pixels = MemoryMarshal.Cast<byte, uint>(this.pixels.AsSpan());
-      var inkX = x + ink.X;
-      var inkY = y + ink.Y;
       for (var row = 0; row < mask.Height; row++)
       {
         var source = row * mask.Width;
-        var destination = ((inkY + row) * this.width) + inkX;
+        var destination = ((y + row) * this.width) + x;
         for (var column = 0; column < mask.Width; column++)
         {
-          pixels[destination + column] = mask.Alpha[source + column] * 0x01010101u;
+          pixels[destination + column] |= mask.Alpha[source + column] * coverageMultiplier;
         }
       }
-
-      this.x = x + glyph.Width + 1;
-      this.y = y;
-      this.rowHeight = Math.Max(rowHeight, glyph.Height);
-      return true;
     }
 
     /// <summary>Uploads this page and acquires the native texture reference.</summary>

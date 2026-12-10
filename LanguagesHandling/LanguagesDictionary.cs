@@ -10,6 +10,8 @@ namespace Echoglossian;
 /// </summary>
 public partial class Echoglossian
 {
+    internal const int KoreanLanguageId = 56;
+
     private static readonly HashSet<int> NativeReplacementDiacriticsFallbackLanguageIds =
     [
         24,
@@ -421,7 +423,7 @@ public partial class Echoglossian
             "NotoSans-Medium.ttf",
             string.Empty,
             new List<int>()),
-        [56] = new LanguageInfo(
+        [KoreanLanguageId] = new LanguageInfo(
             @"ko",
             @"한국어 Han'Gug'Ô; Korean",
             "NotoSansCJKkr-Regular.otf",
@@ -1247,6 +1249,11 @@ public partial class Echoglossian
             var characters = NativeGlyphFallbackCommonCharacters + letters;
             language.NativeGlyphFallbackCharacters = characters + characters.ToUpperInvariant();
         }
+
+        var korean = languages[KoreanLanguageId];
+        korean.NativeGlyphFallbackFontName = korean.FontName;
+        korean.NativeGlyphFallbackCharacters = new string(
+            korean.ExclusiveCharsToAdd.Where(character => character is >= '\uAC00' and <= '\uD7A3').ToArray());
 
         return languages;
     }

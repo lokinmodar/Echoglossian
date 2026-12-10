@@ -136,6 +136,34 @@ public sealed unsafe class AxisReplacementFaceTests
     Assert.Equal(0.8f, original.SecondaryRatio);
   }
 
+  /// <summary>Checks that a decomposed Korean syllable uses the precomposed mask from bundled Noto.</summary>
+  /// <param name="syllable">The precomposed glyph available in the atlas.</param>
+  /// <param name="suffixBytes">The number of bytes after the leading jamo.</param>
+  [Theory]
+  [InlineData('\uAC00', 3)]
+  [InlineData('\uAC01', 6)]
+  public void Compose_ModernHangulJamo_UsesPrecomposedFallback(char syllable, int suffixBytes)
+  {
+    var bundled = Path.Combine(AppContext.BaseDirectory, "Font", "NotoSansCJKkr-Regular.otf");
+    var selected = Path.Combine(AppContext.BaseDirectory, "Font", "NotoSansGujarati-Medium.ttf");
+    var selection = new NativeFontSelection(Echoglossian.KoreanLanguageId, FontType.Axis, null, selected);
+    using var atlas = new NativeFontAtlas(1024, 1024, packedChannels: true);
+    var original = CreateNativeFace(12);
+    var requested = new Rune(syllable);
+    using var face = new NativeFontFace(&original, selection, atlas, bundled, [requested]);
+    var decomposed = syllable.ToString().Normalize(NormalizationForm.FormD);
+    var bytes = Encoding.UTF8.GetBytes(decomposed + "\0");
+
+    fixed (byte* text = bytes)
+    {
+      Assert.Equal(suffixBytes, face.Compose(text, out var leading, out var leadingLength, out var composed));
+      Assert.Equal(NativeFontFace.ToKey(new Rune('\u1100')), leading);
+      Assert.Equal(3, leadingLength);
+      Assert.Equal(NativeFontFace.ToKey(requested), composed);
+      Assert.True(face.FindGlyph(composed) != null);
+    }
+  }
+
   /// <summary>Checks that fully covered variants need neither a copy nor a texture page.</summary>
   [Fact]
   public void Prepare_AutomaticFallbackWithFullCoverage_LeavesNoCopyOrPage()

@@ -74,6 +74,35 @@ public sealed class NativeFontPreparationTests
         Assert.Equal(1, second.Disposals);
     }
 
+    /// <summary>Checks that one texture slot can hold four masks at the same coordinates.</summary>
+    [Fact]
+    public async Task UploadAsync_PackedChannels_KeepMasksInGameChannelOrder()
+    {
+        var textures = DispatchProxy.Create<ITextureProvider, DeferredTextureProvider>();
+        var provider = (DeferredTextureProvider)(object)textures;
+        provider.FirstWrap = new TrackingTextureWrap();
+        using var atlas = new NativeFontAtlas(64, 64, packedChannels: true);
+        var font = new NativeFontMetrics(62, 64, 64, 62, 62, 9);
+        const int size = 62;
+        byte[] coverages = [33, 77, 121, 165];
+        for (var channel = 0; channel < coverages.Length; channel++)
+        {
+            var alpha = new byte[size * size];
+            Array.Fill(alpha, coverages[channel]);
+            var mask = new NativeFontRasterizer.Glyph(0, -size, size, size, size, alpha);
+            var glyph = atlas.Add((uint)('A' + channel), font, mask);
+            Assert.Equal((1, 1, channel, 9), glyph.Packed);
+        }
+
+        Assert.Throws<InvalidDataException>(() => atlas.Add(
+            'E', font, new NativeFontRasterizer.Glyph(0, -size, size, size, size, new byte[size * size])));
+        await atlas.UploadAsync(textures, CancellationToken.None);
+
+        Assert.Equal(1, provider.UploadCount);
+        const int pixelOffset = (64 + 1) * 4;
+        Assert.Equal(new byte[] { 121, 77, 33, 165 }, provider.LastPixels.Slice(pixelOffset, 4).ToArray());
+    }
+
     /// <summary>Creates a small captured variant with one ordinary glyph.</summary>
     /// <param name="family">The native family to prepare.</param>
     /// <returns>A request using the bundled Noto font.</returns>
@@ -90,6 +119,8 @@ public sealed class NativeFontPreparationTests
     {
         public int UploadCount { get; private set; }
 
+        public ReadOnlyMemory<byte> LastPixels { get; private set; }
+
         public IDalamudTextureWrap? FirstWrap { get; set; }
 
         public TaskCompletionSource<IDalamudTextureWrap> LastUpload { get; } =
@@ -100,7 +131,8 @@ public sealed class NativeFontPreparationTests
         {
             Assert.Equal(nameof(ITextureProvider.CreateFromRawAsync), targetMethod?.Name);
             Assert.NotNull(args);
-            Assert.Equal(64 * 64 * 4, Assert.IsType<ReadOnlyMemory<byte>>(args[1]).Length);
+            this.LastPixels = Assert.IsType<ReadOnlyMemory<byte>>(args[1]);
+            Assert.Equal(64 * 64 * 4, this.LastPixels.Length);
             this.UploadCount++;
             return this.UploadCount == 1 && this.FirstWrap != null
                 ? Task.FromResult(this.FirstWrap)

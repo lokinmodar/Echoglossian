@@ -64,7 +64,8 @@ public partial class Echoglossian
                 isEnabled: () =>
                     this.configuration.TranslateTalk &&
                     NativeUI.Helpers.TranslationDisplayModeHelper.UsesOverlayPresentation(
-                        this.configuration.EffectiveTalkDisplayMode),
+                        this.configuration.TalkTranslationDisplayMode,
+                        this.configuration.OverlayOnlyLanguage),
                 syncBeforeDraw: () =>
                     this.TrySyncOverlayToAddon("Talk", this.talkOverlay)));
 

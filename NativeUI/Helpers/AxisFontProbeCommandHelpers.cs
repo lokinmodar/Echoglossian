@@ -8,8 +8,6 @@ namespace Echoglossian;
 
 public partial class Echoglossian
 {
-  internal const int KoreanAxisProbeLanguageId = 56;
-
   private const string AxisFontProbeScope = "AxisFontProbe";
   private const string AxisFontProbeText =
       "Zażółć gęślą jaźń Yapılandırma, ç, ş, ğ, ı, İ, ö, ü " +
@@ -23,7 +21,7 @@ public partial class Echoglossian
     await this.dispatchFramework(
         () =>
         {
-          if (Volatile.Read(ref this.brokerShutdownStarted))
+          if (Volatile.Read(ref this.brokerShutdownStarted) || this.configuration.UseCustomFonts)
           {
             return;
           }
@@ -40,63 +38,17 @@ public partial class Echoglossian
           }
 
           if (this.debugAxisProfile != null || !FrameworkAccessGuard.IsClientReadyForFrameworkAccess() ||
-              !this.CanRunAxisProbe(this.configuration.Lang))
+              this.configuration.Lang == KoreanLanguageId ||
+              LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang))
           {
             return;
           }
 
-          var languageId = this.configuration.Lang;
-          if (languageId == KoreanAxisProbeLanguageId && !IsVisibleTalkBodyUsingAxis())
-          {
-            PluginRuntimeLog.Information(AxisFontProbeScope, "Open a Talk dialogue using Axis before starting the Korean probe.");
-            return;
-          }
-
-          var selection = languageId == KoreanAxisProbeLanguageId
-              ? this.CreateKoreanAxisProbeSelection()
-              : new NativeFontSelection(languageId, FontType.Axis, null, GetBundledNativeFontPath());
           this.CancelNativeFontPreparation();
-          this.debugAxisProfile = [selection];
+          this.debugAxisProfile =
+              [new NativeFontSelection(this.configuration.Lang, FontType.Axis, null, GetBundledNativeFontPath())];
         },
         CancellationToken.None).ConfigureAwait(false);
-  }
-
-  /// <summary>Checks the live Talk body before requesting the Korean test profile.</summary>
-  /// <returns>Whether the visible body is ready and uses Axis.</returns>
-  private static unsafe bool IsVisibleTalkBodyUsingAxis()
-  {
-    var talk = GameGuiInterface.GetAddonByName<AtkUnitBase>("Talk", 1);
-    var body = talk != null && talk->IsVisible && talk->IsFullyLoaded()
-        ? talk->GetTextNodeById(3)
-        : null;
-    return body != null && body->FontType == FontType.Axis;
-  }
-
-  /// <summary>Checks whether the diagnostic request still matches the current configuration.</summary>
-  /// <param name="languageId">The language for which the probe was requested.</param>
-  /// <returns>Whether the probe may run.</returns>
-  private bool CanRunAxisProbe(int languageId)
-  {
-    return languageId == this.configuration.Lang &&
-        !this.configuration.UseCustomFonts &&
-        (languageId == KoreanAxisProbeLanguageId
-            ? this.configuration.Translate && this.configuration.TranslateTalk
-            : !LanguagePresentationPolicy.RequiresOverlayOnly(languageId));
-  }
-
-  /// <summary>Uses the bundled Korean face for the modern Hangul syllable block.</summary>
-  /// <returns>The diagnostic request for the Axis family.</returns>
-  private NativeFontSelection CreateKoreanAxisProbeSelection()
-  {
-    var korean = this.languagesDictionary[KoreanAxisProbeLanguageId];
-    var path = UiFontFileNames.ResolvePath(
-        PluginInterface.AssemblyLocation.DirectoryName!,
-        korean.FontName);
-    return new NativeFontSelection(KoreanAxisProbeLanguageId, FontType.Axis, null, path)
-    {
-      GameGlyphFallbackCharacters = new string(
-          korean.ExclusiveCharsToAdd.Where(character => character is >= '\uAC00' and <= '\uD7A3').ToArray()),
-    };
   }
 
   /// <summary>

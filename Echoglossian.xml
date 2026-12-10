@@ -2552,12 +2552,6 @@
                Controls whether the translations should only be displayed as overlays because of missing native game font support for the selected language.
             </summary>
         </member>
-        <member name="P:Echoglossian.Config.KoreanTalkProbeActive">
-            <summary>Gets or sets whether the Debug probe has installed the Korean Axis fallback for Talk.</summary>
-        </member>
-        <member name="P:Echoglossian.Config.EffectiveTalkDisplayMode">
-            <summary>Gets the Talk display mode after applying the language policy and any active Debug probe.</summary>
-        </member>
         <member name="F:Echoglossian.Config.TextGimmickHintBackgroundOpacity">
             <summary>Background opacity used by Text Gimmick Hint overlays.</summary>
         </member>
@@ -49478,19 +49472,6 @@
             <param name="enabled">Whether to start the diagnostic font replacement.</param>
             <returns>A task that completes once the command has run on the framework.</returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.IsVisibleTalkBodyUsingAxis">
-            <summary>Checks the live Talk body before requesting the Korean test profile.</summary>
-            <returns>Whether the visible body is ready and uses Axis.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.CanRunAxisProbe(System.Int32)">
-            <summary>Checks whether the diagnostic request still matches the current configuration.</summary>
-            <param name="languageId">The language for which the probe was requested.</param>
-            <returns>Whether the probe may run.</returns>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.CreateKoreanAxisProbeSelection">
-            <summary>Uses the bundled Korean face for the modern Hangul syllable block.</summary>
-            <returns>The diagnostic request for the Axis family.</returns>
-        </member>
         <member name="M:Echoglossian.Echoglossian.RunAxisFontProbeAsync">
             <summary>
             Runs the one-shot Axis probe between game updates and reports its outcome.
@@ -49512,10 +49493,11 @@
         <member name="T:Echoglossian.NativeUI.Helpers.NativeFontAtlas">
             <summary>Owns additional atlas pages shared by native variants with the same texture dimensions.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.#ctor(System.Int32,System.Int32)">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.#ctor(System.Int32,System.Int32,System.Boolean)">
             <summary>Creates an atlas matching the native fonts' page dimensions.</summary>
             <param name="width">Native page width.</param>
             <param name="height">Native page height.</param>
+            <param name="packedChannels">Whether each game texture channel holds independent masks.</param>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontAtlas.PageCount">
             <summary>Gets the number of pages allocated on demand.</summary>
@@ -49559,21 +49541,29 @@
         <member name="T:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page">
             <summary>Owns the packing state and texture references for one additional atlas page.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.#ctor(System.Int32,System.Int32)">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.#ctor(System.Int32,System.Int32,System.Boolean)">
             <summary>Allocates storage for one page.</summary>
             <param name="width">Native page width.</param>
             <param name="height">Native page height.</param>
+            <param name="packedChannels">Whether each game texture channel has its own packing state.</param>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.Texture">
             <summary>Gets the owned native reference after upload.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.TryAdd(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Glyph,Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph,System.ValueTuple{System.Int32,System.Int32},System.ValueTuple{System.Int32,System.Int32}@)">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.TryAdd(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Glyph,Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph,System.ValueTuple{System.Int32,System.Int32},System.ValueTuple{System.Int32,System.Int32,System.Int32}@)">
             <summary>Packs a mask if its glyph rectangle fits on this page.</summary>
             <param name="glyph">The glyph's padded dimensions.</param>
             <param name="mask">The grayscale glyph bitmap.</param>
             <param name="ink">The bitmap offset within the glyph rectangle.</param>
             <param name="position">The packed glyph origin on success.</param>
             <returns>Whether the glyph fit.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.WriteMask(Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph,System.Int32,System.Int32,System.UInt32)">
+            <summary>Writes the mask without overwriting glyphs in adjacent channels.</summary>
+            <param name="mask">The grayscale glyph bitmap.</param>
+            <param name="x">Left offset in the texture.</param>
+            <param name="y">Top offset in the texture.</param>
+            <param name="coverageMultiplier">The bit pattern used to place each coverage byte.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.Upload(Dalamud.Plugin.Services.ITextureProvider)">
             <summary>Uploads this page and acquires the native texture reference.</summary>
@@ -49642,12 +49632,12 @@
             <returns>The replacement glyph, or null when the original game lookup applies.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.Compose(System.Byte*,System.UInt32@,System.Int32@,System.UInt32@)">
-            <summary>Finds a precomposed equivalent for up to two canonical combining marks.</summary>
+            <summary>Finds a precomposed equivalent for canonical marks or a modern Hangul sequence.</summary>
             <param name="text">The current UTF-8 character and its following bytes.</param>
             <param name="baseKey">The first character's packed UTF-8 key.</param>
             <param name="baseLength">The width of the first character in bytes.</param>
             <param name="composedKey">The replacement glyph to select.</param>
-            <returns>The number of combining-mark bytes this glyph consumes, or zero.</returns>
+            <returns>The number of suffix bytes this glyph consumes, or zero.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.Dispose">
             <inheritdoc />
@@ -49897,11 +49887,6 @@
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontReplacement.IsCurrent">
             <summary>Gets whether the captured manager and its fonts can still be used.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.IsInstalled(Echoglossian.NativeUI.Helpers.NativeFontSelection)">
-            <summary>Checks that the current generation has installed an exact diagnostic selection.</summary>
-            <param name="selection">The diagnostic request.</param>
-            <returns>Whether the selection has published glyphs.</returns>
-        </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.CaptureChanges(System.Collections.Generic.IReadOnlyList{Echoglossian.NativeUI.Helpers.NativeFontSelection})">
             <summary>Captures native geometry and coverage only for families that need preparation.</summary>
             <param name="profile">The latest requested selections.</param>
@@ -49920,6 +49905,11 @@
             <param name="selection">The family and source requested by the user or language.</param>
             <param name="table">The loaded game font table.</param>
             <returns>Captured variant data that does not hold any game pointers.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.ReadGlyphKeys(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*)">
+            <summary>Reads the stock glyph keys once for a large automatic fallback repertoire.</summary>
+            <param name="font">The currently loaded native face.</param>
+            <returns>The glyphs stored in that face.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.BindFamily(Echoglossian.NativeUI.Helpers.NativeFontPreparation)">
             <summary>Validates the live variants and attaches their prepared textures.</summary>
@@ -50070,6 +50060,9 @@
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.GameGlyphFallbackCharacters">
             <summary>Gets the language repertoire for a runtime-only automatic fallback.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.ReplacementCharacters">
+            <summary>Gets the runtime repertoire for a custom face whose target script needs a bounded atlas.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.FillMissingGameGlyphs">
             <summary>Gets whether this runtime selection only supplements missing glyphs.</summary>

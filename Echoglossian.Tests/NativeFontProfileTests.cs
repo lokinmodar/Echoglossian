@@ -122,7 +122,10 @@ public sealed class NativeFontProfileTests
     [InlineData(164, true, JournalTranslationDisplayMode.NativeUiTranslation, true)]
     [InlineData(2, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
     [InlineData(21, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
-    [InlineData(56, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    [InlineData(Echoglossian.KoreanLanguageId, true, JournalTranslationDisplayMode.NativeUiTranslation, true)]
+    [InlineData(Echoglossian.KoreanLanguageId, true, JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips, true)]
+    [InlineData(Echoglossian.KoreanLanguageId, true, JournalTranslationDisplayMode.TooltipTranslation, false)]
+    [InlineData(Echoglossian.KoreanLanguageId, false, JournalTranslationDisplayMode.NativeUiTranslation, false)]
     [InlineData(165, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
     [InlineData(84, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
     public void GetActiveNativeFontProfile_AutomaticFallbackRespectsLanguageAndNativeMode(
@@ -160,6 +163,44 @@ public sealed class NativeFontProfileTests
             Assert.Equal(path, item.FilePath);
             Assert.True(item.FillMissingGameGlyphs);
             Assert.Equal(language.NativeGlyphFallbackCharacters, item.GameGlyphFallbackCharacters);
+        });
+    }
+
+    /// <summary>Checks the Korean repertoire when only the Journal addon requests native text.</summary>
+    [Fact]
+    public void GetActiveNativeFontProfile_KoreanJournalUsesHangulAndHonorsCustomFamily()
+    {
+        const int languageId = Echoglossian.KoreanLanguageId;
+        var custom = new NativeFontSelection(languageId, FontType.Axis, null, @"C:\Fonts\Dialogue.ttf");
+        var config = new Config
+        {
+            Lang = languageId,
+            Translate = true,
+            TranslateTalk = false,
+            TranslateJournal = true,
+            JournalTranslationDisplayMode = JournalTranslationDisplayMode.NativeUiTranslation,
+            UseCustomFonts = true,
+            NativeFontSelections = [custom],
+        };
+
+        var korean = Echoglossian.CreateLanguagesDictionary()[languageId];
+        Assert.Equal("NotoSansCJKkr-Regular.otf", korean.NativeGlyphFallbackFontName);
+        var hangul = Assert.IsType<string>(korean.NativeGlyphFallbackCharacters);
+        Assert.Equal(11172, hangul.Length);
+        Assert.All(hangul, character => Assert.InRange(character, '\uAC00', '\uD7A3'));
+        Assert.Equal(11172, hangul.Distinct().Count());
+
+        var path = Path.Combine(AppContext.BaseDirectory, "Font", korean.NativeGlyphFallbackFontName!);
+        var profile = Echoglossian.GetActiveNativeFontProfile(config, path, hangul);
+        Assert.Equal(5, profile.Length);
+        var axis = Assert.Single(profile, selection => selection.Family == FontType.Axis);
+        Assert.False(axis.FillMissingGameGlyphs);
+        Assert.Equal(custom.FilePath, axis.FilePath);
+        Assert.Contains(hangul, axis.ReplacementCharacters);
+        Assert.All(profile.Where(selection => selection.Family != FontType.Axis), selection =>
+        {
+            Assert.Equal(path, selection.FilePath);
+            Assert.Equal(hangul, selection.GameGlyphFallbackCharacters);
         });
     }
 

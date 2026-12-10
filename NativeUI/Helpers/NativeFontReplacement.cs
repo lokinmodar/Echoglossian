@@ -115,19 +115,6 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
     }
   }
 
-#if DEBUG
-  /// <summary>Checks that the current generation has installed an exact diagnostic selection.</summary>
-  /// <param name="selection">The diagnostic request.</param>
-  /// <returns>Whether the selection has published glyphs.</returns>
-  internal bool IsInstalled(NativeFontSelection selection)
-  {
-    return this.IsCurrent &&
-           this.families.TryGetValue(selection.Family, out var installed) &&
-           installed.Selection == selection &&
-           installed.Faces.Count != 0;
-  }
-#endif
-
   /// <summary>Captures native geometry and coverage only for families that need preparation.</summary>
   /// <param name="profile">The latest requested selections.</param>
   /// <returns>Requests suitable for background processing.</returns>
@@ -318,7 +305,8 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
     var variants = new List<NativeFontPreparation.Variant>();
     var count = Math.Min((int)this.manager->FontCount, AtkFontManager.FontTableEntry.Count);
     var set = this.gameFontSets + (int)selection.Family;
-    var repertoire = selection.GameGlyphFallbackCharacters?.EnumerateRunes().Distinct().ToArray();
+    var repertoire = (selection.GameGlyphFallbackCharacters ?? selection.ReplacementCharacters)?
+        .EnumerateRunes().Distinct().ToArray();
     for (var index = 0; index < count; index++)
     {
       var original = this.gameFonts + index;
@@ -331,7 +319,7 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
       var numeric = selection.Family == FontType.Miedinger ||
           name.Equals("Jupiter_45.fdt", StringComparison.OrdinalIgnoreCase) ||
           name.Equals("Jupiter_90.fdt", StringComparison.OrdinalIgnoreCase);
-      if (numeric && repertoire != null)
+      if (numeric && selection.FillMissingGameGlyphs)
       {
         continue;
       }
@@ -347,9 +335,20 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
         throw new InvalidDataException($"{name} has an incompatible size.");
       }
 
-      var characters = repertoire == null
-          ? null
-          : repertoire.Where(rune => !HasExactGlyph(set, original, rune)).ToArray();
+      var characters = repertoire;
+      if (characters != null && selection.FillMissingGameGlyphs)
+      {
+        if (selection.LanguageId == Echoglossian.KoreanLanguageId)
+        {
+          var stock = ReadGlyphKeys(original);
+          characters = characters.Where(rune => !stock.Contains(NativeFontFace.ToKey(rune))).ToArray();
+        }
+        else
+        {
+          characters = characters.Where(rune => !HasExactGlyph(set, original, rune)).ToArray();
+        }
+      }
+
       if (numeric)
       {
         characters = "0123456789+-.".EnumerateRunes().ToArray();
@@ -363,6 +362,25 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
     }
 
     return variants.ToArray();
+  }
+
+  /// <summary>Reads the stock glyph keys once for a large automatic fallback repertoire.</summary>
+  /// <param name="font">The currently loaded native face.</param>
+  /// <returns>The glyphs stored in that face.</returns>
+  private static HashSet<uint> ReadGlyphKeys(Font* font)
+  {
+    if (font->Glyphs == null)
+    {
+      throw new InvalidDataException("The font has no native glyph table.");
+    }
+
+    var keys = new HashSet<uint>();
+    for (var index = 0u; index < font->GlyphCount; index++)
+    {
+      keys.Add(font->Glyphs[index].Utf8Value);
+    }
+
+    return keys;
   }
 
   /// <summary>Validates the live variants and attaches their prepared textures.</summary>

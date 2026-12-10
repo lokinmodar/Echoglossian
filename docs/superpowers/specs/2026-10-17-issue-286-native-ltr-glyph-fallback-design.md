@@ -40,20 +40,24 @@ The same support is available for Belarusian, classical Belarusian, Bulgarian,
 Kazakh, Kyrgyz, Macedonian, Mongolian in Cyrillic, Serbian, Tajik, Tatar, and
 Ukrainian.
 
-### Korean Debug probe
+### Korean native presentation
 
-In a Debug build, select Korean and enable Talk translation. With custom fonts
-off and an NPC dialogue visible, run `/egloaddonprobe axis-font on`. The probe
-adds modern Hangul syllables from the bundled Noto Sans CJK KR to Axis. Once the
-font is published, the translated dialogue body renders in Talk. Run
-`/egloaddonprobe axis-font off` with the dialogue still visible to check
-restoration and the return to the overlay.
+Select Korean and choose native or swap presentation on the desired addon.
+The font profile uses the existing Noto Sans CJK KR language asset to fill
+missing modern Hangul across the native text families. Overlay-only modes
+keep their existing behavior. Canonically decomposed modern Hangul can reuse
+the same precomposed masks at layout time.
 
-Across five Axis sizes from the installed client, offline packing used two
-4096 x 4096 pages for all 11,172 syllables, with three texture slots available
-under the live geometry previously observed. The 1024 x 1024 geometry in the
-FDT files did not fit the same repertoire within the slot budget. This probe
-covers precomposed Hangul syllables.
+The legacy one-channel atlas exceeded the three-slot budget for Jupiter and
+Trump Gothic in offline tests. With independent masks in all four channels,
+the 11,172 syllables fit at 4096 x 4096 with seven original slots reserved.
+Using FDT metrics and the previously observed counts of loaded variants,
+Axis and Miedinger Text used one page each, Jupiter and Jupiter Large two
+each, and Trump Gothic three. The nine BGRA32 pages total 576 MiB of raw
+texels under the simulated geometry. The live texture dimensions, memory
+use, and rendering for the additional families still need a client pass.
+
+### Initial Korean Talk test
 
 On 2026-12-09, the maintainer tested the Windows Debug build from `ed22599` in
 the global client. They confirmed readable Hangul in the native Talk body,
@@ -79,9 +83,10 @@ The client still needs to confirm texture use, readability, and restoration.
 The first configuration tab shows **Use custom fonts** below the target
 language. Enable it to choose an installed Windows face or a TTF/OTF file for
 each native game font family. Each target language keeps its own choices, and
-**Use game font** clears a family's override. For an active override, bundled
-Noto Sans Medium supplies ordinary text glyphs missing from the chosen face.
-The game still supplies its private-use and special glyphs.
+**Use game font** clears a family's override. For an active override, Noto
+supplies ordinary text glyphs missing from the chosen face. Korean uses
+Noto Sans CJK KR for modern Hangul and the ordinary Latin and punctuation
+repertoire. The game supplies private-use and special glyphs.
 
 The replacements apply while an enabled translation surface uses native or
 swap presentation. The plugin restores the native fonts when translation

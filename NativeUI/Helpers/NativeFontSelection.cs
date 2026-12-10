@@ -32,6 +32,9 @@ public sealed record NativeFontSelection(
   /// <summary>Gets the language repertoire for a runtime-only automatic fallback.</summary>
   internal string? GameGlyphFallbackCharacters { get; init; }
 
+  /// <summary>Gets the runtime repertoire for a custom face whose target script needs a bounded atlas.</summary>
+  internal string? ReplacementCharacters { get; init; }
+
   /// <summary>Gets whether this runtime selection only supplements missing glyphs.</summary>
   internal bool FillMissingGameGlyphs => this.GameGlyphFallbackCharacters != null;
 

@@ -589,17 +589,6 @@ public class Config : IPluginConfiguration
   /// </summary>
   [DefaultValue(false)] public bool OverlayOnlyLanguage = false;
 
-  /// <summary>Gets or sets whether the Debug probe has installed the Korean Axis fallback for Talk.</summary>
-  [JsonIgnore]
-  internal bool KoreanTalkProbeActive { get; set; }
-
-  /// <summary>Gets the Talk display mode after applying the language policy and any active Debug probe.</summary>
-  internal JournalTranslationDisplayMode EffectiveTalkDisplayMode => this.KoreanTalkProbeActive
-      ? JournalTranslationDisplayMode.NativeUiTranslation
-      : NativeUI.Helpers.TranslationDisplayModeHelper.GetEffectiveDisplayMode(
-          this.TalkTranslationDisplayMode,
-          this.OverlayOnlyLanguage);
-
   [DefaultValue(typeof(Vector3), "1, 1, 1")]
   public Vector3 OverlayTalkSubtitleTextColor = new(1f, 1f, 1f);
 

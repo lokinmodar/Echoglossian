@@ -149,7 +149,8 @@ internal sealed class NativeFontPreparation : IDisposable
       var size = (variant.Metrics.Width, variant.Metrics.Height);
       if (!this.atlases.TryGetValue(size, out var atlas))
       {
-        atlas = new NativeFontAtlas(size.Width, size.Height);
+        atlas = new NativeFontAtlas(
+            size.Width, size.Height, packedChannels: this.Selection.LanguageId == Echoglossian.KoreanLanguageId);
         this.atlases.Add(size, atlas);
       }
 

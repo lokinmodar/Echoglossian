@@ -54,7 +54,6 @@ public sealed class TalkHandler :
   private bool nativeTalkTextNodeStateCaptured;
   private bool nativeTalkTextNodeStateDirty;
   private byte originalTalkFontSize;
-  private ushort originalTalkTextHeight;
   private float originalTalkTextWidth;
   private TextFlags originalTalkTextFlags;
   private string nativeTalkTextNodeStateCapturedForSourceText = string.Empty;
@@ -501,7 +500,7 @@ public sealed class TalkHandler :
           translatedName,
           translatedText);
 
-      if (this.ShouldApplyNativeTalkText() && !this.config.KoreanTalkProbeActive)
+      if (this.ShouldApplyNativeTalkText())
       {
         this.ApplyTranslatedRefreshValues(
             atkValues,
@@ -564,11 +563,6 @@ public sealed class TalkHandler :
       return;
     }
 
-    if (this.config.KoreanTalkProbeActive && textNode->FontType != FontType.Axis)
-    {
-      return;
-    }
-
     var shouldApplyNativeTalkText = this.ShouldApplyNativeTalkText();
     if (!shouldApplyNativeTalkText)
     {
@@ -610,7 +604,7 @@ public sealed class TalkHandler :
       return;
     }
 
-    if (!this.config.KoreanTalkProbeActive && this.ShouldTranslateTalkNpcNames() &&
+    if (this.ShouldTranslateTalkNpcNames() &&
         nameNode != null &&
         !string.IsNullOrWhiteSpace(translatedName) &&
         visibleName != replacementName)
@@ -683,7 +677,7 @@ public sealed class TalkHandler :
   /// <summary>
   ///     Restores the tracked native Talk mutation when the live addon exists.
   /// </summary>
-  internal unsafe void RestoreTrackedNativeMutation()
+  private unsafe void RestoreTrackedNativeMutation()
   {
     var addonPtr = GameGuiInterface.GetAddonByName(TalkAddonName);
     if (addonPtr.Address != IntPtr.Zero)
@@ -770,7 +764,6 @@ public sealed class TalkHandler :
 
     this.originalTalkTextFlags = textNode->TextFlags;
     this.originalTalkFontSize = textNode->FontSize;
-    this.originalTalkTextHeight = textNode->Height;
     this.originalTalkTextWidth = textNode->GetWidth();
     this.nativeTalkTextNodeStateCaptured = true;
     this.nativeTalkTextNodeStateCapturedForSourceText = sourceText;
@@ -802,7 +795,7 @@ public sealed class TalkHandler :
       var replacementText = this.currentReplacementText;
       var restoredAny = false;
 
-      if (!this.config.KoreanTalkProbeActive && nameNode != null)
+      if (nameNode != null)
       {
         var nameNodeAddress = (nint)nameNode;
         restoredAny |= NativeMutationOwnership.TryRestore(
@@ -826,11 +819,6 @@ public sealed class TalkHandler :
               liveTextNode->SetWidth((ushort)Math.Max(
                   0f,
                   this.originalTalkTextWidth));
-              if (this.config.KoreanTalkProbeActive)
-              {
-                liveTextNode->SetHeight(this.originalTalkTextHeight);
-              }
-
               liveTextNode->TextFlags = this.originalTalkTextFlags;
               liveTextNode->FontSize = this.originalTalkFontSize;
               liveTextNode->SetText(restoredText);
@@ -903,13 +891,6 @@ public sealed class TalkHandler :
   /// <returns>The text that should be written back into the native Talk addon.</returns>
   private string NormalizeForReplacement(string text)
   {
-#if DEBUG
-    if (this.config.Lang == Echoglossian.KoreanAxisProbeLanguageId)
-    {
-      return text.Normalize(NormalizationForm.FormC);
-    }
-#endif
-
     return this.config.RemoveDiacriticsWhenUsingReplacementTalkBTalk
         ? this.normalizeReplacementText(text)
         : text;
@@ -970,7 +951,7 @@ public sealed class TalkHandler :
     }
 
     var textMatches = visibleText == replacementText;
-    var nameMatches = this.config.KoreanTalkProbeActive || !this.ShouldTranslateTalkNpcNames() ||
+    var nameMatches = !this.ShouldTranslateTalkNpcNames() ||
                       string.IsNullOrWhiteSpace(replacementName) ||
                       visibleName == replacementName;
 
@@ -1013,7 +994,6 @@ public sealed class TalkHandler :
       }
 
       var nameMatchesTranslatedOutput =
-          (this.config.KoreanTalkProbeActive && capturedName == this.currentOriginalName) ||
           !this.ShouldTranslateTalkNpcNames() ||
           string.IsNullOrWhiteSpace(this.currentTranslatedName) ||
           capturedName == this.currentTranslatedName ||
@@ -1464,7 +1444,8 @@ public sealed class TalkHandler :
   private bool ShouldApplyNativeTalkText()
   {
     return TranslationDisplayModeHelper.WritesNativeTranslation(
-        this.config.EffectiveTalkDisplayMode);
+        this.config.TalkTranslationDisplayMode,
+        this.config.OverlayOnlyLanguage);
   }
 
   /// <summary>
@@ -1478,7 +1459,8 @@ public sealed class TalkHandler :
   private bool ShouldSwapTexts()
   {
     return TranslationDisplayModeHelper.ShowsOriginalOverlayText(
-        this.config.EffectiveTalkDisplayMode);
+        this.config.TalkTranslationDisplayMode,
+        this.config.OverlayOnlyLanguage);
   }
 
   /// <summary>

@@ -56,7 +56,13 @@ public partial class Echoglossian
                 ? !string.IsNullOrWhiteSpace(face.FamilyName) && !string.IsNullOrWhiteSpace(face.FaceName)
                 : NativeFontSelection.IsFontPath(selection.FilePath)))
         {
-          profile[selection.Family] = selection;
+          profile[selection.Family] = config.Lang == KoreanLanguageId && !string.IsNullOrEmpty(glyphFallbackCharacters)
+              ? selection with
+              {
+                ReplacementCharacters = NativeGlyphFallbackCommonCharacters +
+                    NativeGlyphFallbackCommonCharacters.ToUpperInvariant() + glyphFallbackCharacters,
+              }
+              : selection;
         }
       }
     }
@@ -135,10 +141,11 @@ public partial class Echoglossian
     var next = GetActiveNativeFontProfile(this.configuration, fallbackPath, language?.NativeGlyphFallbackCharacters);
     var changed = !next.SequenceEqual(this.nativeFontProfile);
 #if DEBUG
-    if (this.debugAxisProfile is [var diagnostic] && (changed || !this.CanRunAxisProbe(diagnostic.LanguageId)))
+    if (this.debugAxisProfile != null &&
+        (changed || this.configuration.UseCustomFonts || LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang)))
     {
       this.debugAxisProfile = null;
-      this.StopNativeFontSession();
+      changed = true;
     }
 #endif
     if (changed)
@@ -159,7 +166,7 @@ public partial class Echoglossian
       if (this.debugAxisProfile != null)
       {
         profile = this.debugAxisProfile;
-        canApply = this.CanRunAxisProbe(profile[0].LanguageId);
+        canApply = !LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang);
       }
       else
 #endif
@@ -217,7 +224,10 @@ public partial class Echoglossian
         return;
       }
 
-      var fallbackPath = GetBundledNativeFontPath();
+      var fallbackPath = this.languagesDictionary.TryGetValue(profile[0].LanguageId, out var language) &&
+          language.NativeGlyphFallbackFontName is { } fileName
+          ? UiFontFileNames.ResolvePath(PluginInterface.AssemblyLocation.DirectoryName!, fileName)
+          : GetBundledNativeFontPath();
       var textures = TextureProvider;
       var cancellation = new CancellationTokenSource();
       var token = cancellation.Token;
@@ -246,17 +256,6 @@ public partial class Echoglossian
       {
         var publishStart = Stopwatch.GetTimestamp();
         replacement.ApplyProfile(pending.Profile, results);
-#if DEBUG
-        if (this.debugAxisProfile is [var diagnostic] &&
-            diagnostic.LanguageId == KoreanAxisProbeLanguageId &&
-            ReferenceEquals(this.debugAxisProfile, pending.Profile) &&
-            replacement.IsInstalled(diagnostic))
-        {
-          this.configuration.KoreanTalkProbeActive = true;
-          PluginRuntimeLog.Information(AxisFontProbeScope, "Korean Axis fallback is ready for Talk.");
-        }
-#endif
-
         PluginRuntimeLog.Information(
             "NativeFontReplacement",
             $"Font update for {results.Count} families took {pending.CaptureTime.TotalMilliseconds:F1} ms to capture, " +
@@ -339,36 +338,6 @@ public partial class Echoglossian
     this.CancelNativeFontPreparation();
     var replacement = this.nativeFontReplacement;
     this.nativeFontReplacement = null;
-#if DEBUG
-    if (this.configuration.KoreanTalkProbeActive)
-    {
-      try
-      {
-        if (!FrameworkInterface.IsFrameworkUnloading &&
-            FrameworkAccessGuard.IsClientReadyForFrameworkAccess() &&
-            this.registeredAddonHandlers != null)
-        {
-          foreach (var (_, handler) in this.registeredAddonHandlers)
-          {
-            if (handler is TalkHandler talk)
-            {
-              talk.RestoreTrackedNativeMutation();
-              break;
-            }
-          }
-        }
-      }
-      catch (Exception exception)
-      {
-        PluginRuntimeLog.Warning(AxisFontProbeScope, $"Korean Talk restoration failed: {exception.Message}");
-      }
-      finally
-      {
-        this.configuration.KoreanTalkProbeActive = false;
-      }
-    }
-#endif
-
     try
     {
       replacement?.Dispose();
