@@ -4315,10 +4315,11 @@
             </summary>
             <param name="config">The configuration instance that was just saved.</param>
         </member>
-        <member name="M:Echoglossian.Echoglossian.ApplyPendingRuntimeConfigurationChanges">
+        <member name="M:Echoglossian.Echoglossian.ApplyPendingRuntimeConfigurationChanges(System.Boolean)">
             <summary>
                 Applies pending runtime configuration changes on the framework thread.
             </summary>
+            <param name="refreshPresentation">Whether to refresh presentation even when the engine is unchanged.</param>
         </member>
         <member name="M:Echoglossian.Echoglossian.ComputeTranslationRuntimeSignature">
             <summary>
@@ -14876,6 +14877,27 @@
             <param name="message">The message to format.</param>
             <returns>The formatted message.</returns>
         </member>
+        <member name="T:Echoglossian.RecommendedTranslationSetup">
+            <summary>Applies the recommended modes for the configured target language.</summary>
+        </member>
+        <member name="M:Echoglossian.RecommendedTranslationSetup.Apply(Echoglossian.Config)">
+            <summary>Enables the supported surfaces and selects their recommended presentation.</summary>
+            <param name="config">The configuration being prepared for activation.</param>
+            <returns>Whether any surface setting changed.</returns>
+        </member>
+        <member name="M:Echoglossian.RecommendedTranslationSetup.Enable(System.Boolean@,Echoglossian.JournalTranslationDisplayMode@,Echoglossian.JournalTranslationDisplayMode)">
+            <summary>Enables one surface and assigns its display mode.</summary>
+            <param name="enabled">The surface toggle.</param>
+            <param name="mode">The surface's saved mode.</param>
+            <param name="recommended">The recommended mode for that surface.</param>
+            <returns>Whether either setting changed.</returns>
+        </member>
+        <member name="M:Echoglossian.RecommendedTranslationSetup.SetMode(Echoglossian.JournalTranslationDisplayMode@,Echoglossian.JournalTranslationDisplayMode)">
+            <summary>Assigns a display mode and reports whether it changed.</summary>
+            <param name="mode">The saved mode.</param>
+            <param name="recommended">The recommended mode.</param>
+            <returns>Whether the saved mode changed.</returns>
+        </member>
         <member name="T:Echoglossian.ReentrantCallbackGuard">
             <summary>
                 Provides a small non-blocking guard for callbacks that must not process
@@ -15071,7 +15093,7 @@
             Coordinates global translation activation through the Framework thread.
             </summary>
         </member>
-        <member name="M:Echoglossian.TranslationActivationCoordinator.#ctor(Echoglossian.Config,System.Func{Echoglossian.TranslationActivationGuard.BlockReason},System.Action{Echoglossian.Config},System.Func{System.Action,System.Threading.Tasks.Task},System.Action,System.Action,System.Action{System.Exception})">
+        <member name="M:Echoglossian.TranslationActivationCoordinator.#ctor(Echoglossian.Config,System.Func{Echoglossian.TranslationActivationGuard.BlockReason},System.Action{Echoglossian.Config},System.Func{System.Action,System.Threading.Tasks.Task},System.Action,System.Action,System.Action,System.Action{System.Exception})">
             <summary>
             Initializes a new instance of the <see cref="T:Echoglossian.TranslationActivationCoordinator" /> class.
             </summary>
@@ -15081,6 +15103,7 @@
             <param name="runOnFrameworkThread">Runs one complete transition on the Framework thread.</param>
             <param name="disableRuntime">Stops admissions and restores translated presentation.</param>
             <param name="enableRuntime">Reactivates and refreshes translated presentation.</param>
+            <param name="refreshPresentation">Applies new presentation settings while translation is active.</param>
             <param name="observeFailure">Reports an unexpected transition failure.</param>
         </member>
         <member name="P:Echoglossian.TranslationActivationCoordinator.State">
@@ -15095,11 +15118,12 @@
             <param name="request">The requested state change.</param>
             <returns>The completed transition outcome.</returns>
         </member>
-        <member name="M:Echoglossian.TranslationActivationCoordinator.ApplyTransition(System.Boolean)">
+        <member name="M:Echoglossian.TranslationActivationCoordinator.ApplyTransition(System.Boolean,System.Boolean)">
             <summary>
             Applies one state change after dispatch to the Framework thread.
             </summary>
             <param name="targetEnabled">Whether translation should be enabled.</param>
+            <param name="applyRecommended">Whether to apply the recommended surface settings.</param>
             <returns>The completed transition outcome.</returns>
         </member>
         <member name="T:Echoglossian.TranslationActivationRequest">
@@ -38520,6 +38544,12 @@
             <param name="languages">The mutable language dictionary used by existing tabs.</param>
             <returns><see langword="true" /> when the configuration changed.</returns>
         </member>
+        <member name="M:Echoglossian.PluginUI.PluginConfigWindowRenderer.DrawRecommendedTranslationButton(Echoglossian.PluginUI.PluginConfigWindowContext,Echoglossian.TranslationActivationGuard.BlockReason)">
+            <summary>Draws the one-click setup action using the existing activation guard.</summary>
+            <param name="context">The configuration-window context.</param>
+            <param name="blockReason">The current activation prerequisite, if any.</param>
+            <returns>Whether the hosted configuration changed synchronously.</returns>
+        </member>
         <member name="M:Echoglossian.PluginUI.PluginConfigWindowRenderer.DrawTranslationSetupSectionHeader(System.String)">
             <summary>
             Draws the compact heading used to separate setup-tab option groups.
@@ -42078,6 +42108,21 @@
         <member name="P:Echoglossian.Properties.Resources.TranslatorDebuggerVisibleStorySurfaceViewInDbManager">
             <summary>
                 Pesquisa uma cadeia de caracteres localizada.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.EnableRecommendedTranslations">
+            <summary>
+              Looks up a localized string similar to Enable recommended translations.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.AdvancedTranslationSetup">
+            <summary>
+              Looks up a localized string similar to Advanced setup.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.HideAdvancedTranslationSetup">
+            <summary>
+              Looks up a localized string similar to Hide advanced setup.
             </summary>
         </member>
         <member name="T:Echoglossian.Services.AddonObserver.CallbackDelegate">

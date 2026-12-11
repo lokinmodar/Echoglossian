@@ -6310,5 +6310,38 @@ namespace Echoglossian.Properties
                 return ResourceManager.GetString("CustomFontsUnavailable", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Enable recommended translations.
+        /// </summary>
+        public static string EnableRecommendedTranslations
+        {
+            get
+            {
+                return ResourceManager.GetString("EnableRecommendedTranslations", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Advanced setup.
+        /// </summary>
+        public static string AdvancedTranslationSetup
+        {
+            get
+            {
+                return ResourceManager.GetString("AdvancedTranslationSetup", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Hide advanced setup.
+        /// </summary>
+        public static string HideAdvancedTranslationSetup
+        {
+            get
+            {
+                return ResourceManager.GetString("HideAdvancedTranslationSetup", resourceCulture);
+            }
+        }
     }
 }

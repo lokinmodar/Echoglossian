@@ -768,4 +768,13 @@
   <data name="CustomFontsUnavailable" xml:space="preserve">
     <value>Não foi possível iniciar os tipos de letra personalizados do jogo.</value>
   </data>
+  <data name="EnableRecommendedTranslations" xml:space="preserve">
+    <value>Ativar traduções recomendadas</value>
+  </data>
+  <data name="AdvancedTranslationSetup" xml:space="preserve">
+    <value>Configuração avançada</value>
+  </data>
+  <data name="HideAdvancedTranslationSetup" xml:space="preserve">
+    <value>Ocultar configuração avançada</value>
+  </data>
 </root>

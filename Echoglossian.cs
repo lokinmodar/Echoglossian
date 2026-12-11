@@ -468,6 +468,7 @@ public partial class Echoglossian : IAsyncDalamudPlugin
         }),
         this.DisableTranslationRuntime,
         this.EnableTranslationRuntime,
+        () => this.ApplyPendingRuntimeConfigurationChanges(refreshPresentation: true),
         exception => PluginRuntimeLog.Error(
             "TranslationActivation",
             $"Translation activation transition failed: {exception}"));

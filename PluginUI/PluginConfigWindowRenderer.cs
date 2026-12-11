@@ -15,6 +15,7 @@ namespace Echoglossian.PluginUI;
 public sealed class PluginConfigWindowRenderer
 {
     private readonly NativeFontSettings nativeFontSettings = new();
+    private bool showAdvancedTranslationSetup;
 
     /// <summary>
     /// Gets the bounds captured during the most recent successful draw.
@@ -208,6 +209,32 @@ public sealed class PluginConfigWindowRenderer
             context,
             languages);
         ImGui.Spacing();
+        var blockReason = TranslationActivationGuard.GetBlockReason(
+            context.Configuration,
+            Echoglossian.SelectedLanguage);
+        changed |= this.DrawRecommendedTranslationButton(context, blockReason);
+
+        ImGui.SameLine();
+        if (ImGui.Button(this.showAdvancedTranslationSetup
+            ? Resources.HideAdvancedTranslationSetup
+            : Resources.AdvancedTranslationSetup))
+        {
+            this.showAdvancedTranslationSetup = !this.showAdvancedTranslationSetup;
+        }
+
+        if (!this.showAdvancedTranslationSetup)
+        {
+            if (blockReason == TranslationActivationGuard.BlockReason.MissingRequiredAssets)
+            {
+                changed |= PluginAssetRequirementUiHelper.DrawInlineWarning(
+                    context.Configuration,
+                    context.RuntimeActionsAvailable);
+            }
+
+            return changed;
+        }
+
+        this.DrawTranslationSetupSectionBreak();
         changed |= this.nativeFontSettings.Draw(context.Configuration);
         this.DrawTranslationSetupSectionBreak();
 
@@ -230,6 +257,36 @@ public sealed class PluginConfigWindowRenderer
         changed |= GeneralTab.Draw(context.Configuration);
 
         return changed;
+    }
+
+    /// <summary>Draws the one-click setup action using the existing activation guard.</summary>
+    /// <param name="context">The configuration-window context.</param>
+    /// <param name="blockReason">The current activation prerequisite, if any.</param>
+    /// <returns>Whether the hosted configuration changed synchronously.</returns>
+    private bool DrawRecommendedTranslationButton(
+        PluginConfigWindowContext context,
+        TranslationActivationGuard.BlockReason blockReason)
+    {
+        var coordinator = context.TranslationActivationCoordinator;
+        ImGui.BeginDisabled(blockReason != TranslationActivationGuard.BlockReason.None ||
+                            coordinator?.State == TranslationActivationState.Transitioning);
+        var clicked = ImGui.Button(Resources.EnableRecommendedTranslations);
+        ImGui.EndDisabled();
+
+        if (!clicked)
+        {
+            return false;
+        }
+
+        if (coordinator is not null)
+        {
+            _ = coordinator.RequestAsync(TranslationActivationRequest.EnableRecommended);
+            return false;
+        }
+
+        var config = context.Configuration;
+        var changed = RecommendedTranslationSetup.Apply(config);
+        return this.AssignIfChanged(ref config.Translate, true) || changed;
     }
 
     /// <summary>

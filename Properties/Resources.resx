@@ -1873,4 +1873,13 @@
   <data name="CustomFontsUnavailable" xml:space="preserve">
     <value>Custom game fonts could not be started.</value>
   </data>
+  <data name="EnableRecommendedTranslations" xml:space="preserve">
+    <value>Enable recommended translations</value>
+  </data>
+  <data name="AdvancedTranslationSetup" xml:space="preserve">
+    <value>Advanced setup</value>
+  </data>
+  <data name="HideAdvancedTranslationSetup" xml:space="preserve">
+    <value>Hide advanced setup</value>
+  </data>
 </root>
