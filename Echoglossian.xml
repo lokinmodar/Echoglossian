@@ -14359,6 +14359,13 @@
             <param name="index">The asset index to download.</param>
             <returns><c>true</c> if the asset was downloaded successfully; otherwise, <c>false</c>.</returns>
         </member>
+        <member name="M:Echoglossian.AssetsManager.DownloadFileAsync(System.Net.Http.HttpClient,System.Uri,System.String)">
+            <summary>Publishes a font asset after its download has completed and the file has closed.</summary>
+            <param name="client">The client for the asset request.</param>
+            <param name="uri">The asset download URI.</param>
+            <param name="filename">The path from which the font consumers load the asset.</param>
+            <returns>A task that completes when the asset is available.</returns>
+        </member>
         <member name="T:Echoglossian.AsyncSerialActionPump">
             <summary>
                 Runs queued actions on a dedicated background worker so hot-path callers

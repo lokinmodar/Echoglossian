@@ -360,11 +360,36 @@ public static class AssetsManager
     return false;
   }
 
-  private static async Task DownloadFileAsync(HttpClient client, Uri uri, string filename)
+  /// <summary>Publishes a font asset after its download has completed and the file has closed.</summary>
+  /// <param name="client">The client for the asset request.</param>
+  /// <param name="uri">The asset download URI.</param>
+  /// <param name="filename">The path from which the font consumers load the asset.</param>
+  /// <returns>A task that completes when the asset is available.</returns>
+  internal static async Task DownloadFileAsync(HttpClient client, Uri uri, string filename)
   {
-    using var s = await client.GetStreamAsync(uri);
-    using var fs = new FileStream(filename, FileMode.Create);
-    await s.CopyToAsync(fs);
+    var temporaryPath = $"{filename}.{Guid.NewGuid():N}.download";
+    try
+    {
+      using var response = await client.GetStreamAsync(uri).ConfigureAwait(false);
+      await using (var destination = new FileStream(
+          temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+      {
+        await response.CopyToAsync(destination).ConfigureAwait(false);
+      }
+
+      try
+      {
+        File.Move(temporaryPath, filename);
+      }
+      catch (IOException) when (File.Exists(filename))
+      {
+        // Another download or a manual install provided the asset first.
+      }
+    }
+    finally
+    {
+      File.Delete(temporaryPath);
+    }
   }
 
   private static void WebClientDownloadCompleted()
