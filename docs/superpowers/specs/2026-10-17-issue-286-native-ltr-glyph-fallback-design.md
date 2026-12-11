@@ -112,7 +112,10 @@ Contextual shaping and cluster-aware wrapping for arbitrary text remain open
 for scripts that need them. Use native mode or swap on a long Talk line and a
 Journal title to check vowel placement, conjuncts, stacking, line breaks, and
 game icons. Disable translation with the Talk window open and check that the
-original returns. Client validation is pending.
+original returns.
+
+On 2026-12-10, the maintainer reported successful in-game tests across
+several languages using the Windows Debug build from `a8538cb`.
 
 ### Hindi Talk Debug probe
 
