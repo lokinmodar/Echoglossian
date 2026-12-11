@@ -69,10 +69,7 @@ already covers the character, including private-use glyphs.
 The CJK profiles use bounded JIS X 0208, GB2312, and Big5 repertoires as
 decoded by the Windows-compatible code pages. Literary Chinese uses the
 traditional repertoire with its existing Noto face. Rare ideographs and
-characters outside those standards depend on the game font. Native coverage
-for scripts that need contextual shaping or vertical layout requires
-additional work, including Thai, the Indic scripts, Khmer, Tibetan, and
-traditional Mongolian.
+characters outside those standards depend on the game font.
 
 Matching variants with identical glyph coverage and geometry reuse atlas
 coordinates and each own their native glyph array. In the offline simulation
@@ -99,6 +96,24 @@ and `续`. The Simplified Chinese repertoire includes them. Seeing any of
 these characters render in Axis with automatic fallback tests coverage the
 stock font does not provide. Client validation is pending.
 
+### Abugida and Georgian client checks
+
+Native, swap, and overlay modes can be selected for Bengali, Devanagari,
+Gujarati, Gurmukhi, Javanese, Kannada, Khmer, Lao, Malayalam, Myanmar, Odia,
+Sinhala, Tamil, Telugu, Thai, and Tibetan language profiles. Bodo uses the
+Devanagari face. Georgian, Tigrinya, and the Canadian Aboriginal syllabics
+profiles can use their existing dedicated native fallbacks. The Sindhi
+entries share the script-unspecified `sd` locale and stay overlay-only.
+
+The native fallback builds glyphs for the configured script's Unicode ranges.
+Native replacement preserves combining marks in these languages even when
+the optional diacritics fallback is enabled for an eligible language.
+Contextual shaping and cluster-aware wrapping for arbitrary text remain open
+for scripts that need them. Use native mode or swap on a long Talk line and a
+Journal title to check vowel placement, conjuncts, stacking, line breaks, and
+game icons. Disable translation with the Talk window open and check that the
+original returns. Client validation is pending.
+
 ### Hindi Talk Debug probe
 
 Use a Debug build, select Hindi, and turn off translation for Talk. Open an
@@ -117,8 +132,8 @@ the matching UTF-8 word at its original position. The probe suspends native
 wrapping and auto-sizing for its authored lines, so the game receives each
 word intact. The original dialogue is restored after releasing the font
 override, with its original dimensions and wrapping flags. This probe
-covers the fixed sample. Ordinary Hindi translation continues to use overlay
-mode.
+covers the fixed sample. Ordinary Hindi translation can also be tested through
+the native font fallback in native and swap modes.
 Offline preparation rasterized all seven sample words for each of the five
 Axis sizes in the installed FDTs. Their masks fit on one 4096 x 4096 page
 with the live Axis slot count from the earlier probe.

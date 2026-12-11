@@ -4669,14 +4669,20 @@
         </member>
         <member name="M:Echoglossian.Echoglossian.RemoveDiacritics(System.String,System.Collections.Generic.HashSet{System.Char})">
             <summary>
-                Removes diacritics from a string based on a set of supported characters.
+                Applies the optional diacritics fallback for the configured target language.
             </summary>
-            <param name="text">Text to be cleaned of diacritics.</param>
-            <param name="supportedChars">
-                List of chars to be parsed into their plain Latin
-                chars.
-            </param>
-            <returns>Cleand text.</returns>
+            <param name="text">The native replacement text.</param>
+            <param name="supportedChars">Characters the game font can already render.</param>
+            <returns>The original or normalized native replacement text.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ApplyNativeReplacementDiacriticsFallback(System.String,System.Collections.Generic.HashSet{System.Char},Echoglossian.LanguagesHandling.LanguageInfo)">
+            <summary>
+                Removes unsupported diacritics for languages that expose the native fallback.
+            </summary>
+            <param name="text">The native replacement text.</param>
+            <param name="supportedChars">Characters the game font can already render.</param>
+            <param name="language">The target language for the replacement.</param>
+            <returns>The original or normalized native replacement text.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.EnsureConfigDefaultsPersistedForMissingKeys">
             <summary>

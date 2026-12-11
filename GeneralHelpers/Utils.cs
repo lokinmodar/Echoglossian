@@ -982,21 +982,33 @@ public partial class Echoglossian
   }
 
   /// <summary>
-  ///     Removes diacritics from a string based on a set of supported characters.
+  ///     Applies the optional diacritics fallback for the configured target language.
   /// </summary>
-  /// <param name="text">Text to be cleaned of diacritics.</param>
-  /// <param name="supportedChars">
-  ///     List of chars to be parsed into their plain Latin
-  ///     chars.
-  /// </param>
-  /// <returns>Cleand text.</returns>
+  /// <param name="text">The native replacement text.</param>
+  /// <param name="supportedChars">Characters the game font can already render.</param>
+  /// <returns>The original or normalized native replacement text.</returns>
   public string RemoveDiacritics(string text, HashSet<char> supportedChars)
   {
-    // PluginRuntimeLog.Debug(
-    //     $"Removing diacritics from text: {text}, supportedChars count: {supportedChars.Count}");
-    if (string.IsNullOrEmpty(text))
+    return ApplyNativeReplacementDiacriticsFallback(
+        text,
+        supportedChars,
+        this.languagesDictionary.GetValueOrDefault(this.configuration.Lang));
+  }
+
+  /// <summary>
+  ///     Removes unsupported diacritics for languages that expose the native fallback.
+  /// </summary>
+  /// <param name="text">The native replacement text.</param>
+  /// <param name="supportedChars">Characters the game font can already render.</param>
+  /// <param name="language">The target language for the replacement.</param>
+  /// <returns>The original or normalized native replacement text.</returns>
+  internal static string ApplyNativeReplacementDiacriticsFallback(
+      string text,
+      HashSet<char> supportedChars,
+      LanguageInfo? language)
+  {
+    if (language?.SupportsNativeReplacementDiacriticsFallback != true || string.IsNullOrEmpty(text))
     {
-      // PluginRuntimeLog.Debug("Text is null or empty, returning as is.");
       return text;
     }
 
