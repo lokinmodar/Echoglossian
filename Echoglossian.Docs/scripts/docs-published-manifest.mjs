@@ -6,6 +6,8 @@ export const userRoutes = [
   'users/installation',
   'users/configuration',
   'users/translation-modes',
+  'users/translator-debugger',
+  'users/database-editor',
   'users/support-matrix',
   'users/troubleshooting',
 ];

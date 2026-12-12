@@ -30,6 +30,41 @@ Role a aba para ativar ou desativar a tradução manualmente, mostrar o botão d
 
 Marque **Usar fontes personalizadas** para um idioma compatível com tradução nativa. Na linha de uma família, como Axis ou Jupiter, clique em **Fontes do sistema** ou **Escolher arquivo TTF/OTF**. A escolha é salva por idioma de destino e família de fonte e vale enquanto a tradução nativa estiver ativa. O plugin completa os caracteres ausentes com as fontes incluídas no pacote e preserva os ícones e glifos especiais do jogo. Sem escolha manual, a família usa a fonte do jogo ou a fonte automática para o idioma, conforme o caso.
 
+### Botão flutuante e comandos
+
+Na primeira aba de `/eglo`, abra **Configuração avançada**, role até
+**Configurações gerais** e marque **Show draggable translation toggle**.
+
+<ConfigScreenshot page="hud" alt="Configurações gerais com a opção de mostrar o botão flutuante de tradução marcada" />
+
+Clique no botão para ligar ou desligar a tradução. Arraste e solte para guardar
+a posição sem alternar a tradução. Passe o mouse sobre o botão para consultar o
+estado. Ele fica cinza quando desligado, roxo quando ligado e âmbar durante a
+troca. Aguarde a troca terminar antes de clicar de novo.
+
+| Comando no chat | Ação |
+| --- | --- |
+| `/eglo translations on` | Ativa a tradução com as opções atuais. |
+| `/eglo translations off` | Desativa a tradução. |
+| `/eglo translations toggle` | Inverte o estado atual. |
+| `/eglotranslatordebugger` | Abre o [depurador e as métricas](../translator-debugger/). |
+| `/eglodbmanager` | Abre o [editor de banco de dados](../database-editor/). |
+
+### Janelas de confirmação e recursos de idioma
+
+Se aparecer **Gerenciar recursos de idioma necessários**, abra a janela e
+confira a pasta e a lista de arquivos. Se o download automático falhar, use
+**Abrir links de download manuais**, coloque os arquivos na pasta indicada e
+clique em **Verificar novamente os arquivos**.
+
+Em **Solução de problemas**, **Sim, redefinir** salva os padrões do plugin e
+substitui suas configurações, inclusive os dados dos mecanismos. Para manter as
+opções atuais, clique em **Cancelar**. As traduções salvas no banco permanecem
+intactas.
+
+Os botões de Pix e criptomoedas no rodapé abrem janelas opcionais com um código
+QR. Use **Fechar** para voltar à configuração.
+
 ## O quês, Ondes e Comos
 
 Escolha na coluna esquerda a parte do FFXIV que deseja traduzir. Quando houver seletor de modo, **tradução na interface nativa** mostra a tradução na própria janela do jogo, **somente overlay** mostra o texto traduzido em uma camada separada e **tradução nativa com original no overlay** reserva essa camada para o original. Algumas partes usam uma dica flutuante para o texto secundário. As opções disponíveis variam com o idioma. [Veja os modos de tradução](../translation-modes/).

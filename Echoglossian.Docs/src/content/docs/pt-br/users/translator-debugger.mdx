@@ -1,0 +1,59 @@
+---
+title: Depurador e métricas
+description: Descubra qual mecanismo traduziu uma fala e quando vale a pena traduzi-la de novo.
+---
+
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+Se uma fala ficou estranha, mantenha a caixa de diálogo aberta e digite
+`/eglotranslatordebugger` no chat. Você pode comparar o original com a tradução
+antes de decidir se quer fazer outra consulta.
+
+<ConfigScreenshot page="translator-debugger" alt="Depurador com o Google como mecanismo principal e de diálogo, antes da primeira fala da sessão" />
+
+O exemplo mostra uma sessão sem atividade. Os botões do glossário ficam
+desativados no visualizador usado para a captura.
+
+## Descubra de onde veio a tradução
+
+1. Compare **Primary engine** e **Effective dialogue engine**. Se você
+   configurou um modelo só para diálogos, confira se ele está ativo ou se o
+   plugin voltou ao mecanismo principal. A seção de OpenAI mostra a configuração
+   desse provedor mesmo quando outro mecanismo traduziu a fala.
+2. Em **Latest Visible Story Surface**, confira o horário, o nome do personagem,
+   o original e a tradução. Esse painel guarda a última ocorrência observada. Se
+   estiver vazio, fale com um NPC com a tradução de diálogos ativada.
+3. Confira a origem do resultado, o mecanismo e a tabela indicada.
+   **View In DB Manager** abre essa tabela no
+   [editor de banco de dados](../database-editor/). Você ainda precisa localizar
+   a linha pelo texto original.
+
+## Traduza uma fala novamente
+
+Com o texto ainda na tela, clique em
+**Retranslate Visible Story Text And Persist** uma vez e aguarde o resultado. A
+ação consulta o mecanismo de novo e pode consumir sua cota. O plugin salva a
+resposta quando permitido. Uma tradução que depende do contexto temporário da
+conversa pode aparecer na tela sem substituir a tradução salva.
+
+A ação usa o primeiro texto compatível que estiver visível. Ela atende a
+diálogos, falas de combate, legendas de cenas, escolhas de cenas e dicas do
+jogo. Se você já avançou a conversa, o histórico do painel não permite
+selecionar a fala anterior para retradução.
+
+## Investigue falhas e lentidão
+
+Use **Clear Metrics** antes de reproduzir o problema. Observe as solicitações
+enviadas, as falhas, o último erro e os tempos médio, máximo e mais recente em
+milissegundos. Uma solicitação interrompida antes do envio entra em
+**Short Circuits**. Uma tradução reutilizada pode aparecer sem uma nova
+consulta.
+
+- **Clear Dialogue Sessions** limpa o contexto recente das conversas. As
+  traduções salvas permanecem no banco.
+- **Reload Dialogue Glossary** relê o arquivo configurado. Confira a quantidade
+  de entradas carregadas e ignoradas. **Clear Loaded Glossary** retira os termos
+  da memória e mantém o arquivo.
+
+Antes de [relatar um problema](../troubleshooting/), oculte falas privadas,
+endereços de serviços, caminhos locais e credenciais nas capturas.

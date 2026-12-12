@@ -57,6 +57,8 @@ export const userSidebar = [
   { slug: 'users/installation' },
   { slug: 'users/configuration' },
   { slug: 'users/translation-modes' },
+  { slug: 'users/translator-debugger' },
+  { slug: 'users/database-editor' },
   { slug: 'users/support-matrix' },
   { slug: 'users/troubleshooting' },
 ];

@@ -30,6 +30,39 @@ Scroll down to turn translation on or off manually and set options such as the t
 
 Enable **Use custom fonts** for a language that supports native translation. On the row for a game font, such as Axis or Jupiter, pick **System fonts** or **Choose TTF/OTF file**. Choices are saved per target language and game font family, and apply while native translation is active. The plugin fills missing characters from its bundled fallback fonts and preserves game icons and special glyphs. A family without a custom selection uses the applicable game or automatic language font.
 
+### Floating button and chat commands
+
+In the first tab of `/eglo`, open **Advanced setup**, scroll to
+**General Settings**, and check **Show draggable translation toggle**.
+
+<ConfigScreenshot page="hud" alt="General Settings with Show draggable translation toggle checked" />
+
+Click the button to turn translation on or off. Drag and release to save its
+position without toggling translation. Hover to read its status. Gray means off,
+purple means on, and amber means a change is in progress. Wait for it to finish
+before clicking again.
+
+| Chat command | Action |
+| --- | --- |
+| `/eglo translations on` | Enable translation with the current settings. |
+| `/eglo translations off` | Disable translation. |
+| `/eglo translations toggle` | Switch between on and off. |
+| `/eglotranslatordebugger` | Open the [translator debugger](../translator-debugger/). |
+| `/eglodbmanager` | Open the [database editor](../database-editor/). |
+
+### Language files and confirmation dialogs
+
+If **Manage required language assets** appears, open it to check the folder and
+required files. If the download fails, click **Open manual download links**, put
+the files in the listed folder, and click **Recheck assets**.
+
+In **Troubleshooting**, **Yes, reset** saves the defaults over your settings,
+including provider details. Click **Cancel** to keep your current configuration.
+Resetting settings leaves stored translations intact.
+
+The Pix and cryptocurrency buttons in the footer open optional QR code dialogs.
+Click **Close** to return to settings.
+
 ## Whats, Whens and Hows
 
 Use the left column to choose which part of FFXIV to translate. Where a mode selector is available, **Native UI Translation** puts translated text into the game window, **Overlay Translation Only** displays it in a separate layer, and **Native UI Translation With Original Overlay** keeps the original in that layer. Some surfaces use a tooltip for the secondary text. The selected language may limit which modes appear. [Read about translation modes](../translation-modes/).
