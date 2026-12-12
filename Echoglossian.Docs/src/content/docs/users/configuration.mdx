@@ -1,42 +1,153 @@
 ---
 title: Configuration
-description: Choose languages, select an engine, and configure the plugin safely.
+description: Set up Echoglossian and find the settings for each part of the game.
 ---
 
-## Core Settings
+import ConfigScreenshot from '../../../components/ConfigScreenshot.astro';
 
-The minimum useful configuration is:
+## First run
 
-- a source language
-- a target language
-- a translation engine that supports that pair
-- a valid provider configuration when the engine requires credentials or an endpoint
+1. In FFXIV, type `/eglo` to open Echoglossian.
+2. In **Translation Engine settings**, choose the language you want to read.
+3. Click **Enable recommended translations**. If the button is disabled, open **Advanced setup** and check the message above the tabs. Complete any required engine settings or install the language assets it asks for.
+4. Talk to an NPC and check that the dialogue appears in the selected language. To change what gets translated, use **Whats, Whens and Hows**.
 
-## Engine Configuration
+The recommended preset enables supported parts of the game and sets their display modes for the selected language. It uses native UI, an overlay or a tooltip according to the language and the part of the game. Run the preset again to restore its choices after trying individual settings.
 
-Different engines expose different fields, but the public categories are stable:
+<ConfigScreenshot page="setup" alt="Translation Engine settings with Brazilian Portuguese selected and the Enable recommended translations and Advanced setup buttons" />
 
-- vendor credential fields such as an API key
-- model selection for LLM-backed engines
-- optional custom endpoint or local runtime URL
-- prompt-related options for prompt-aware engines
+Select any screenshot to open it at full size.
 
-If an engine is unavailable for the chosen target language, switch either the engine or the target language before trying to activate translation globally.
+## Advanced setup
 
-## Surface Toggles
+Open **Advanced setup** in the first tab. Choose a translation engine that supports your target language and fill in any fields it requires, such as an API key, model or endpoint. Engines that need no special configuration say so under the selector. The optional dialogue LLM can handle dialogue, battle dialogue, cutscene subtitles and NPC speech bubbles while other text uses the main engine.
 
-After the global translator is healthy, enable only the surfaces you want:
+Scroll down to turn translation on or off manually and set options such as the translation toggle, display during cutscenes and copying translations to the clipboard. The master switch also restores the game's fonts when translation is turned off.
 
-- dialogue and overlay surfaces
-- quest and journal surfaces
-- toast surfaces
-- game-window surfaces
+<ConfigScreenshot page="advanced" alt="Advanced setup with game font families, translation engine selection and the manual translation checkbox" />
 
-Each family keeps its own surface-level toggles even after global translation is enabled.
+### Custom fonts
 
-## Safe Configuration Habits
+Enable **Use custom fonts** for a language that supports native translation. On the row for a game font, such as Axis or Jupiter, pick **System fonts** or **Choose TTF/OTF file**. Choices are saved per target language and game font family, and apply while native translation is active. The plugin fills missing characters from its bundled fallback fonts and preserves game icons and special glyphs. A family without a custom selection uses the applicable game or automatic language font.
 
-- Change one group of settings at a time.
-- Verify provider connectivity before enabling many surfaces.
-- Prefer overlay presentation first when testing a new language or new provider.
-- Keep screenshots and exported settings free of real provider secrets.
+## Whats, Whens and Hows
+
+Use the left column to choose which part of FFXIV to translate. Where a mode selector is available, **Native UI Translation** puts translated text into the game window, **Overlay Translation Only** displays it in a separate layer, and **Native UI Translation With Original Overlay** keeps the original in that layer. Some surfaces use a tooltip for the secondary text. The selected language may limit which modes appear. [Read about translation modes](../translation-modes/).
+
+### Dialogues
+
+Controls the main dialogue box when you talk to an NPC. Use the separate name checkbox if you want NPC names translated along with their lines.
+
+<ConfigScreenshot page="talk" alt="Dialogues settings with a display mode selector and an optional NPC-name checkbox" />
+
+### Battle Dialogues
+
+Controls battle dialogue boxes, such as lines spoken during duties. This page has its own NPC-name switch and display mode.
+
+<ConfigScreenshot page="battle-talk" alt="Battle Dialogues settings with separate controls for dialogue and speaker names" />
+
+### Toast
+
+Turn on in-game toast translation at the top of this page, then use the inner navigation to choose a notification type.
+
+#### General
+
+Toggle individual toast types and see which notification routes the plugin is using for the current settings. The area notification is configured under **Maps**.
+
+<ConfigScreenshot page="toast-general" alt="Toast General page with five category checkboxes and the current notification routes" />
+
+#### Screen Info
+
+Controls the wide notices shown on screen. When the shared toast route is active, this page can also provide placement settings for notifications that use that route.
+
+<ConfigScreenshot page="toast-screen-info" alt="Screen Info page with the wide-text toast toggle and native display mode" />
+
+#### Error
+
+Controls short game error messages. Select an overlay mode to see the available overlay appearance settings.
+
+<ConfigScreenshot page="toast-error" alt="Error Toast page with its enable checkbox and display mode" />
+
+#### Class / Job
+
+Turns translation on or off for the notifications shown when you change class or job. This type follows the shared appearance settings when routed through the shared toast handler.
+
+<ConfigScreenshot page="toast-class-job" alt="Class / Job Change Toast page with enable and display mode controls" />
+
+#### Text Gimmick Hint
+
+Controls contextual hints shown by the game, such as a prompt that appears during an encounter.
+
+<ConfigScreenshot page="toast-hint" alt="Text Gimmick Hint page with its own translation toggle and display mode" />
+
+#### Quest
+
+Controls quest notices and lets you configure the available left, centre and right placements.
+
+<ConfigScreenshot page="toast-quest" alt="Quest Toast page with font scale and left, centre and right display settings" />
+
+### Cutscenes Subtitles
+
+Controls cutscene subtitle text. It has a separate toggle and mode from the main dialogue box.
+
+<ConfigScreenshot page="subtitles" alt="Cutscenes Subtitles page with translation enabled and its display mode" />
+
+### NPCs Dialogues Bubbles
+
+Controls the short speech bubbles that NPCs show in the world. Use this page to change their presentation independently of the main dialogue box.
+
+<ConfigScreenshot page="mini-talk" alt="NPCs Dialogues Bubbles page with its translation toggle and mode" />
+
+### Journal
+
+Controls quest names, descriptions and objectives in the journal and related views. Adjust **JournalDetail**, **ToDo**, **ToDoList** and **ScenarioTree** individually. This page also has the quest progress notification setting.
+
+<ConfigScreenshot page="journal" alt="Journal page showing the quest text toggle and options for individual journal and objective views" />
+
+### Quest windows
+
+Choose whether to translate the quest acceptance window, the quest completion window and the list of recommended duties or quests.
+
+<ConfigScreenshot page="quest-windows" alt="Quest windows page with JournalAccept, JournalResult and RecommendList controls" />
+
+### Maps
+
+Configure the area map and minimap together, or toggle **Aethernet Window** and **Teleport Window** separately. The area name that appears as a toast has its own setting here.
+
+<ConfigScreenshot page="maps" alt="Maps page with area map, minimap, Aethernet, teleport and area toast controls" />
+
+### Selection dialogs
+
+Controls Yes/No and OK prompts, text choices, choices with icons and dialogue choices inside cutscenes. Each type can be enabled independently. Enable a type to see its available presentation modes.
+
+<ConfigScreenshot page="selection-dialogs" alt="Selection dialogs page with separate toggles for five kinds of choices and prompts" />
+
+### Game windows
+
+Enable the windows you use, including Character, the main menu, Actions & Traits, context menus, supported HUD text and operation guides.
+
+<ConfigScreenshot page="game-windows" alt="Game windows page listing the independent translation controls for game menus and windows" />
+
+### Details & hover
+
+Turn on action and item detail translation to display it in a plugin overlay. This page contains separate appearance controls for those overlays, hover tooltips and the game's dedicated **Tooltip** window.
+
+<ConfigScreenshot page="tooltips" alt="Details and hover page with controls for action and item details, overlay appearance and hover tooltips" />
+
+### Nameplates
+
+Controls eligible names above objects and NPCs in the world. The distance sliders set where nameplate overlays shrink and fade. Player names and several other categories are excluded.
+
+<ConfigScreenshot page="nameplates" alt="Nameplates page showing eligible name translation and distance-based overlay controls" />
+
+## Troubleshooting
+
+Use **Troubleshooting** to download or refresh language assets if text is missing or showing invalid characters. The same tab lets you reset plugin settings to defaults. If an engine still fails, check its credentials, endpoint and target language in **Advanced setup**. [Read the troubleshooting guide](../troubleshooting/).
+
+<ConfigScreenshot page="troubleshooting" alt="Troubleshooting tab with controls to download plugin assets and reset configuration" />
+
+## About Echoglossian
+
+Open this tab for the plugin disclaimer and contribution information. The version number is in the configuration window's title bar.
+
+<ConfigScreenshot page="about" alt="About Echoglossian tab with the plugin disclaimer and contribution information" />

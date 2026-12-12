@@ -1,0 +1,165 @@
+---
+import { Image } from 'astro:assets';
+import { Icon } from '@astrojs/starlight/components';
+import choice from '../../../images/choice.png';
+import dialogue from '../../../images/prttws.png';
+
+const { data } = Astro.locals.starlightRoute.entry;
+const { title = data.title, tagline, actions = [] } = data.hero ?? {};
+const [primary, ...related] = actions;
+---
+
+<section class="landing">
+  <div class="landing-copy">
+    <h1 id="_top" data-page-title>{title}</h1>
+    {tagline && <p>{tagline}</p>}
+    {primary && (
+      <a class="landing-start" href={primary.link}>
+        {primary.text}
+        <Icon name="right-arrow" />
+      </a>
+    )}
+  </div>
+  <div class="landing-example">
+    <Image
+      class="example-dialogue"
+      src={dialogue}
+      alt="Oracle of Light: Pray return to the waking sands."
+      lang="en"
+      loading="eager"
+      width={550}
+    />
+    <Image
+      class="example-choice"
+      src={choice}
+      alt="What will you say? Together we'll rebuild Bahrr Lehs, kupo!"
+      lang="en"
+      loading="eager"
+    />
+  </div>
+</section>
+
+{related.length > 0 && (
+  <ul class="landing-links">
+    {related.map(({ link, text }) => (
+      <li>
+        <a href={link}>{text} <Icon name="right-arrow" /></a>
+      </li>
+    ))}
+  </ul>
+)}
+
+<style>
+  .landing {
+    display: grid;
+    align-items: center;
+    gap: clamp(2rem, 6vw, 5rem);
+    padding-block: clamp(2rem, 6vw, 5.75rem);
+  }
+
+  .landing h1 {
+    max-width: 16ch;
+    font-family: var(--docs-serif);
+    font-size: clamp(2.65rem, 5vw, 5.5rem);
+    font-weight: 550;
+    line-height: 1;
+    letter-spacing: -0.046em;
+    text-wrap: balance;
+    color: var(--sl-color-white);
+  }
+
+  .landing-copy p {
+    max-width: 40ch;
+    margin-block-start: 1.25rem;
+    font-size: clamp(1.125rem, 1.65vw, 1.35rem);
+    line-height: 1.48;
+  }
+
+  .landing-start {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.25rem;
+    min-height: 2.75rem;
+    margin-block-start: 1.75rem;
+    padding: 0.55rem 1rem;
+    background: var(--docs-button);
+    color: var(--docs-button-ink);
+    font-weight: 650;
+    text-decoration: none;
+  }
+
+  .landing-start:hover {
+    background: var(--docs-button-hover);
+  }
+
+  .landing-example {
+    display: grid;
+    align-items: center;
+    justify-items: center;
+    gap: clamp(0.75rem, 2vw, 1.75rem);
+    align-content: center;
+    min-height: clamp(11rem, 27vw, 22rem);
+    padding: clamp(1.2rem, 3vw, 2.5rem);
+    background: var(--docs-example);
+    border: 1px solid var(--docs-rule);
+    border-block-start: 3px solid var(--docs-accent);
+  }
+
+  .landing-example img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .landing-example .example-choice {
+    width: 76%;
+    justify-self: end;
+  }
+
+  .landing-links {
+    display: grid;
+    list-style: none;
+    padding: 0;
+    border-block-start: 1px solid var(--docs-rule);
+  }
+
+  .landing-links li {
+    min-width: 0;
+  }
+
+  .landing-links a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 3.65rem;
+    padding: 0.75rem 0;
+    border-block-end: 1px solid var(--docs-rule);
+    color: var(--sl-color-white);
+    font-size: 1.08rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .landing-links a:hover {
+    color: var(--docs-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .landing-links svg {
+    flex: none;
+    color: var(--docs-accent);
+  }
+
+  @media (min-width: 50rem) {
+    .landing {
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    }
+
+    .landing-links {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: 2rem;
+    }
+  }
+</style>
