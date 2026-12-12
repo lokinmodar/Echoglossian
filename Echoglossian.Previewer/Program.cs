@@ -259,7 +259,7 @@ internal static class Program
                 commandLine.OutputDirectory));
         var sourceConfiguration = session.Configuration;
         var editableConfiguration = session.EditableConfiguration;
-        if (commandLine.ConfigPage is not null)
+        if (commandLine.CaptureTarget is { } target && PreviewPluginWindowHost.IsPluginWindowTarget(target))
         {
             PluginCultureLocaleHelper.ApplyCulture(
                 editableConfiguration.DefaultPluginCulture,
