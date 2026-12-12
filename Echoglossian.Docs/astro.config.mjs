@@ -30,7 +30,10 @@ export default defineConfig({
       title: docsTitle,
       logo: { src: './src/assets/icon.png', alt: '' },
       favicon: '/favicon.png',
-      components: { Hero: './src/components/Landing.astro' },
+      components: {
+        Hero: './src/components/Landing.astro',
+        PageTitle: './src/components/PageTitle.astro',
+      },
       description: docsDescription,
       defaultLocale: 'root',
       locales,
