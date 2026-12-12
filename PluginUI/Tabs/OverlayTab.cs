@@ -50,7 +50,14 @@ public static class OverlayTab
     /// <summary>
     ///     Draws the full Overlay tab with vertical sub-tabs.
     /// </summary>
-    public static bool Draw(Config config)
+    public static bool Draw(Config config) => Draw(config, null, null);
+
+    /// <summary>Draws surface settings with optional preview capture selections.</summary>
+    /// <param name="config">The active configuration.</param>
+    /// <param name="captureSurface">The selected surface for a preview capture.</param>
+    /// <param name="captureToast">The selected toast page for a preview capture.</param>
+    /// <returns>Whether the configuration changed.</returns>
+    internal static bool Draw(Config config, int? captureSurface, int? captureToast)
     {
         var changed = false;
 
@@ -68,7 +75,7 @@ public static class OverlayTab
         ImGui.BeginChild("overlay_tab_left", new Vector2(185, 0), true);
         for (var i = 0; i < OverlayTabs.Length; i++)
         {
-            if (ImGui.Selectable(OverlayTabs[i], selectedOverlayTab == i))
+            if (ImGui.Selectable(OverlayTabs[i], (captureSurface ?? selectedOverlayTab) == i))
             {
                 selectedOverlayTab = i;
             }
@@ -80,7 +87,7 @@ public static class OverlayTab
 
         ImGui.BeginChild("overlay_tab_right", new Vector2(0, 0), true);
 
-        switch (selectedOverlayTab)
+        switch (captureSurface ?? selectedOverlayTab)
         {
             case 0:
                 changed |= DrawTalkOverlay(config);
@@ -89,7 +96,7 @@ public static class OverlayTab
                 changed |= DrawBattleTalkOverlay(config);
                 break;
             case 2:
-                changed |= DrawToastOverlay(config);
+                changed |= DrawToastOverlay(config, captureToast);
                 break;
             case 3:
                 changed |= DrawSubtitleOverlay(config);
@@ -231,7 +238,11 @@ public static class OverlayTab
         return changed;
     }
 
-    private static bool DrawToastOverlay(Config config)
+    /// <summary>Draws the toast subpages and optionally selects a page for capture.</summary>
+    /// <param name="config">The active configuration.</param>
+    /// <param name="captureToast">The selected toast page for a preview capture.</param>
+    /// <returns>Whether the configuration changed.</returns>
+    private static bool DrawToastOverlay(Config config, int? captureToast)
     {
         var changed = false;
 
@@ -262,7 +273,7 @@ public static class OverlayTab
         {
             if (ImGui.Selectable(
                     ToastOverlayTabs[i],
-                    selectedToastOverlayTab == i))
+                    (captureToast ?? selectedToastOverlayTab) == i))
             {
                 selectedToastOverlayTab = i;
             }
@@ -274,7 +285,7 @@ public static class OverlayTab
 
         ImGui.BeginChild("toast_overlay_tab_right", new Vector2(0, 0), true);
 
-        switch (selectedToastOverlayTab)
+        switch (captureToast ?? selectedToastOverlayTab)
         {
             case 0:
                 changed |= DrawToastGeneralPage(config);

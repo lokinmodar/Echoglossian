@@ -38520,6 +38520,9 @@
             Gets the bounds captured during the most recent successful draw.
             </summary>
         </member>
+        <member name="P:Echoglossian.PluginUI.PluginConfigWindowRenderer.CapturePage">
+            <summary>Gets the page to select when capturing this renderer in the previewer.</summary>
+        </member>
         <member name="M:Echoglossian.PluginUI.PluginConfigWindowRenderer.Draw(Echoglossian.PluginUI.PluginConfigWindowContext,System.Boolean@)">
             <summary>
             Draws the configuration window and saves any changes through the active
@@ -38543,6 +38546,11 @@
             <param name="context">The configuration-window context.</param>
             <param name="languages">The mutable language dictionary used by existing tabs.</param>
             <returns><see langword="true" /> when the configuration changed.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.PluginConfigWindowRenderer.CaptureTabFlags(System.Int32)">
+            <summary>Returns the tab selection flag for a preview capture.</summary>
+            <param name="tab">The position of the tab in the tab bar.</param>
+            <returns>The flag to pass to the tab item.</returns>
         </member>
         <member name="M:Echoglossian.PluginUI.PluginConfigWindowRenderer.DrawRecommendedTranslationButton(Echoglossian.PluginUI.PluginConfigWindowContext,Echoglossian.TranslationActivationGuard.BlockReason)">
             <summary>Draws the one-click setup action using the existing activation guard.</summary>
@@ -38799,6 +38807,19 @@
             <summary>
                 Draws the full Overlay tab with vertical sub-tabs.
             </summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.Draw(Echoglossian.Config,System.Nullable{System.Int32},System.Nullable{System.Int32})">
+            <summary>Draws surface settings with optional preview capture selections.</summary>
+            <param name="config">The active configuration.</param>
+            <param name="captureSurface">The selected surface for a preview capture.</param>
+            <param name="captureToast">The selected toast page for a preview capture.</param>
+            <returns>Whether the configuration changed.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.DrawToastOverlay(Echoglossian.Config,System.Nullable{System.Int32})">
+            <summary>Draws the toast subpages and optionally selects a page for capture.</summary>
+            <param name="config">The active configuration.</param>
+            <param name="captureToast">The selected toast page for a preview capture.</param>
+            <returns>Whether the configuration changed.</returns>
         </member>
         <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.GetToastGuiRouteStateText(Echoglossian.NativeUI.AddonHandlers.Toasts.ToastGuiRouteState)">
             <summary>
