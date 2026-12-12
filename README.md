@@ -22,6 +22,9 @@
 
 ## Usage
 
+Open the [configuration guide](https://lokinmodar.github.io/Echoglossian/users/configuration/)
+for step-by-step setup instructions and screenshots of each settings tab.
+
 Select a language in the first configuration tab and click **Enable recommended
 translations**. The preset enables available surfaces and chooses native
 translation where supported, with overlays or tooltips for the other surfaces.
