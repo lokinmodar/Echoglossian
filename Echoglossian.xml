@@ -3228,6 +3228,7 @@
                 with the game client and perform translations. Ensure that all required
                 services are properly initialized before using this class.
             </remarks>
+            <summary>Applies the active language's native font profile on the game framework thread.</summary>
             <summary>
                 Handles runtime refresh of mutable plugin configuration without requiring
                 a full plugin reload.
@@ -49506,6 +49507,9 @@
             <param name="replacementText">The text to apply.</param>
             <returns>The mutation record for the new replacement.</returns>
         </member>
+        <member name="P:Echoglossian.Config.UseCustomFonts">
+            <summary>Gets or sets whether translated native UI uses the configured fonts.</summary>
+        </member>
         <member name="P:Echoglossian.Config.NativeFontSelections">
             <summary>Gets or sets the saved selections by target language and game font family.</summary>
         </member>
@@ -49522,6 +49526,11 @@
             <param name="glyphFallbackPath">The bundled font configured for automatic glyph fallback.</param>
             <param name="glyphFallbackCharacters">The language repertoire for automatic glyph fallback.</param>
             <returns>The valid active profile, in family order.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.UsesNativeTranslation(Echoglossian.Config)">
+            <summary>Checks the configured translation surfaces for native or swap presentation.</summary>
+            <param name="config">The already eligible language profile.</param>
+            <returns>Whether an enabled surface writes translated text into the game UI.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.RefreshNativeFontProfile">
             <summary>Requests a new profile only after an effective configuration change.</summary>
