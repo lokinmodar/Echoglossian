@@ -49508,6 +49508,12 @@
         <member name="M:Echoglossian.Echoglossian.TickNativeFonts">
             <summary>Starts and collects asynchronous preparation without blocking the game tick.</summary>
         </member>
+        <member name="M:Echoglossian.Echoglossian.CanRetryNativeFontInitialization(System.Nullable{System.Int64},System.Int64)">
+            <summary>Checks whether a previous hook initialization failure still delays a new attempt.</summary>
+            <param name="failedAt">The most recent initialization failure timestamp, if any.</param>
+            <param name="now">The current monotonic timestamp.</param>
+            <returns>Whether a requested font profile may start initialization.</returns>
+        </member>
         <member name="M:Echoglossian.Echoglossian.StartNativeFontPreparation(Echoglossian.NativeUI.Helpers.NativeFontSelection[])">
             <summary>Captures the requested variant data and starts the background work.</summary>
             <param name="profile">The current native font selections.</param>
@@ -49523,6 +49529,10 @@
         <member name="M:Echoglossian.Echoglossian.DrainNativeFontPreparationAsync">
             <summary>Releases any unfinished worker result after the framework update has been unregistered.</summary>
             <returns>A task that completes after canceled work has released its resources.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ReportNativeFontInitializationFailure(System.Exception)">
+            <summary>Records a hook initialization failure and notifies the player once until recovery.</summary>
+            <param name="exception">The failure before font preparation started.</param>
         </member>
         <member name="M:Echoglossian.Echoglossian.ReportNativeFontFailure(System.Exception)">
             <summary>Reports an unexpected error while preparing or applying the font profile.</summary>

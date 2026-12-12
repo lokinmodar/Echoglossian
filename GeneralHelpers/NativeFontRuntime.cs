@@ -19,7 +19,10 @@ public partial class Echoglossian
     FontType.TrumpGothic,
   ];
 
+  private static readonly TimeSpan NativeFontInitializationRetryDelay = TimeSpan.FromSeconds(30);
+
   private NativeFontSelection[] nativeFontProfile = [];
+  private long? nativeFontInitializationFailedAt;
   private NativeFontReplacement? nativeFontReplacement;
   private PendingNativeFonts? pendingNativeFonts;
   private bool nativeFontAttempted;
@@ -201,11 +204,22 @@ public partial class Echoglossian
       this.CompleteNativeFontPreparation(pending, canApply);
     }
 
-    if (canApply && !this.nativeFontAttempted)
+    if (canApply && !this.nativeFontAttempted &&
+        CanRetryNativeFontInitialization(this.nativeFontInitializationFailedAt, Stopwatch.GetTimestamp()))
     {
       this.nativeFontAttempted = true;
       this.StartNativeFontPreparation(profile);
     }
+  }
+
+  /// <summary>Checks whether a previous hook initialization failure still delays a new attempt.</summary>
+  /// <param name="failedAt">The most recent initialization failure timestamp, if any.</param>
+  /// <param name="now">The current monotonic timestamp.</param>
+  /// <returns>Whether a requested font profile may start initialization.</returns>
+  internal static bool CanRetryNativeFontInitialization(long? failedAt, long now)
+  {
+    return failedAt is not { } timestamp ||
+        Stopwatch.GetElapsedTime(timestamp, now) >= NativeFontInitializationRetryDelay;
   }
 
   /// <summary>Captures the requested variant data and starts the background work.</summary>
@@ -220,6 +234,7 @@ public partial class Echoglossian
           TextureProvider,
           family => ShowNativeFontWarning(
               string.Format(Resources.CustomFontsFailed, NativeFontSettings.FamilyLabel(family))));
+      this.nativeFontInitializationFailedAt = null;
       var requests = this.nativeFontReplacement.CaptureChanges(profile);
       if (requests.Count == 0)
       {
@@ -241,6 +256,7 @@ public partial class Echoglossian
     }
     catch (Exception exception)
     {
+      var initializationFailed = this.nativeFontReplacement == null;
 #if DEBUG
       if (profile is [{ HindiTalkProbe: true }])
       {
@@ -248,6 +264,12 @@ public partial class Echoglossian
         this.StopNativeFontSession();
       }
 #endif
+
+      if (initializationFailed)
+      {
+        this.ReportNativeFontInitializationFailure(exception);
+        return;
+      }
 
       ReportNativeFontFailure(exception);
     }
@@ -346,6 +368,19 @@ public partial class Echoglossian
     catch (Exception exception)
     {
       PluginRuntimeLog.Warning("NativeFontReplacement", $"Font preparation failed during shutdown: {exception.Message}");
+    }
+  }
+
+  /// <summary>Records a hook initialization failure and notifies the player once until recovery.</summary>
+  /// <param name="exception">The failure before font preparation started.</param>
+  private void ReportNativeFontInitializationFailure(Exception exception)
+  {
+    var firstFailure = this.nativeFontInitializationFailedAt == null;
+    this.nativeFontInitializationFailedAt = Stopwatch.GetTimestamp();
+    PluginRuntimeLog.Warning("NativeFontReplacement", $"Native font initialization failed: {exception.Message}");
+    if (firstFailure)
+    {
+      ShowNativeFontWarning(Resources.CustomFontsInitializationFailed);
     }
   }
 

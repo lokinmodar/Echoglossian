@@ -3,6 +3,7 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using System.Diagnostics;
 using System.Text;
 
 using Echoglossian.NativeUI.Helpers;
@@ -20,6 +21,21 @@ public sealed class NativeFontProfileTests
 {
     private const int Polish = 80;
     private const int Vietnamese = 110;
+
+    /// <summary>Checks the retry boundary following native font initialization failures.</summary>
+    /// <param name="elapsedSeconds">Elapsed monotonic seconds since the failure, if any.</param>
+    /// <param name="expected">Whether the new attempt is allowed.</param>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(0, false)]
+    [InlineData(29, false)]
+    [InlineData(30, true)]
+    public void CanRetryNativeFontInitialization_RespectsDelay(int? elapsedSeconds, bool expected)
+    {
+        const long now = 100000000000;
+        var failedAt = now - (elapsedSeconds * Stopwatch.Frequency);
+        Assert.Equal(expected, Echoglossian.CanRetryNativeFontInitialization(failedAt, now));
+    }
 
     /// <summary>Verifies that the two source types survive saving without aliasing queued snapshots.</summary>
     [Fact]

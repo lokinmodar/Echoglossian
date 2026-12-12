@@ -765,6 +765,9 @@
   <data name="CustomFontsFailed" xml:space="preserve">
     <value>Não foi possível aplicar o tipo de letra selecionado para {0}.</value>
   </data>
+  <data name="CustomFontsInitializationFailed" xml:space="preserve">
+    <value>Não foi possível iniciar a substituição de tipos de letra na interface do jogo. Os tipos de letra do jogo continuam em uso. Se o problema persistir, reinicie o jogo.</value>
+  </data>
   <data name="CustomFontsUnavailable" xml:space="preserve">
     <value>Não foi possível iniciar os tipos de letra personalizados do jogo.</value>
   </data>

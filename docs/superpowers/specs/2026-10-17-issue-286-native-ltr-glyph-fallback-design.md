@@ -228,6 +228,17 @@ An earlier run logged 16,081,145 replacement glyph lookups and a completed
 disable at 21:54:35. Visual restoration, Vietnamese NFD, and cleanup during
 reload and unload still need a client check.
 
+### Native font initialization failure
+
+On 2026-12-12, Dalamud 15.0.4.3 reported two Reloaded allocation failures
+while installing the GetGlyph hook. Both occurred before font preparation.
+After restarting the game, seven Axis replacement profiles applied successfully.
+
+Following an initialization failure, the latest requested profile can retry
+after a 30-second delay. The game fonts stay in use during the delay. The
+plugin shows one warning until a later initialization succeeds, and records
+the details of each failed attempt in the log.
+
 ## Status
 
 The official Dalamud and FFXIVClientStructs baseline now contains the native

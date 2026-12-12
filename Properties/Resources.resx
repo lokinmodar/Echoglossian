@@ -1870,6 +1870,9 @@
   <data name="CustomFontsFailed" xml:space="preserve">
     <value>The selected font for {0} could not be applied.</value>
   </data>
+  <data name="CustomFontsInitializationFailed" xml:space="preserve">
+    <value>Could not initialize native font replacement. The game fonts remain in use. If the issue persists, restart the game.</value>
+  </data>
   <data name="CustomFontsUnavailable" xml:space="preserve">
     <value>Custom game fonts could not be started.</value>
   </data>

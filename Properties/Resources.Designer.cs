@@ -6303,6 +6303,14 @@ namespace Echoglossian.Properties
             }
         }
 
+        public static string CustomFontsInitializationFailed
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsInitializationFailed", resourceCulture);
+            }
+        }
+
         public static string CustomFontsUnavailable
         {
             get
