@@ -49538,11 +49538,10 @@
         <member name="M:Echoglossian.Echoglossian.TickNativeFonts">
             <summary>Starts and collects asynchronous preparation without blocking the game tick.</summary>
         </member>
-        <member name="M:Echoglossian.Echoglossian.CanRetryNativeFontInitialization(System.Nullable{System.Int64},System.Int64)">
-            <summary>Checks whether a previous hook initialization failure still delays a new attempt.</summary>
-            <param name="failedAt">The most recent initialization failure timestamp, if any.</param>
-            <param name="now">The current monotonic timestamp.</param>
-            <returns>Whether a requested font profile may start initialization.</returns>
+        <member name="M:Echoglossian.Echoglossian.TryBeginNativeFontPreparation(System.Nullable{System.Int64})">
+            <summary>Admits one preparation for the requested profile after any initialization cooldown.</summary>
+            <param name="now">An optional monotonic timestamp. Only a failed attempt needs a clock reading.</param>
+            <returns>Whether this tick should start preparation.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.StartNativeFontPreparation(Echoglossian.NativeUI.Helpers.NativeFontSelection[])">
             <summary>Captures the requested variant data and starts the background work.</summary>
@@ -49559,6 +49558,11 @@
         <member name="M:Echoglossian.Echoglossian.DrainNativeFontPreparationAsync">
             <summary>Releases any unfinished worker result after the framework update has been unregistered.</summary>
             <returns>A task that completes after canceled work has released its resources.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.RecordNativeFontInitializationFailure(System.Int64)">
+            <summary>Starts a fresh cooldown and permits another attempt for the same profile.</summary>
+            <param name="now">The monotonic time at which initialization failed.</param>
+            <returns>Whether the player should be notified of the first failure.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.ReportNativeFontInitializationFailure(System.Exception)">
             <summary>Records a hook initialization failure and notifies the player once until recovery.</summary>
@@ -50348,11 +50352,13 @@
             <summary>Withholds the replacement as soon as the original font generation changes.</summary>
             <param name="fontManager">The manager being changed by the client.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.ForgetCachedCopies(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager*,Echoglossian.NativeUI.Helpers.NativeFontReplacement.FontLookups,System.Collections.Generic.HashSet{FFXIVClientStructs.FFXIV.Component.GUI.FontType})">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.ForgetCachedCopies(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager*,FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.FontSet*,System.Collections.Generic.HashSet{FFXIVClientStructs.FFXIV.Component.GUI.FontType},System.Collections.Generic.ICollection{System.IntPtr})">
             <summary>Clears the game's shared cached choice if it references one of our copies.</summary>
             <param name="fontManager">The still-live native font manager.</param>
-            <param name="previous">The lookups to retire.</param>
+            <param name="capturedSets">The font sets in which this session published copies.</param>
             <param name="changed">The families affected by the change.</param>
+            <param name="copies">The addresses owned by the retiring lookup table.</param>
+            <returns>Whether the captured font sets are still current.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.RefreshFontCaches(FFXIVClientStructs.FFXIV.Client.UI.RaptureAtkUnitManager*,System.Collections.Generic.HashSet{FFXIVClientStructs.FFXIV.Component.GUI.FontType},System.Collections.Generic.HashSet{FFXIVClientStructs.FFXIV.Component.GUI.FontType})">
             <summary>Refreshes the caches of the replaced families in currently loaded addons.</summary>

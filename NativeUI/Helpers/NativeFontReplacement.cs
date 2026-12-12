@@ -224,7 +224,7 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
       var changed = previousLookups.Families.Union(next.Families)
           .Where(family => previousFamilies.GetValueOrDefault(family) != nextFamilies.GetValueOrDefault(family))
           .ToHashSet();
-      this.ForgetCachedCopies(this.manager, previousLookups, changed);
+      ForgetCachedCopies(this.manager, this.gameFontSets, changed, previousLookups.Copies.Keys);
       this.families = nextFamilies;
       Volatile.Write(ref this.lookups, next);
 
@@ -266,14 +266,16 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
     var previous = this.lookups;
     try
     {
-      if (previous.Families.Count != 0 && FrameworkAccessGuard.IsClientReadyForFrameworkAccess() &&
-          !FrameworkInterface.IsFrameworkUnloading)
+      if (previous.Families.Count != 0 && !FrameworkInterface.IsFrameworkUnloading)
       {
         var stage = AtkStage.Instance();
         if (stage != null && stage->AtkFontManager == this.manager)
         {
-          this.ForgetCachedCopies(this.manager, previous, previous.Families);
-          if (stage->RaptureAtkUnitManager != null)
+          // The font manager can outlive the character. Retire our pointers even after logout.
+          var sameFontSets = ForgetCachedCopies(
+              this.manager, this.gameFontSets, previous.Families, previous.Copies.Keys);
+          if (sameFontSets && FrameworkAccessGuard.IsClientReadyForFrameworkAccess() &&
+              this.manager->Fonts == this.gameFonts && stage->RaptureAtkUnitManager != null)
           {
             this.RefreshFontCaches(stage->RaptureAtkUnitManager, previous.Families, null);
           }
@@ -602,30 +604,35 @@ internal sealed unsafe class NativeFontReplacement : IDisposable
     {
       Volatile.Write(ref this.invalidated, true);
       var current = Volatile.Read(ref this.lookups);
-      this.ForgetCachedCopies(fontManager, current, current.Families);
+      ForgetCachedCopies(fontManager, this.gameFontSets, current.Families, current.Copies.Keys);
     }
   }
 
   /// <summary>Clears the game's shared cached choice if it references one of our copies.</summary>
   /// <param name="fontManager">The still-live native font manager.</param>
-  /// <param name="previous">The lookups to retire.</param>
+  /// <param name="capturedSets">The font sets in which this session published copies.</param>
   /// <param name="changed">The families affected by the change.</param>
-  private void ForgetCachedCopies(AtkFontManager* fontManager, FontLookups previous, HashSet<FontType> changed)
+  /// <param name="copies">The addresses owned by the retiring lookup table.</param>
+  /// <returns>Whether the captured font sets are still current.</returns>
+  internal static bool ForgetCachedCopies(
+      AtkFontManager* fontManager, FontSet* capturedSets, HashSet<FontType> changed, ICollection<nint> copies)
   {
-    if (fontManager->FontSets == null)
+    if (capturedSets == null || fontManager->FontSets != capturedSets)
     {
-      return;
+      return false;
     }
 
     foreach (var family in changed)
     {
-      var set = &fontManager->FontSets[(int)family];
-      if (previous.Copies.ContainsKey((nint)set->CurrentFont))
+      var set = &capturedSets[(int)family];
+      if (copies.Contains((nint)set->CurrentFont))
       {
         set->CurrentFont = null;
         set->CurrentFontSize = 0;
       }
     }
+
+    return true;
   }
 
   /// <summary>Refreshes the caches of the replaced families in currently loaded addons.</summary>

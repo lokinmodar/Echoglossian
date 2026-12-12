@@ -22,19 +22,65 @@ public sealed class NativeFontProfileTests
     private const int Polish = 80;
     private const int Vietnamese = 110;
 
-    /// <summary>Checks the retry boundary following native font initialization failures.</summary>
-    /// <param name="elapsedSeconds">Elapsed monotonic seconds since the failure, if any.</param>
-    /// <param name="expected">Whether the new attempt is allowed.</param>
-    [Theory]
-    [InlineData(null, true)]
-    [InlineData(0, false)]
-    [InlineData(29, false)]
-    [InlineData(30, true)]
-    public void CanRetryNativeFontInitialization_RespectsDelay(int? elapsedSeconds, bool expected)
+    /// <summary>Checks that transient initialization failures retry without a profile change or repeated warnings.</summary>
+    [Fact]
+    public void InitializationFailure_RetriesOncePerCooldown()
     {
-        const long now = 100000000000;
-        var failedAt = now - (elapsedSeconds * Stopwatch.Frequency);
-        Assert.Equal(expected, Echoglossian.CanRetryNativeFontInitialization(failedAt, now));
+        var plugin = new Echoglossian();
+        var second = Stopwatch.Frequency;
+        Assert.True(plugin.TryBeginNativeFontPreparation());
+        Assert.False(plugin.TryBeginNativeFontPreparation());
+        Assert.True(plugin.RecordNativeFontInitializationFailure(second));
+        Assert.False(plugin.TryBeginNativeFontPreparation(second));
+        Assert.False(plugin.TryBeginNativeFontPreparation(30 * second));
+        Assert.True(plugin.TryBeginNativeFontPreparation(31 * second));
+        Assert.False(plugin.TryBeginNativeFontPreparation(32 * second));
+
+        Assert.False(plugin.RecordNativeFontInitializationFailure(33 * second));
+        Assert.False(plugin.TryBeginNativeFontPreparation(62 * second));
+        Assert.True(plugin.TryBeginNativeFontPreparation(64 * second));
+        Assert.False(plugin.TryBeginNativeFontPreparation(100 * second));
+    }
+
+    /// <summary>Checks that session cleanup needs only live font sets and leaves game-owned selections intact.</summary>
+    [Fact]
+    public unsafe void ForgetCachedCopies_ClearsOnlyRetiringSelections()
+    {
+        AtkFontManager.FontSet* sets = stackalloc AtkFontManager.FontSet[3];
+        var manager = new AtkFontManager { FontSets = sets };
+        var copy = new AtkFontManager.Font();
+        var original = new AtkFontManager.Font();
+        sets[0] = new() { CurrentFont = &copy, CurrentFontSize = 14 };
+        sets[1] = new() { CurrentFont = &original, CurrentFontSize = 18 };
+        sets[2] = new() { CurrentFont = &copy, CurrentFontSize = 20 };
+
+        Assert.True(NativeFontReplacement.ForgetCachedCopies(
+            &manager, sets, [(FontType)0, (FontType)1], [(nint)(&copy)]));
+
+        Assert.True(sets[0].CurrentFont == null);
+        Assert.Equal(0, sets[0].CurrentFontSize);
+        Assert.True(sets[1].CurrentFont == &original);
+        Assert.Equal(18, sets[1].CurrentFontSize);
+        Assert.True(sets[2].CurrentFont == &copy);
+        Assert.Equal(20, sets[2].CurrentFontSize);
+    }
+
+    /// <summary>Checks that a manager with new or unloaded sets cannot retire another generation's selections.</summary>
+    [Fact]
+    public unsafe void ForgetCachedCopies_SkipsDetachedSets()
+    {
+        var copy = new AtkFontManager.Font();
+        var captured = new AtkFontManager.FontSet { CurrentFont = &copy, CurrentFontSize = 14 };
+        var current = new AtkFontManager.FontSet { CurrentFont = &copy, CurrentFontSize = 18 };
+        var manager = new AtkFontManager { FontSets = &current };
+
+        Assert.False(NativeFontReplacement.ForgetCachedCopies(&manager, &captured, [(FontType)0], [(nint)(&copy)]));
+        manager.FontSets = null;
+        Assert.False(NativeFontReplacement.ForgetCachedCopies(&manager, &captured, [(FontType)0], [(nint)(&copy)]));
+        Assert.True(captured.CurrentFont == &copy);
+        Assert.Equal(14, captured.CurrentFontSize);
+        Assert.True(current.CurrentFont == &copy);
+        Assert.Equal(18, current.CurrentFontSize);
     }
 
     /// <summary>Verifies that the two source types survive saving without aliasing queued snapshots.</summary>

@@ -204,22 +204,26 @@ public partial class Echoglossian
       this.CompleteNativeFontPreparation(pending, canApply);
     }
 
-    if (canApply && !this.nativeFontAttempted &&
-        CanRetryNativeFontInitialization(this.nativeFontInitializationFailedAt, Stopwatch.GetTimestamp()))
+    if (canApply && this.TryBeginNativeFontPreparation())
     {
-      this.nativeFontAttempted = true;
       this.StartNativeFontPreparation(profile);
     }
   }
 
-  /// <summary>Checks whether a previous hook initialization failure still delays a new attempt.</summary>
-  /// <param name="failedAt">The most recent initialization failure timestamp, if any.</param>
-  /// <param name="now">The current monotonic timestamp.</param>
-  /// <returns>Whether a requested font profile may start initialization.</returns>
-  internal static bool CanRetryNativeFontInitialization(long? failedAt, long now)
+  /// <summary>Admits one preparation for the requested profile after any initialization cooldown.</summary>
+  /// <param name="now">An optional monotonic timestamp. Only a failed attempt needs a clock reading.</param>
+  /// <returns>Whether this tick should start preparation.</returns>
+  internal bool TryBeginNativeFontPreparation(long? now = null)
   {
-    return failedAt is not { } timestamp ||
-        Stopwatch.GetElapsedTime(timestamp, now) >= NativeFontInitializationRetryDelay;
+    if (this.nativeFontAttempted ||
+        (this.nativeFontInitializationFailedAt is { } failedAt &&
+         Stopwatch.GetElapsedTime(failedAt, now ?? Stopwatch.GetTimestamp()) < NativeFontInitializationRetryDelay))
+    {
+      return false;
+    }
+
+    this.nativeFontAttempted = true;
+    return true;
   }
 
   /// <summary>Captures the requested variant data and starts the background work.</summary>
@@ -371,12 +375,22 @@ public partial class Echoglossian
     }
   }
 
+  /// <summary>Starts a fresh cooldown and permits another attempt for the same profile.</summary>
+  /// <param name="now">The monotonic time at which initialization failed.</param>
+  /// <returns>Whether the player should be notified of the first failure.</returns>
+  internal bool RecordNativeFontInitializationFailure(long now)
+  {
+    var firstFailure = this.nativeFontInitializationFailedAt == null;
+    this.nativeFontInitializationFailedAt = now;
+    this.nativeFontAttempted = false;
+    return firstFailure;
+  }
+
   /// <summary>Records a hook initialization failure and notifies the player once until recovery.</summary>
   /// <param name="exception">The failure before font preparation started.</param>
   private void ReportNativeFontInitializationFailure(Exception exception)
   {
-    var firstFailure = this.nativeFontInitializationFailedAt == null;
-    this.nativeFontInitializationFailedAt = Stopwatch.GetTimestamp();
+    var firstFailure = this.RecordNativeFontInitializationFailure(Stopwatch.GetTimestamp());
     PluginRuntimeLog.Warning("NativeFontReplacement", $"Native font initialization failed: {exception.Message}");
     if (firstFailure)
     {
