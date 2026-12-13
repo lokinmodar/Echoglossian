@@ -204,6 +204,69 @@ public sealed class TranslationActivationCoordinatorTests
     }
 
     /// <summary>
+    /// Checks that the preset saves once and refreshes the appropriate runtime.
+    /// </summary>
+    /// <param name="alreadyEnabled">Whether translation was active before applying the preset.</param>
+    /// <returns>A task that completes after both activation requests.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnableRecommended_AppliesBeforeSavingAndRefreshesOnce(bool alreadyEnabled)
+    {
+        var config = new Config
+        {
+            Lang = 2,
+            Translate = alreadyEnabled,
+            TalkTranslationDisplayMode = JournalTranslationDisplayMode.NativeUiTranslation,
+        };
+        var events = new List<string>();
+        var coordinator = CreateCoordinator(
+            config,
+            persist: saved =>
+            {
+                Assert.True(saved.Translate);
+                Assert.True(saved.TranslateTalk);
+                Assert.Equal(JournalTranslationDisplayMode.TooltipTranslation, saved.TalkTranslationDisplayMode);
+                events.Add("persist");
+            },
+            enable: () => events.Add("enable"),
+            refresh: () => events.Add("refresh"));
+
+        var first = await coordinator.RequestAsync(TranslationActivationRequest.EnableRecommended);
+        var repeated = await coordinator.RequestAsync(TranslationActivationRequest.EnableRecommended);
+
+        Assert.Equal(TranslationActivationResult.Enabled, first.Status);
+        Assert.Equal(TranslationActivationResult.AlreadyEnabled, repeated.Status);
+        Assert.Equal(new[] { "persist", alreadyEnabled ? "refresh" : "enable" }, events);
+    }
+
+    /// <summary>Checks that missing prerequisites leave a customized setup untouched.</summary>
+    /// <returns>A task that completes when the blocked request returns.</returns>
+    [Fact]
+    public async Task EnableRecommended_WhenBlocked_LeavesSurfaceSettingsUntouched()
+    {
+        var config = new Config
+        {
+            Lang = 2,
+            TranslateTalk = false,
+            TalkTranslationDisplayMode = JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips,
+        };
+        var coordinator = CreateCoordinator(
+            config,
+            getBlockReason: () => TranslationActivationGuard.BlockReason.MissingRequiredAssets);
+
+        var outcome = await coordinator.RequestAsync(TranslationActivationRequest.EnableRecommended);
+
+        Assert.Equal(TranslationActivationResult.Blocked, outcome.Status);
+        Assert.Equal(TranslationActivationGuard.BlockReason.MissingRequiredAssets, outcome.BlockReason);
+        Assert.False(config.Translate);
+        Assert.False(config.TranslateTalk);
+        Assert.Equal(
+            JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips,
+            config.TalkTranslationDisplayMode);
+    }
+
+    /// <summary>
     /// Creates a coordinator with direct defaults for sequencing tests.
     /// </summary>
     /// <param name="config">The configuration under test.</param>
@@ -212,6 +275,7 @@ public sealed class TranslationActivationCoordinatorTests
     /// <param name="runOnFrameworkThread">Optional Framework dispatcher.</param>
     /// <param name="disable">Optional runtime disable delegate.</param>
     /// <param name="enable">Optional runtime enable delegate.</param>
+    /// <param name="refresh">Optional live presentation refresh delegate.</param>
     /// <returns>The configured coordinator.</returns>
     private static TranslationActivationCoordinator CreateCoordinator(
         Config config,
@@ -219,7 +283,8 @@ public sealed class TranslationActivationCoordinatorTests
         Action<Config>? persist = null,
         Func<Action, Task>? runOnFrameworkThread = null,
         Action? disable = null,
-        Action? enable = null)
+        Action? enable = null,
+        Action? refresh = null)
     {
         return new TranslationActivationCoordinator(
             config,
@@ -234,6 +299,7 @@ public sealed class TranslationActivationCoordinatorTests
             }),
             disable ?? (() => { }),
             enable ?? (() => { }),
+            refresh ?? (() => { }),
             _ => { });
     }
 }

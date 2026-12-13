@@ -3,6 +3,10 @@ title: Konfiguration
 description: Wähle Sprachen, wähle eine Engine und konfiguriere das Plugin sicher.
 ---
 
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+[Zur bebilderten Konfigurationsanleitung (Englisch)](../../../users/configuration/).
+
 ## Kerneinstellungen
 
 Die kleinste sinnvolle Konfiguration besteht aus:
@@ -11,6 +15,27 @@ Die kleinste sinnvolle Konfiguration besteht aus:
 - einer Zielsprache
 - einer Übersetzungs-Engine, die dieses Paar unterstützt
 - einer gültigen Provider-Konfiguration, wenn die Engine Zugangsdaten oder ein Endpoint benötigt
+
+## Schaltfläche im HUD und weitere Fenster
+
+Öffne über `/eglo` die erweiterte Einrichtung. Aktiviere unter den allgemeinen
+Einstellungen **Show draggable translation toggle**. Ein Klick schaltet die
+Übersetzung um. Ziehe die Schaltfläche an die gewünschte Position und lasse sie
+los, um sie dort zu speichern.
+
+<ConfigScreenshot page="hud" alt="Allgemeine Einstellungen mit aktivierter HUD-Schaltfläche" />
+
+Du kannst auch `/eglo translations on`, `/eglo translations off` oder
+`/eglo translations toggle` verwenden. Warte, bis die Umschaltung abgeschlossen
+ist.
+
+Fehlen Sprachdateien, öffne die Liste, lege die Dateien im angegebenen Ordner ab
+und prüfe sie erneut. Das Zurücksetzen in der Fehlerbehebung ersetzt deine
+Einstellungen und behält gespeicherte Übersetzungen bei.
+
+- `/eglotranslatordebugger` ·
+  [Übersetzungsdebugger und Metriken](../translator-debugger/)
+- `/eglodbmanager` · [Datenbankeditor](../database-editor/)
 
 ## Engine-Konfiguration
 

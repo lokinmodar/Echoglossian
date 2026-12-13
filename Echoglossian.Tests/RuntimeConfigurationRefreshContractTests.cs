@@ -268,7 +268,7 @@ public sealed class RuntimeConfigurationRefreshContractTests
             onSaved,
             StringComparison.Ordinal);
         var applyPending = source.IndexOf(
-            "private void ApplyPendingRuntimeConfigurationChanges()",
+            "private void ApplyPendingRuntimeConfigurationChanges(bool refreshPresentation = false)",
             StringComparison.Ordinal);
         var translationChanged = source.IndexOf(
             "if (translationChanged)",

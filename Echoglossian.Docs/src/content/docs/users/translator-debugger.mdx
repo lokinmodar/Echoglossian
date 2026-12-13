@@ -1,0 +1,57 @@
+---
+title: Translator debugger and metrics
+description: Check which engine handled a line, investigate delays, and retry visible text.
+---
+
+import ConfigScreenshot from '../../../components/ConfigScreenshot.astro';
+
+If a line looks wrong, leave the dialogue open and type
+`/eglotranslatordebugger` in chat. Compare the original and the translation
+before requesting a new one.
+
+<ConfigScreenshot page="translator-debugger" alt="Translator debugger showing Google as both engines before the first dialogue of the session" />
+
+This example shows a session with no activity yet. The standalone previewer used
+for this screenshot disables the glossary buttons.
+
+## Trace a translation
+
+1. Compare **Primary engine** with **Effective dialogue engine**. If you chose a
+   separate dialogue model, check whether it took over or fell back to the
+   primary engine. The OpenAI section displays provider settings even when
+   another engine handled the line.
+2. Under **Latest Visible Story Surface**, check the time, speaker, original
+   text, and translation. This panel retains the most recent observation. If
+   it's empty, enable dialogue translation and speak to an NPC.
+3. Check **Provenance**, **Effective engine**, and **DB table**.
+   **View In DB Manager** opens the matching table in the
+   [database editor](../database-editor/). Find the row by its original text.
+
+## Retry a line
+
+While the line is still visible, click
+**Retranslate Visible Story Text And Persist** once and wait for the result.
+This sends a fresh request and may count toward your provider quota. The plugin
+saves the result when eligible. A translation that depends on temporary
+conversation context can appear on screen without replacing the stored
+translation.
+
+The button acts on the first supported text still visible in the game. It covers
+dialogue, battle dialogue, cutscene subtitles, cutscene choices, and game hints.
+Once you advance, you can't use the retained snapshot to retry a previous line.
+
+## Investigate delays and failures
+
+Click **Clear Metrics** before reproducing the issue. Check live requests,
+failures, the last error, and average, maximum, and most recent response times
+in milliseconds. **Short Circuits** counts requests stopped before reaching the
+translator. A reused translation may appear without a new request.
+
+- **Clear Dialogue Sessions** clears recent conversation context. Saved
+  translations stay in the database.
+- **Reload Dialogue Glossary** reads the configured file again. Check the loaded
+  and skipped entry counts. **Clear Loaded Glossary** removes the entries from
+  memory and leaves the file intact.
+
+Before [reporting an issue](../troubleshooting/), hide private dialogue, service
+addresses, local paths, and credentials in screenshots.

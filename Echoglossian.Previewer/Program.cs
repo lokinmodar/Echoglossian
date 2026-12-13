@@ -259,6 +259,13 @@ internal static class Program
                 commandLine.OutputDirectory));
         var sourceConfiguration = session.Configuration;
         var editableConfiguration = session.EditableConfiguration;
+        if (commandLine.CaptureTarget is { } target && PreviewPluginWindowHost.IsPluginWindowTarget(target))
+        {
+            PluginCultureLocaleHelper.ApplyCulture(
+                editableConfiguration.DefaultPluginCulture,
+                PluginCultureLocaleHelper.GetWindowsDisplayLanguage);
+        }
+
         var (languages, selectedLanguage) = InitializePreviewLanguageRuntime(
             editableConfiguration);
         Echoglossian.SelectedLanguage = selectedLanguage;
@@ -312,7 +319,8 @@ internal static class Program
                     commandLine.PluginWindowBackendMode,
                     editableConfiguration,
                     languages,
-                    session).GetAwaiter().GetResult().Backend;
+                    session,
+                    commandLine.ConfigPage).GetAwaiter().GetResult().Backend;
                 return pluginWindowBackend;
             });
         runner.Run(requests);
@@ -362,17 +370,19 @@ internal static class Program
     /// <param name="configuration">The preview-owned editable configuration.</param>
     /// <param name="languages">The available preview languages.</param>
     /// <param name="databasePath">The optional preview database snapshot.</param>
+    /// <param name="capturePage">The optional config page to select for a capture.</param>
     /// <returns>The standalone plugin-window preview backend.</returns>
     private static StandalonePluginWindowPreviewBackend CreateStandalonePluginWindowPreviewBackend(
         Config configuration,
         IReadOnlyDictionary<int, LanguageInfo> languages,
-        string? databasePath)
+        string? databasePath,
+        (int Tab, int Surface, int Toast, bool Advanced)? capturePage)
     {
         var configWindowContext = CreatePreviewPluginWindowContext(
             configuration,
             languages);
         return StandalonePluginWindowPreviewBackend.Create(new PreviewPluginWindowHost(
-            new PluginConfigWindowRenderer(),
+            new PluginConfigWindowRenderer { CapturePage = capturePage },
             configWindowContext,
             CreatePreviewDatabaseFactory(databasePath),
             configuration));
@@ -382,14 +392,18 @@ internal static class Program
     ///     Selects a preview backend using only preview-session-owned state.
     /// </summary>
     /// <param name="requestedMode">The backend mode requested by the operator.</param>
+    /// <param name="configuration">The preview-owned editable configuration.</param>
+    /// <param name="languages">The available preview languages.</param>
     /// <param name="session">The preview-owned session artifacts.</param>
+    /// <param name="capturePage">The optional config page to select for a capture.</param>
     /// <returns>The selected backend and its effective status.</returns>
     private static Task<(IPluginWindowPreviewBackend Backend, PluginWindowBackendStatus Status)>
         CreatePluginWindowPreviewBackendAsync(
             PluginWindowPreviewBackendMode requestedMode,
             Config configuration,
             IReadOnlyDictionary<int, LanguageInfo> languages,
-            PreviewSessionArtifacts session)
+            PreviewSessionArtifacts session,
+            (int Tab, int Surface, int Toast, bool Advanced)? capturePage = null)
     {
         return PluginWindowPreviewBackendFactory.CreateAsync(
             requestedMode,
@@ -397,7 +411,8 @@ internal static class Program
             () => CreateStandalonePluginWindowPreviewBackend(
                 configuration,
                 languages,
-                session.ClonedDatabasePath));
+                session.ClonedDatabasePath,
+                capturePage));
     }
 
     /// <summary>

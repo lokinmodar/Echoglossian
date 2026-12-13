@@ -4,6 +4,7 @@
 // </copyright>
 
 using Autofac;
+using DalaMock.Core.Mocks.DalamudServices;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Addon.Events;
 using Dalamud.Interface.ImGuiNotification;
@@ -58,6 +59,8 @@ public sealed class EchoglossianAsyncPluginAdapter : IAsyncDalamudPlugin
             this.componentContext.Resolve<ICommandManager>();
         global::Echoglossian.Echoglossian.FrameworkInterface =
             this.componentContext.Resolve<IFramework>();
+        global::Echoglossian.Echoglossian.NativeFontInterop =
+            this.ResolveOptionalService<IGameInteropProvider>(static () => new MockGameInteropProvider());
         global::Echoglossian.Echoglossian.GameGuiInterface =
             this.componentContext.Resolve<IGameGui>();
         global::Echoglossian.Echoglossian.NamePlateGuiInterface =

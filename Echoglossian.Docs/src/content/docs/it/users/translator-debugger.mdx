@@ -1,0 +1,29 @@
+---
+title: Debugger e metriche
+description: Scopri quale motore ha tradotto una battuta e quanto tempo ha impiegato.
+---
+
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+Lascia aperto il dialogo e digita `/eglotranslatordebugger` in chat. Confronta
+il motore principale con quello effettivamente usato per i dialoghi.
+
+<ConfigScreenshot page="translator-debugger" alt="Debugger prima del primo dialogo con Google come motore principale e dei dialoghi" />
+
+## Controlla l’ultima battuta
+
+In **Latest Visible Story Surface** confronta il testo originale con la
+traduzione e controlla la provenienza. Se il pannello è vuoto, attiva la
+traduzione dei dialoghi e parla con un PNG. **View In DB Manager** apre la
+tabella corrispondente senza selezionare una riga.
+
+Finché il testo è visibile, **Retranslate Visible Story Text And Persist** invia
+una nuova richiesta e salva il risultato quando possibile. La richiesta può
+consumare parte della quota. Una traduzione basata sul contesto temporaneo può
+restare limitata alla sessione.
+
+Usa **Clear Metrics** prima di ripetere la prova. Controlla gli errori e i tempi
+in millisecondi. **Clear Dialogue Sessions** cancella il contesto recente e
+mantiene le traduzioni salvate.
+
+[Editor del database](../database-editor/) · `/eglodbmanager`

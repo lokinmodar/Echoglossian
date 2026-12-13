@@ -35,9 +35,10 @@ public partial class Echoglossian
   /// <summary>
   ///     Applies pending runtime configuration changes on the framework thread.
   /// </summary>
-  private void ApplyPendingRuntimeConfigurationChanges()
+  /// <param name="refreshPresentation">Whether to refresh presentation even when the engine is unchanged.</param>
+  private void ApplyPendingRuntimeConfigurationChanges(bool refreshPresentation = false)
   {
-    if (!this.runtimeConfigurationReady || !this.runtimeConfigurationDirty ||
+    if (!this.runtimeConfigurationReady || (!this.runtimeConfigurationDirty && !refreshPresentation) ||
         Volatile.Read(ref this.brokerShutdownStarted))
     {
       return;
@@ -48,6 +49,7 @@ public partial class Echoglossian
         this.configuration,
         this.languagesDictionary);
     this.EnforceTranslationActivationConstraints();
+    this.RefreshNativeFontProfile();
     this.TryShowTranslationActivationBlockedNotification();
     PluginInterface.UiBuilder.DisableCutsceneUiHide =
         this.configuration.ShowInCutscenes;
@@ -68,12 +70,16 @@ public partial class Echoglossian
         this.translationRuntimeSignature,
         StringComparison.Ordinal);
 
-    if (translationChanged)
+    if (translationChanged || refreshPresentation)
     {
       this.RestoreVisibleAddonPresentationStateBeforeRuntimeReset();
       this.ResetRuntimeTranslationPresentationState();
-      this.RebuildTranslationServiceSafely();
-      this.RebuildQueuedTranslationBroker();
+      if (translationChanged)
+      {
+        this.RebuildTranslationServiceSafely();
+        this.RebuildQueuedTranslationBroker();
+      }
+
       this.RebuildToastGuiRuntimes();
       this.RebuildNamePlateTranslationRuntime();
       this.translationRuntimeSignature = translationSignature;

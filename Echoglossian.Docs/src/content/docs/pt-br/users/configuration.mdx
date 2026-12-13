@@ -1,42 +1,188 @@
 ---
 title: Configuração
-description: Escolha idiomas, selecione um motor e configure o plugin com segurança.
+description: Configure o Echoglossian e encontre as opções de tradução de cada parte do jogo.
 ---
 
-## Configurações básicas
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
 
-A configuração mínima útil é:
+## Primeira configuração
 
-- um idioma de origem;
-- um idioma de destino;
-- um motor de tradução que suporte esse par;
-- uma configuração válida do provider quando o motor exige credenciais ou um endpoint.
+1. No FFXIV, digite `/eglo` para abrir o Echoglossian.
+2. Em **Configurações do mecanismo de tradução**, escolha o idioma em que quer ler o jogo.
+3. Clique em **Ativar traduções recomendadas**. Se o botão estiver desabilitado, abra **Configuração avançada** e confira a mensagem acima das abas. Preencha os dados obrigatórios do mecanismo ou instale os recursos de idioma solicitados.
+4. Fale com um NPC para conferir a tradução. Para mudar o que será traduzido, abra **O quês, Ondes e Comos**.
 
-## Configuração do motor
+A configuração recomendada ativa as partes compatíveis do jogo e define o modo de exibição para cada uma. Conforme o idioma e a parte do jogo, o texto aparece na interface nativa, em um overlay ou em uma dica ao passar o mouse. Se ajustar os modos individualmente, você pode aplicar o preset de novo para voltar às escolhas recomendadas.
 
-Motores diferentes expõem campos diferentes, mas as categorias públicas são estáveis:
+<ConfigScreenshot page="setup" alt="Primeira aba com Português Brasileiro selecionado e os botões Ativar traduções recomendadas e Configuração avançada" />
 
-- campos de credenciais do vendor, como uma chave de API;
-- seleção de modelo para motores baseados em LLM;
-- endpoint personalizado opcional ou URL de runtime local;
-- opções relacionadas a prompt para motores sensíveis a prompt.
+Selecione uma captura para abrir a imagem em tamanho original.
 
-Se um motor não estiver disponível para o idioma de destino escolhido, troque o motor ou o idioma de destino antes de tentar ativar a tradução global.
+## Configuração avançada
 
-## Toggles de superfície
+Abra **Configuração avançada** na primeira aba. Escolha um mecanismo que aceite o idioma de destino e preencha o que ele pedir, como chave de API, modelo ou endereço do serviço. Quando o mecanismo dispensa configuração, a tela informa isso abaixo do seletor. Você também pode usar um LLM dedicado para diálogos, falas em combate, legendas de cenas e balões de NPCs, enquanto o restante usa o mecanismo principal.
 
-Depois que o tradutor global estiver saudável, ative apenas as superfícies que você quer:
+Role a aba para ativar ou desativar a tradução manualmente, mostrar o botão de tradução, ajustar a exibição em cenas e copiar traduções para a área de transferência. Ao desativar a tradução, o plugin restaura as fontes do jogo.
 
-- superfícies de diálogo e overlay;
-- superfícies de quest e journal;
-- superfícies toast;
-- superfícies de game window.
+<ConfigScreenshot page="advanced" alt="Configuração avançada com as famílias de fontes do jogo, o seletor de mecanismo e a opção de ativação manual" />
 
-Cada família mantém seus próprios toggles no nível da superfície mesmo depois que a tradução global é ativada.
+### Fontes personalizadas
 
-## Hábitos seguros de configuração
+Marque **Usar fontes personalizadas** para um idioma compatível com tradução nativa. Na linha de uma família, como Axis ou Jupiter, clique em **Fontes do sistema** ou **Escolher arquivo TTF/OTF**. A escolha é salva por idioma de destino e família de fonte e vale enquanto a tradução nativa estiver ativa. O plugin completa os caracteres ausentes com as fontes incluídas no pacote e preserva os ícones e glifos especiais do jogo. Sem escolha manual, a família usa a fonte do jogo ou a fonte automática para o idioma, conforme o caso.
 
-- Mude um grupo de configurações por vez.
-- Verifique a conectividade do provider antes de ativar muitas superfícies.
-- Prefira primeiro a apresentação overlay ao testar um novo idioma ou um novo provider.
-- Mantenha capturas de tela e configurações exportadas sem segredos reais de provider.
+### Botão flutuante e comandos
+
+Na primeira aba de `/eglo`, abra **Configuração avançada**, role até
+**Configurações gerais** e marque **Show draggable translation toggle**.
+
+<ConfigScreenshot page="hud" alt="Configurações gerais com a opção de mostrar o botão flutuante de tradução marcada" />
+
+Clique no botão para ligar ou desligar a tradução. Arraste e solte para guardar
+a posição sem alternar a tradução. Passe o mouse sobre o botão para consultar o
+estado. Ele fica cinza quando desligado, roxo quando ligado e âmbar durante a
+troca. Aguarde a troca terminar antes de clicar de novo.
+
+| Comando no chat | Ação |
+| --- | --- |
+| `/eglo translations on` | Ativa a tradução com as opções atuais. |
+| `/eglo translations off` | Desativa a tradução. |
+| `/eglo translations toggle` | Inverte o estado atual. |
+| `/eglotranslatordebugger` | Abre o [depurador e as métricas](../translator-debugger/). |
+| `/eglodbmanager` | Abre o [editor de banco de dados](../database-editor/). |
+
+### Janelas de confirmação e recursos de idioma
+
+Se aparecer **Gerenciar recursos de idioma necessários**, abra a janela e
+confira a pasta e a lista de arquivos. Se o download automático falhar, use
+**Abrir links de download manuais**, coloque os arquivos na pasta indicada e
+clique em **Verificar novamente os arquivos**.
+
+Em **Solução de problemas**, **Sim, redefinir** salva os padrões do plugin e
+substitui suas configurações, inclusive os dados dos mecanismos. Para manter as
+opções atuais, clique em **Cancelar**. As traduções salvas no banco permanecem
+intactas.
+
+Os botões de Pix e criptomoedas no rodapé abrem janelas opcionais com um código
+QR. Use **Fechar** para voltar à configuração.
+
+## O quês, Ondes e Comos
+
+Escolha na coluna esquerda a parte do FFXIV que deseja traduzir. Quando houver seletor de modo, **tradução na interface nativa** mostra a tradução na própria janela do jogo, **somente overlay** mostra o texto traduzido em uma camada separada e **tradução nativa com original no overlay** reserva essa camada para o original. Algumas partes usam uma dica flutuante para o texto secundário. As opções disponíveis variam com o idioma. [Veja os modos de tradução](../translation-modes/).
+
+### Diálogos
+
+Controla a caixa principal de conversa com NPCs. Marque a opção de nomes se quiser traduzi-los junto com as falas.
+
+<ConfigScreenshot page="talk" alt="Configurações de diálogos com seletor do modo de exibição e opção de traduzir nomes dos NPCs" />
+
+### Conversas de batalha
+
+Controla as caixas de diálogo que aparecem durante combates ou deveres. Escolha o modo e decida se os nomes dos NPCs também devem ser traduzidos.
+
+<ConfigScreenshot page="battle-talk" alt="Configurações de conversas de batalha com controles de tradução de falas e nomes" />
+
+### Notificações do jogo
+
+Ative a tradução de mensagens *toast* no topo da página e use o menu interno para escolher o tipo de aviso.
+
+#### Geral
+
+Ative os tipos de aviso que quer traduzir. A página também informa quais rotas o plugin está usando para as notificações. O aviso de área fica na página **Mapas**.
+
+<ConfigScreenshot page="toast-general" alt="Página geral de notificações com cinco categorias selecionáveis e as rotas ativas" />
+
+#### Screen Info
+
+Controla os avisos largos que aparecem na tela. Quando a rota compartilhada de notificações está ativa, esta página também pode oferecer o ajuste de posição usado pelas mensagens dessa rota.
+
+<ConfigScreenshot page="toast-screen-info" alt="Página Screen Info com opção de traduzir os avisos largos e modo de exibição nativo" />
+
+#### Erros
+
+Controla as mensagens curtas de erro do jogo. Selecione um modo com overlay para ver os ajustes de aparência disponíveis.
+
+<ConfigScreenshot page="toast-error" alt="Página de notificações de erro com ativação e modo de exibição" />
+
+#### Mudança de classe ou job
+
+Ativa a tradução dos avisos que aparecem ao trocar de classe ou job. Quando usam a rota compartilhada, esses avisos seguem as opções de aparência dessa rota.
+
+<ConfigScreenshot page="toast-class-job" alt="Página de avisos de mudança de classe ou job com ativação e modo de exibição" />
+
+#### Text Gimmick Hint
+
+Controla dicas contextuais do jogo, como uma instrução que aparece durante um encontro.
+
+<ConfigScreenshot page="toast-hint" alt="Página Text Gimmick Hint com opções de ativação e modo de exibição" />
+
+#### Missões
+
+Controla as notificações de missão e permite configurar as posições à esquerda, ao centro e à direita.
+
+<ConfigScreenshot page="toast-quest" alt="Página de avisos de missão com tamanho da fonte e modos para as três posições" />
+
+### Legendas de cenas
+
+Controla as legendas das cenas, com chave e modo de exibição independentes das caixas de diálogo.
+
+<ConfigScreenshot page="subtitles" alt="Página de legendas de cenas com tradução ativada e seletor de modo" />
+
+### Balões de fala dos NPCs
+
+Controla as falas curtas em balões que aparecem sobre NPCs no mundo. Ajuste sua apresentação independentemente das caixas de conversa.
+
+<ConfigScreenshot page="mini-talk" alt="Página de balões de NPCs com opção de traduzir e seletor de modo" />
+
+### Diário
+
+Controla nomes, descrições e objetivos de missão no diário e em janelas relacionadas. Ajuste **JournalDetail**, **ToDo**, **ToDoList** e **ScenarioTree** separadamente. As notificações de progresso de missão também são configuradas aqui.
+
+<ConfigScreenshot page="journal" alt="Configurações do Diário com opções separadas para detalhes, objetivos e outras visualizações de missão" />
+
+### Janelas de missão
+
+Escolha se quer traduzir as janelas de aceitação e conclusão de missões e a lista de recomendações.
+
+<ConfigScreenshot page="quest-windows" alt="Página de janelas de missão com controles para JournalAccept, JournalResult e RecommendList" />
+
+### Mapas
+
+Configure em conjunto o mapa da região e o minimapa. As janelas de **Aethernet** e **Teleport** têm opções separadas. O aviso com o nome da área também fica aqui.
+
+<ConfigScreenshot page="maps" alt="Página Mapas com opções de mapa e minimapa, Aethernet, Teleport e aviso de área" />
+
+### Janelas de escolha
+
+Controla confirmações de Sim/Não e OK, escolhas de texto, escolhas com ícones e opções de diálogo durante cenas. Ative um tipo para ver seus modos disponíveis.
+
+<ConfigScreenshot page="selection-dialogs" alt="Página de janelas de escolha com opções independentes para cinco tipos de diálogo e confirmação" />
+
+### Janelas do jogo
+
+Ative as janelas que usa, como Personagem, menu principal, ações e habilidades, menus de contexto, textos compatíveis do HUD e guias de operação.
+
+<ConfigScreenshot page="game-windows" alt="Página de janelas do jogo com controles independentes para menus, janelas e HUD" />
+
+### Detalhes e dicas
+
+Ative a tradução de detalhes de ações e itens para exibi-los em um overlay do plugin. Esta página tem ajustes separados para esses overlays, para as dicas ao passar o mouse e para a janela **Tooltip** do jogo.
+
+<ConfigScreenshot page="tooltips" alt="Página de detalhes e dicas com controles de tradução e aparência para ações, itens e dicas flutuantes" />
+
+### Nomes no mundo
+
+Controla os nomes compatíveis acima de NPCs e objetos. Os controles de distância definem onde os overlays diminuem e desaparecem. Nomes de jogadores e outras categorias ficam de fora.
+
+<ConfigScreenshot page="nameplates" alt="Página de nomes no mundo com modo de tradução e ajustes de escala e visibilidade por distância" />
+
+## Solução de problemas
+
+Abra esta aba para baixar ou atualizar os recursos de idioma se a tradução mostrar caracteres ausentes ou inválidos. A mesma aba permite restaurar a configuração padrão do plugin. Se o mecanismo continuar falhando, confira a chave, o endereço do serviço e o idioma de destino em **Configuração avançada**. [Leia o guia de solução de problemas](../troubleshooting/).
+
+<ConfigScreenshot page="troubleshooting" alt="Aba Solução de problemas com botões para baixar os recursos do plugin e redefinir a configuração" />
+
+## Sobre o Echoglossian
+
+Consulte esta aba para ler o aviso sobre o plugin e ver como contribuir. O número da versão aparece na barra de título da janela.
+
+<ConfigScreenshot page="about" alt="Aba Sobre o Echoglossian com o aviso do plugin e as informações sobre contribuição" />

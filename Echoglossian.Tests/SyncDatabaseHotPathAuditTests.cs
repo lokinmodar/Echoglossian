@@ -286,6 +286,46 @@ public sealed class SyncDatabaseHotPathAuditTests
         Assert.Contains("GetAwaiter", result.Output, StringComparison.Ordinal);
     }
 
+    /// <summary>Checks that the native font result stays visible as a reviewed observation in CI.</summary>
+    [Fact]
+    public void AuditScript_NativeFontCompletedTask_IsReviewed()
+    {
+        using var fixture = this.CreateFixture();
+        const string path = "GeneralHelpers/NativeFontRuntime.cs";
+        fixture.WriteSource(path, File.ReadAllText(Path.Combine(this.FindRepositoryRoot().FullName, path)));
+
+        Assert.Equal(0, this.RunAudit(fixture, updateBaseline: true).ExitCode);
+        var result = this.RunAudit(fixture, updateBaseline: false, enforce: true);
+        using var baseline = JsonDocument.Parse(File.ReadAllText(fixture.BaselinePath));
+        var finding = Assert.Single(baseline.RootElement.GetProperty("allowedFindings").EnumerateArray());
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal($"completed-task-result|{path}|.GetAwaiter().GetResult( [occurrence 1]", finding.GetProperty("id").GetString());
+    }
+
+    /// <summary>Checks that only the guarded native font result read qualifies, even after refreshing the baseline.</summary>
+    /// <param name="original">The reviewed source fragment.</param>
+    /// <param name="replacement">A change that introduces a possible blocking wait.</param>
+    [Theory]
+    [InlineData("if (!pending.Work.IsCompleted)", "if (false)")]
+    [InlineData("if (!pending.Work.IsCompleted)", "if (!other.Work.IsCompleted)")]
+    [InlineData("this.pendingNativeFonts = null;", "pending = other; this.pendingNativeFonts = null;")]
+    [InlineData("this.StartNativeFontPreparation(profile);", "this.CompleteNativeFontPreparation(other, canApply);")]
+    [InlineData("pending.Work.GetAwaiter()", "other.Work.GetAwaiter()")]
+    public void AuditScript_NativeFontUnguardedWait_IsProhibited(string original, string replacement)
+    {
+        using var fixture = this.CreateFixture();
+        const string path = "GeneralHelpers/NativeFontRuntime.cs";
+        var source = File.ReadAllText(Path.Combine(this.FindRepositoryRoot().FullName, path));
+        fixture.WriteSource(path, source.Replace(original, replacement, StringComparison.Ordinal));
+
+        Assert.Equal(0, this.RunAudit(fixture, updateBaseline: true).ExitCode);
+        var result = this.RunAudit(fixture, updateBaseline: false, enforce: true);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains($"prohibited sync database finding: blocking-wait|{path}|", result.Output, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Ensures a regular Result property on a response DTO is not classified as
     /// a blocking task wait.

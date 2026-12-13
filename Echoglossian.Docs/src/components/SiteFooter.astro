@@ -1,0 +1,37 @@
+---
+import DefaultFooter from '@astrojs/starlight/components/Footer.astro';
+
+const copyright = 'FINAL FANTASY, FINAL FANTASY XIV, FFXIV © SQUARE ENIX CO., LTD.';
+const notices: Record<string, string> = {
+  en: 'Echoglossian is an independent project and is not affiliated with SQUARE ENIX CO., LTD.',
+  da: 'Echoglossian er et uafhængigt projekt uden tilknytning til SQUARE ENIX CO., LTD.',
+  de: 'Echoglossian ist ein unabhängiges Projekt und steht in keiner Verbindung zu SQUARE ENIX CO., LTD.',
+  el: 'Το Echoglossian είναι ανεξάρτητο έργο και δεν συνδέεται με τη SQUARE ENIX CO., LTD.',
+  es: 'Echoglossian es un proyecto independiente sin afiliación con SQUARE ENIX CO., LTD.',
+  eu: 'Echoglossian proiektu independentea da eta ez du inolako loturarik SQUARE ENIX CO., LTD. enpresarekin.',
+  fr: 'Echoglossian est un projet indépendant sans affiliation avec SQUARE ENIX CO., LTD.',
+  it: 'Echoglossian è un progetto indipendente e non è affiliato a SQUARE ENIX CO., LTD.',
+  pt: 'O Echoglossian é um projeto independente e não tem qualquer afiliação com a SQUARE ENIX CO., LTD.',
+  ru: 'Echoglossian является независимым проектом и не связан с SQUARE ENIX CO., LTD.',
+};
+const language = Astro.locals.starlightRoute.lang.split('-')[0];
+---
+
+<DefaultFooter />
+<p class="site-legal" data-pagefind-ignore>
+  <span>{notices[language] ?? notices.en}</span>
+  <span>{copyright}</span>
+</p>
+
+<style>
+  .site-legal {
+    display: grid;
+    gap: 0.25rem;
+    margin-block-start: 1.75rem;
+    padding-block: 0.875rem;
+    border-block-start: 1px solid var(--docs-rule);
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+    overflow-wrap: anywhere;
+  }
+</style>
