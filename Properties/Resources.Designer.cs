@@ -6214,5 +6214,142 @@ namespace Echoglossian.Properties
                 return ResourceManager.GetString("TranslatorDebuggerVisibleStorySurfaceViewInDbManager", resourceCulture);
             }
         }
+
+        public static string UseCustomFonts
+        {
+            get
+            {
+                return ResourceManager.GetString("UseCustomFonts", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsDescription
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsDescription", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsNativeLanguageOnly
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsNativeLanguageOnly", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsSystemFonts
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsSystemFonts", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsChooseFile
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsChooseFile", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsUseGameFont
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsUseGameFont", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsSearch
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsSearch", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsNoSystemFonts
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsNoSystemFonts", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsMiedingerNumbers
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsMiedingerNumbers", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsJupiterLarge
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsJupiterLarge", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsFailed
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsFailed", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsInitializationFailed
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsInitializationFailed", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsUnavailable
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Enable recommended translations.
+        /// </summary>
+        public static string EnableRecommendedTranslations
+        {
+            get
+            {
+                return ResourceManager.GetString("EnableRecommendedTranslations", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Advanced setup.
+        /// </summary>
+        public static string AdvancedTranslationSetup
+        {
+            get
+            {
+                return ResourceManager.GetString("AdvancedTranslationSetup", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Hide advanced setup.
+        /// </summary>
+        public static string HideAdvancedTranslationSetup
+        {
+            get
+            {
+                return ResourceManager.GetString("HideAdvancedTranslationSetup", resourceCulture);
+            }
+        }
     }
 }

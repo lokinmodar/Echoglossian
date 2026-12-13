@@ -16,6 +16,7 @@ internal sealed class TranslationActivationCoordinator
   private readonly Func<Action, Task> runOnFrameworkThread;
   private readonly Action disableRuntime;
   private readonly Action enableRuntime;
+  private readonly Action refreshPresentation;
   private readonly Action<Exception> observeFailure;
   private int transitionInProgress;
 
@@ -28,6 +29,7 @@ internal sealed class TranslationActivationCoordinator
   /// <param name="runOnFrameworkThread">Runs one complete transition on the Framework thread.</param>
   /// <param name="disableRuntime">Stops admissions and restores translated presentation.</param>
   /// <param name="enableRuntime">Reactivates and refreshes translated presentation.</param>
+  /// <param name="refreshPresentation">Applies new presentation settings while translation is active.</param>
   /// <param name="observeFailure">Reports an unexpected transition failure.</param>
   public TranslationActivationCoordinator(
       Config configuration,
@@ -36,6 +38,7 @@ internal sealed class TranslationActivationCoordinator
       Func<Action, Task> runOnFrameworkThread,
       Action disableRuntime,
       Action enableRuntime,
+      Action refreshPresentation,
       Action<Exception> observeFailure)
   {
     this.configuration = configuration;
@@ -44,6 +47,7 @@ internal sealed class TranslationActivationCoordinator
     this.runOnFrameworkThread = runOnFrameworkThread;
     this.disableRuntime = disableRuntime;
     this.enableRuntime = enableRuntime;
+    this.refreshPresentation = refreshPresentation;
     this.observeFailure = observeFailure;
   }
 
@@ -76,13 +80,14 @@ internal sealed class TranslationActivationCoordinator
     {
       var targetEnabled = request switch
       {
-        TranslationActivationRequest.Enable => true,
+        TranslationActivationRequest.Enable or TranslationActivationRequest.EnableRecommended => true,
         TranslationActivationRequest.Disable => false,
         TranslationActivationRequest.Toggle => !this.configuration.Translate,
         _ => throw new ArgumentOutOfRangeException(nameof(request), request, null),
       };
 
-      if (targetEnabled == this.configuration.Translate)
+      var applyRecommended = request == TranslationActivationRequest.EnableRecommended;
+      if (!applyRecommended && targetEnabled == this.configuration.Translate)
       {
         return new TranslationActivationOutcome(
             targetEnabled
@@ -95,7 +100,7 @@ internal sealed class TranslationActivationCoordinator
           TranslationActivationResult.Failed,
           TranslationActivationGuard.BlockReason.None);
       await this.runOnFrameworkThread(
-          () => outcome = this.ApplyTransition(targetEnabled)).ConfigureAwait(false);
+          () => outcome = this.ApplyTransition(targetEnabled, applyRecommended)).ConfigureAwait(false);
       return outcome;
     }
     catch (Exception exception)
@@ -115,8 +120,9 @@ internal sealed class TranslationActivationCoordinator
   /// Applies one state change after dispatch to the Framework thread.
   /// </summary>
   /// <param name="targetEnabled">Whether translation should be enabled.</param>
+  /// <param name="applyRecommended">Whether to apply the recommended surface settings.</param>
   /// <returns>The completed transition outcome.</returns>
-  private TranslationActivationOutcome ApplyTransition(bool targetEnabled)
+  private TranslationActivationOutcome ApplyTransition(bool targetEnabled, bool applyRecommended)
   {
     if (targetEnabled)
     {
@@ -128,11 +134,27 @@ internal sealed class TranslationActivationCoordinator
             blockReason);
       }
 
+      var alreadyEnabled = this.configuration.Translate;
+      if (applyRecommended && !RecommendedTranslationSetup.Apply(this.configuration) && alreadyEnabled)
+      {
+        return new TranslationActivationOutcome(
+            TranslationActivationResult.AlreadyEnabled,
+            TranslationActivationGuard.BlockReason.None);
+      }
+
       try
       {
         this.configuration.Translate = true;
         this.persistConfiguration(this.configuration);
-        this.enableRuntime();
+        if (alreadyEnabled)
+        {
+          this.refreshPresentation();
+        }
+        else
+        {
+          this.enableRuntime();
+        }
+
         return new TranslationActivationOutcome(
             TranslationActivationResult.Enabled,
             TranslationActivationGuard.BlockReason.None);
@@ -170,6 +192,7 @@ internal enum TranslationActivationRequest
   Enable,
   Disable,
   Toggle,
+  EnableRecommended,
 }
 
 /// <summary>

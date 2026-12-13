@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "allowedFindings": [
     {
+      "id": "completed-task-result|GeneralHelpers/NativeFontRuntime.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "completed-task-result",
+      "stage": "DB-7",
+      "path": "GeneralHelpers/NativeFontRuntime.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
       "id": "completed-task-result|NativeUI/AddonHandlers/Common/TooltipHandler.cs|.Result [occurrence 1]",
       "category": "completed-task-result",
       "stage": "DB-4",

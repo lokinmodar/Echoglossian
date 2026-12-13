@@ -3,6 +3,10 @@ title: Konfigurazioa
 description: Aukeratu hizkuntzak, hautatu motor bat eta konfiguratu plugina segurtasunez.
 ---
 
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+[Ikusi konfigurazio-gida irudiduna (ingelesez)](../../../users/configuration/).
+
 ## Oinarrizko ezarpenak
 
 Gutxieneko konfigurazio erabilgarria hau da:
@@ -11,6 +15,27 @@ Gutxieneko konfigurazio erabilgarria hau da:
 - helburuko hizkuntza bat
 - bikote hori onartzen duen itzulpen-motor bat
 - provider konfigurazio baliodun bat, motorrak kredentzialak edo endpoint bat eskatzen baditu
+
+## Botoi mugikorra eta leiho osagarriak
+
+Ireki `/eglo` eta joan konfigurazio aurreratura. Aktibatu
+**Show draggable translation toggle** ezarpen orokorretan. Egin klik itzulpena
+aktibatzeko edo desaktibatzeko. Arrastatu botoia eta askatu kokapena gordetzeko.
+
+<ConfigScreenshot page="hud" alt="Ezarpen orokorrak, botoi mugikorra aktibatuta" />
+
+`/eglo translations on`, `/eglo translations off` eta
+`/eglo translations toggle` ere erabil ditzakezu. Itxaron aldaketa amaitu arte
+berriro klik egin aurretik.
+
+Hizkuntza-fitxategiak falta badira, begiratu zerrenda, jarri fitxategiak
+adierazitako karpetan eta egiaztatu berriro. Arazoak konpontzeko fitxan ezarpen
+lehenetsiak berrezartzeak uneko ezarpenak ordezten ditu eta gordetako itzulpenak
+mantentzen ditu.
+
+- `/eglotranslatordebugger` ·
+  [Itzulpenen araztailea eta neurketak](../translator-debugger/)
+- `/eglodbmanager` · [Datu-basearen editorea](../database-editor/)
 
 ## Motorraren konfigurazioa
 

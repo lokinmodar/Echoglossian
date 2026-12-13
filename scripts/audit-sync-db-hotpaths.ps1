@@ -436,6 +436,23 @@ function Get-ReviewedCategory {
     }
 
     switch -CaseSensitive ($Finding.path) {
+        'GeneralHelpers/NativeFontRuntime.cs' {
+            if ($line -ceq 'var results = pending.Work.GetAwaiter().GetResult();') {
+                # The tick checks completion before handing the same request to a private helper.
+                # Require both ends of that handoff and reject any additional caller in this file.
+                $guardedCall = 'if (this.pendingNativeFonts is { } pending) { ' +
+                    'if (!pending.Work.IsCompleted) { return; } ' +
+                    'this.pendingNativeFonts = null; this.CompleteNativeFontPreparation(pending, canApply); }'
+                $reader = 'private void CompleteNativeFontPreparation(PendingNativeFonts pending, bool canApply) { ' +
+                    'using var cancellation = pending.Cancellation; try { ' + $line
+                $prefix = ConvertTo-NormalizedEvidence -Evidence ($Lines[0..$index] -join ' ')
+                if ($prefix.Contains($guardedCall) -and
+                    $prefix.EndsWith($reader, [StringComparison]::Ordinal) -and
+                    [regex]::Matches(($Lines -join ' '), '\bCompleteNativeFontPreparation\b').Count -eq 2) {
+                    return 'completed-task-result'
+                }
+            }
+        }
         'GeneralHelpers/AsyncSerialActionPump.cs' {
             if ($line -cin @(
                     'return this.idleSignal.Wait(timeout);',

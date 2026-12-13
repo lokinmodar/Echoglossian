@@ -1,8 +1,8 @@
 export const siteUrl = 'https://lokinmodar.github.io';
 export const siteBase = '/Echoglossian/';
-export const docsTitle = 'Echoglossian Docs';
+export const docsTitle = 'Echoglossian';
 export const docsDescription =
-  'Curated documentation for Echoglossian users and contributors.';
+  'Installation, configuration, and technical documentation for the Echoglossian FFXIV translation plugin.';
 
 export const locales = {
   root: {
@@ -57,6 +57,8 @@ export const userSidebar = [
   { slug: 'users/installation' },
   { slug: 'users/configuration' },
   { slug: 'users/translation-modes' },
+  { slug: 'users/translator-debugger' },
+  { slug: 'users/database-editor' },
   { slug: 'users/support-matrix' },
   { slug: 'users/troubleshooting' },
 ];

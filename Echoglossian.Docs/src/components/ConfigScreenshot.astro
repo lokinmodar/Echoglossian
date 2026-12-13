@@ -1,0 +1,45 @@
+---
+interface Props {
+  page: string;
+  alt: string;
+}
+
+const { page, alt } = Astro.props;
+const locale = Astro.locals.starlightRoute.locale === 'pt-br' ? 'pt-br' : 'en';
+const screenshots = import.meta.glob<ImageMetadata>('../assets/configuration/*/*.webp', {
+  eager: true,
+  import: 'default',
+});
+const screenshot = screenshots[`../assets/configuration/${locale}/${page}.webp`];
+if (!screenshot) throw new Error(`Missing configuration screenshot: ${locale}/${page}`);
+---
+
+<figure class="config-screenshot">
+  <a href={screenshot.src}>
+    <img
+      src={screenshot.src}
+      width={screenshot.width}
+      height={screenshot.height}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+    />
+  </a>
+</figure>
+
+<style>
+  .config-screenshot a {
+    display: block;
+    border: 1px solid var(--docs-rule);
+  }
+
+  .config-screenshot a:hover {
+    border-color: var(--docs-accent);
+  }
+
+  .config-screenshot img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+</style>

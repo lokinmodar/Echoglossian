@@ -3228,6 +3228,7 @@
                 with the game client and perform translations. Ensure that all required
                 services are properly initialized before using this class.
             </remarks>
+            <summary>Applies the active language's native font profile on the game framework thread.</summary>
             <summary>
                 Handles runtime refresh of mutable plugin configuration without requiring
                 a full plugin reload.
@@ -4315,10 +4316,11 @@
             </summary>
             <param name="config">The configuration instance that was just saved.</param>
         </member>
-        <member name="M:Echoglossian.Echoglossian.ApplyPendingRuntimeConfigurationChanges">
+        <member name="M:Echoglossian.Echoglossian.ApplyPendingRuntimeConfigurationChanges(System.Boolean)">
             <summary>
                 Applies pending runtime configuration changes on the framework thread.
             </summary>
+            <param name="refreshPresentation">Whether to refresh presentation even when the engine is unchanged.</param>
         </member>
         <member name="M:Echoglossian.Echoglossian.ComputeTranslationRuntimeSignature">
             <summary>
@@ -4669,14 +4671,20 @@
         </member>
         <member name="M:Echoglossian.Echoglossian.RemoveDiacritics(System.String,System.Collections.Generic.HashSet{System.Char})">
             <summary>
-                Removes diacritics from a string based on a set of supported characters.
+                Applies the optional diacritics fallback for the configured target language.
             </summary>
-            <param name="text">Text to be cleaned of diacritics.</param>
-            <param name="supportedChars">
-                List of chars to be parsed into their plain Latin
-                chars.
-            </param>
-            <returns>Cleand text.</returns>
+            <param name="text">The native replacement text.</param>
+            <param name="supportedChars">Characters the game font can already render.</param>
+            <returns>The original or normalized native replacement text.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ApplyNativeReplacementDiacriticsFallback(System.String,System.Collections.Generic.HashSet{System.Char},Echoglossian.LanguagesHandling.LanguageInfo)">
+            <summary>
+                Removes unsupported diacritics for languages that expose the native fallback.
+            </summary>
+            <param name="text">The native replacement text.</param>
+            <param name="supportedChars">Characters the game font can already render.</param>
+            <param name="language">The target language for the replacement.</param>
+            <returns>The original or normalized native replacement text.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.EnsureConfigDefaultsPersistedForMissingKeys">
             <summary>
@@ -4762,6 +4770,24 @@
             Creates the default language metadata dictionary.
             </summary>
             <returns>The default language metadata dictionary.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.NativeScriptCharacters(System.ValueTuple{System.Int32,System.Int32}[])">
+            <summary>Builds an ordinary native text repertoire from Unicode script ranges.</summary>
+            <param name="ranges">The inclusive blocks used by the selected script.</param>
+            <returns>The assigned non-private characters in those ranges.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.NativeEncodedCharacters(System.Int32,System.Int32,System.Int32,System.ValueTuple{System.Int32,System.Int32}[])">
+            <summary>Builds a bounded repertoire from the public two-byte range of a legacy CJK encoding.</summary>
+            <param name="codePage">The decoding table for EUC-JP, GB2312, or Big5.</param>
+            <param name="firstLead">The first lead byte in the two-byte range.</param>
+            <param name="lastLead">The last lead byte in the two-byte range.</param>
+            <param name="trails">The valid inclusive ranges of trail bytes.</param>
+            <returns>The distinct ordinary characters represented by those code pairs.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.IsNativeRepertoireCharacter(System.Char)">
+            <summary>Excludes control characters and game-reserved private-use code points from font fallbacks.</summary>
+            <param name="character">A potential text character from a script or code page.</param>
+            <returns>Whether it is an ordinary non-ASCII text character.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.ApplyNativeReplacementDiacriticsFallbackEligibility(System.Collections.Generic.Dictionary{System.Int32,Echoglossian.LanguagesHandling.LanguageInfo})">
             <summary>
@@ -14341,6 +14367,13 @@
             <param name="index">The asset index to download.</param>
             <returns><c>true</c> if the asset was downloaded successfully; otherwise, <c>false</c>.</returns>
         </member>
+        <member name="M:Echoglossian.AssetsManager.DownloadFileAsync(System.Net.Http.HttpClient,System.Uri,System.String)">
+            <summary>Publishes a font asset after its download has completed and the file has closed.</summary>
+            <param name="client">The client for the asset request.</param>
+            <param name="uri">The asset download URI.</param>
+            <param name="filename">The path from which the font consumers load the asset.</param>
+            <returns>A task that completes when the asset is available.</returns>
+        </member>
         <member name="T:Echoglossian.AsyncSerialActionPump">
             <summary>
                 Runs queued actions on a dedicated background worker so hot-path callers
@@ -14845,6 +14878,27 @@
             <param name="message">The message to format.</param>
             <returns>The formatted message.</returns>
         </member>
+        <member name="T:Echoglossian.RecommendedTranslationSetup">
+            <summary>Applies the recommended modes for the configured target language.</summary>
+        </member>
+        <member name="M:Echoglossian.RecommendedTranslationSetup.Apply(Echoglossian.Config)">
+            <summary>Enables the supported surfaces and selects their recommended presentation.</summary>
+            <param name="config">The configuration being prepared for activation.</param>
+            <returns>Whether any surface setting changed.</returns>
+        </member>
+        <member name="M:Echoglossian.RecommendedTranslationSetup.Enable(System.Boolean@,Echoglossian.JournalTranslationDisplayMode@,Echoglossian.JournalTranslationDisplayMode)">
+            <summary>Enables one surface and assigns its display mode.</summary>
+            <param name="enabled">The surface toggle.</param>
+            <param name="mode">The surface's saved mode.</param>
+            <param name="recommended">The recommended mode for that surface.</param>
+            <returns>Whether either setting changed.</returns>
+        </member>
+        <member name="M:Echoglossian.RecommendedTranslationSetup.SetMode(Echoglossian.JournalTranslationDisplayMode@,Echoglossian.JournalTranslationDisplayMode)">
+            <summary>Assigns a display mode and reports whether it changed.</summary>
+            <param name="mode">The saved mode.</param>
+            <param name="recommended">The recommended mode.</param>
+            <returns>Whether the saved mode changed.</returns>
+        </member>
         <member name="T:Echoglossian.ReentrantCallbackGuard">
             <summary>
                 Provides a small non-blocking guard for callbacks that must not process
@@ -15040,7 +15094,7 @@
             Coordinates global translation activation through the Framework thread.
             </summary>
         </member>
-        <member name="M:Echoglossian.TranslationActivationCoordinator.#ctor(Echoglossian.Config,System.Func{Echoglossian.TranslationActivationGuard.BlockReason},System.Action{Echoglossian.Config},System.Func{System.Action,System.Threading.Tasks.Task},System.Action,System.Action,System.Action{System.Exception})">
+        <member name="M:Echoglossian.TranslationActivationCoordinator.#ctor(Echoglossian.Config,System.Func{Echoglossian.TranslationActivationGuard.BlockReason},System.Action{Echoglossian.Config},System.Func{System.Action,System.Threading.Tasks.Task},System.Action,System.Action,System.Action,System.Action{System.Exception})">
             <summary>
             Initializes a new instance of the <see cref="T:Echoglossian.TranslationActivationCoordinator" /> class.
             </summary>
@@ -15050,6 +15104,7 @@
             <param name="runOnFrameworkThread">Runs one complete transition on the Framework thread.</param>
             <param name="disableRuntime">Stops admissions and restores translated presentation.</param>
             <param name="enableRuntime">Reactivates and refreshes translated presentation.</param>
+            <param name="refreshPresentation">Applies new presentation settings while translation is active.</param>
             <param name="observeFailure">Reports an unexpected transition failure.</param>
         </member>
         <member name="P:Echoglossian.TranslationActivationCoordinator.State">
@@ -15064,11 +15119,12 @@
             <param name="request">The requested state change.</param>
             <returns>The completed transition outcome.</returns>
         </member>
-        <member name="M:Echoglossian.TranslationActivationCoordinator.ApplyTransition(System.Boolean)">
+        <member name="M:Echoglossian.TranslationActivationCoordinator.ApplyTransition(System.Boolean,System.Boolean)">
             <summary>
             Applies one state change after dispatch to the Framework thread.
             </summary>
             <param name="targetEnabled">Whether translation should be enabled.</param>
+            <param name="applyRecommended">Whether to apply the recommended surface settings.</param>
             <returns>The completed transition outcome.</returns>
         </member>
         <member name="T:Echoglossian.TranslationActivationRequest">
@@ -15956,6 +16012,14 @@
                 Gets or sets a value indicating whether this language is explicitly
                 eligible for the optional native UI replacement diacritics fallback.
             </summary>
+        </member>
+        <member name="P:Echoglossian.LanguagesHandling.LanguageInfo.NativeGlyphFallbackFontName">
+            <summary>
+                Gets or sets the bundled font used for missing native glyphs, when native mode is allowed.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.LanguagesHandling.LanguageInfo.NativeGlyphFallbackCharacters">
+            <summary>Gets or sets the ordinary text repertoire for the automatic native atlas.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.ActionMenu.ActionMenuWindowHandler">
             <summary>
@@ -27441,20 +27505,10 @@
             <param name="type">The lifecycle event that triggered the reset.</param>
             <param name="args">The addon arguments associated with the reset.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.CaptureOriginalTalkTextNodeState(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
-            <summary>
-                Captures the original Talk text-node presentation so it can be restored
-                after native replacement or when the handler is disabled mid-stream.
-            </summary>
-            <param name="textNode">The Talk text node to snapshot.</param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TryRestoreOriginalTalkText(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
-            <summary>
-                Restores the original Talk text node presentation for the active line.
-            </summary>
-            <param name="nameNode">The Talk sender-name node.</param>
-            <param name="textNode">The Talk message text node.</param>
-            <returns>True when at least one node was restored.</returns>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.RestoreTalkNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Releases the native text and layout owned by this handler.</summary>
+            <param name="nameNode">The live speaker node, if available.</param>
+            <param name="textNode">The live dialogue body, if available.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.BuildLookupMessage(System.String,System.String,Echoglossian.SourceClientLanguage,System.Nullable{Echoglossian.TranslationReuseScope})">
             <summary>
@@ -27465,15 +27519,6 @@
             <param name="originalText">The original Talk message text.</param>
             <param name="sourceLanguage">The resolved source language.</param>
             <returns>A formatted <see cref="T:Echoglossian.EFCoreSqlite.Models.TalkMessage" /> suitable for DB lookup.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.ApplyTranslatedRefreshValues(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*,System.String,System.String)">
-            <summary>
-                Applies translated values directly to Talk refresh arguments when a cached
-                translation is already available.
-            </summary>
-            <param name="atkValues">The refresh ATK values.</param>
-            <param name="translatedName">The translated sender name.</param>
-            <param name="translatedText">The translated Talk text.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.NormalizeForReplacement(System.String)">
             <summary>
@@ -27499,24 +27544,6 @@
             </summary>
             <param name="textNode">The text node to inspect.</param>
             <returns>The visible node text, or an empty string when unavailable.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.IsNativeTalkAlreadyApplied(System.String,System.String,System.String,System.String)">
-            <summary>
-                Determines whether the native Talk addon already shows the translated
-                replacement text for the active line.
-            </summary>
-            <param name="visibleName">The sender name currently visible in the addon.</param>
-            <param name="visibleText">The Talk text currently visible in the addon.</param>
-            <param name="replacementName">
-                The pre-normalized sender name that should be written to the native UI.
-            </param>
-            <param name="replacementText">
-                The pre-normalized Talk text that should be written to the native UI.
-            </param>
-            <returns>
-                <see langword="true" /> when the visible native UI already matches the
-                translated replacement state; otherwise, <see langword="false" />.
-            </returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.RemapTranslatedRefreshSourceToOriginal(System.String@,System.String@)">
             <summary>
@@ -27723,6 +27750,70 @@
                 <see langword="true" /> when the request remains current; otherwise,
                 <see langword="false" />.
             </returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation">
+            <summary>Tracks one native node's original and plugin-applied presentation.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>Captures the game's visible payload and layout before replacement.</summary>
+            <param name="node">The node about to be edited.</param>
+            <param name="replacement">The requested replacement before native wrapping.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.OriginalHeight">
+            <summary>Gets the original node height.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.CaptureAppliedState(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Records what the game actually rendered after the write.</summary>
+            <param name="node">The edited node.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.OwnsText(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>Checks whether the node still shows this replacement.</summary>
+            <param name="node">The live node.</param>
+            <param name="replacement">The requested replacement for the active line.</param>
+            <returns>Whether the plugin's rendered text is still visible.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.Restore(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Restores the payload and any layout still owned by this mutation.</summary>
+            <param name="node">The live node at cleanup time, if available.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.MatchesAppliedText(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Compares the live node with the actual bytes produced by the game.</summary>
+            <param name="node">The live node to inspect.</param>
+            <returns>Whether this mutation still owns the visible bytes.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout">
+            <summary>Stores the dimensions and text settings changed by a native replacement.</summary>
+            <param name="Width">The native node width.</param>
+            <param name="Height">The native node height.</param>
+            <param name="Flags">The native text flags.</param>
+            <param name="FontSize">The native font size.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.#ctor(System.UInt16,System.UInt16,FFXIVClientStructs.FFXIV.Component.GUI.TextFlags,System.Byte)">
+            <summary>Stores the dimensions and text settings changed by a native replacement.</summary>
+            <param name="Width">The native node width.</param>
+            <param name="Height">The native node height.</param>
+            <param name="Flags">The native text flags.</param>
+            <param name="FontSize">The native font size.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.Width">
+            <summary>The native node width.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.Height">
+            <summary>The native node height.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.Flags">
+            <summary>The native text flags.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.FontSize">
+            <summary>The native font size.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Captures the current layout of a live node.</summary>
+            <param name="node">The native node to read.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.TalkNodeMutation.NodeLayout.Apply(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Applies the saved layout to the same live node.</summary>
+            <param name="node">The native node to restore.</param>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Talk.TalkSubtitleHandler">
             <summary>
@@ -38430,6 +38521,9 @@
             Gets the bounds captured during the most recent successful draw.
             </summary>
         </member>
+        <member name="P:Echoglossian.PluginUI.PluginConfigWindowRenderer.CapturePage">
+            <summary>Gets the page to select when capturing this renderer in the previewer.</summary>
+        </member>
         <member name="M:Echoglossian.PluginUI.PluginConfigWindowRenderer.Draw(Echoglossian.PluginUI.PluginConfigWindowContext,System.Boolean@)">
             <summary>
             Draws the configuration window and saves any changes through the active
@@ -38453,6 +38547,17 @@
             <param name="context">The configuration-window context.</param>
             <param name="languages">The mutable language dictionary used by existing tabs.</param>
             <returns><see langword="true" /> when the configuration changed.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.PluginConfigWindowRenderer.CaptureTabFlags(System.Int32)">
+            <summary>Returns the tab selection flag for a preview capture.</summary>
+            <param name="tab">The position of the tab in the tab bar.</param>
+            <returns>The flag to pass to the tab item.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.PluginConfigWindowRenderer.DrawRecommendedTranslationButton(Echoglossian.PluginUI.PluginConfigWindowContext,Echoglossian.TranslationActivationGuard.BlockReason)">
+            <summary>Draws the one-click setup action using the existing activation guard.</summary>
+            <param name="context">The configuration-window context.</param>
+            <param name="blockReason">The current activation prerequisite, if any.</param>
+            <returns>Whether the hosted configuration changed synchronously.</returns>
         </member>
         <member name="M:Echoglossian.PluginUI.PluginConfigWindowRenderer.DrawTranslationSetupSectionHeader(System.String)">
             <summary>
@@ -38703,6 +38808,19 @@
             <summary>
                 Draws the full Overlay tab with vertical sub-tabs.
             </summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.Draw(Echoglossian.Config,System.Nullable{System.Int32},System.Nullable{System.Int32})">
+            <summary>Draws surface settings with optional preview capture selections.</summary>
+            <param name="config">The active configuration.</param>
+            <param name="captureSurface">The selected surface for a preview capture.</param>
+            <param name="captureToast">The selected toast page for a preview capture.</param>
+            <returns>Whether the configuration changed.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.DrawToastOverlay(Echoglossian.Config,System.Nullable{System.Int32})">
+            <summary>Draws the toast subpages and optionally selects a page for capture.</summary>
+            <param name="config">The active configuration.</param>
+            <param name="captureToast">The selected toast page for a preview capture.</param>
+            <returns>Whether the configuration changed.</returns>
         </member>
         <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.GetToastGuiRouteStateText(Echoglossian.NativeUI.AddonHandlers.Toasts.ToastGuiRouteState)">
             <summary>
@@ -42012,6 +42130,21 @@
         <member name="P:Echoglossian.Properties.Resources.TranslatorDebuggerVisibleStorySurfaceViewInDbManager">
             <summary>
                 Pesquisa uma cadeia de caracteres localizada.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.EnableRecommendedTranslations">
+            <summary>
+              Looks up a localized string similar to Enable recommended translations.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.AdvancedTranslationSetup">
+            <summary>
+              Looks up a localized string similar to Advanced setup.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.HideAdvancedTranslationSetup">
+            <summary>
+              Looks up a localized string similar to Hide advanced setup.
             </summary>
         </member>
         <member name="T:Echoglossian.Services.AddonObserver.CallbackDelegate">
@@ -49373,6 +49506,1028 @@
             <param name="liveText">The text in the field just before this write.</param>
             <param name="replacementText">The text to apply.</param>
             <returns>The mutation record for the new replacement.</returns>
+        </member>
+        <member name="P:Echoglossian.Config.UseCustomFonts">
+            <summary>Gets or sets whether translated native UI uses the configured fonts.</summary>
+        </member>
+        <member name="P:Echoglossian.Config.NativeFontSelections">
+            <summary>Gets or sets the saved selections by target language and game font family.</summary>
+        </member>
+        <member name="M:Echoglossian.Config.SetNativeFontSelection(System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.FontType,Echoglossian.NativeUI.Helpers.NativeFontSelection)">
+            <summary>Replaces one selection without mutating an array shared with a queued save.</summary>
+            <param name="languageId">The language whose profile is edited.</param>
+            <param name="family">The game font family to edit.</param>
+            <param name="selection">The new selection, or null to restore the game's font.</param>
+            <returns>Whether the selection changed.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.GetActiveNativeFontProfile(Echoglossian.Config,System.String,System.String)">
+            <summary>Returns the selected language's native font requests when translation writes native text.</summary>
+            <param name="config">The current plugin configuration.</param>
+            <param name="glyphFallbackPath">The bundled font configured for automatic glyph fallback.</param>
+            <param name="glyphFallbackCharacters">The language repertoire for automatic glyph fallback.</param>
+            <returns>The valid active profile, in family order.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.UsesNativeTranslation(Echoglossian.Config)">
+            <summary>Checks the configured translation surfaces for native or swap presentation.</summary>
+            <param name="config">The already eligible language profile.</param>
+            <returns>Whether an enabled surface writes translated text into the game UI.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.RefreshNativeFontProfile">
+            <summary>Requests a new profile only after an effective configuration change.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TickNativeFonts">
+            <summary>Starts and collects asynchronous preparation without blocking the game tick.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryBeginNativeFontPreparation(System.Nullable{System.Int64})">
+            <summary>Admits one preparation for the requested profile after any initialization cooldown.</summary>
+            <param name="now">An optional monotonic timestamp. Only a failed attempt needs a clock reading.</param>
+            <returns>Whether this tick should start preparation.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.StartNativeFontPreparation(Echoglossian.NativeUI.Helpers.NativeFontSelection[])">
+            <summary>Captures the requested variant data and starts the background work.</summary>
+            <param name="profile">The current native font selections.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CompleteNativeFontPreparation(Echoglossian.Echoglossian.PendingNativeFonts,System.Boolean)">
+            <summary>Publishes the completed profile or releases its resources if it has been superseded.</summary>
+            <param name="pending">The preparation that the current tick has observed to be complete.</param>
+            <param name="canApply">Whether the game and settings still allow native fonts.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CancelNativeFontPreparation">
+            <summary>Cancels stale work and lets the next tick admit the latest profile.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.DrainNativeFontPreparationAsync">
+            <summary>Releases any unfinished worker result after the framework update has been unregistered.</summary>
+            <returns>A task that completes after canceled work has released its resources.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.RecordNativeFontInitializationFailure(System.Int64)">
+            <summary>Starts a fresh cooldown and permits another attempt for the same profile.</summary>
+            <param name="now">The monotonic time at which initialization failed.</param>
+            <returns>Whether the player should be notified of the first failure.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ReportNativeFontInitializationFailure(System.Exception)">
+            <summary>Records a hook initialization failure and notifies the player once until recovery.</summary>
+            <param name="exception">The failure before font preparation started.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ReportNativeFontFailure(System.Exception)">
+            <summary>Reports an unexpected error while preparing or applying the font profile.</summary>
+            <param name="exception">The preparation or publication failure.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.GetBundledNativeFontPath">
+            <summary>Resolves the bundled Noto Sans file for the native font pipeline.</summary>
+            <returns>The full path to the font file.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.StopNativeFontSession">
+            <summary>Restores the game fonts and releases the runtime's active replacement.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ShowNativeFontWarning(System.String)">
+            <summary>Reports a native font application failure through the localized plugin notifications.</summary>
+            <param name="message">The localized notification content.</param>
+        </member>
+        <member name="T:Echoglossian.Echoglossian.PendingNativeFonts">
+            <summary>An immutable request and the resources needed to cancel or collect its worker.</summary>
+            <param name="Profile">The requested font profile.</param>
+            <param name="Cancellation">The worker cancellation source.</param>
+            <param name="Work">The preparation task.</param>
+            <param name="CaptureTime">Time spent reading live font data.</param>
+            <param name="PreparationStart">Timestamp when work was scheduled.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.PendingNativeFonts.#ctor(Echoglossian.NativeUI.Helpers.NativeFontSelection[],System.Threading.CancellationTokenSource,System.Threading.Tasks.Task{System.Collections.Generic.List{Echoglossian.NativeUI.Helpers.NativeFontPreparation}},System.TimeSpan,System.Int64)">
+            <summary>An immutable request and the resources needed to cancel or collect its worker.</summary>
+            <param name="Profile">The requested font profile.</param>
+            <param name="Cancellation">The worker cancellation source.</param>
+            <param name="Work">The preparation task.</param>
+            <param name="CaptureTime">Time spent reading live font data.</param>
+            <param name="PreparationStart">Timestamp when work was scheduled.</param>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.PendingNativeFonts.Profile">
+            <summary>The requested font profile.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.PendingNativeFonts.Cancellation">
+            <summary>The worker cancellation source.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.PendingNativeFonts.Work">
+            <summary>The preparation task.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.PendingNativeFonts.CaptureTime">
+            <summary>Time spent reading live font data.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.PendingNativeFonts.PreparationStart">
+            <summary>Timestamp when work was scheduled.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.SetAxisFontReplacementAsync(System.Boolean)">
+            <summary>Starts or stops the manual Axis probe through the shared runtime owner.</summary>
+            <param name="enabled">Whether to start the diagnostic font replacement.</param>
+            <returns>A task that completes once the command has run on the framework.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.SetHindiTalkProbeAsync(System.Boolean)">
+            <summary>Starts or stops the native Hindi diagnostic on the framework thread.</summary>
+            <param name="enabled">Whether to begin a probe.</param>
+            <returns>A task that settles when the framework has handled the command.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.SetHindiTalkProbe(System.Boolean)">
+            <summary>Captures the current Talk line and queues the sample font through the shared runtime.</summary>
+            <param name="enabled">Whether to begin a probe.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CanRunDebugAxisProfile(Echoglossian.NativeUI.Helpers.NativeFontSelection)">
+            <summary>Checks whether a diagnostic still owns its configuration and target.</summary>
+            <param name="selection">The requested diagnostic profile.</param>
+            <returns>Whether the profile can remain active.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryShowHindiTalkProbe">
+            <summary>Replaces the body only if the dialogue captured at command time is still visible.</summary>
+            <returns>Whether the sample was displayed.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.RestoreHindiTalkProbe">
+            <summary>Releases the probe's layout and restores its original payload if the dialogue has not advanced.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.GetHindiProbeTalkBody(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*@)">
+            <summary>Resolves the live Talk body on the established Axis surface.</summary>
+            <param name="addon">The addon resolved for this lookup.</param>
+            <returns>The loaded Axis text node, if available.</returns>
+        </member>
+        <member name="T:Echoglossian.Echoglossian.HindiTalkProbeState">
+            <summary>Owns a snapshot for one Talk line without retaining dereferenceable game pointers.</summary>
+            <param name="Addon">Identity of the loaded Talk addon.</param>
+            <param name="Node">Identity of its body text node.</param>
+            <param name="OriginalText">Null-terminated original SeString payload.</param>
+            <param name="VisibleText">The visible bytes at the start of the probe.</param>
+            <param name="Width">The original native wrap width.</param>
+            <param name="Height">The original native node height.</param>
+            <param name="TextFlags">The original text flow flags.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.HindiTalkProbeState.#ctor(System.IntPtr,System.IntPtr,System.Byte[],System.Byte[],System.UInt16,System.UInt16,FFXIVClientStructs.FFXIV.Component.GUI.TextFlags)">
+            <summary>Owns a snapshot for one Talk line without retaining dereferenceable game pointers.</summary>
+            <param name="Addon">Identity of the loaded Talk addon.</param>
+            <param name="Node">Identity of its body text node.</param>
+            <param name="OriginalText">Null-terminated original SeString payload.</param>
+            <param name="VisibleText">The visible bytes at the start of the probe.</param>
+            <param name="Width">The original native wrap width.</param>
+            <param name="Height">The original native node height.</param>
+            <param name="TextFlags">The original text flow flags.</param>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.Width">
+            <summary>The original native wrap width.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.Height">
+            <summary>The original native node height.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.TextFlags">
+            <summary>The original text flow flags.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.HindiTalkProbeState.RestoreDimensions(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Resets the diagnostic node to its baseline dimensions.</summary>
+            <param name="body">The live body verified by the diagnostic.</param>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.Addon">
+            <summary>Identity of the loaded Talk addon.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.Node">
+            <summary>Identity of its body text node.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.OriginalText">
+            <summary>Null-terminated original SeString payload.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.VisibleText">
+            <summary>The visible bytes at the start of the probe.</summary>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.HindiTalkProbeState.OwnedText">
+            <summary>Gets or sets the visible bytes after the probe has replaced the body.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.RunAxisFontProbeAsync">
+            <summary>
+            Runs the one-shot Axis probe between game updates and reports its outcome.
+            </summary>
+            <returns>A task that settles when the probe finishes.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ProbeAxisFont">
+            <summary>
+            Observes the live Axis face and exercises a scratch texture without publishing it to the renderer.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ProbeAxisTexture(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*,System.Collections.Generic.Dictionary{System.Text.Rune,Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph})">
+            <summary>
+            Uploads the rasterized masks to a disposable texture without handing ownership to the game.
+            </summary>
+            <param name="font">The original Axis face and its slot and page geometry.</param>
+            <param name="glyphs">Grayscale masks produced by DirectWrite.</param>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontAtlas">
+            <summary>Owns additional atlas pages shared by native variants with the same texture dimensions.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.#ctor(System.Int32,System.Int32,System.Boolean)">
+            <summary>Creates an atlas matching the native fonts' page dimensions.</summary>
+            <param name="width">Native page width.</param>
+            <param name="height">Native page height.</param>
+            <param name="packedChannels">Whether each game texture channel holds independent masks.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontAtlas.PageCount">
+            <summary>Gets the number of pages allocated on demand.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.GetTexture(System.Int32)">
+            <summary>Gets a page's owned native texture after upload.</summary>
+            <param name="pageIndex">The page index relative to the start of the atlas.</param>
+            <returns>The uploaded texture.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Add(System.UInt32,FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*,Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph)">
+            <summary>Packs a grayscale mask using the game's baseline and advance conventions.</summary>
+            <param name="key">The game's packed UTF-8 key.</param>
+            <param name="font">The original font and its line metrics.</param>
+            <param name="mask">The DirectWrite glyph mask.</param>
+            <returns>The native glyph pointing to this page.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Add(System.UInt32,Echoglossian.NativeUI.Helpers.NativeFontMetrics,Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph)">
+            <summary>Packs a glyph using only metrics copied from the game.</summary>
+            <param name="key">The game's packed UTF-8 key.</param>
+            <param name="font">The copied native font metrics.</param>
+            <param name="mask">The DirectWrite glyph mask.</param>
+            <returns>The packed native glyph.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Upload(Dalamud.Plugin.Services.ITextureProvider)">
+            <summary>Uploads all populated pages and acquires their native texture references.</summary>
+            <param name="textureProvider">Dalamud's GPU texture service.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.UploadAsync(Dalamud.Plugin.Services.ITextureProvider,System.Threading.CancellationToken)">
+            <summary>Creates the Dalamud texture wraps without publishing them to the game.</summary>
+            <param name="textureProvider">Dalamud's GPU texture service.</param>
+            <param name="cancellationToken">Cancels preparation of subsequent pages.</param>
+            <returns>A task that completes when all wraps are ready.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.BindTextures(Dalamud.Plugin.Services.ITextureProvider)">
+            <summary>Acquires the native texture references on the framework thread.</summary>
+            <param name="textureProvider">Dalamud's GPU texture service.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Dispose">
+            <inheritdoc />
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page">
+            <summary>Owns the packing state and texture references for one additional atlas page.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.#ctor(System.Int32,System.Int32,System.Boolean)">
+            <summary>Allocates storage for one page.</summary>
+            <param name="width">Native page width.</param>
+            <param name="height">Native page height.</param>
+            <param name="packedChannels">Whether each game texture channel has its own packing state.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.Texture">
+            <summary>Gets the owned native reference after upload.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.TryAdd(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Glyph,Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph,System.ValueTuple{System.Int32,System.Int32},System.ValueTuple{System.Int32,System.Int32,System.Int32}@)">
+            <summary>Packs a mask if its glyph rectangle fits on this page.</summary>
+            <param name="glyph">The glyph's padded dimensions.</param>
+            <param name="mask">The grayscale glyph bitmap.</param>
+            <param name="ink">The bitmap offset within the glyph rectangle.</param>
+            <param name="position">The packed glyph origin on success.</param>
+            <returns>Whether the glyph fit.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.WriteMask(Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph,System.Int32,System.Int32,System.UInt32)">
+            <summary>Writes the mask without overwriting glyphs in adjacent channels.</summary>
+            <param name="mask">The grayscale glyph bitmap.</param>
+            <param name="x">Left offset in the texture.</param>
+            <param name="y">Top offset in the texture.</param>
+            <param name="coverageMultiplier">The bit pattern used to place each coverage byte.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.Upload(Dalamud.Plugin.Services.ITextureProvider)">
+            <summary>Uploads this page and acquires the native texture reference.</summary>
+            <param name="textureProvider">Dalamud's GPU texture service.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.UploadAsync(Dalamud.Plugin.Services.ITextureProvider,System.Threading.CancellationToken)">
+            <summary>Uploads the page through Dalamud's asynchronous texture service.</summary>
+            <param name="textureProvider">Dalamud's GPU texture service.</param>
+            <param name="cancellationToken">Cancels the underlying texture request.</param>
+            <returns>The pending texture request.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.BindTexture(Dalamud.Plugin.Services.ITextureProvider)">
+            <summary>Creates the game texture that owns a native reference to the wrap.</summary>
+            <param name="textureProvider">Dalamud's GPU texture service.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontAtlas.Page.Dispose">
+            <inheritdoc />
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontFace">
+            <summary>Owns one native game font copy and the glyphs supplied by the replacement face.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample">
+            <summary>The bounded sample and its internal glyph lookup keys for the Debug Talk probe.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.GetExplicitLineFlags(FFXIVClientStructs.FFXIV.Component.GUI.TextFlags)">
+            <summary>Keeps authored line breaks while suspending the game's wrapping and node sizing.</summary>
+            <param name="flags">The text node's current flags.</param>
+            <returns>The flags to use while displaying the fixed sample.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.RestoreTextFlags(FFXIVClientStructs.FFXIV.Component.GUI.TextFlags,FFXIVClientStructs.FFXIV.Component.GUI.TextFlags)">
+            <summary>Releases the flags changed by the sample, preserving other live node flags.</summary>
+            <param name="original">The flags before the sample was applied.</param>
+            <param name="live">The flags on the current node.</param>
+            <returns>The flags to use after the probe ends.</returns>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Words">
+            <summary>Gets the shaped words. Noncharacters serve only as internal atlas keys.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.MatchWord(System.Byte*,System.UInt32,System.Int32,System.UInt32@)">
+            <summary>Matches a complete sample word without reading past the terminating byte.</summary>
+            <param name="text">The game's UTF-8 cursor.</param>
+            <param name="baseKey">The first scalar's packed UTF-8 key.</param>
+            <param name="baseLength">The game's width of the initial scalar in bytes.</param>
+            <param name="key">The internal key of the positioned word.</param>
+            <returns>The number of additional bytes to advance after the native layout succeeds.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Word">
+            <summary>Stores a sample word and its match keys.</summary>
+            <param name="Text">The original Hindi word.</param>
+            <param name="Utf8">Its UTF-8 bytes.</param>
+            <param name="InitialKey">Its first packed UTF-8 scalar.</param>
+            <param name="Glyph">The internal rasterized glyph key.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Word.#ctor(System.String,System.Byte[],System.UInt32,System.Text.Rune)">
+            <summary>Stores a sample word and its match keys.</summary>
+            <param name="Text">The original Hindi word.</param>
+            <param name="Utf8">Its UTF-8 bytes.</param>
+            <param name="InitialKey">Its first packed UTF-8 scalar.</param>
+            <param name="Glyph">The internal rasterized glyph key.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Word.Text">
+            <summary>The original Hindi word.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Word.Utf8">
+            <summary>Its UTF-8 bytes.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Word.InitialKey">
+            <summary>Its first packed UTF-8 scalar.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.HindiTalkProbeSample.Word.Glyph">
+            <summary>The internal rasterized glyph key.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*,Echoglossian.NativeUI.Helpers.NativeFontSelection,Echoglossian.NativeUI.Helpers.NativeFontAtlas,System.String,System.Collections.Generic.IReadOnlyCollection{System.Text.Rune},System.Predicate{System.Text.Rune})">
+            <summary>Builds one face at the native variant's pixel size.</summary>
+            <param name="original">The game-owned font.</param>
+            <param name="selection">The selected replacement font.</param>
+            <param name="atlas">The additional pages shared by these variants.</param>
+            <param name="fallbackPath">The bundled font supplying missing ordinary glyphs.</param>
+            <param name="characters">The glyph subset for a numeric game face, or null for ordinary text.</param>
+            <param name="include">Restricts rasterization to missing glyphs in an automatic fallback.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.#ctor(Echoglossian.NativeUI.Helpers.NativeFontMetrics,Echoglossian.NativeUI.Helpers.NativeFontSelection,Echoglossian.NativeUI.Helpers.NativeFontAtlas,System.String,System.Collections.Generic.IReadOnlyCollection{System.Text.Rune},System.Predicate{System.Text.Rune},System.Threading.CancellationToken)">
+            <summary>Rasterizes and packs a variant with no reference to a live game font.</summary>
+            <param name="metrics">The captured geometry and texture slot count.</param>
+            <param name="selection">The selected replacement font.</param>
+            <param name="atlas">The pages shared by compatible variant sizes.</param>
+            <param name="fallbackPath">The bundled font supplying missing ordinary glyphs.</param>
+            <param name="characters">The requested subset, or null for ordinary text.</param>
+            <param name="include">An optional filter for available glyphs.</param>
+            <param name="cancellationToken">Cancels work between glyphs.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontFace.Original">
+            <summary>Gets the game-owned font that supplies native glyphs and textures.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontFace.Copy">
+            <summary>Gets the copy consumed by the renderer while the replacement is active.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontFace.Atlas">
+            <summary>Gets the atlas shared by this group of fonts.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontFace.FillMissingGameGlyphs">
+            <summary>Gets whether the font only provides glyphs missing from the game.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontFace.GlyphCount">
+            <summary>Gets the number of ordinary glyphs rasterized for this face.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.#ctor(Echoglossian.NativeUI.Helpers.NativeFontFace)">
+            <summary>Copies immutable layout data so another native face can use the same atlas locations.</summary>
+            <param name="prepared">An unbound face with matching metrics and character coverage.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.CopyPreparedGlyphs">
+            <summary>Creates an independently owned native glyph array for a matching variant.</summary>
+            <returns>An unbound face with the same immutable layout and atlas positions.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.Bind(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*)">
+            <summary>Copies the live game font on the framework thread after verifying its metrics.</summary>
+            <param name="original">The original loaded variant.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.AttachTextures">
+            <summary>Appends the uploaded atlas without changing the original texture slots.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.FindGlyph(System.UInt32)">
+            <summary>Finds a replacement using the same packed UTF-8 key as the game.</summary>
+            <param name="key">The packed key.</param>
+            <returns>The replacement glyph, or null when the original game lookup applies.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.Compose(System.Byte*,System.UInt32@,System.Int32@,System.UInt32@)">
+            <summary>Finds a precomposed equivalent for canonical marks or a modern Hangul sequence.</summary>
+            <param name="text">The current UTF-8 character and its following bytes.</param>
+            <param name="baseKey">The first character's packed UTF-8 key.</param>
+            <param name="baseLength">The width of the first character in bytes.</param>
+            <param name="composedKey">The replacement glyph to select.</param>
+            <returns>The number of suffix bytes this glyph consumes, or zero.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.Dispose">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.ToKey(System.Text.Rune)">
+            <summary>Converts a Unicode scalar to the game's big-endian packed UTF-8 key.</summary>
+            <param name="rune">The scalar to encode.</param>
+            <returns>The packed key.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontFace.ReadKey(System.Byte*,System.Int32@)">
+            <summary>Reads one UTF-8 key without crossing a terminator or macro introducer.</summary>
+            <param name="text">The character position.</param>
+            <param name="length">The number of valid character bytes.</param>
+            <returns>The packed key, or zero at a terminator, macro or invalid sequence.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontMetrics">
+            <summary>A copy of the game font values needed to rasterize and pack a variant.</summary>
+            <param name="Size">The rasterization size.</param>
+            <param name="Width">The native page width.</param>
+            <param name="Height">The native page height.</param>
+            <param name="Ascent">The native baseline.</param>
+            <param name="LineHeight">The native line height.</param>
+            <param name="TextureCount">The slots reserved by the game.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontMetrics.#ctor(System.Single,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>A copy of the game font values needed to rasterize and pack a variant.</summary>
+            <param name="Size">The rasterization size.</param>
+            <param name="Width">The native page width.</param>
+            <param name="Height">The native page height.</param>
+            <param name="Ascent">The native baseline.</param>
+            <param name="LineHeight">The native line height.</param>
+            <param name="TextureCount">The slots reserved by the game.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontMetrics.Size">
+            <summary>The rasterization size.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontMetrics.Width">
+            <summary>The native page width.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontMetrics.Height">
+            <summary>The native page height.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontMetrics.Ascent">
+            <summary>The native baseline.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontMetrics.LineHeight">
+            <summary>The native line height.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontMetrics.TextureCount">
+            <summary>The slots reserved by the game.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontMetrics.Capture(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*)">
+            <summary>Copies geometry from a live game font on the framework thread.</summary>
+            <param name="font">The loaded game font.</param>
+            <returns>Values that can be used independently of the live font.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontPreparation">
+            <summary>Builds and owns one family's new glyphs and texture pages until they are installed or discarded.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontPreparation.#ctor(Echoglossian.NativeUI.Helpers.NativeFontSelection)">
+            <summary>Creates an empty preparation for one selection.</summary>
+            <param name="selection">The requested font.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Selection">
+            <summary>Gets the selection associated with these resources.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Faces">
+            <summary>Gets the prepared faces and the slots they will replace.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Error">
+            <summary>Gets the failure message when this family could not be prepared.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontPreparation.PageCount">
+            <summary>Gets the number of texture pages used by this family.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontPreparation.BuildAsync(System.Collections.Generic.IReadOnlyList{Echoglossian.NativeUI.Helpers.NativeFontPreparation.Request},Dalamud.Plugin.Services.ITextureProvider,System.String,System.Threading.CancellationToken)">
+            <summary>Builds the requested families from captured values and awaits their texture wraps.</summary>
+            <param name="requests">The selections and variant data captured on the framework thread.</param>
+            <param name="textures">Dalamud's asynchronous texture service.</param>
+            <param name="fallbackPath">The bundled fallback used by custom selections.</param>
+            <param name="cancellationToken">Cancels obsolete work.</param>
+            <returns>The prepared families, owned by the caller on success.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontPreparation.BindTextures(Dalamud.Plugin.Services.ITextureProvider)">
+            <summary>Converts the completed wraps to game texture references before publication.</summary>
+            <param name="textures">Dalamud's texture service.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Dispose">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontPreparation.BuildFaces(Echoglossian.NativeUI.Helpers.NativeFontPreparation.Variant[],System.String,System.Threading.CancellationToken)">
+            <summary>Packs the variants with the fewest free texture slots first.</summary>
+            <param name="variants">The captured variants.</param>
+            <param name="fallbackPath">The bundled fallback file.</param>
+            <param name="cancellationToken">Cancels rasterization and packing.</param>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Variant">
+            <summary>One variant described without any live native pointers.</summary>
+            <param name="Index">Its slot in the current game font table.</param>
+            <param name="Name">Its FDT file name.</param>
+            <param name="Metrics">Its independently copied metrics.</param>
+            <param name="Characters">The subset to rasterize, or null for the full repertoire.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Variant.#ctor(System.Int32,System.String,Echoglossian.NativeUI.Helpers.NativeFontMetrics,System.Text.Rune[])">
+            <summary>One variant described without any live native pointers.</summary>
+            <param name="Index">Its slot in the current game font table.</param>
+            <param name="Name">Its FDT file name.</param>
+            <param name="Metrics">Its independently copied metrics.</param>
+            <param name="Characters">The subset to rasterize, or null for the full repertoire.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Variant.Index">
+            <summary>Its slot in the current game font table.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Variant.Name">
+            <summary>Its FDT file name.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Variant.Metrics">
+            <summary>Its independently copied metrics.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Variant.Characters">
+            <summary>The subset to rasterize, or null for the full repertoire.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Request">
+            <summary>A family's selection and captured native variants.</summary>
+            <param name="Selection">The configured source.</param>
+            <param name="Variants">The eligible variants of the family.</param>
+            <param name="Error">The reason capture failed, if any.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Request.#ctor(Echoglossian.NativeUI.Helpers.NativeFontSelection,Echoglossian.NativeUI.Helpers.NativeFontPreparation.Variant[],System.String)">
+            <summary>A family's selection and captured native variants.</summary>
+            <param name="Selection">The configured source.</param>
+            <param name="Variants">The eligible variants of the family.</param>
+            <param name="Error">The reason capture failed, if any.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Request.Selection">
+            <summary>The configured source.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Request.Variants">
+            <summary>The eligible variants of the family.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontPreparation.Request.Error">
+            <summary>The reason capture failed, if any.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontRasterizer">
+            <summary>
+            Prepares text glyphs from a selected DirectWrite font face.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.RasterizeGlyphRun(TerraFX.Interop.DirectX.IDWriteFactory2*,TerraFX.Interop.DirectX.DWRITE_GLYPH_RUN*,System.Single)">
+            <summary>Renders the positioned glyphs in a DirectWrite run into a grayscale mask.</summary>
+            <param name="factory">The DirectWrite factory.</param>
+            <param name="run">The positioned glyphs and their font face.</param>
+            <param name="advance">The horizontal advance of the complete run.</param>
+            <returns>The glyph run bounds, advance, and alpha mask.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.RasterizeHindiProbe(System.String,System.Single,System.Threading.CancellationToken)">
+            <summary>Shapes and rasterizes the words in the fixed Hindi dialogue sample.</summary>
+            <param name="path">The bundled Devanagari face.</param>
+            <param name="pixelSize">The renderer's native font size.</param>
+            <param name="cancellationToken">Cancels preparation between runs.</param>
+            <returns>The positioned word masks by their internal lookup keys.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.RasterizeHindiWord(TerraFX.Interop.DirectX.IDWriteFactory2*,TerraFX.Interop.DirectX.IDWriteTextAnalyzer*,TerraFX.Interop.DirectX.IDWriteFontFace*,System.String,System.Single)">
+            <summary>Shapes one text run and rasterizes the resulting glyph placements.</summary>
+            <param name="factory">The DirectWrite factory.</param>
+            <param name="analyzer">The DirectWrite script analyzer.</param>
+            <param name="face">The selected Noto font face.</param>
+            <param name="word">One Devanagari word from the sample.</param>
+            <param name="pixelSize">The desired font size.</param>
+            <returns>The positioned mask and its total advance.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSource">
+            <summary>Provides the IDWriteTextAnalysisSource ABI for the pinned sample word.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSource.GetTextAtPosition(System.UInt32,System.Char**,System.UInt32*)">
+            <summary>Returns text starting at the requested position.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSource.GetTextBeforePosition(System.UInt32,System.Char**,System.UInt32*)">
+            <summary>Returns text preceding the requested position.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSource.GetParagraphReadingDirection">
+            <summary>Returns the direction of the sample paragraph.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSource.GetLocaleName(System.UInt32,System.UInt32*,System.Char**)">
+            <summary>Returns the locale of the sample word.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSource.GetNumberSubstitution(System.UInt32,System.UInt32*,TerraFX.Interop.DirectX.IDWriteNumberSubstitution**)">
+            <summary>Indicates whether the sample needs digit substitution.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSink">
+            <summary>Provides the IDWriteTextAnalysisSink ABI for the script result.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSink.SetScriptAnalysis(System.UInt32,System.UInt32,TerraFX.Interop.DirectX.DWRITE_SCRIPT_ANALYSIS*)">
+            <summary>Receives the script analysis of the sample word.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSink.SetLineBreakpoints(System.UInt32,System.UInt32,TerraFX.Interop.DirectX.DWRITE_LINE_BREAKPOINT*)">
+            <summary>Receives optional line-break results.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSink.SetBidiLevel(System.UInt32,System.UInt32,System.Byte,System.Byte)">
+            <summary>Receives optional bidirectional results.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.IHindiProbeAnalysisSink.SetNumberSubstitution(System.UInt32,System.UInt32,TerraFX.Interop.DirectX.IDWriteNumberSubstitution*)">
+            <summary>Receives optional digit substitution results.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis">
+            <summary>Provides a single left-to-right word to DirectWrite's synchronous script analysis.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.#ctor(System.Char*,System.UInt32,System.Char*)">
+            <summary>Provides a single left-to-right word to DirectWrite's synchronous script analysis.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.Analyze(TerraFX.Interop.DirectX.IDWriteTextAnalyzer*,System.Char*,System.UInt32,System.Char*)">
+            <summary>Obtains the script identifier from DirectWrite for the supplied word.</summary>
+            <param name="analyzer">The DirectWrite text analyzer.</param>
+            <param name="text">The pinned text.</param>
+            <param name="length">The number of UTF-16 code units in the word.</param>
+            <param name="locale">The pinned, null-terminated locale name.</param>
+            <returns>The script analysis for the complete word.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.GetTextAtPosition(System.UInt32,System.Char**,System.UInt32*)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.GetTextBeforePosition(System.UInt32,System.Char**,System.UInt32*)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.GetParagraphReadingDirection">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.GetLocaleName(System.UInt32,System.UInt32*,System.Char**)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.GetNumberSubstitution(System.UInt32,System.UInt32*,TerraFX.Interop.DirectX.IDWriteNumberSubstitution**)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.SetScriptAnalysis(System.UInt32,System.UInt32,TerraFX.Interop.DirectX.DWRITE_SCRIPT_ANALYSIS*)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.SetLineBreakpoints(System.UInt32,System.UInt32,TerraFX.Interop.DirectX.DWRITE_LINE_BREAKPOINT*)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.SetBidiLevel(System.UInt32,System.UInt32,System.Byte,System.Byte)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HindiProbeScriptAnalysis.SetNumberSubstitution(System.UInt32,System.UInt32,TerraFX.Interop.DirectX.IDWriteNumberSubstitution*)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Rasterize(System.String,System.Single,System.Collections.Generic.IReadOnlyCollection{System.Text.Rune})">
+            <summary>
+            Opens a local font and rasterizes each requested character at one pixel size.
+            </summary>
+            <param name="path">Path to the bundled font.</param>
+            <param name="pixelSize">Size in renderer pixels.</param>
+            <param name="characters">Distinct characters to rasterize, or null for the ordinary text in the face.</param>
+            <returns>The measured advance and grayscale coverage of each requested character.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Rasterize(Echoglossian.NativeUI.Helpers.NativeFontSelection,System.Single,System.Collections.Generic.IReadOnlyCollection{System.Text.Rune},System.String,System.Predicate{System.Text.Rune},System.Threading.CancellationToken)">
+            <summary>Rasterizes the selected face and fills missing text glyphs from an optional fallback.</summary>
+            <param name="selection">The selected source.</param>
+            <param name="pixelSize">Size in renderer pixels.</param>
+            <param name="characters">Specific characters, or null for the ordinary text repertoire of both faces.</param>
+            <param name="fallbackPath">The bundled fallback file, if fallback is enabled.</param>
+            <param name="include">An optional filter applied before rasterizing primary glyphs.</param>
+            <param name="cancellationToken">Cancels rasterization between glyphs.</param>
+            <returns>The measured advance and grayscale masks.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.AddMissingGlyphs(TerraFX.Interop.DirectX.IDWriteFactory2*,TerraFX.Interop.DirectX.IDWriteFontFace*,System.Single,System.Collections.Generic.IEnumerable{System.Text.Rune},System.Collections.Generic.Dictionary{System.Text.Rune,Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph},System.Threading.CancellationToken,System.Predicate{System.Text.Rune})">
+            <summary>Adds mapped glyphs without replacing any entries already supplied by another face.</summary>
+            <param name="factory">DirectWrite factory.</param>
+            <param name="face">The face supplying glyphs.</param>
+            <param name="pixelSize">Size in renderer pixels.</param>
+            <param name="characters">The characters to look up.</param>
+            <param name="glyphs">The collected masks, in source order.</param>
+            <param name="cancellationToken">Cancels rasterization between glyphs.</param>
+            <param name="include">An optional filter for requested characters.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.OpenFileFace(TerraFX.Interop.DirectX.IDWriteFactory2*,System.String)">
+            <summary>Opens a standalone TTF or OTF file.</summary>
+            <param name="factory">The DirectWrite factory.</param>
+            <param name="path">The full file path.</param>
+            <returns>A font face reference owned by the caller.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.ReadTextRepertoire(TerraFX.Interop.DirectX.IDWriteFontFace*)">
+            <summary>
+            Reads the face's ordinary text repertoire while leaving symbols and private-use characters to the game.
+            </summary>
+            <param name="face">The selected DirectWrite font face.</param>
+            <returns>The text characters mapped in the font.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.RasterizeGlyph(TerraFX.Interop.DirectX.IDWriteFactory2*,TerraFX.Interop.DirectX.IDWriteFontFace*,System.UInt16,System.Single,System.UInt16)">
+            <summary>
+            Produces one tightly packed alpha mask at the glyph's native baseline.
+            </summary>
+            <param name="factory">DirectWrite factory.</param>
+            <param name="face">Source font face.</param>
+            <param name="glyphIndex">Source face glyph index.</param>
+            <param name="pixelSize">Size in renderer pixels.</param>
+            <param name="designUnitsPerEm">Metrics scale denominator.</param>
+            <returns>The glyph bounds, advance, and alpha mask.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph">
+            <summary>Stores the mask and its position relative to the baseline.</summary>
+            <param name="Left">Left edge in pixels.</param>
+            <param name="Top">Top edge relative to the baseline.</param>
+            <param name="Width">Mask width in pixels.</param>
+            <param name="Height">Mask height in pixels.</param>
+            <param name="Advance">Horizontal advance in pixels.</param>
+            <param name="Alpha">Tightly packed grayscale coverage.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Single,System.Byte[])">
+            <summary>Stores the mask and its position relative to the baseline.</summary>
+            <param name="Left">Left edge in pixels.</param>
+            <param name="Top">Top edge relative to the baseline.</param>
+            <param name="Width">Mask width in pixels.</param>
+            <param name="Height">Mask height in pixels.</param>
+            <param name="Advance">Horizontal advance in pixels.</param>
+            <param name="Alpha">Tightly packed grayscale coverage.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph.Left">
+            <summary>Left edge in pixels.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph.Top">
+            <summary>Top edge relative to the baseline.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph.Width">
+            <summary>Mask width in pixels.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph.Height">
+            <summary>Mask height in pixels.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph.Advance">
+            <summary>Horizontal advance in pixels.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontRasterizer.Glyph.Alpha">
+            <summary>Tightly packed grayscale coverage.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontReplacement">
+            <summary>Owns a generation of configured native font replacements.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.#ctor(Dalamud.Plugin.Services.IGameInteropProvider,Dalamud.Plugin.Services.ITextureProvider,System.Action{FFXIVClientStructs.FFXIV.Component.GUI.FontType})">
+            <summary>Installs detours for one generation of the game's font manager.</summary>
+            <param name="interop">Dalamud's native hook service.</param>
+            <param name="textures">Dalamud's texture service.</param>
+            <param name="onRejected">Reports a custom family that could not be prepared.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontReplacement.IsCurrent">
+            <summary>Gets whether the captured manager and its fonts can still be used.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.IsInstalled(Echoglossian.NativeUI.Helpers.NativeFontSelection)">
+            <summary>Checks that the diagnostic selection published at least one native face.</summary>
+            <param name="selection">The exact diagnostic selection that was applied.</param>
+            <returns>Whether that family is installed for this live manager.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.CaptureChanges(System.Collections.Generic.IReadOnlyList{Echoglossian.NativeUI.Helpers.NativeFontSelection})">
+            <summary>Captures native geometry and coverage only for families that need preparation.</summary>
+            <param name="profile">The latest requested selections.</param>
+            <returns>Requests suitable for background processing.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.ApplyProfile(System.Collections.Generic.IReadOnlyList{Echoglossian.NativeUI.Helpers.NativeFontSelection},System.Collections.Generic.List{Echoglossian.NativeUI.Helpers.NativeFontPreparation})">
+            <summary>Installs prepared families and releases removed and replaced resources.</summary>
+            <param name="profile">The profile that requested this work.</param>
+            <param name="prepared">Results owned by this method, including failed families.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.Dispose">
+            <summary>Restores selection and caches before releasing the detached resources.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.CaptureVariants(Echoglossian.NativeUI.Helpers.NativeFontSelection,FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.FontTableEntry*)">
+            <summary>Reads only the native values needed for background preparation.</summary>
+            <param name="selection">The family and source requested by the user or language.</param>
+            <param name="table">The loaded game font table.</param>
+            <returns>Captured variant data that does not hold any game pointers.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.ReadGlyphKeys(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*)">
+            <summary>Reads the stock glyph keys once for a large automatic fallback repertoire.</summary>
+            <param name="font">The currently loaded native face.</param>
+            <returns>The glyphs stored in that face.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.BindFamily(Echoglossian.NativeUI.Helpers.NativeFontPreparation)">
+            <summary>Validates the live variants and attaches their prepared textures.</summary>
+            <param name="result">The prepared family.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontReplacement.CanSelect">
+            <summary>Gets whether detours can select a published replacement.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.HasExactGlyph(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.FontSet*,FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*,System.Text.Rune)">
+            <summary>Verifies exact coverage because the native lookup may return a substitute glyph.</summary>
+            <param name="set">The native family for the lookup.</param>
+            <param name="font">The original loaded variant.</param>
+            <param name="rune">The character to check.</param>
+            <returns>Whether the lookup returned the requested code point.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.IsFamilyVariant(FFXIVClientStructs.FFXIV.Component.GUI.FontType,System.String)">
+            <summary>Identifies a native variant by the stable FDT prefix in the game font table.</summary>
+            <param name="family">The configured game font family.</param>
+            <param name="name">The native FDT filename.</param>
+            <returns>Whether this family may select the variant.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.PickFont(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.FontSet*,System.Boolean)">
+            <summary>Selects the copy after the game chooses the original family and size.</summary>
+            <param name="set">The game's requested font set.</param>
+            <param name="useCache">Whether the game may reuse the current selection.</param>
+            <returns>The native font for the renderer to consume.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.GetGlyph(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.FontSet*,System.UInt32,FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.Font*)">
+            <summary>Looks up ordinary text in the replacement and other glyphs in the original game face.</summary>
+            <param name="set">The native font set.</param>
+            <param name="key">The game's packed UTF-8 key.</param>
+            <param name="font">The selected font pointer.</param>
+            <returns>The glyph chosen for this lookup.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.LayOutCharacter(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontAnalyzerBase*,System.Byte**,FFXIVClientStructs.FFXIV.Component.GUI.AtkFontAnalyzerState*)">
+            <summary>Uses the composed glyph during native layout and consumes the marks with that character.</summary>
+            <param name="analyzer">The native layout or measurement analyzer.</param>
+            <param name="text">The live UTF-8 cursor.</param>
+            <param name="state">The original analysis state.</param>
+            <returns>The native layout return pointer.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.BuildFontCache(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Prevents caches for custom families from storing temporary font or glyph pointers.</summary>
+            <param name="node">The node whose cache the game is preparing.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.BuildFont(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager*,System.UInt16)">
+            <summary>Stops the replacement before the original manager rebuilds a font.</summary>
+            <param name="fontManager">The manager that will rebuild a slot.</param>
+            <param name="index">The native font slot.</param>
+            <returns>The game's build result.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.UnloadFonts(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager*)">
+            <summary>Stops the replacement before the original manager unloads its resources.</summary>
+            <param name="fontManager">The manager releasing its fonts.</param>
+            <returns>The game's unload result.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.SuspendForFontChange(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager*)">
+            <summary>Withholds the replacement as soon as the original font generation changes.</summary>
+            <param name="fontManager">The manager being changed by the client.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.ForgetCachedCopies(FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager*,FFXIVClientStructs.FFXIV.Component.GUI.AtkFontManager.FontSet*,System.Collections.Generic.HashSet{FFXIVClientStructs.FFXIV.Component.GUI.FontType},System.Collections.Generic.ICollection{System.IntPtr})">
+            <summary>Clears the game's shared cached choice if it references one of our copies.</summary>
+            <param name="fontManager">The still-live native font manager.</param>
+            <param name="capturedSets">The font sets in which this session published copies.</param>
+            <param name="changed">The families affected by the change.</param>
+            <param name="copies">The addresses owned by the retiring lookup table.</param>
+            <returns>Whether the captured font sets are still current.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.RefreshFontCaches(FFXIVClientStructs.FFXIV.Client.UI.RaptureAtkUnitManager*,System.Collections.Generic.HashSet{FFXIVClientStructs.FFXIV.Component.GUI.FontType},System.Collections.Generic.HashSet{FFXIVClientStructs.FFXIV.Component.GUI.FontType})">
+            <summary>Refreshes the caches of the replaced families in currently loaded addons.</summary>
+            <param name="unitManager">The live addon manager.</param>
+            <param name="changed">The families affected by the change.</param>
+            <param name="replaced">The families with replacements after the change.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontReplacement.RefreshFontCaches(FFXIVClientStructs.FFXIV.Component.GUI.AtkUldManager*,System.Collections.Generic.HashSet{FFXIVClientStructs.FFXIV.Component.GUI.FontType},System.Collections.Generic.HashSet{FFXIVClientStructs.FFXIV.Component.GUI.FontType},System.Int32)">
+            <summary>Visits the text nodes of one loaded layout and its components.</summary>
+            <param name="layout">The native layout.</param>
+            <param name="changed">The families affected by the change.</param>
+            <param name="replaced">The families with replacements after the change.</param>
+            <param name="depth">The current component depth.</param>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontReplacement.PickNativeFont">
+            <summary>Calls the resolved PickFont address with the game's one-byte boolean argument.</summary>
+            <param name="set">The native font set.</param>
+            <param name="useCache">Whether to reuse the native cached choice.</param>
+            <returns>The selected game font.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontReplacement.FontLookups">
+            <summary>Index of the published faces, populated only before publication.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontReplacement.Composition">
+            <summary>Records a composed glyph request during one native layout call.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.SystemFontSelection">
+            <summary>Identifies a system face without relying on its current index in the Windows collection.</summary>
+            <param name="FamilyName">The installed DirectWrite family name.</param>
+            <param name="FaceName">The display name of the installed face.</param>
+            <param name="Weight">The DirectWrite weight.</param>
+            <param name="Stretch">The DirectWrite stretch.</param>
+            <param name="Style">The DirectWrite style.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.SystemFontSelection.#ctor(System.String,System.String,System.Int32,System.Int32,System.Int32)">
+            <summary>Identifies a system face without relying on its current index in the Windows collection.</summary>
+            <param name="FamilyName">The installed DirectWrite family name.</param>
+            <param name="FaceName">The display name of the installed face.</param>
+            <param name="Weight">The DirectWrite weight.</param>
+            <param name="Stretch">The DirectWrite stretch.</param>
+            <param name="Style">The DirectWrite style.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.SystemFontSelection.FamilyName">
+            <summary>The installed DirectWrite family name.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.SystemFontSelection.FaceName">
+            <summary>The display name of the installed face.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.SystemFontSelection.Weight">
+            <summary>The DirectWrite weight.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.SystemFontSelection.Stretch">
+            <summary>The DirectWrite stretch.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.SystemFontSelection.Style">
+            <summary>The DirectWrite style.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeFontSelection">
+            <summary>Persists one native font override for one target language.</summary>
+            <param name="LanguageId">The configured target language.</param>
+            <param name="Family">The game's family to replace.</param>
+            <param name="SystemFace">The installed face, when selected from Windows.</param>
+            <param name="FilePath">The absolute path, when selected from a TTF or OTF file.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontSelection.#ctor(System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.FontType,Echoglossian.NativeUI.Helpers.SystemFontSelection,System.String)">
+            <summary>Persists one native font override for one target language.</summary>
+            <param name="LanguageId">The configured target language.</param>
+            <param name="Family">The game's family to replace.</param>
+            <param name="SystemFace">The installed face, when selected from Windows.</param>
+            <param name="FilePath">The absolute path, when selected from a TTF or OTF file.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.LanguageId">
+            <summary>The configured target language.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.Family">
+            <summary>The game's family to replace.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.SystemFace">
+            <summary>The installed face, when selected from Windows.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.FilePath">
+            <summary>The absolute path, when selected from a TTF or OTF file.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.GameGlyphFallbackCharacters">
+            <summary>Gets the language repertoire for a runtime-only automatic fallback.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.ReplacementCharacters">
+            <summary>Gets the runtime repertoire for a custom face whose target script needs a bounded atlas.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.HindiTalkProbe">
+            <summary>Gets whether this request uses the fixed, shaped Hindi Talk sample.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.UsesPackedTextureChannels">
+            <summary>Gets whether the requested repertoire uses the compact atlas packing path.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeFontSelection.FillMissingGameGlyphs">
+            <summary>Gets whether this runtime selection only supplements missing glyphs.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontSelection.IsLargeRepertoire(System.String)">
+            <summary>Distinguishes large syllabary and CJK repertoires from smaller alphabet fallbacks.</summary>
+            <param name="characters">The selected native text repertoire.</param>
+            <returns>Whether the repertoire needs the compact atlas packing path.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeFontSelection.IsFontPath(System.String)">
+            <summary>Checks whether a path identifies an accepted local font file.</summary>
+            <param name="path">The user-selected path.</param>
+            <returns>Whether the path is fully qualified and has a supported extension.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.SystemFontCatalog">
+            <summary>Enumerates and resolves Windows font faces through the DirectWrite system collection.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.SystemFontCatalog.GetInstalledFaces">
+            <summary>Returns the installed faces with names suitable for display and persistence.</summary>
+            <returns>The installed faces sorted by family and face name.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.SystemFontCatalog.CreateFactory">
+            <summary>Creates an isolated DirectWrite factory owned by its caller.</summary>
+            <returns>The factory with one owned COM reference.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.SystemFontCatalog.OpenFace(TerraFX.Interop.DirectX.IDWriteFactory2*,Echoglossian.NativeUI.Helpers.SystemFontSelection)">
+            <summary>Opens the previously selected face from the current Windows font collection.</summary>
+            <param name="factory">The calling rasterizer's DirectWrite factory.</param>
+            <param name="selection">The persisted family and face.</param>
+            <returns>A font face reference owned by the caller.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.SystemFontCatalog.ReadFamily(TerraFX.Interop.DirectX.IDWriteFontFamily*,System.Collections.Generic.List{Echoglossian.NativeUI.Helpers.SystemFontSelection})">
+            <summary>Adds the actual installed faces of one family to the picker catalogue.</summary>
+            <param name="family">The Windows font family.</param>
+            <param name="destination">The list being filled.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.SystemFontCatalog.ReadFaceName(TerraFX.Interop.DirectX.IDWriteFont*)">
+            <summary>Reads the stable name of a system face.</summary>
+            <param name="font">The Windows font.</param>
+            <returns>The face name.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.SystemFontCatalog.ReadName(TerraFX.Interop.DirectX.IDWriteLocalizedStrings*)">
+            <summary>Prefers a locale-independent English name when the collection supplies it.</summary>
+            <param name="names">The available strings.</param>
+            <returns>The display and lookup name.</returns>
+        </member>
+        <member name="T:Echoglossian.PluginUI.Tabs.NativeFontSettings">
+            <summary>Draws the selected language's native font profile in the first configuration tab.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.NativeFontSettings.Draw(Echoglossian.Config)">
+            <summary>Draws the master toggle and the current language's replacements.</summary>
+            <param name="config">The live plugin configuration.</param>
+            <returns>Whether the current frame edited the profile.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.NativeFontSettings.DrawDialogs">
+            <summary>Renders the pending file picker outside the scrolling settings tab.</summary>
+            <returns>Whether a file selection updated the live configuration.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.NativeFontSettings.FamilyLabel(FFXIVClientStructs.FFXIV.Component.GUI.FontType)">
+            <summary>Gets the display name of a game family.</summary>
+            <param name="family">The native font family.</param>
+            <returns>The family name displayed in settings and notifications.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.NativeFontSettings.DrawFamily(Echoglossian.Config,FFXIVClientStructs.FFXIV.Component.GUI.FontType)">
+            <summary>Draws controls for one game font family.</summary>
+            <param name="config">The current configuration.</param>
+            <param name="family">The native family to edit.</param>
+            <returns>Whether the family selection changed.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.NativeFontSettings.DrawSystemPicker(Echoglossian.Config,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.FontType)">
+            <summary>Displays the available system faces and applies one selected row.</summary>
+            <param name="config">The live configuration.</param>
+            <param name="languageId">The language being edited.</param>
+            <param name="family">The selected game font family.</param>
+            <returns>Whether a selection changed.</returns>
         </member>
     </members>
 </doc>

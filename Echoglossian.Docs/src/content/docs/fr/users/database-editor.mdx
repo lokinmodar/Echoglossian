@@ -1,0 +1,31 @@
+---
+title: Éditeur de base de données
+description: Retrouvez, copiez et corrigez les traductions enregistrées sur votre ordinateur.
+---
+
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+Saisissez `/eglodbmanager` dans le chat. Vous pouvez parcourir les tables sans
+modifier les données.
+
+<ConfigScreenshot page="database-editor" alt="Éditeur avec la liste des tables à gauche et le volet des enregistrements vide" />
+
+## Retrouver et copier une réplique
+
+Sélectionnez `TalkMessage` et comparez `OriginalTalkMessage`, `SenderName` et
+`TranslationLang`. Les sous-titres figurent dans `TalkSubtitleMessage`. Changer
+de page ou la recharger annule la sélection.
+
+Cochez les lignes voulues et exportez la sélection ou la page en CSV. Collez le
+contenu du presse-papiers dans un fichier texte et enregistrez-le avant toute
+modification.
+
+## Corriger une traduction
+
+Double-cliquez sur le texte, modifiez `TranslatedTalkMessage`, puis enregistrez
+ou annulez. Les clés primaires, les dates et les champs commençant par
+`Original` sont en lecture seule. La suppression d’une ou plusieurs lignes ne
+demande aucune confirmation supplémentaire. L’éditeur ne permet pas de
+l’annuler.
+
+[Débogueur et mesures](../translator-debugger/) · `/eglotranslatordebugger`

@@ -243,24 +243,30 @@ public sealed class PreviewFontCatalogTests
     /// <summary>
     /// Ensures preview startup applies the same engine support and language presentation flags as the plugin.
     /// </summary>
-    [Fact]
-    public void InitializePreviewLanguageRuntime_AppliesSupportAndPresentationFlags()
+    /// <param name="languageId">The target language to initialize.</param>
+    /// <param name="requiresOverlay">Whether the presentation policy requires an overlay.</param>
+    [Theory]
+    [InlineData(2, true)] // Arabic
+    [InlineData(21, false)] // Simplified Chinese
+    public void InitializePreviewLanguageRuntime_AppliesSupportAndPresentationFlags(
+        int languageId,
+        bool requiresOverlay)
     {
         var previousLanguageInt = global::Echoglossian.Echoglossian.LanguageInt;
         var previousSelectedLanguage = global::Echoglossian.Echoglossian.SelectedLanguage;
         var previousLanguages = global::Echoglossian.Echoglossian.LangDict;
-        var configuration = new Config { Lang = 21 };
+        var configuration = new Config { Lang = languageId };
 
         try
         {
             var (languages, selectedLanguage) = Program.InitializePreviewLanguageRuntime(configuration);
 
-            Assert.Same(languages[21], selectedLanguage);
+            Assert.Same(languages[languageId], selectedLanguage);
             Assert.Same(languages, global::Echoglossian.Echoglossian.LangDict);
-            Assert.Equal(21, global::Echoglossian.Echoglossian.LanguageInt);
+            Assert.Equal(languageId, global::Echoglossian.Echoglossian.LanguageInt);
             Assert.Same(selectedLanguage, global::Echoglossian.Echoglossian.SelectedLanguage);
             Assert.Contains(2, selectedLanguage.SupportedEngines!);
-            Assert.True(configuration.OverlayOnlyLanguage);
+            Assert.Equal(requiresOverlay, configuration.OverlayOnlyLanguage);
             Assert.False(configuration.UnsupportedLanguage);
         }
         finally

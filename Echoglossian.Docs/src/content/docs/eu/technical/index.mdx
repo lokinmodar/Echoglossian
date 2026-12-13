@@ -3,16 +3,14 @@ title: Dokumentazio teknikoa
 description: Arkitektura, pipeline, persistence, diagnostika eta ekarpen-gida.
 ---
 
-import { Card, CardGrid } from '@astrojs/starlight/components';
-
 Erabili atal hau pluginaren uneko runtime-ari eta dokumentazio guneari buruzko ekarpen-egileentzako dokumentazio publikoa behar baduzu.
 
-<CardGrid stagger>
-  <Card title="Arkitekturaren ikuspegi orokorra" href="./architecture/" />
-  <Card title="Capture, itzulpen eta aurkezpen pipeline-a" href="./pipeline/" />
-  <Card title="Itzultzailearen arkitektura" href="./translator-architecture/" />
-  <Card title="Native UI eta overlayak" href="./native-ui-and-overlays/" />
-  <Card title="Cache eta persistence" href="./cache-and-persistence/" />
-  <Card title="Diagnostika" href="./diagnostics/" />
-  <Card title="Build, test eta ekarpena" href="./development/" />
-</CardGrid>
+<ul class="chapter-list" role="list">
+  <li><a href="./architecture/">Arkitekturaren ikuspegi orokorra</a></li>
+  <li><a href="./pipeline/">Capture, itzulpen eta aurkezpen pipeline-a</a></li>
+  <li><a href="./translator-architecture/">Itzultzailearen arkitektura</a></li>
+  <li><a href="./native-ui-and-overlays/">Native UI eta overlayak</a></li>
+  <li><a href="./cache-and-persistence/">Cache eta persistence</a></li>
+  <li><a href="./diagnostics/">Diagnostika</a></li>
+  <li><a href="./development/">Build, test eta ekarpena</a></li>
+</ul>

@@ -22,6 +22,7 @@ public partial class Echoglossian
 #endif
 
     this.ApplyPendingRuntimeConfigurationChanges();
+    this.TickNativeFonts();
 
     if (!this.configuration.Translate)
     {

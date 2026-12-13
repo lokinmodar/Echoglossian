@@ -28,6 +28,12 @@ export default defineConfig({
   integrations: [
     starlight({
       title: docsTitle,
+      logo: { src: './src/assets/icon.png', alt: '' },
+      favicon: '/favicon.png',
+      components: {
+        Hero: './src/components/Landing.astro',
+        PageTitle: './src/components/PageTitle.astro',
+      },
       description: docsDescription,
       defaultLocale: 'root',
       locales,
@@ -40,11 +46,35 @@ export default defineConfig({
       ],
       sidebar: [
         {
-          label: 'Plugin User Docs',
+          label: 'User guide',
+          translations: {
+            da: 'Brugervejledning',
+            de: 'Benutzerhandbuch',
+            el: 'Οδηγός χρήσης',
+            es: 'Guía de usuario',
+            eu: 'Erabiltzailearen gida',
+            fr: 'Guide utilisateur',
+            it: 'Guida utente',
+            pt: 'Guia de utilização',
+            'pt-BR': 'Guia do usuário',
+            ru: 'Руководство пользователя',
+          },
           items: userSidebar,
         },
         {
-          label: 'Technical Docs',
+          label: 'Technical reference',
+          translations: {
+            da: 'Teknisk reference',
+            de: 'Technische Referenz',
+            el: 'Τεχνική τεκμηρίωση',
+            es: 'Referencia técnica',
+            eu: 'Erreferentzia teknikoa',
+            fr: 'Référence technique',
+            it: 'Riferimento tecnico',
+            pt: 'Referência técnica',
+            'pt-BR': 'Referência técnica',
+            ru: 'Техническая документация',
+          },
           items: technicalSidebar,
         },
       ],

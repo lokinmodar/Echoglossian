@@ -1,0 +1,29 @@
+---
+title: Databaseeditor
+description: Find, kopiér og ret oversættelser, der er gemt lokalt.
+---
+
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+Skriv `/eglodbmanager` i chatten. Du kan gennemse tabellerne uden at ændre data.
+
+<ConfigScreenshot page="database-editor" alt="Databaseeditoren med tabeller til venstre og et tomt felt til højre" />
+
+## Find og kopiér en replik
+
+Vælg `TalkMessage`, og sammenlign `OriginalTalkMessage`, `SenderName` og
+`TranslationLang`. Find undertekster i `TalkSubtitleMessage`. Markeringen
+forsvinder, når du skifter side eller genindlæser den.
+
+Markér de ønskede rækker, og eksportér markeringen eller den aktuelle side som
+CSV. Indsæt indholdet af udklipsholderen i en tekstfil, og gem filen, før du
+redigerer.
+
+## Ret en oversættelse
+
+Dobbeltklik på teksten, ret `TranslatedTalkMessage`, og gem eller annuller.
+Primærnøgler, datoer og felter, der begynder med `Original`, er
+skrivebeskyttede. Sletning af en eller flere rækker kræver ingen ekstra
+bekræftelse og kan ikke fortrydes i editoren.
+
+[Fejlfinding og målinger](../translator-debugger/) · `/eglotranslatordebugger`
