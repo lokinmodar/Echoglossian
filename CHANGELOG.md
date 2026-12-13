@@ -7,6 +7,18 @@ This changelog is curated from two sources:
 
 It is intentionally high-signal rather than a verbatim dump of every commit.
 
+## Release `v4.2601.1213.0019`
+
+This release includes the native font, setup, and documentation work from
+[PR #321](https://github.com/lokinmodar/Echoglossian/pull/321).
+
+- Choose a Windows font or a TTF/OTF file for each game font family and language. Bundled Noto fonts fill missing characters while game icons and private-use glyphs are preserved.
+- Use the recommended translation preset to enable supported surfaces and choose display modes for the selected language.
+- Use native translation in more languages, including Korean, Greek, and additional Latin and Cyrillic profiles. RTL languages continue to use the overlay.
+- Prepare font changes in the background, restore game fonts when translation stops, and preserve dialogue wrapping across refreshes.
+- Follow the illustrated [configuration guide](https://lokinmodar.github.io/Echoglossian/users/configuration/) and the localized guides for the database editor, translator debugger, and HUD controls.
+- Update the plugin and documentation dependencies, including .NET 10 maintenance patches, SQLite, Astro, and Mermaid.
+
 ## Published Release `v4.2601.1207.2331`
 
 Published in `DalamudPluginsD17` via
