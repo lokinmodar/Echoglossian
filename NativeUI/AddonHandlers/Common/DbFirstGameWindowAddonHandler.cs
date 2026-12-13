@@ -253,6 +253,22 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         return true;
     }
 
+    /// <summary>Determines whether a live string-array slot is part of this payload.</summary>
+    /// <param name="index">The index in the backing array.</param>
+    /// <returns>True when the slot may be captured and applied.</returns>
+    protected virtual bool ShouldCaptureStringArraySlot(int index)
+    {
+        return true;
+    }
+
+    /// <summary>Checks whether a string-array slot can round-trip through plain text.</summary>
+    /// <param name="value">The current native value.</param>
+    /// <returns>True when the current value may be captured, replaced, or restored.</returns>
+    protected virtual bool CanRoundTripStringArrayValue(ReadOnlySeStringSpan value)
+    {
+        return true;
+    }
+
     /// <summary>
     ///     Determines whether one visible text node should participate in the
     ///     canonical payload for this addon.
@@ -341,6 +357,13 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     ///     otherwise <see langword="false" />.
     /// </returns>
     protected virtual bool ShouldRequestStringArrayUpdates()
+    {
+        return false;
+    }
+
+    /// <summary>Determines whether independently recycled string slots need cleanup on a payload change.</summary>
+    /// <returns>True when the old slot values should be restored before resolving the new payload.</returns>
+    protected virtual bool ShouldRestoreStaleStringArrayValues()
     {
         return false;
     }
@@ -959,7 +982,8 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
 
             if (!originalPayload.IsEmpty && !translatedPayload.IsEmpty)
             {
-                if (!TranslationDisplayModeHelper.WritesNativeTranslation(
+                if (this.runtimeState != null &&
+                    !TranslationDisplayModeHelper.WritesNativeTranslation(
                         displayMode))
                 {
                     this.RestorePayloadIfNeeded(
@@ -1192,6 +1216,15 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         }
 
         var livePayload = this.CaptureLivePayload(addon);
+        if (this.runtimeState is { } appliedState &&
+            this.ShouldRestoreStaleStringArrayValues() &&
+            !livePayload.MatchesTranslated(appliedState.TranslatedPayload) &&
+            !livePayload.MatchesOriginal(appliedState.OriginalPayload))
+        {
+            this.RestoreOriginalPayloadIfNeeded();
+            livePayload = this.CaptureLivePayload(addon);
+        }
+
         if (livePayload.IsEmpty)
         {
             this.hoverTooltipManager.RemoveByPrefix(this.hoverTooltipKeyPrefix);
@@ -1667,8 +1700,18 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             {
                 for (var index = 0; index < stringArrayData->Size; index++)
                 {
+                    if (!this.ShouldCaptureStringArraySlot(index))
+                    {
+                        continue;
+                    }
+
                     var span = stringArrayData->StringArray[index]
                         .AsReadOnlySeStringSpan();
+                    if (!this.CanRoundTripStringArrayValue(span))
+                    {
+                        continue;
+                    }
+
                     var text = span.ExtractText();
                     if (!ShouldCaptureText(text))
                     {
@@ -2568,14 +2611,20 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
                 foreach (var (index, translatedText) in translatedPayloadToApply
                              .StringArrayValues)
                 {
-                    if ((uint)index >= stringArrayData->Size)
+                    if ((uint)index >= stringArrayData->Size ||
+                        !this.ShouldCaptureStringArraySlot(index))
                     {
                         continue;
                     }
 
-                    var currentText = stringArrayData->StringArray[index]
-                        .AsReadOnlySeStringSpan()
-                        .ExtractText();
+                    var currentValue = stringArrayData->StringArray[index]
+                        .AsReadOnlySeStringSpan();
+                    if (!this.CanRoundTripStringArrayValue(currentValue))
+                    {
+                        continue;
+                    }
+
+                    var currentText = currentValue.ExtractText();
                     if (string.Equals(
                             currentText,
                             translatedText,
@@ -2760,14 +2809,20 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
                     if ((uint)index >= stringArrayData->Size ||
                         !translatedPayload.StringArrayValues.TryGetValue(
                             index,
-                            out var replacementText))
+                            out var replacementText) ||
+                        string.Equals(originalText, replacementText, StringComparison.Ordinal))
                     {
                         continue;
                     }
 
-                    var currentText = stringArrayData->StringArray[index]
-                        .AsReadOnlySeStringSpan()
-                        .ExtractText();
+                    var currentValue = stringArrayData->StringArray[index]
+                        .AsReadOnlySeStringSpan();
+                    if (!this.CanRoundTripStringArrayValue(currentValue))
+                    {
+                        continue;
+                    }
+
+                    var currentText = currentValue.ExtractText();
                     var stringArrayAddress = (nint)stringArrayData;
                     var shouldRequestUpdates =
                         this.ShouldRequestStringArrayUpdates();
@@ -2905,18 +2960,11 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
 
             var normalizedVisibleText = NormalizeTooltipLookupText(visibleText);
 
-            string? tooltipBody;
-            if (showOriginalTooltips)
+            var tooltipMap = showOriginalTooltips ? translatedToOriginal : originalToTranslated;
+            if (!tooltipMap.TryGetValue(normalizedVisibleText, out var tooltipBody) &&
+                this.GetFallbackHoverLookupText(normalizedVisibleText) is { } fallbackText)
             {
-                translatedToOriginal.TryGetValue(
-                    normalizedVisibleText,
-                    out tooltipBody);
-            }
-            else
-            {
-                originalToTranslated.TryGetValue(
-                    normalizedVisibleText,
-                    out tooltipBody);
+                tooltipMap.TryGetValue(fallbackText, out tooltipBody);
             }
 
             if (string.IsNullOrWhiteSpace(tooltipBody))
@@ -2938,6 +2986,14 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             registeredCount++;
         }
 
+    }
+
+    /// <summary>Gets an alternate payload lookup key for game-formatted visible text.</summary>
+    /// <param name="visibleText">The normalized visible text.</param>
+    /// <returns>The alternate key, if the addon supplies one.</returns>
+    protected virtual string? GetFallbackHoverLookupText(string visibleText)
+    {
+        return null;
     }
 
     /// <summary>

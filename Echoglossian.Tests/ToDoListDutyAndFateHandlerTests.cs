@@ -1,0 +1,59 @@
+// <copyright file="ToDoListDutyAndFateHandlerTests.cs" company="lokinmodar">
+// Copyright (c) lokinmodar. All rights reserved.
+// Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
+// </copyright>
+
+using Echoglossian.NativeUI.AddonHandlers.Quest;
+using Lumina.Text.ReadOnly;
+using Xunit;
+
+namespace Echoglossian.Tests;
+
+/// <summary>Checks the native text inputs selected for the _ToDoList sections.</summary>
+public sealed class ToDoListDutyAndFateHandlerTests
+{
+    /// <summary>Checks active, inactive, and out-of-range objective slots.</summary>
+    /// <param name="index">The native string-array index.</param>
+    /// <param name="hasDuty">Whether the duty section is active.</param>
+    /// <param name="dutyCount">The number of duty objectives.</param>
+    /// <param name="hasFate">Whether the FATE section is active.</param>
+    /// <param name="fateCount">The number of FATE objectives.</param>
+    /// <param name="expected">Whether the slot is selected.</param>
+    [Theory]
+    [InlineData(159, true, 1, false, 0, true)]
+    [InlineData(165, true, 1, false, 0, true)]
+    [InlineData(166, true, 1, false, 0, false)]
+    [InlineData(165, false, 1, true, 1, false)]
+    [InlineData(186, true, 1, false, 1, false)]
+    [InlineData(186, false, 0, true, 0, true)]
+    [InlineData(190, false, 0, true, 1, true)]
+    [InlineData(191, false, 0, true, 1, false)]
+    [InlineData(162, true, 10, true, 10, false)]
+    [InlineData(175, true, 99, true, 10, false)]
+    [InlineData(188, true, 10, true, 10, false)]
+    [InlineData(200, true, 10, true, 99, false)]
+    [InlineData(9, true, 10, true, 10, false)]
+    [InlineData(165, true, -1, false, 0, false)]
+    public void IsActiveTextSlot_SelectsOnlyCurrentDutyAndFateText(
+        int index,
+        bool hasDuty,
+        int dutyCount,
+        bool hasFate,
+        int fateCount,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            ToDoListDutyAndFateHandler.IsActiveTextSlot(index, hasDuty, dutyCount, hasFate, fateCount));
+    }
+
+    /// <summary>Checks that a native line-break macro is preserved by declining plain-text replacement.</summary>
+    [Fact]
+    public void IsPlainText_RejectsNativeControlPayload()
+    {
+        var formattedObjective = new ReadOnlySeStringSpan([0x41, 0x02, 0x10, 0x01, 0x03, 0x42]);
+
+        Assert.True(ToDoListDutyAndFateHandler.IsPlainText(new ReadOnlySeStringSpan("Arrive at the Wound"u8)));
+        Assert.False(ToDoListDutyAndFateHandler.IsPlainText(formattedObjective));
+    }
+}

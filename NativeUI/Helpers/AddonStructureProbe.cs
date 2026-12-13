@@ -3,6 +3,8 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.NativeUI.AddonHandlers.Quest;
+
 namespace Echoglossian.NativeUI.Helpers;
 
 /// <summary>
@@ -514,7 +516,9 @@ internal static unsafe class AddonStructureProbe
       }
 
       var subscriberIds = ReadSubscriberIds(stringArrayData->SubscribedAddons, stringArrayData->SubscribedAddonsCount);
-      var valueSample = BuildStringArrayValueSample(stringArrayData);
+      var isToDoListArray = snapshot.AddonName == "_ToDoList" &&
+                           arrayIndex == (int)StringArrayType.ToDoList;
+      var valueSample = BuildStringArrayValueSample(stringArrayData, isToDoListArray);
       var subscriptionSummary =
           $"stringArrayIndex={arrayIndex} size={stringArrayData->Size} subscribers=[{string.Join(", ", subscriberIds)}] subscriberNames=[{ResolveSubscriberNames(subscriberIds, addonNamesById)}] sampleValues=[{valueSample}]";
       snapshot.StringArraySubscriptions.Add(subscriptionSummary);
@@ -530,9 +534,11 @@ internal static unsafe class AddonStructureProbe
   /// <see cref="StringArrayData" />.
   /// </summary>
   /// <param name="stringArrayData">The native string-array data.</param>
+  /// <param name="includeToDoListContent">Whether to include the duty and FATE text slots.</param>
   /// <returns>A compact sample of indexed string values.</returns>
   private static string BuildStringArrayValueSample(
-      StringArrayData* stringArrayData)
+      StringArrayData* stringArrayData,
+      bool includeToDoListContent)
   {
     if (stringArrayData == null ||
         stringArrayData->StringArray == null ||
@@ -553,9 +559,30 @@ internal static unsafe class AddonStructureProbe
       samples.Add($"{index}:'{normalizedText}'");
     }
 
-    if (stringArrayData->Size > sampleSize)
+    var sampledCount = sampleSize;
+    if (includeToDoListContent)
     {
-      samples.Add($"...+{stringArrayData->Size - sampleSize}");
+      for (var index = sampleSize; index < stringArrayData->Size; index++)
+      {
+        if (!ToDoListDutyAndFateHandler.IsActiveTextSlot(
+                index, true, int.MaxValue, true, int.MaxValue))
+        {
+          continue;
+        }
+
+        var text = ReadStringArrayValueForProbe(stringArrayData, index);
+        var normalizedText = NormalizeForLog(text, StringArraySampleMaxTextLength);
+        if (normalizedText != null)
+        {
+          samples.Add($"{index}:'{normalizedText}'");
+          sampledCount++;
+        }
+      }
+    }
+
+    if (stringArrayData->Size > sampledCount)
+    {
+      samples.Add($"...+{stringArrayData->Size - sampledCount}");
     }
 
     return string.Join(", ", samples);

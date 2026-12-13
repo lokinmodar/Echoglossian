@@ -18035,6 +18035,16 @@
                 to capture for this addon; otherwise <see langword="false" />.
             </returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ShouldCaptureStringArraySlot(System.Int32)">
+            <summary>Determines whether a live string-array slot is part of this payload.</summary>
+            <param name="index">The index in the backing array.</param>
+            <returns>True when the slot may be captured and applied.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.CanRoundTripStringArrayValue(Lumina.Text.ReadOnly.ReadOnlySeStringSpan)">
+            <summary>Checks whether a string-array slot can round-trip through plain text.</summary>
+            <param name="value">The current native value.</param>
+            <returns>True when the current value may be captured, replaced, or restored.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ShouldCaptureTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
             <summary>
                 Determines whether one visible text node should participate in the
@@ -18101,6 +18111,10 @@
                 <see langword="true" /> when native writes should request updates;
                 otherwise <see langword="false" />.
             </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ShouldRestoreStaleStringArrayValues">
+            <summary>Determines whether independently recycled string slots need cleanup on a payload change.</summary>
+            <returns>True when the old slot values should be restored before resolving the new payload.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ShouldReuseCompatiblePayloads">
             <summary>
@@ -18866,6 +18880,11 @@
             <param name="originalPayload">The original payload.</param>
             <param name="translatedPayload">The translated payload.</param>
             <param name="displayMode">The active display mode.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.GetFallbackHoverLookupText(System.String)">
+            <summary>Gets an alternate payload lookup key for game-formatted visible text.</summary>
+            <param name="visibleText">The normalized visible text.</param>
+            <returns>The alternate key, if the addon supplies one.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ReadTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
             <summary>
@@ -25733,6 +25752,61 @@
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoHandler.ToDoStableNodeSnapshot.Bottom">
             <summary>The tooltip hit area bottom edge.</summary>
         </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler">
+            <summary>
+                Translates the text inputs of the native _ToDoList duty and FATE sections.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.HoverTooltipManager,Echoglossian.Translators.TranslationService,System.Func{System.Boolean})">
+            <summary>Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler" /> class.</summary>
+            <param name="config">The plugin configuration.</param>
+            <param name="hoverTooltipManager">The shared tooltip manager.</param>
+            <param name="translationService">The shared translation service.</param>
+            <param name="disableTranslationAccordingToState">The same runtime exclusion used by the quest list.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.IsActiveTextSlot(System.Int32,System.Boolean,System.Int32,System.Boolean,System.Int32)">
+            <summary>Determines which string slots belong to the currently active sections.</summary>
+            <param name="index">The string-array slot index.</param>
+            <param name="hasDuty">Whether the duty section is active.</param>
+            <param name="dutyObjectiveCount">The count of live duty objective rows.</param>
+            <param name="hasFate">Whether the FATE section is active.</param>
+            <param name="fateObjectiveCount">The count of live FATE objective rows.</param>
+            <returns>True when the slot is a text field owned by an active section.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.IsPlainText(Lumina.Text.ReadOnly.ReadOnlySeStringSpan)">
+            <summary>Checks that a native value can be replaced without losing any control payload.</summary>
+            <param name="value">The live string-array value.</param>
+            <returns>True when the value contains only text payloads.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ShouldCaptureStringArrayValues(System.Byte)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ShouldWriteStringArrayValues(System.Byte)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ShouldCaptureStringArraySlot(System.Int32)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.CanRoundTripStringArrayValue(Lumina.Text.ReadOnly.ReadOnlySeStringSpan)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ShouldRequestStringArrayUpdates">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ShouldRestoreStaleStringArrayValues">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ResolveTextNodeAddresses(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.GetFallbackHoverLookupText(System.String)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.TryRefreshSections(System.Byte)">
+            <summary>Reads the sections and row counts that the game is currently rendering.</summary>
+            <param name="subscribedAddonsCount">The number of consumers of the string array.</param>
+            <returns>True when the array belongs to one subscriber and its schema is available.</returns>
+        </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler">
             <summary>
                 Handles the ToDoList quest addon runtime using only QuestManager,
@@ -31333,12 +31407,13 @@
             <param name="snapshot">The probe snapshot being populated.</param>
             <param name="addon">The probed addon pointer.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.AddonStructureProbe.BuildStringArrayValueSample(FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*)">
+        <member name="M:Echoglossian.NativeUI.Helpers.AddonStructureProbe.BuildStringArrayValueSample(FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*,System.Boolean)">
             <summary>
             Builds a bounded, log-safe sample of values from a live
             <see cref="T:FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData" />.
             </summary>
             <param name="stringArrayData">The native string-array data.</param>
+            <param name="includeToDoListContent">Whether to include the duty and FATE text slots.</param>
             <returns>A compact sample of indexed string values.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.AddonStructureProbe.ReadStringArrayValueForProbe(FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*,System.Int32)">
