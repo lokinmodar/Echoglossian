@@ -265,9 +265,9 @@ public static class AssetsManager
 
   public static void DownloadPluginAssets(int missingAssetIndex, string assetFile)
   {
-    Task.Run(() =>
+    _ = Task.Run(async () =>
     {
-      var downloadSucceeded = DownloadAssets(missingAssetIndex);
+      var downloadSucceeded = await DownloadAssetsAsync(missingAssetIndex).ConfigureAwait(false);
 
       bool allAssetsDownloaded;
       lock (MissingAssetFilesLock)
@@ -302,7 +302,7 @@ public static class AssetsManager
   /// </summary>
   /// <param name="index">The asset index to download.</param>
   /// <returns><c>true</c> if the asset was downloaded successfully; otherwise, <c>false</c>.</returns>
-  public static bool DownloadAssets(int index)
+  private static async Task<bool> DownloadAssetsAsync(int index)
   {
     using HttpClient client = new();
 
@@ -332,7 +332,7 @@ public static class AssetsManager
     {
       try
       {
-        DownloadFileAsync(client, uri, targetFilePath).Wait();
+        await DownloadFileAsync(client, uri, targetFilePath).ConfigureAwait(false);
         WebClientDownloadCompleted();
         return true;
       }
@@ -353,18 +353,43 @@ public static class AssetsManager
           return false;
         }
 
-        Thread.Sleep(TimeSpan.FromSeconds(attempt));
+        await Task.Delay(TimeSpan.FromSeconds(attempt)).ConfigureAwait(false);
       }
     }
 
     return false;
   }
 
-  private static async Task DownloadFileAsync(HttpClient client, Uri uri, string filename)
+  /// <summary>Publishes a font asset after its download has completed and the file has closed.</summary>
+  /// <param name="client">The client for the asset request.</param>
+  /// <param name="uri">The asset download URI.</param>
+  /// <param name="filename">The path from which the font consumers load the asset.</param>
+  /// <returns>A task that completes when the asset is available.</returns>
+  internal static async Task DownloadFileAsync(HttpClient client, Uri uri, string filename)
   {
-    using var s = await client.GetStreamAsync(uri);
-    using var fs = new FileStream(filename, FileMode.Create);
-    await s.CopyToAsync(fs);
+    var temporaryPath = $"{filename}.{Guid.NewGuid():N}.download";
+    try
+    {
+      using var response = await client.GetStreamAsync(uri).ConfigureAwait(false);
+      await using (var destination = new FileStream(
+          temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+      {
+        await response.CopyToAsync(destination).ConfigureAwait(false);
+      }
+
+      try
+      {
+        File.Move(temporaryPath, filename);
+      }
+      catch (IOException) when (File.Exists(filename))
+      {
+        // Another download or a manual install provided the asset first.
+      }
+    }
+    finally
+    {
+      File.Delete(temporaryPath);
+    }
   }
 
   private static void WebClientDownloadCompleted()

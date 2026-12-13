@@ -132,10 +132,6 @@
   <data name="AssetsPresentPopupMsg" xml:space="preserve">
     <value>Όλα τα στοιχεία plugin υπάρχουν!</value>
   </data>
-  <assembly alias="System.Windows.Forms" name="System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"/>
-  <data name="choice" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\choice.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
   <data name="CloseButtonLabel" xml:space="preserve">
     <value>Κλείνω</value>
   </data>
@@ -168,13 +164,9 @@
   </data>
   <data name="ConfigWindowTitle" xml:space="preserve">
     <value>Ηχογλωσσιανή διαμόρφωση</value>
-    <comment>Config Window title bar</comment>
   </data>
   <data name="ContribText" xml:space="preserve">
     <value>Υποστηρίξτε μας είτε συμβάλλοντας στην ανάπτυξη του έργου, υποβάλλοντας θέματα ή βοηθώντας μας με έναν καφέ.</value>
-  </data>
-  <data name="cutscenechoice" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\cutscenechoice.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="DisclaimerText1" xml:space="preserve">
     <value>Αυτό το πρόσθετο στοχεύει στην επίλυση ενός από τα μεγαλύτερα ζητήματα για το κοινό που δεν μιλάει αγγλικά, γερμανικά, γαλλικά ή ιαπωνικά: Κατανόηση των διαλόγων και άλλων στοιχείων της διεπαφής χρήστη του παιχνιδιού.</value>
@@ -199,7 +191,6 @@
   </data>
   <data name="HelpMessage" xml:space="preserve">
     <value>Ανοίγει το παράθυρο ρύθμισης παραμέτρων Echoglossian</value>
-    <comment>Shown in plugin install window</comment>
   </data>
   <data name="ImguiAdjustmentsLabel" xml:space="preserve">
     <value>Προσαρμόστε τις επιλογές που σχετίζονται με την επικάλυψη μετάφρασης:</value>
@@ -218,12 +209,6 @@
   </data>
   <data name="LanguageSelectLabelText" xml:space="preserve">
     <value>Γλώσσα προς μετάφραση</value>
-  </data>
-  <data name="logo" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\logo.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="minfilia" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\minfilia.ico;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="Name" xml:space="preserve">
     <value>Ηχογλωσσιανός</value>
@@ -254,7 +239,6 @@
   </data>
   <data name="OverlayName" xml:space="preserve">
     <value>Ομιλία μάχης (γραμμές διαλόγου Enenies) μετάφραση</value>
-    <comment>Translation overlay window name</comment>
   </data>
   <data name="OverlayPositionAdjustmentLabel" xml:space="preserve">
     <value>Ρύθμιση θέσης</value>
@@ -269,16 +253,13 @@
     <value>Πολλαπλασιαστής πλάτους επικάλυψης μετάφρασης</value>
   </data>
   <data name="PathInputInstructions" xml:space="preserve">
-    <value>Απόλυτη διαδρομή προς το φάκελο Echoglossian (μέσα στο φάκελο XIVLauncher -> pluginConfigs)</value>
+    <value>Απόλυτη διαδρομή προς το φάκελο Echoglossian (μέσα στο φάκελο XIVLauncher -&gt; pluginConfigs)</value>
   </data>
   <data name="PathTypeInstructions" xml:space="preserve">
     <value>Πληκτρολογήστε τη διαδρομή και αποθηκεύστε έτσι ώστε το plugin να μπορεί να λειτουργήσει σωστά!</value>
   </data>
   <data name="PatronButtonLabel" xml:space="preserve">
     <value>Αγοράστε lokinmodar έναν καφέ</value>
-  </data>
-  <data name="pix" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\pix.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="PixText" xml:space="preserve">
     <value>Σαρώστε τον κωδικό QR για να μου στείλετε ένα PIX - ισχύει μόνο στη Βραζιλία</value>
@@ -288,9 +269,6 @@
   </data>
   <data name="PluginInterfaceLanguageSelectorText" xml:space="preserve">
     <value>Παράθυρο ρυθμίσεων LanguageInfo:</value>
-  </data>
-  <data name="prttws" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\prttws.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="QRCodeInstructionsText" xml:space="preserve">
     <value>Σαρώστε τον κωδικό QR για να μου στείλετε ένα PIX - ισχύει μόνο στη Βραζιλία</value>
@@ -651,9 +629,6 @@
   </data>
   <data name="SendCryptoButton" xml:space="preserve">
     <value>Αποστολή κρύπτο</value>
-  </data>
-  <data name="crypto" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\metamask.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="UnableToLoadEntityForEditing" xml:space="preserve">
     <value>Δεν είναι δυνατή η φόρτωση οντότητας για επεξεργασία.</value>

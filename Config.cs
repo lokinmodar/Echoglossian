@@ -1,4 +1,4 @@
-﻿// <copyright file="Config.cs" company="lokinmodar">
+// <copyright file="Config.cs" company="lokinmodar">
 // Copyright (c) lokinmodar. All rights reserved.
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
@@ -181,8 +181,8 @@ public class Config : IPluginConfiguration
   /// <summary>API key for DeepSeek translation engine.</summary>
   [DefaultValue("")] public string? DeepSeekTranslatorApiKey = string.Empty;
 
-  /// <summary>The default culture to use for plugin translations (e.g., "en", "ja").</summary>
-  [DefaultValue("en")] public string DefaultPluginCulture = "en";
+  /// <summary>The plugin UI locale override, or "auto" to follow the Windows display language.</summary>
+  [DefaultValue(PluginCultureLocaleHelper.Automatic)] public string DefaultPluginCulture = PluginCultureLocaleHelper.Automatic;
 
   /// <summary>Timestamp of the last font change (for internal overlay reset timing).</summary>
   [NonSerialized] public long FontChangeTime = DateTime.Now.Ticks;
@@ -817,6 +817,12 @@ public class Config : IPluginConfiguration
   /// <summary>Enables translation processing globally.</summary>
   [DefaultValue(false)] public bool Translate = false;
 
+  /// <summary>Shows the draggable global translation HUD toggle.</summary>
+  [DefaultValue(false)] public bool ShowTranslationToggleButton = false;
+
+  /// <summary>Position of the draggable global translation HUD toggle.</summary>
+  public Vector2 TranslationToggleButtonPosition = new(24f, 160f);
+
   /// <summary>
   ///     Allow re-translating content even if it was previously translated and
   ///     cached.
@@ -1147,6 +1153,12 @@ public class Config : IPluginConfiguration
   /// <summary>Translate the AreaMap quest window.</summary>
   [DefaultValue(false)] public bool TranslateAreaMap = false;
 
+  /// <summary>Translate the Aethernet Window.</summary>
+  [DefaultValue(false)] public bool TranslateAethernetWindow = false;
+
+  /// <summary>Translate map-domain names in the Teleport Window.</summary>
+  [DefaultValue(false)] public bool TranslateTeleportWindow = false;
+
   /// <summary>Translate entries in the scenario tree (progress graph).</summary>
   [DefaultValue(false)] public bool TranslateScenarioTree = false;
 
@@ -1230,6 +1242,16 @@ public class Config : IPluginConfiguration
   /// <summary>Display mode for AreaMap quest entries.</summary>
   [DefaultValue(JournalTranslationDisplayMode.NativeUiTranslation)]
   public JournalTranslationDisplayMode AreaMapTranslationDisplayMode =
+      JournalTranslationDisplayMode.NativeUiTranslation;
+
+  /// <summary>Display mode for the Aethernet Window.</summary>
+  [DefaultValue(JournalTranslationDisplayMode.NativeUiTranslation)]
+  public JournalTranslationDisplayMode AethernetWindowTranslationDisplayMode =
+      JournalTranslationDisplayMode.NativeUiTranslation;
+
+  /// <summary>Display mode for the Teleport Window.</summary>
+  [DefaultValue(JournalTranslationDisplayMode.NativeUiTranslation)]
+  public JournalTranslationDisplayMode TeleportWindowTranslationDisplayMode =
       JournalTranslationDisplayMode.NativeUiTranslation;
 
   /// <summary>Translate UI tooltips.</summary>
@@ -1438,6 +1460,33 @@ public class Config : IPluginConfiguration
   /// <summary>Paid API key for Yandex Cloud translation service.</summary>
   [DefaultValue("")] public string YandexPaidApiKey = string.Empty;
 
+  /// <summary>Gets or sets whether translated native UI uses the configured fonts.</summary>
+  public bool UseCustomFonts { get; set; }
+
+  /// <summary>Gets or sets the saved selections by target language and game font family.</summary>
+  public NativeFontSelection[] NativeFontSelections { get; set; } = [];
+
+  /// <summary>Replaces one selection without mutating an array shared with a queued save.</summary>
+  /// <param name="languageId">The language whose profile is edited.</param>
+  /// <param name="family">The game font family to edit.</param>
+  /// <param name="selection">The new selection, or null to restore the game's font.</param>
+  /// <returns>Whether the selection changed.</returns>
+  internal bool SetNativeFontSelection(int languageId, FontType family, NativeFontSelection? selection)
+  {
+    var selections = this.NativeFontSelections ?? [];
+    if (EqualityComparer<NativeFontSelection>.Default.Equals(
+            selections.LastOrDefault(item => item?.LanguageId == languageId && item.Family == family),
+            selection))
+    {
+      return false;
+    }
+
+    var retained = selections.Where(item => item != null &&
+        (item.LanguageId != languageId || item.Family != family));
+    this.NativeFontSelections = selection == null ? [.. retained] : [.. retained, selection];
+    return true;
+  }
+
   /// <summary>Plugin configuration version number (used during migration).</summary>
   [DefaultValue(16)]
   public int Version { get; set; } = 16;
@@ -1446,4 +1495,14 @@ public class Config : IPluginConfiguration
   /// Gets or sets a value indicating whether translation should run asynchronously.
   /// </summary>
   [DefaultValue(true)] public bool EnableAsyncTranslation { get; set; } = true;
+
+  /// <summary>
+  ///     Creates a shallow immutable persistence snapshot after the live config
+  ///     has already been normalized by the caller.
+  /// </summary>
+  /// <returns>The snapshot safe to persist on a background worker.</returns>
+  public Config CreatePersistenceSnapshot()
+  {
+    return (Config)this.MemberwiseClone();
+  }
 }

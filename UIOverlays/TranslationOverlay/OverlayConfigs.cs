@@ -54,7 +54,8 @@ public partial class Echoglossian
                 syncBeforeDraw: () =>
                     this.namePlateTranslationRuntime.TrySyncDistanceAwareOverlayFrame(
                         this.namePlateOverlay,
-                        ImGui.GetMainViewport().Size)));
+                        ImGui.GetMainViewport().Size),
+                syncWhenHidden: true));
 
         this.registeredOverlays.Add(
             new OverlayRegistration(

@@ -3,16 +3,14 @@ title: Technische Dokumentation
 description: Architektur, Pipeline, Persistenz, Diagnose und Hinweise für Beiträge.
 ---
 
-import { Card, CardGrid } from '@astrojs/starlight/components';
-
 Nutze diesen Abschnitt, wenn du öffentliche, mitwirkendenorientierte Dokumentation zur aktuellen Plugin-Runtime und zur Dokumentationsseite brauchst.
 
-<CardGrid stagger>
-  <Card title="Architekturüberblick" href="./architecture/" />
-  <Card title="Capture-, Übersetzungs- und Präsentationspipeline" href="./pipeline/" />
-  <Card title="Übersetzerarchitektur" href="./translator-architecture/" />
-  <Card title="Native UI und Overlays" href="./native-ui-and-overlays/" />
-  <Card title="Cache und Persistenz" href="./cache-and-persistence/" />
-  <Card title="Diagnose" href="./diagnostics/" />
-  <Card title="Build, Test und Beiträge" href="./development/" />
-</CardGrid>
+<ul class="chapter-list" role="list">
+  <li><a href="./architecture/">Architekturüberblick</a></li>
+  <li><a href="./pipeline/">Capture-, Übersetzungs- und Präsentationspipeline</a></li>
+  <li><a href="./translator-architecture/">Übersetzerarchitektur</a></li>
+  <li><a href="./native-ui-and-overlays/">Native UI und Overlays</a></li>
+  <li><a href="./cache-and-persistence/">Cache und Persistenz</a></li>
+  <li><a href="./diagnostics/">Diagnose</a></li>
+  <li><a href="./development/">Build, Test und Beiträge</a></li>
+</ul>

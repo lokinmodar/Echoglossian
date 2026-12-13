@@ -31,6 +31,8 @@ public static class SelectionDialogsTab
             Resources.TranslateSelectStringLabel,
             ref config.TranslateSelectString,
             ref config.SelectStringTranslationDisplayMode);
+        changed |= OverlayTab.DrawCutSceneSelectStringSettings(config);
+        ImGui.Separator();
         changed |= DrawSelectionDialogSection(
             config,
             "SelectIconStringDisplayMode",

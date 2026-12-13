@@ -132,10 +132,6 @@
   <data name="AssetsPresentPopupMsg" xml:space="preserve">
     <value>Tutte le risorse del plugin presenti!</value>
   </data>
-  <assembly alias="System.Windows.Forms" name="System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"/>
-  <data name="choice" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\choice.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
   <data name="CloseButtonLabel" xml:space="preserve">
     <value>Chiudere</value>
   </data>
@@ -168,13 +164,9 @@
   </data>
   <data name="ConfigWindowTitle" xml:space="preserve">
     <value>Configurazione ecoglossiana</value>
-    <comment>Config Window title bar</comment>
   </data>
   <data name="ContribText" xml:space="preserve">
     <value>Vi preghiamo di sostenerci contribuendo allo sviluppo del progetto, inviando problemi o aiutandoci con un caffè.</value>
-  </data>
-  <data name="cutscenechoice" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\cutscenechoice.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="DisclaimerText1" xml:space="preserve">
     <value>Questo plugin ha lo scopo di risolvere uno dei maggiori problemi per il pubblico che non parla inglese, tedesco, francese o giapponese: la comprensione dei dialoghi e di altri elementi dell'interfaccia utente del gioco.</value>
@@ -199,7 +191,6 @@
   </data>
   <data name="HelpMessage" xml:space="preserve">
     <value>Apre la finestra di configurazione di Echoglossian</value>
-    <comment>Shown in plugin install window</comment>
   </data>
   <data name="ImguiAdjustmentsLabel" xml:space="preserve">
     <value>Regola le opzioni relative alla sovrapposizione di traduzione:</value>
@@ -218,12 +209,6 @@
   </data>
   <data name="LanguageSelectLabelText" xml:space="preserve">
     <value>Lingua in cui tradurre</value>
-  </data>
-  <data name="logo" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\logo.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="minfilia" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\minfilia.ico;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="Name" xml:space="preserve">
     <value>Ecoglossiano</value>
@@ -254,7 +239,6 @@
   </data>
   <data name="OverlayName" xml:space="preserve">
     <value>Traduzione dei discorsi di battaglia (linee di dialogo di Enenie)</value>
-    <comment>Translation overlay window name</comment>
   </data>
   <data name="OverlayPositionAdjustmentLabel" xml:space="preserve">
     <value>Regolazione della posizione</value>
@@ -269,16 +253,13 @@
     <value>Moltiplicatore della larghezza della sovrapposizione di traduzione</value>
   </data>
   <data name="PathInputInstructions" xml:space="preserve">
-    <value>Percorso assoluto della cartella Echoglossian (all'interno della cartella XIVLauncher -> pluginConfigs)</value>
+    <value>Percorso assoluto della cartella Echoglossian (all'interno della cartella XIVLauncher -&gt; pluginConfigs)</value>
   </data>
   <data name="PathTypeInstructions" xml:space="preserve">
     <value>Digita il percorso e salva in modo che il plugin possa funzionare correttamente!</value>
   </data>
   <data name="PatronButtonLabel" xml:space="preserve">
     <value>Comprare lokinmodar a Caffè</value>
-  </data>
-  <data name="pix" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\pix.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="PixQrWindowLabel" xml:space="preserve">
     <value>Codice QR PIX</value>
@@ -291,9 +272,6 @@
   </data>
   <data name="PluginInterfaceLanguageSelectorText" xml:space="preserve">
     <value>Lingua della finestra di configurazioneInfo:</value>
-  </data>
-  <data name="prttws" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\prttws.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="QRCodeInstructionsText" xml:space="preserve">
     <value>Scansiona il codice QR per inviarmi un PIX - valido solo in Brasile</value>
@@ -642,9 +620,6 @@
   </data>
   <data name="SendCryptoButton" xml:space="preserve">
     <value>Invia criptovalute</value>
-  </data>
-  <data name="crypto" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\metamask.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="UnableToLoadEntityForEditing" xml:space="preserve">
     <value>Impossibile caricare l'entità per la modifica.</value>

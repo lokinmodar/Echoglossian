@@ -308,11 +308,11 @@ public class SourceScopedFallbackFlowTests
     }
 
     /// <summary>
-    ///     Ensures the live structured-payload DB fallback passes its configured
-    ///     engine reuse policy through to persistence.
+    ///     Ensures the structured-payload committed cache passes its configured
+    ///     engine reuse policy through to lookup.
     /// </summary>
     [Fact]
-    public void StructuredPayloadPersistedFallback_CompatiblePolicyReusesDifferentEngineRow()
+    public async Task StructuredPayloadCacheFallback_CompatiblePolicyReusesDifferentEngineRow()
     {
         using var runtimeScope = new TestRuntimeScope();
         var configDir = Path.Combine(
@@ -358,16 +358,18 @@ public class SourceScopedFallbackFlowTests
                 IsVisible = true,
                 IsTranslatable = true,
             };
-            StringArrayDataPersistenceHelper.InsertStringArrayData(
+            var persistedRow = StringArrayDataPersistenceHelper.CreateCanonicalRow(
+                "Character",
+                "en",
+                "pt-BR",
+                7,
+                "test-version",
+                originalPayload,
+                translatedPayload);
+            await StringArrayDataPersistenceHelper.InsertStringArrayDataAsync(
                 configDir,
-                StringArrayDataPersistenceHelper.CreateCanonicalRow(
-                    "Character",
-                    "en",
-                    "pt-BR",
-                    7,
-                    "test-version",
-                    originalPayload,
-                    translatedPayload));
+                persistedRow);
+            StringArrayDataCacheManager.Update(persistedRow);
             var handler = new CharacterWindowHandler(
                 new Config
                 {

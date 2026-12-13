@@ -27,7 +27,10 @@ public sealed class CutSceneSelectStringHandler :
   private readonly Config config;
   private readonly Dictionary<AddonEvent, List<LocalAddonHandlerDelegate>> eventHandlers = new();
   private readonly Func<SelectString, SelectString?> findCutSceneSelectStringMessage;
-  private readonly Func<SelectString, Task<string>> insertCutSceneSelectStringMessageAsync;
+  private readonly Func<SelectString, CancellationToken, Task<SelectString?>>
+      findCutSceneSelectStringMessageAsync;
+  private readonly Func<SelectString, CancellationToken, Task<string>>
+      insertCutSceneSelectStringMessageAsync;
   private readonly Func<string, string> normalizeReplacementText;
   private readonly object stateGate = new();
   private readonly Action<string, string, string> updateOverlay;
@@ -72,10 +75,49 @@ public sealed class CutSceneSelectStringHandler :
       Action clearOverlay,
       SyncCutSceneSelectStringOverlayBoundsDelegate syncOverlayBounds,
       Func<string, string> normalizeReplacementText)
+    : this(
+        config,
+        translationService,
+        findCutSceneSelectStringMessage,
+        (message, _) => Task.FromResult(findCutSceneSelectStringMessage(message)),
+        (message, _) => insertCutSceneSelectStringMessageAsync(message),
+        updateOverlay,
+        clearOverlay,
+        syncOverlayBounds,
+        normalizeReplacementText)
+  {
+  }
+
+  /// <summary>
+  ///     Initializes a handler with cache-only callback lookup and a bounded
+  ///     asynchronous database lookup.
+  /// </summary>
+  /// <param name="config">The active plugin configuration.</param>
+  /// <param name="translationService">The shared translation service.</param>
+  /// <param name="findCachedCutSceneSelectStringMessage">The callback-safe cache lookup.</param>
+  /// <param name="findCutSceneSelectStringMessageAsync">The bounded asynchronous database lookup.</param>
+  /// <param name="insertCutSceneSelectStringMessageAsync">The asynchronous persistence delegate.</param>
+  /// <param name="updateOverlay">The overlay publication callback.</param>
+  /// <param name="clearOverlay">The overlay clear callback.</param>
+  /// <param name="syncOverlayBounds">The overlay bounds callback.</param>
+  /// <param name="normalizeReplacementText">The native replacement normalizer.</param>
+  internal CutSceneSelectStringHandler(
+      Config config,
+      TranslationService translationService,
+      Func<SelectString, SelectString?> findCachedCutSceneSelectStringMessage,
+      Func<SelectString, CancellationToken, Task<SelectString?>>
+          findCutSceneSelectStringMessageAsync,
+      Func<SelectString, CancellationToken, Task<string>>
+          insertCutSceneSelectStringMessageAsync,
+      Action<string, string, string> updateOverlay,
+      Action clearOverlay,
+      SyncCutSceneSelectStringOverlayBoundsDelegate syncOverlayBounds,
+      Func<string, string> normalizeReplacementText)
   {
     this.config = config;
     this.translationService = translationService;
-    this.findCutSceneSelectStringMessage = findCutSceneSelectStringMessage;
+    this.findCutSceneSelectStringMessage = findCachedCutSceneSelectStringMessage;
+    this.findCutSceneSelectStringMessageAsync = findCutSceneSelectStringMessageAsync;
     this.insertCutSceneSelectStringMessageAsync = insertCutSceneSelectStringMessageAsync;
     this.updateOverlay = updateOverlay;
     this.clearOverlay = clearOverlay;
@@ -213,7 +255,8 @@ public sealed class CutSceneSelectStringHandler :
           DateTime.Now,
           DateTime.Now);
       var persistenceResult = await this.insertCutSceneSelectStringMessageAsync(
-              selectString)
+              selectString,
+              CancellationToken.None)
           .ConfigureAwait(false);
       var persistenceSucceeded = !persistenceResult.StartsWith(
           "ErrorSavingData:",
@@ -386,29 +429,6 @@ public sealed class CutSceneSelectStringHandler :
       return;
     }
 
-    if (this.TryLoadStoredTranslation(
-            originalQuestion,
-            originalOptions,
-            sourceLanguage,
-            out var storedTranslatedQuestion,
-            out var storedTranslatedOptions,
-            out var storedReplacementQuestion,
-            out var storedReplacementOptions))
-    {
-      this.Trace(
-          $"trigger={type} db-hit question='{this.Preview(originalQuestion)}' " +
-          $"options={originalOptions.Count} translatedOptions={storedTranslatedOptions.Count}");
-      this.SetResolvedState(
-          originalQuestion,
-          originalOptions,
-          storedTranslatedQuestion,
-          storedTranslatedOptions,
-          storedReplacementQuestion,
-          storedReplacementOptions);
-      this.PublishOverlay();
-      return;
-    }
-
     if (this.ShouldUseOverlay())
     {
       this.Trace(
@@ -566,6 +586,49 @@ public sealed class CutSceneSelectStringHandler :
     string translatedQuestion;
     List<string> translatedOptions;
 
+    var lookup = await this.findCutSceneSelectStringMessageAsync(
+        this.BuildLookupSelectString(
+            originalQuestion,
+            originalOptions,
+            sourceLanguage),
+        CancellationToken.None).ConfigureAwait(false);
+    if (lookup != null &&
+        !string.IsNullOrWhiteSpace(lookup.TranslatedSelectString))
+    {
+      var storedQuestion = lookup.TranslatedSelectString!;
+      var storedOptions = this.DeserializeOptions(lookup.TranslatedOptionsAsText);
+      var storedReplacementQuestion = this.NormalizeForReplacement(storedQuestion);
+      var storedReplacementOptions = storedOptions
+          .Select(this.NormalizeForReplacement)
+          .ToList();
+      lock (this.stateGate)
+      {
+        if (this.state.ActiveRequestId != requestId)
+        {
+          return;
+        }
+
+        this.SetResolvedState(
+            originalQuestion,
+            originalOptions,
+            storedQuestion,
+            storedOptions,
+            storedReplacementQuestion,
+            storedReplacementOptions);
+        this.state.TranslationInFlight = false;
+      }
+
+      this.RecordDiagnosticsSnapshot(
+          VisibleStorySurfaceProvenanceKind.DbReuse,
+          originalQuestion,
+          originalOptions,
+          storedQuestion,
+          storedOptions,
+          lookup.TranslationEngine ?? this.GetDialogueTranslationEngineId());
+      this.PublishOverlay();
+      return;
+    }
+
     try
     {
       this.Trace(
@@ -640,7 +703,9 @@ public sealed class CutSceneSelectStringHandler :
 
     try
     {
-      await this.insertCutSceneSelectStringMessageAsync(selectString);
+      await this.insertCutSceneSelectStringMessageAsync(
+          selectString,
+          CancellationToken.None);
       this.Trace(
           $"request={requestId} translation stored question='{this.Preview(originalQuestion)}' " +
           $"options={originalOptions.Count}");
@@ -955,70 +1020,6 @@ public sealed class CutSceneSelectStringHandler :
 
     this.Trace(
         $"cache-hit question='{this.Preview(originalQuestion)}' options={originalOptions.Count} " +
-        $"translatedOptions={translatedOptions.Count}");
-
-    this.SetResolvedState(
-        originalQuestion,
-        originalOptions,
-        translatedQuestion,
-        translatedOptions,
-        replacementQuestion,
-        replacementOptions);
-    this.RecordDiagnosticsSnapshot(
-        VisibleStorySurfaceProvenanceKind.DbReuse,
-        originalQuestion,
-        originalOptions,
-        translatedQuestion,
-        translatedOptions,
-        lookup.TranslationEngine ?? this.GetDialogueTranslationEngineId());
-    return true;
-  }
-
-  /// <summary>
-  ///     Tries to load a translated CutSceneSelectString row from the database.
-  /// </summary>
-  /// <param name="originalQuestion">The original dialog question.</param>
-  /// <param name="originalOptions">The original dialog options.</param>
-  /// <param name="sourceLanguage">The resolved source language.</param>
-  /// <param name="translatedQuestion">Receives the translated question.</param>
-  /// <param name="translatedOptions">Receives the translated options.</param>
-  /// <param name="replacementQuestion">Receives the replacement question.</param>
-  /// <param name="replacementOptions">Receives the replacement options.</param>
-  /// <returns>Whether a stored translation was found.</returns>
-  private bool TryLoadStoredTranslation(
-      string originalQuestion,
-      List<string> originalOptions,
-      SourceClientLanguage sourceLanguage,
-      out string translatedQuestion,
-      out List<string> translatedOptions,
-      out string replacementQuestion,
-      out List<string> replacementOptions)
-  {
-    translatedQuestion = string.Empty;
-    translatedOptions = [];
-    replacementQuestion = string.Empty;
-    replacementOptions = [];
-
-    var selectString = this.BuildLookupSelectString(
-        originalQuestion,
-        originalOptions,
-        sourceLanguage);
-    var lookup = this.findCutSceneSelectStringMessage(selectString);
-    if (lookup == null ||
-        string.IsNullOrWhiteSpace(lookup.TranslatedSelectString))
-    {
-      return false;
-    }
-
-    translatedQuestion = lookup.TranslatedSelectString!;
-    translatedOptions = this.DeserializeOptions(lookup.TranslatedOptionsAsText);
-    replacementQuestion = this.NormalizeForReplacement(translatedQuestion);
-    replacementOptions = translatedOptions
-        .Select(this.NormalizeForReplacement)
-        .ToList();
-
-    this.Trace(
-        $"db-hit question='{this.Preview(originalQuestion)}' options={originalOptions.Count} " +
         $"translatedOptions={translatedOptions.Count}");
 
     this.SetResolvedState(

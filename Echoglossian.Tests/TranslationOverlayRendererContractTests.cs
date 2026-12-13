@@ -14,6 +14,32 @@ namespace Echoglossian.Tests;
 public sealed class TranslationOverlayRendererContractTests
 {
     /// <summary>
+    /// Ensures the renderer consumes a short immutable snapshot instead of
+    /// retaining the publication semaphore while issuing ImGui draw calls.
+    /// </summary>
+    [Fact]
+    public void Draw_DoesNotHoldOverlaySemaphoreDuringImGuiRendering()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            this.RepositoryRoot,
+            "UIOverlays",
+            "TranslationOverlay",
+            "TranslationOverlayRenderer.cs"));
+        var methodBody = ExtractMethodBody(
+            source,
+            "internal TranslationOverlayRenderResult Draw(");
+
+        Assert.Contains(
+            "overlay.CaptureRenderContentSnapshot()",
+            methodBody,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "overlay.Semaphore",
+            methodBody,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Ensures plain-ImGui empty-line measurement uses the same spacing advance
     /// as the draw path.
     /// </summary>
@@ -72,6 +98,30 @@ public sealed class TranslationOverlayRendererContractTests
     }
 
     /// <summary>
+    /// Ensures overlay text-layout requests derive both target-language
+    /// metadata values from the configured language instead of mixing config
+    /// identifiers with the mutable global selected-language code.
+    /// </summary>
+    [Fact]
+    public void Draw_UsesConfiguredTargetLanguageCodeForTextLayoutRequest()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            this.RepositoryRoot,
+            "UIOverlays",
+            "TranslationOverlay",
+            "TranslationOverlayRenderer.cs"));
+
+        Assert.Contains(
+            "RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(this.configuration.Lang)",
+            source,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "SelectedLanguage.Code",
+            source,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Gets the repository root discovered from the test output directory.
     /// </summary>
     private string RepositoryRoot => FindRepositoryRoot();
@@ -121,7 +171,7 @@ public sealed class TranslationOverlayRendererContractTests
 
         while (directory != null)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.slnx")))
             {
                 return directory.FullName;
             }

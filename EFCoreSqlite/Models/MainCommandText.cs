@@ -46,10 +46,15 @@ public sealed class MainCommandText : ReferenceTextRowBase
     /// </summary>
     public uint? SortId { get; set; }
 
+    /// <summary>
+    ///     Gets or sets the signed MainCommand sheet sort order.
+    /// </summary>
+    public int? SortOrder { get; set; }
+
     /// <inheritdoc />
     public override string ToString()
     {
         return
-            $"MainCommandId={this.MainCommandId}, OriginalName={this.OriginalName}, TranslationLang={this.TranslationLang}, TranslationEngine={this.TranslationEngine}, GameVersion={this.GameVersion}, SourceContentHash={this.SourceContentHash}, CategoryId={this.CategoryId}, MainCommandCategoryId={this.MainCommandCategoryId}, SortId={this.SortId}";
+            $"MainCommandId={this.MainCommandId}, OriginalName={this.OriginalName}, TranslationLang={this.TranslationLang}, TranslationEngine={this.TranslationEngine}, GameVersion={this.GameVersion}, SourceContentHash={this.SourceContentHash}, CategoryId={this.CategoryId}, MainCommandCategoryId={this.MainCommandCategoryId}, SortId={this.SortId}, SortOrder={this.SortOrder}";
     }
 }

@@ -14,10 +14,14 @@ public sealed class SelectStringHandler : SelectionDialogHandlerBase
 {
     private readonly Func<SelectionDialogText, SelectionDialogText?>
         findSelectionDialogText;
+    private readonly Func<SelectionDialogText, CancellationToken, Task<SelectionDialogText?>>
+        findSelectionDialogTextAsync;
     private readonly Func<SelectString, SelectString?> findSelectString;
-    private readonly Func<SelectionDialogText, Task<string>>
+    private readonly Func<SelectString, CancellationToken, Task<SelectString?>>
+        findSelectStringAsync;
+    private readonly Func<SelectionDialogText, CancellationToken, Task<string>>
         insertSelectionDialogTextAsync;
-    private readonly Func<SelectString, Task<string>> insertSelectStringAsync;
+    private readonly Func<SelectString, CancellationToken, Task<string>> insertSelectStringAsync;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="SelectStringHandler" />
@@ -28,9 +32,13 @@ public sealed class SelectStringHandler : SelectionDialogHandlerBase
         TranslationService translationService,
         HoverTooltipManager hoverTooltipManager,
         Func<SelectString, SelectString?> findSelectString,
-        Func<SelectString, Task<string>> insertSelectStringAsync,
+        Func<SelectString, CancellationToken, Task<SelectString?>> findSelectStringAsync,
+        Func<SelectString, CancellationToken, Task<string>> insertSelectStringAsync,
         Func<SelectionDialogText, SelectionDialogText?> findSelectionDialogText,
-        Func<SelectionDialogText, Task<string>> insertSelectionDialogTextAsync,
+        Func<SelectionDialogText, CancellationToken, Task<SelectionDialogText?>>
+            findSelectionDialogTextAsync,
+        Func<SelectionDialogText, CancellationToken, Task<string>>
+            insertSelectionDialogTextAsync,
         Func<string, string> normalizeReplacementText)
         : base(
             "SelectString",
@@ -42,8 +50,10 @@ public sealed class SelectStringHandler : SelectionDialogHandlerBase
             normalizeReplacementText)
     {
         this.findSelectString = findSelectString;
+        this.findSelectStringAsync = findSelectStringAsync;
         this.insertSelectStringAsync = insertSelectStringAsync;
         this.findSelectionDialogText = findSelectionDialogText;
+        this.findSelectionDialogTextAsync = findSelectionDialogTextAsync;
         this.insertSelectionDialogTextAsync = insertSelectionDialogTextAsync;
     }
 
@@ -89,10 +99,49 @@ public sealed class SelectStringHandler : SelectionDialogHandlerBase
     }
 
     /// <inheritdoc />
+    protected override async Task<List<string>?> FindStoredTranslationAsync(
+        SourceClientLanguage sourceLanguage,
+        IReadOnlyList<string> originalTexts,
+        CancellationToken cancellationToken)
+    {
+        if (CanPersistAsSelectString(originalTexts))
+        {
+            var lookup = this.BuildSelectStringLookup(sourceLanguage, originalTexts);
+            var foundSelectString = lookup != null
+                ? await this.findSelectStringAsync(lookup, cancellationToken)
+                    .ConfigureAwait(false)
+                : null;
+            if (foundSelectString != null &&
+                !string.IsNullOrWhiteSpace(foundSelectString.TranslatedSelectString))
+            {
+                var storedTexts = new List<string>
+                {
+                    foundSelectString.TranslatedSelectString!,
+                };
+                storedTexts.AddRange(DeserializeOptions(foundSelectString.TranslatedOptionsAsText));
+                if (storedTexts.Count == originalTexts.Count)
+                {
+                    return storedTexts;
+                }
+            }
+        }
+
+        var genericLookup = this.BuildSelectionDialogLookup(sourceLanguage, originalTexts);
+        var foundSelectionDialog = genericLookup != null
+            ? await this.findSelectionDialogTextAsync(genericLookup, cancellationToken)
+                .ConfigureAwait(false)
+            : null;
+        return foundSelectionDialog?.TranslatedTexts.Count == originalTexts.Count
+            ? [.. foundSelectionDialog.TranslatedTexts]
+            : null;
+    }
+
+    /// <inheritdoc />
     protected override Task<string> PersistTranslationAsync(
         SourceClientLanguage sourceLanguage,
         IReadOnlyList<string> originalTexts,
-        IReadOnlyList<string> translatedTexts)
+        IReadOnlyList<string> translatedTexts,
+        CancellationToken cancellationToken)
     {
         if (CanPersistAsSelectString(originalTexts))
         {
@@ -102,7 +151,7 @@ public sealed class SelectStringHandler : SelectionDialogHandlerBase
                 translatedTexts);
             if (selectStringRow != null)
             {
-                return this.insertSelectStringAsync(selectStringRow);
+                return this.insertSelectStringAsync(selectStringRow, cancellationToken);
             }
         }
 
@@ -112,6 +161,6 @@ public sealed class SelectStringHandler : SelectionDialogHandlerBase
             translatedTexts);
         return genericRow == null
             ? Task.FromResult("No data to save.")
-            : this.insertSelectionDialogTextAsync(genericRow);
+            : this.insertSelectionDialogTextAsync(genericRow, cancellationToken);
     }
 }

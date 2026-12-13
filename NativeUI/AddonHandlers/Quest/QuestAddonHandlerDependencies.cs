@@ -25,7 +25,7 @@ internal delegate bool TryGetQueuedTranslationDelegate(
 /// <returns>True when the request was queued.</returns>
 internal delegate bool QueueTranslationDelegate(
     string key,
-    Func<string> resolver,
+    Func<Task<string>> resolver,
     Action<string>? onResolved = null);
 
 /// <summary>
@@ -231,17 +231,30 @@ internal sealed class QuestAddonHandlerDependencies
   /// <summary>Gets or sets the name-only quest lookup delegate.</summary>
   public required Func<QuestPlate, QuestPlate?> FindQuestPlateByName { get; init; }
 
+  /// <summary>
+  ///     Gets or sets the non-blocking cache-first QuestPlate lookup delegate
+  ///     used by callback-reachable quest surfaces.
+  /// </summary>
+  public Func<QuestPlate, SourceClientLanguage, QuestPlate?>
+      FindQuestPlateCacheFirst { get; init; } = static (_, _) => null;
+
+  /// <summary>Gets the bounded authoritative lookup for a queued quest operation.</summary>
+  public Func<QuestPlate, bool, Task<QuestPlate?>>? FindQuestPlateAsync { get; init; }
+
   /// <summary>Gets or sets the dedicated popup-text lookup delegate.</summary>
   public required Func<QuestPopupText, QuestPopupText?> FindQuestPopupText { get; init; }
 
+  /// <summary>Gets the bounded authoritative lookup for a queued popup operation.</summary>
+  public Func<QuestPopupText, Task<QuestPopupText?>>? FindQuestPopupTextAsync { get; init; }
+
   /// <summary>Gets or sets the quest insert delegate.</summary>
-  public required Func<QuestPlate, string> InsertQuestPlate { get; init; }
+  public required Func<QuestPlate, Task<string>> InsertQuestPlate { get; init; }
 
   /// <summary>Gets or sets the popup insert delegate.</summary>
   public required Func<QuestPopupText, Task<string>> InsertQuestPopupTextAsync { get; init; }
 
   /// <summary>Gets or sets the quest update delegate.</summary>
-  public required Func<QuestPlate, string> UpdateQuestPlate { get; init; }
+  public required Func<QuestPlate, Task<string>> UpdateQuestPlate { get; init; }
 
   /// <summary>Gets or sets the game-version update delegate.</summary>
   public required Action<int, string?> UpdateQuestPlateGameVersion { get; init; }

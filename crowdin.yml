@@ -4,3 +4,5 @@ files:
   - source: /Properties/Resources.resx
     translation: /Properties/Resources.%locale%.resx
     skip_untranslated_strings: true
+    # English is supplied by Resources.resx.
+    excluded_target_languages: [en]

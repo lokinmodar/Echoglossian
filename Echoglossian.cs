@@ -4,10 +4,13 @@
 // </copyright>
 
 using Echoglossian.Cache;
+using Echoglossian.DBHelpers;
 using Echoglossian.NativeUI.AddonHandlers.Common;
 using Echoglossian.NativeUI.Helpers;
+using Echoglossian.Persistence;
 using Echoglossian.PluginRuntime.Startup;
 using Echoglossian.PluginUI.Runtime;
+using Echoglossian.Translators.Capabilities;
 
 namespace Echoglossian;
 
@@ -24,7 +27,7 @@ namespace Echoglossian;
 ///     with the game client and perform translations. Ensure that all required
 ///     services are properly initialized before using this class.
 /// </remarks>
-public partial class Echoglossian : IDalamudPlugin
+public partial class Echoglossian : IAsyncDalamudPlugin
 {
   /// <summary>
   /// The command used to invoke the plugin config UI.
@@ -78,6 +81,7 @@ public partial class Echoglossian : IDalamudPlugin
   /// Holds the database editor window instance.
   /// </summary>
   private DbEditorWindow? dbEditorWindow;
+  private IModel dbEditorModel = null!;
 
   /// <summary>
   /// Holds the translator debugger and metrics window instance.
@@ -120,29 +124,50 @@ public partial class Echoglossian : IDalamudPlugin
   /// </summary>
   public static string ConfigDirectory;
 
-  private readonly IDalamudTextureWrap choiceImage;
+  private IDalamudTextureWrap choiceImage = null!;
 
-  private readonly Config configuration;
+  private Config configuration = null!;
 
-  private readonly CultureInfo cultureInfo;
-  private readonly IDalamudTextureWrap cutsceneChoiceImage;
-  private readonly IDalamudTextureWrap logo;
+  private readonly Func<string?> getSystemUiLocale;
+  private IDalamudTextureWrap cutsceneChoiceImage = null!;
+  private IDalamudTextureWrap logo = null!;
+  private ConfigurationSaveCoordinator configurationSaveCoordinator = null!;
+  private TranslationActivationCoordinator translationActivationCoordinator = null!;
   private QueuedTranslationBroker queuedTranslationBroker;
-  private readonly HoverTooltipManager hoverTooltipManager;
-  private readonly RtlTexturePresentationService rtlTexturePresentationService;
+  private PersistenceCoordinator? persistenceCoordinator;
+  private readonly QuestPlateRuntimeCache questPlateRuntimeCache = new();
+  private QuestPlatePersistenceWriter? questPlatePersistenceWriter;
+  private ReferenceTextPersistenceWriter? referenceTextPersistenceWriter;
+  private ActionItemTooltipPersistenceWriter? actionItemTooltipPersistenceWriter;
+  private DialoguePersistenceWriter? dialoguePersistenceWriter;
+  private UiSurfacePersistenceWriter? uiSurfacePersistenceWriter;
+
+  private GameWindowPersistenceWriter? gameWindowPersistenceWriter;
+  private StringArrayDataPersistenceWriter? stringArrayDataPersistenceWriter;
+
+  private Task? gameWindowPreloadTask;
+  private Task? stringArrayDataPreloadTask;
+  private Task? uiSurfacePreloadTask;
+  private Task? translationFailurePreloadTask;
+  private Task? capabilityPreloadTask;
+  private TranslationFailurePersistenceWriter? translationFailurePersistenceWriter;
+  private LlmCapabilityPersistenceWriter? capabilityPersistenceWriter;
+  private Task? persistenceCompletionTask;
+  private HoverTooltipManager hoverTooltipManager = null!;
+  private RtlTexturePresentationService rtlTexturePresentationService = null!;
   private readonly PluginStartupAudit startupAudit = new();
-  private readonly TranslationOverlayRenderer translationOverlayRenderer;
-  private readonly DalamudUiFontRuntime uiFontRuntime;
+  private TranslationOverlayRenderer translationOverlayRenderer = null!;
+  private DalamudUiFontRuntime uiFontRuntime = null!;
 
-  private readonly IDalamudTextureWrap pixImage;
-  private readonly IDalamudTextureWrap cryptoImage;
+  private IDalamudTextureWrap pixImage = null!;
+  private IDalamudTextureWrap cryptoImage = null!;
 
-  private readonly bool pluginAssetsState;
+  private bool pluginAssetsState;
   private QuestToastRuntime questToastRuntime;
   private NamePlateTranslationRuntime namePlateTranslationRuntime;
   private ToastGuiCaptureRuntime toastGuiCaptureRuntime;
   private ToastGuiSupportedToastRuntime toastGuiSupportedToastRuntime;
-  private readonly IDalamudTextureWrap talkImage;
+  private IDalamudTextureWrap talkImage = null!;
   private static Echoglossian? activeInstance;
   private string? addonHandlerRegistrationSignature;
   private readonly object runtimeTranslationFailureNotificationLock = new();
@@ -155,6 +180,13 @@ public partial class Echoglossian : IDalamudPlugin
   private bool translationRefreshRestoreApplied;
   private bool runtimeConfigurationDirty;
   private bool runtimeConfigurationReady;
+  private readonly Func<Action, CancellationToken, Task> dispatchFramework;
+  private readonly Lazy<Task> disposal;
+  private readonly object brokerLifecycleGate = new();
+  private readonly List<Task> retiredBrokerDrains = [];
+  private bool brokerShutdownStarted;
+  private bool ownsPluginLifetime;
+  private bool frameworkSetupStarted;
 
   private AtkTextNodeBufferWrapper atkTextNodeBufferWrapper;
 
@@ -178,7 +210,33 @@ public partial class Echoglossian : IDalamudPlugin
   ///     Initializes a new instance of the <see cref="Echoglossian" /> class.
   /// </summary>
   public Echoglossian()
+      : this(static (action, cancellationToken) =>
+          FrameworkInterface.IsInFrameworkUpdateThread ||
+          FrameworkInterface.IsFrameworkUnloading
+              ? FrameworkInterface.RunOnFrameworkThread(action)
+              : FrameworkInterface.RunOnTick(action, cancellationToken: cancellationToken))
   {
+  }
+
+  /// <summary>Initializes the plugin with a framework dispatcher supplied by its host.</summary>
+  /// <param name="dispatchFramework">Schedules a game-thread operation.</param>
+  /// <param name="getSystemUiLocale">An optional host-supplied display language source.</param>
+  internal Echoglossian(
+      Func<Action, CancellationToken, Task> dispatchFramework,
+      Func<string?>? getSystemUiLocale = null)
+  {
+    this.dispatchFramework = dispatchFramework;
+    this.getSystemUiLocale = getSystemUiLocale ?? PluginCultureLocaleHelper.GetWindowsDisplayLanguage;
+    this.disposal = new Lazy<Task>(this.DisposeWithDeadlineAsync);
+  }
+
+  /// <inheritdoc />
+  public async Task LoadAsync(CancellationToken cancellationToken)
+  {
+    cancellationToken.ThrowIfCancellationRequested();
+    await PluginShutdownGate.EnterAsync(cancellationToken).ConfigureAwait(false);
+    this.ownsPluginLifetime = true;
+    cancellationToken.ThrowIfCancellationRequested();
     var persistedConfig = PluginInterface.GetPluginConfig() as Config;
     this.configuration = persistedConfig ?? new Config();
     var normalizedPluginCulture = PluginCultureLocaleHelper.NormalizePersistedCultureName(
@@ -188,78 +246,27 @@ public partial class Echoglossian : IDalamudPlugin
         normalizedPluginCulture,
         StringComparison.Ordinal);
     this.configuration.DefaultPluginCulture = normalizedPluginCulture;
-    this.cultureInfo = new CultureInfo(normalizedPluginCulture);
-    if (persistedConfig == null)
-    {
-      PluginInterface.SavePluginConfig(this.configuration);
-    }
-
+    PluginCultureLocaleHelper.ApplyCulture(normalizedPluginCulture, this.getSystemUiLocale);
     var loadedConfigVersion = this.configuration.Version;
     var currentConfigVersion = new Config().Version;
     ConfigDirectory = PluginInterface.GetPluginConfigDirectory() +
                       Path.DirectorySeparatorChar;
-
-    CommandManager.AddHandler(
-        SlashCommand,
-        new CommandInfo(this.Command)
-        {
-          HelpMessage = Resources.HelpMessage,
-        });
-
-    CommandManager.AddHandler(DBManagerWindowCommand, new CommandInfo(this.OnEgloDbEditorCommand)
+    var configurationHost = PluginInterface;
+    this.configurationSaveCoordinator = new ConfigurationSaveCoordinator(
+        (snapshot, token) => PersistPluginConfigurationSnapshotAsync(configurationHost, snapshot, token),
+        this.ObserveConfigurationSaveFailure);
+    activeInstance = this;
+    if (persistedConfig == null)
     {
-      HelpMessage = Resources.OpensTheEchoglossianDBEditor
-    });
-    CommandManager.AddHandler(
-        TranslatorDebuggerWindowCommand,
-        new CommandInfo(this.OnEgloTranslatorDebuggerCommand)
-        {
-          HelpMessage = Resources.ResourceManager.GetString(
-                            "OpensTheTranslatorDebuggerAndMetricsWindow",
-                            this.cultureInfo) ??
-                        "Opens the Translator Debugger and Metrics window.",
-        });
-
-#if DEBUG
-    CommandManager.AddHandler(
-        AddonProbeCommand,
-        new CommandInfo(this.OnEgloAddonProbeCommand)
-        {
-          HelpMessage = Resources.AddonProbeHelpMessage,
-        });
-
-    CommandManager.AddHandler(
-        QuestProbeCommand,
-        new CommandInfo(this.OnEgloQuestProbeCommand)
-        {
-          HelpMessage = Resources.QuestProbeHelpMessage,
-        });
-
-    CommandManager.AddHandler(
-        TooltipRegisterLoggingCommand,
-        new CommandInfo(this.OnEgloTooltipRegisterLoggingCommand)
-        {
-          HelpMessage = Resources.TooltipRegisterLoggingHelpMessage,
-        });
-#endif
-
-    this.startupAudit.Mark(PluginStartupStage.CommandHandlersRegistered);
+      SaveConfig(this.configuration);
+    }
 
     Sanitizer = PluginInterface.Sanitizer as Sanitizer;
 
-    LangDict = this.languagesDictionary;
+    LanguageEngineSupport.ApplySupportTo(this.languagesDictionary);
 
-    LanguageEngineSupport.ApplySupportTo(LangDict);
-
-    try
-    {
-      this.CreateOrUseDb();
-      PluginRuntimeLog.Debug("Eglo database created or used successfully.");
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Error($"Error creating or using database: {e}");
-    }
+    var contextFactory = new EchoglossianDbContextRuntimeFactory(ConfigDirectory);
+    await this.PrepareDatabaseAsync(contextFactory, cancellationToken).ConfigureAwait(false);
 
     AssetsManager.AssetsPath =
         $"{PluginInterface.AssemblyLocation.DirectoryName}{Path.DirectorySeparatorChar}Font{Path.DirectorySeparatorChar}";
@@ -309,19 +316,20 @@ public partial class Echoglossian : IDalamudPlugin
 
     this.EnsureConfigDefaultsPersistedForMissingKeys();
 
-    SelectedLanguage = this.languagesDictionary[this.configuration.Lang];
     var languagePolicyChanged =
         this.configuration.UnsupportedLanguage !=
         LanguagePresentationPolicy.IsUnsupportedLanguage(this.configuration.Lang) ||
         this.configuration.OverlayOnlyLanguage !=
         LanguagePresentationPolicy.RequiresOverlayOnly(this.configuration.Lang);
-    LanguagePresentationPolicy.ApplyLanguageFlags(this.configuration);
+    var selectedLanguage = TargetLanguageRuntimeState.Synchronize(
+        this.configuration,
+        this.languagesDictionary);
     if (languagePolicyChanged)
     {
-      PluginInterface.SavePluginConfig(this.configuration);
+      SaveConfig(this.configuration);
     }
 
-    AssetsManager.RefreshPluginAssetsState(SelectedLanguage);
+    AssetsManager.RefreshPluginAssetsState(selectedLanguage);
     this.configuration.PluginAssetsDownloaded = AssetsManager.PluginAssetsDownloaded;
 
     this.pluginAssetsState = this.configuration.PluginAssetsDownloaded;
@@ -331,25 +339,85 @@ public partial class Echoglossian : IDalamudPlugin
     PluginRuntimeLog.Debug($"Assets state var: {this.pluginAssetsState}");
 
     if (!this.pluginAssetsState &&
-        AssetsManager.RequiresDownloadedAssets(SelectedLanguage))
+        AssetsManager.RequiresDownloadedAssets(selectedLanguage))
     {
-      AssetsManager.PluginAssetsChecker(SelectedLanguage);
+      AssetsManager.PluginAssetsChecker(selectedLanguage);
     }
 
     this.EnforceTranslationActivationConstraints();
 
-    // this.ListCultureInfos();
-    this.pixImage =
-        TextureProvider.CreateFromImageAsync(Resources.pix).Result;
-    this.cryptoImage =
-        TextureProvider.CreateFromImageAsync(Resources.crypto).Result;
-    this.choiceImage = TextureProvider
-        .CreateFromImageAsync(Resources.choice).Result;
-    this.cutsceneChoiceImage = TextureProvider
-        .CreateFromImageAsync(Resources.cutscenechoice).Result;
-    this.talkImage = TextureProvider.CreateFromImageAsync(Resources.prttws)
-        .Result;
-    this.logo = TextureProvider.CreateFromImageAsync(Resources.logo).Result;
+    this.pixImage = await TextureProvider.CreateFromImageAsync(
+        Resources.pix, cancellationToken: cancellationToken).ConfigureAwait(false);
+    this.cryptoImage = await TextureProvider.CreateFromImageAsync(
+        Resources.crypto, cancellationToken: cancellationToken).ConfigureAwait(false);
+    this.choiceImage = await TextureProvider.CreateFromImageAsync(
+        Resources.choice, cancellationToken: cancellationToken).ConfigureAwait(false);
+    this.cutsceneChoiceImage = await TextureProvider.CreateFromImageAsync(
+        Resources.cutscenechoice, cancellationToken: cancellationToken).ConfigureAwait(false);
+    this.talkImage = await TextureProvider.CreateFromImageAsync(
+        Resources.prttws, cancellationToken: cancellationToken).ConfigureAwait(false);
+    this.logo = await TextureProvider.CreateFromImageAsync(
+        Resources.logo, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+    this.LangToTranslateTo = selectedLanguage.Code;
+    this.RefreshStructuredDialogueGlossaryRuntime();
+    await this.dispatchFramework(
+        () =>
+        {
+          cancellationToken.ThrowIfCancellationRequested();
+          this.InitializeFrameworkRuntime(loadedConfigVersion, currentConfigVersion);
+        },
+        cancellationToken).ConfigureAwait(false);
+  }
+
+  /// <summary>Registers callbacks and creates framework-owned resources after preload.</summary>
+  /// <param name="loadedConfigVersion">The configuration version read from disk.</param>
+  /// <param name="currentConfigVersion">The configuration version supported by the plugin.</param>
+  private void InitializeFrameworkRuntime(int loadedConfigVersion, int currentConfigVersion)
+  {
+    this.frameworkSetupStarted = true;
+    CommandManager.AddHandler(
+        SlashCommand,
+        new CommandInfo(this.Command)
+        {
+          HelpMessage = Resources.HelpMessage,
+        });
+
+    CommandManager.AddHandler(DBManagerWindowCommand, new CommandInfo(this.OnEgloDbEditorCommand)
+    {
+      HelpMessage = Resources.OpensTheEchoglossianDBEditor
+    });
+    CommandManager.AddHandler(
+        TranslatorDebuggerWindowCommand,
+        new CommandInfo(this.OnEgloTranslatorDebuggerCommand)
+        {
+          HelpMessage = Resources.OpensTheTranslatorDebuggerAndMetricsWindow,
+        });
+
+#if DEBUG
+    CommandManager.AddHandler(
+        AddonProbeCommand,
+        new CommandInfo(this.OnEgloAddonProbeCommand)
+        {
+          HelpMessage = Resources.AddonProbeHelpMessage,
+        });
+
+    CommandManager.AddHandler(
+        QuestProbeCommand,
+        new CommandInfo(this.OnEgloQuestProbeCommand)
+        {
+          HelpMessage = Resources.QuestProbeHelpMessage,
+        });
+
+    CommandManager.AddHandler(
+        TooltipRegisterLoggingCommand,
+        new CommandInfo(this.OnEgloTooltipRegisterLoggingCommand)
+        {
+          HelpMessage = Resources.TooltipRegisterLoggingHelpMessage,
+        });
+#endif
+
+    this.startupAudit.Mark(PluginStartupStage.CommandHandlersRegistered);
 
     PluginInterface.UiBuilder.DisableCutsceneUiHide =
         this.configuration.ShowInCutscenes;
@@ -360,11 +428,7 @@ public partial class Echoglossian : IDalamudPlugin
         loadedConfigVersion,
         currentConfigVersion);
 
-    LanguageInt = this.configuration.Lang;
-
     fontSize = this.configuration.FontSize;
-
-    this.LangToTranslateTo = LangDict[LanguageInt].Code;
 
     MountFontPaths();
 
@@ -389,26 +453,31 @@ public partial class Echoglossian : IDalamudPlugin
         UINewFontHandler,
         this.rtlTexturePresentationService,
         CaptureRichOriginalTextPresentation);
+    this.translationActivationCoordinator = new TranslationActivationCoordinator(
+        this.configuration,
+        () => TranslationActivationGuard.GetBlockReason(
+            this.configuration,
+            SelectedLanguage),
+        SaveConfig,
+        action => FrameworkInterface.RunOnFrameworkThread(() =>
+        {
+          if (!Volatile.Read(ref this.brokerShutdownStarted))
+          {
+            action();
+          }
+        }),
+        this.DisableTranslationRuntime,
+        this.EnableTranslationRuntime,
+        () => this.ApplyPendingRuntimeConfigurationChanges(refreshPresentation: true),
+        exception => PluginRuntimeLog.Error(
+            "TranslationActivation",
+            $"Translation activation transition failed: {exception}"));
     this.RegisterStructuredTooltipLifecycleHandlers();
     this.startupAudit.Mark(PluginStartupStage.RuntimeServicesBuilt);
 
     this.atkTextNodeBufferWrapper = new AtkTextNodeBufferWrapper();
 
-    this.LoadAllErrorToasts();
-    this.LoadAllOtherToasts();
 
-    DbFirstGameWindowAddonHandler.ClearSessionCaches();
-    GameWindowCacheManager.Preload(ConfigDirectory);
-    NamePlateCacheManager.Preload(ConfigDirectory);
-    StringArrayDataCacheManager.Preload(ConfigDirectory);
-    TranslationFailureCacheManager.Preload(ConfigDirectory);
-    ActionTooltipCacheManager.Preload(ConfigDirectory);
-    TraitCacheManager.Preload(ConfigDirectory);
-    ReferenceTextCacheRegistry.PreloadAll(ConfigDirectory);
-    ItemTooltipCacheManager.Preload(ConfigDirectory);
-    TooltipTextCacheManager.Preload(ConfigDirectory);
-    this.RefreshStructuredDialogueGlossaryRuntime();
-    this.startupAudit.Mark(PluginStartupStage.RuntimeCachesPreloaded);
 
     FrameworkInterface.Update += this.Tick;
     this.startupAudit.Mark(PluginStartupStage.FrameworkUpdateRegistered);
@@ -428,7 +497,7 @@ public partial class Echoglossian : IDalamudPlugin
     this.RegisterOverlays();
     this.startupAudit.Mark(PluginStartupStage.OverlaysRegistered);
 
-    this.dbEditorWindow = new DbEditorWindow(new EchoglossianDbContext(ConfigDirectory));
+    this.dbEditorWindow = new DbEditorWindow(this.dbEditorModel, this.persistenceCoordinator!);
     this.translatorMetricsWindow = new TranslatorMetricsWindow(
         this.configuration,
         this.OpenDbEditorForTable,
@@ -439,7 +508,6 @@ public partial class Echoglossian : IDalamudPlugin
 
     PluginInterface.UiBuilder.Draw += this.BuildUi;
     this.startupAudit.Mark(PluginStartupStage.PluginUiRegistered);
-    activeInstance = this;
     this.structuredDialogueGlossaryRuntimeSignature =
         this.ComputeStructuredDialogueGlossaryRuntimeSignature();
     this.namePlatePresentationSignature =
@@ -449,8 +517,58 @@ public partial class Echoglossian : IDalamudPlugin
     this.addonHandlerRegistrationSignature =
         this.ComputeAddonHandlerRegistrationSignature();
     this.runtimeConfigurationReady = true;
+    this.RefreshNativeFontProfile();
     this.startupAudit.Mark(PluginStartupStage.StartupComplete);
     this.TryShowTranslationActivationBlockedNotification();
+  }
+
+  /// <summary>Applies pending migrations and loads startup database projections before registering callbacks.</summary>
+  /// <param name="contextFactory">The factory shared with the runtime persistence coordinator.</param>
+  /// <param name="cancellationToken">Cancels startup.</param>
+  /// <returns>A task completed when required startup projections are loaded.</returns>
+  private async Task PrepareDatabaseAsync(
+      EchoglossianDbContextRuntimeFactory contextFactory,
+      CancellationToken cancellationToken)
+  {
+    // Preserve the startup connection settings for migration, independently
+    // of the runtime coordinator's short request timeout.
+    await using (var context = new EchoglossianDbContext(ConfigDirectory))
+    {
+      await context.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
+      this.dbEditorModel = context.Model;
+      await ActionTooltipCacheManager.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+      await TraitCacheManager.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+      await ReferenceTextCacheRegistry.PreloadAllAsync(context, cancellationToken).ConfigureAwait(false);
+      await ItemTooltipCacheManager.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+      await TooltipTextCacheManager.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+    }
+
+    cancellationToken.ThrowIfCancellationRequested();
+    this.persistenceCoordinator = new PersistenceCoordinator(
+        contextFactory,
+        warningLog: PluginRuntimeLog.Warning,
+        errorLog: PluginRuntimeLog.Error);
+    this.capabilityPersistenceWriter = new LlmCapabilityPersistenceWriter(this.persistenceCoordinator);
+    this.referenceTextPersistenceWriter = new ReferenceTextPersistenceWriter(this.persistenceCoordinator);
+    this.actionItemTooltipPersistenceWriter = new ActionItemTooltipPersistenceWriter(this.persistenceCoordinator);
+    this.dialoguePersistenceWriter = new DialoguePersistenceWriter(this.persistenceCoordinator);
+    this.uiSurfacePersistenceWriter = new UiSurfacePersistenceWriter(this.persistenceCoordinator);
+    this.gameWindowPersistenceWriter = new GameWindowPersistenceWriter(this.persistenceCoordinator);
+    this.stringArrayDataPersistenceWriter = new StringArrayDataPersistenceWriter(this.persistenceCoordinator);
+    this.translationFailurePersistenceWriter = new TranslationFailurePersistenceWriter(this.persistenceCoordinator);
+    TranslationFailurePersistenceRuntime.Register(this.translationFailurePersistenceWriter);
+    this.questPlatePersistenceWriter = new QuestPlatePersistenceWriter(
+        this.persistenceCoordinator,
+        this.questPlateRuntimeCache);
+    LlmCapabilityPersistenceRuntime.Register(this.capabilityPersistenceWriter);
+    this.startupAudit.Mark(PluginStartupStage.PersistenceCoordinatorStarted);
+    DbFirstGameWindowAddonHandler.ClearSessionCaches();
+    this.gameWindowPreloadTask = this.gameWindowPersistenceWriter?.PreloadAsync();
+    this.stringArrayDataPreloadTask = this.stringArrayDataPersistenceWriter?.PreloadAsync();
+    this.uiSurfacePreloadTask = this.uiSurfacePersistenceWriter?.PreloadAsync();
+    this.translationFailurePreloadTask = this.translationFailurePersistenceWriter?.PreloadAsync();
+    this.capabilityPreloadTask = this.capabilityPersistenceWriter?.PreloadAsync();
+    this.startupAudit.Mark(PluginStartupStage.RuntimeCachesPreloaded);
   }
 
   [PluginService] public static IDataManager DManager { get; set; }
@@ -469,6 +587,10 @@ public partial class Echoglossian : IDalamudPlugin
   [PluginService] public static INamePlateGui NamePlateGuiInterface { get; set; } = null!;
 
   [PluginService] public static IObjectTable ObjectTableInterface { get; set; } = null!;
+
+  [PluginService] public static ITargetManager TargetManagerInterface { get; set; } = null!;
+
+  [PluginService] public static IPlayerState PlayerStateInterface { get; set; } = null!;
 
   [PluginService]
   public static IChatGui ChatGuiInterface { get; set; } = null!;
@@ -497,6 +619,9 @@ public partial class Echoglossian : IDalamudPlugin
 
   [PluginService]
   public static ITextureProvider TextureProvider { get; set; } = null!;
+
+  [PluginService]
+  public static IGameInteropProvider NativeFontInterop { get; set; } = null!;
 
   /// <summary>
   /// Gets the startup audit state used by local mock lifecycle assertions.
@@ -529,83 +654,144 @@ public partial class Echoglossian : IDalamudPlugin
 
   public static LanguageInfo SelectedLanguage { get; set; }
 
-  public List<ToastMessage> ErrorToastsCache { get; set; }
+  public List<ToastMessage> ErrorToastsCache =>
+      ToastMessageCacheManager.GetSnapshot("Error");
 
   public List<ToastMessage> QuestToastsCache { get; set; }
 
-  public List<ToastMessage> OtherToastsCache { get; set; }
+  public List<ToastMessage> OtherToastsCache =>
+      ToastMessageCacheManager.GetSnapshot("NonError");
 
   /// <inheritdoc />
-  public void Dispose()
+  public ValueTask DisposeAsync() => new(this.disposal.Value);
+
+  /// <summary>Bounds the host wait while the old lifetime retains ownership of cleanup.</summary>
+  /// <returns>A task completed when cleanup finishes or the host wait expires.</returns>
+  private Task DisposeWithDeadlineAsync()
   {
-    this.Dispose(true);
-    GC.SuppressFinalize(this);
+    return PluginShutdownGate.WaitForCleanupAsync(
+        Task.Run(this.DisposeCoreAsync),
+        PersistenceCoordinatorOptions.Default.ShutdownTimeout + TimeSpan.FromSeconds(1),
+        () => PluginRuntimeLog.Warning(
+            "Shutdown",
+            "Plugin unload wait expired. A new load will wait for the previous cleanup."),
+        error => PluginRuntimeLog.Error("Shutdown", $"Deferred plugin cleanup failed: {error}"));
   }
 
-  /// <summary>
-  ///     Disposes of the resources used by the Echoglossian plugin.
-  /// </summary>
-  /// <param name="disposing">Indicates whether the method was called from managed code.</param>
-  protected virtual void Dispose(bool disposing)
+  /// <summary>Stops admission, restores native state and awaits the shared drains.</summary>
+  /// <returns>A task completed when teardown has finished.</returns>
+  private async Task DisposeCoreAsync()
   {
     this.startupAudit.Mark(PluginStartupStage.DisposeStarted);
-
-    if (this.registeredAddonHandlers != null)
+    if (!this.ownsPluginLifetime)
     {
-      foreach (var (_, handler) in this.registeredAddonHandlers)
-      {
-        if (handler is IPluginUnloadAwareAddonHandler unloadAwareHandler)
-        {
-          unloadAwareHandler.OnPluginUnload();
-        }
-      }
+      this.DisposePrefetchOwners();
+      this.startupAudit.Mark(PluginStartupStage.DisposeComplete);
+      return;
     }
 
-    this.ResetStructuredTooltipUiRuntime();
-    this.UnregisterStructuredTooltipLifecycleHandlers();
+    try
+    {
+      await this.ShutdownOwnedRuntimeAsync().ConfigureAwait(false);
+    }
+    finally
+    {
+      try
+      {
+        if (ReferenceEquals(activeInstance, this))
+        {
+          ClearStartupCaches();
+          activeInstance = null;
+        }
 
-    AddonLifecycle.UnLogAddon("CutSceneSelectString");
-      this.hoverTooltipManager.Clear();
-      this.rtlTexturePresentationService.Clear();
-      QuestUiTranslationCache.Clear();
-      QuestHoverTranslationCache.Clear();
-      StringArrayDataCacheManager.Clear();
-      GameWindowCacheManager.Clear();
-      NamePlateCacheManager.Clear();
-      TranslationFailureCacheManager.Clear();
-      ActionTooltipCacheManager.Clear();
-      TraitCacheManager.Clear();
-      ReferenceTextCacheRegistry.ClearAll();
-      ItemTooltipCacheManager.Clear();
-      TooltipTextCacheManager.Clear();
-      DbFirstGameWindowAddonHandler.ClearSessionCaches();
-    QuestLuminaResolver.Clear();
-    QuestProgressResolver.Clear();
-    QuestTodoProgressResolver.Clear();
-    this.ClearAcceptedQuestPrefetchState();
-    this.acceptedQuestPrefetchActionPump.Dispose();
-    this.ClearTraitDetailPrefetchState();
-    this.ClearReferenceTextPrefetchState();
-    this.ClearNamePlatePrefetchState();
+        this.startupAudit.Mark(PluginStartupStage.DisposeComplete);
+        DiagnosticFileEmitter.Shutdown();
+        PluginRuntimeFileLog.Shutdown();
+      }
+      finally
+      {
+        PluginShutdownGate.Exit();
+      }
+    }
+  }
 
-#if DEBUG
-    this.StopAllAddonProbeWatches();
-#endif
+  /// <summary>Closes admission before restoring native state and retires the workers.</summary>
+  /// <returns>A task completed after the owned runtime has finished shutting down.</returns>
+  private async Task ShutdownOwnedRuntimeAsync()
+  {
+    Task retiredTranslationDrain;
+    lock (this.brokerLifecycleGate)
+    {
+      Volatile.Write(ref this.brokerShutdownStarted, true);
+      this.queuedTranslationBroker?.StopAccepting();
+      retiredTranslationDrain = Task.WhenAll(this.retiredBrokerDrains);
+    }
 
-      this.UnregisterQuestToastRuntime();
-      this.UnregisterToastGuiSupportedToastRuntime();
-      this.UnregisterToastGuiCaptureRuntime();
-      this.UnregisterNamePlateTranslationRuntime();
-      this.namePlateTranslationRuntime.Dispose();
-      this.queuedTranslationBroker.Dispose();
-      this.translationOverlayRenderer.Dispose();
-      this.uiFontRuntime.Dispose();
-      this.rtlTexturePresentationService.Dispose();
-      this.startupAudit.Mark(PluginStartupStage.RuntimeServicesDisposed);
+    this.persistenceCoordinator?.StopAccepting();
+    this.startupAudit.Mark(PluginStartupStage.PersistenceAdmissionsStopped);
+    var configurationDrain = this.configurationSaveCoordinator?.CompleteAsync() ?? Task.CompletedTask;
 
-      PluginInterface.UiBuilder.OpenMainUi -= this.ConfigWindow;
-      PluginInterface.UiBuilder.OpenConfigUi -= this.ConfigWindow;
+    Task? persistenceDrain = null;
+    try
+    {
+      if (this.capabilityPersistenceWriter is not null)
+      {
+        LlmCapabilityPersistenceRuntime.Unregister(this.capabilityPersistenceWriter);
+      }
 
+      this.referenceTextPersistenceWriter?.DisablePublication();
+      this.actionItemTooltipPersistenceWriter?.DisablePublication();
+      this.dialoguePersistenceWriter?.DisablePublication();
+      this.uiSurfacePersistenceWriter?.DisablePublication();
+      this.gameWindowPersistenceWriter?.DisablePublication();
+      this.stringArrayDataPersistenceWriter?.DisablePublication();
+      if (this.translationFailurePersistenceWriter is not null)
+      {
+        TranslationFailurePersistenceRuntime.Unregister(this.translationFailurePersistenceWriter);
+      }
+
+      this.questPlatePersistenceWriter?.DisablePublication();
+      persistenceDrain = this.persistenceCoordinator?.DisposeAsync().AsTask();
+      LiveModelRefreshCoordinator.ResetForPluginShutdown();
+
+      if (this.frameworkSetupStarted)
+      {
+        await this.dispatchFramework(this.DisposeFrameworkResources, CancellationToken.None)
+            .ConfigureAwait(false);
+      }
+      else
+      {
+        this.DisposeTextures();
+        this.DisposePrefetchOwners();
+      }
+    }
+    finally
+    {
+      persistenceDrain ??= this.persistenceCoordinator?.DisposeAsync().AsTask() ?? Task.CompletedTask;
+      var translationDrain = this.queuedTranslationBroker?.DisposeAsync().AsTask() ?? Task.CompletedTask;
+      await Task.WhenAll(
+          persistenceDrain,
+          configurationDrain,
+          translationDrain,
+          retiredTranslationDrain,
+          this.DrainNativeFontPreparationAsync(),
+          this.gameWindowPreloadTask ?? Task.CompletedTask,
+          this.stringArrayDataPreloadTask ?? Task.CompletedTask,
+          this.uiSurfacePreloadTask ?? Task.CompletedTask,
+          this.translationFailurePreloadTask ?? Task.CompletedTask,
+          this.capabilityPreloadTask ?? Task.CompletedTask).ConfigureAwait(false);
+    }
+  }
+
+  /// <summary>Restores native UI and removes game-thread registrations before draining persistence.</summary>
+  private void DisposeFrameworkResources()
+  {
+    this.runtimeConfigurationReady = false;
+    this.StopNativeFontSession();
+    FrameworkInterface.Update -= this.Tick;
+    this.startupAudit.Mark(PluginStartupStage.FrameworkUpdateUnregistered);
+    PluginInterface.UiBuilder.OpenMainUi -= this.ConfigWindow;
+    PluginInterface.UiBuilder.OpenConfigUi -= this.ConfigWindow;
     PluginInterface.UiBuilder.Draw -= this.BuildUi;
     PluginInterface.UiBuilder.Draw -= this.DrawDbEditorWindow;
     PluginInterface.UiBuilder.Draw -= this.DrawTranslatorMetricsWindow;
@@ -613,11 +799,65 @@ public partial class Echoglossian : IDalamudPlugin
     this.dbEditorWindow = null;
     this.startupAudit.Mark(PluginStartupStage.PluginUiUnregistered);
 
-    this.pixImage?.Dispose();
-    this.choiceImage?.Dispose();
-    this.cutsceneChoiceImage?.Dispose();
-    this.talkImage?.Dispose();
-    this.logo?.Dispose();
+    // The framework may have stopped ticking during game shutdown.
+    if (!FrameworkInterface.IsFrameworkUnloading)
+    {
+      if (this.registeredAddonHandlers is not null)
+      {
+        RestoreMutatedAddonHandlers(this.registeredAddonHandlers);
+      }
+
+      this.ResetStructuredTooltipUiRuntime();
+    }
+
+    this.UnregisterStructuredTooltipLifecycleHandlers();
+
+    AddonLifecycle.UnLogAddon("CutSceneSelectString");
+    this.hoverTooltipManager?.Clear();
+    this.rtlTexturePresentationService?.Clear();
+    if (this.registeredAddonHandlers != null)
+    {
+      AddonHandlerRegistrar.UnregisterMany(
+          this.registeredAddonHandlers,
+          AddonLifecycle);
+    }
+
+    this.ClearAcceptedQuestPrefetchState();
+    this.DisposePrefetchOwners();
+    this.ClearTraitDetailPrefetchState();
+    this.ClearReferenceTextPrefetchState();
+    this.ClearNamePlatePrefetchState();
+#if DEBUG
+    this.StopAllAddonProbeWatches();
+#endif
+
+    if (this.questToastRuntime is not null)
+    {
+      this.UnregisterQuestToastRuntime();
+    }
+
+    if (this.toastGuiSupportedToastRuntime is not null)
+    {
+      this.UnregisterToastGuiSupportedToastRuntime();
+    }
+
+    if (this.toastGuiCaptureRuntime is not null)
+    {
+      this.UnregisterToastGuiCaptureRuntime();
+    }
+
+    if (this.namePlateTranslationRuntime is not null)
+    {
+      this.UnregisterNamePlateTranslationRuntime();
+      this.namePlateTranslationRuntime.Dispose();
+    }
+
+    this.queuedTranslationBroker?.Dispose();
+    this.translationOverlayRenderer?.Dispose();
+    this.uiFontRuntime?.Dispose();
+    this.rtlTexturePresentationService?.Dispose();
+    this.startupAudit.Mark(PluginStartupStage.RuntimeServicesDisposed);
+    this.DisposeTextures();
 
     this.talkOverlay.Dispose();
     this.battleTalkOverlay.Dispose();
@@ -631,21 +871,6 @@ public partial class Echoglossian : IDalamudPlugin
     this.itemDetailOverlay.Dispose();
     this.DisposeMiniTalkBubbleOverlays();
 
-    if (disposing && this.registeredAddonHandlers != null)
-    {
-      AddonHandlerRegistrar.UnregisterMany(
-          this.registeredAddonHandlers,
-          AddonLifecycle);
-    }
-
-    if (this.configuration.TranslateTalk)
-    {
-      // Talk now unregisters through the addon-handler registrar.
-    }
-
-    FrameworkInterface.Update -= this.Tick;
-    this.startupAudit.Mark(PluginStartupStage.FrameworkUpdateUnregistered);
-
     this.GlyphRangeConfigText?.Free();
     this.GlyphRangeMainText = null;
     this.GlyphRangeConfigText = null;
@@ -658,15 +883,48 @@ public partial class Echoglossian : IDalamudPlugin
     CommandManager.RemoveHandler(QuestProbeCommand);
     CommandManager.RemoveHandler(TooltipRegisterLoggingCommand);
 #endif
+  }
 
-    if (ReferenceEquals(activeInstance, this))
-    {
-      activeInstance = null;
-    }
+  /// <summary>Disposes prefetch resources created before framework registration.</summary>
+  private void DisposePrefetchOwners()
+  {
+    this.acceptedQuestPrefetchActionPump.Dispose();
+    this.acceptedQuestDialogueMetadataOperations.Dispose();
+    this.acceptedQuestDialogueMetadataGenerationCancellationSource.Dispose();
+  }
 
-    this.startupAudit.Mark(PluginStartupStage.DisposeComplete);
-    DiagnosticFileEmitter.Shutdown();
-    PluginRuntimeFileLog.Shutdown();
+  /// <summary>Releases embedded textures acquired by a full or partial load.</summary>
+  private void DisposeTextures()
+  {
+    this.pixImage?.Dispose();
+    this.cryptoImage?.Dispose();
+    this.choiceImage?.Dispose();
+    this.cutsceneChoiceImage?.Dispose();
+    this.talkImage?.Dispose();
+    this.logo?.Dispose();
+  }
+
+  /// <summary>Clears runtime caches after their producers and callbacks have stopped.</summary>
+  private static void ClearStartupCaches()
+  {
+    QuestUiTranslationCache.Clear();
+    QuestHoverTranslationCache.Clear();
+    StringArrayDataCacheManager.Clear();
+    GameWindowCacheManager.Clear();
+    ToastMessageCacheManager.Clear();
+    ContextMenuTextCacheManager.Clear();
+    NamePlateCacheManager.Clear();
+    TranslationFailureCacheManager.Clear();
+    LlmCapabilityCacheManager.Clear();
+    ActionTooltipCacheManager.Clear();
+    TraitCacheManager.Clear();
+    ReferenceTextCacheRegistry.ClearAll();
+    ItemTooltipCacheManager.Clear();
+    TooltipTextCacheManager.Clear();
+    DbFirstGameWindowAddonHandler.ClearSessionCaches();
+    QuestLuminaResolver.Clear();
+    QuestProgressResolver.Clear();
+    QuestTodoProgressResolver.Clear();
   }
 
 }

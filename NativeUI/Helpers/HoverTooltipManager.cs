@@ -14,7 +14,8 @@ namespace Echoglossian.NativeUI.Helpers;
 /// </summary>
 public sealed class HoverTooltipManager
 {
-    private const int TooltipWrapLimit = 80;
+    private static readonly TimeSpan StaleEntryCleanupInterval =
+        TimeSpan.FromSeconds(1);
 
     private readonly ConcurrentDictionary<string, HoverTooltipEntry> entries = new();
     private readonly TimeSpan staleEntryLifetime = TimeSpan.FromSeconds(30);
@@ -24,6 +25,7 @@ public sealed class HoverTooltipManager
     private readonly RtlTexturePresentationService rtlTexturePresentationService;
     private readonly Func<RichOriginalTextCaptureRequest, RichOriginalTextPresentation?>
         richOriginalTextPresentationCapturer;
+    private long nextStaleEntryCleanupUtcTicks;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="HoverTooltipManager" />
@@ -64,6 +66,7 @@ public sealed class HoverTooltipManager
         HoverTooltipAnchorKind anchorKind = HoverTooltipAnchorKind.Unspecified)
     {
         this.entries.TryGetValue(key, out var previousEntry);
+        var updatedUtc = DateTime.UtcNow;
         var richOriginalBodyPresentation =
             HoverTooltipRichOriginalPresentationResolver.Resolve(
                 previousEntry?.Body,
@@ -75,7 +78,8 @@ public sealed class HoverTooltipManager
                 richOriginalTextCaptureRequest,
                 this.richOriginalTextPresentationCapturer,
                 out var richOriginalBodyCaptureResolved);
-        var newEntry = new HoverTooltipEntry(
+        var newEntry = HoverTooltipEntry.RefreshOrCreate(
+            previousEntry,
             topLeft,
             bottomRight,
             title,
@@ -87,7 +91,7 @@ public sealed class HoverTooltipManager
             richOriginalBodyPresentation,
             HoverTooltipRegistrationDiagnostics.ExtractSurfaceName(key),
             anchorKind,
-            DateTime.UtcNow);
+            updatedUtc);
 
         this.entries[key] = newEntry;
         this.registrationDiagnostics.LogRegister(
@@ -98,7 +102,7 @@ public sealed class HoverTooltipManager
             enabled,
             displaysOriginalSwapText,
             updated: previousEntry != null,
-            DateTime.UtcNow);
+            updatedUtc);
     }
 
     /// <summary>
@@ -149,6 +153,7 @@ public sealed class HoverTooltipManager
     /// <param name="prefix">The key prefix to refresh.</param>
     public void TouchByPrefix(string prefix)
     {
+        var updatedUtc = DateTime.UtcNow;
         foreach (var (key, entry) in this.entries)
         {
             if (!key.StartsWith(prefix, StringComparison.Ordinal))
@@ -156,10 +161,7 @@ public sealed class HoverTooltipManager
                 continue;
             }
 
-            this.entries[key] = entry with
-            {
-                LastUpdatedUtc = DateTime.UtcNow,
-            };
+            entry.Touch(updatedUtc);
         }
     }
 
@@ -266,7 +268,7 @@ public sealed class HoverTooltipManager
     /// </summary>
     public void Draw()
     {
-        if (this.entries.Count == 0)
+        if (this.entries.IsEmpty)
         {
             return;
         }
@@ -318,10 +320,7 @@ public sealed class HoverTooltipManager
             return;
         }
 
-        this.entries[hoveredKey] = hoveredEntry with
-        {
-            LastUpdatedUtc = DateTime.UtcNow,
-        };
+        hoveredEntry.Touch(DateTime.UtcNow);
 
         var backgroundColor = new Vector4(
             this.config.HoverTooltipBackgroundColor.X,
@@ -387,12 +386,12 @@ public sealed class HoverTooltipManager
                 return;
             }
 
-            var title = WrapTooltipText(hoveredEntry.Title);
-            var body = WrapTooltipText(hoveredEntry.Body);
-
-            if (!string.IsNullOrWhiteSpace(title))
+            if (!string.IsNullOrWhiteSpace(
+                    hoveredEntry.PreparedTitle.WrappedText))
             {
-                DrawPlainTooltipText(title, shouldRightAlign);
+                DrawPlainTooltipText(
+                    hoveredEntry.PreparedTitle,
+                    shouldRightAlign);
                 ImGui.Separator();
             }
 
@@ -408,7 +407,9 @@ public sealed class HoverTooltipManager
                         this.config,
                         ImGui.GetMainViewport().Size.X)))
             {
-                DrawPlainTooltipText(body, shouldRightAlign);
+                DrawPlainTooltipText(
+                    hoveredEntry.PreparedBody,
+                    shouldRightAlign);
             }
         }
         finally
@@ -429,7 +430,26 @@ public sealed class HoverTooltipManager
 
     private void RemoveStaleEntries(string? preserveKey)
     {
-        var cutoff = DateTime.UtcNow - this.staleEntryLifetime;
+        var nowUtc = DateTime.UtcNow;
+        var observedNextCleanupUtcTicks = Volatile.Read(
+            ref this.nextStaleEntryCleanupUtcTicks);
+        if (nowUtc.Ticks < observedNextCleanupUtcTicks)
+        {
+            return;
+        }
+
+        var nextCleanupUtcTicks = nowUtc
+            .Add(StaleEntryCleanupInterval)
+            .Ticks;
+        if (Interlocked.CompareExchange(
+                ref this.nextStaleEntryCleanupUtcTicks,
+                nextCleanupUtcTicks,
+                observedNextCleanupUtcTicks) != observedNextCleanupUtcTicks)
+        {
+            return;
+        }
+
+        var cutoff = nowUtc - this.staleEntryLifetime;
         foreach (var (key, entry) in this.entries)
         {
             if (!string.IsNullOrWhiteSpace(preserveKey) &&
@@ -451,65 +471,8 @@ public sealed class HoverTooltipManager
             this.registrationDiagnostics.LogRemove(
                 key,
                 "stale",
-                DateTime.UtcNow);
+                nowUtc);
         }
-    }
-
-    private static string WrapTooltipText(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return string.Empty;
-        }
-
-        var normalizedText = text.Replace("\r\n", "\n").Replace('\r', '\n');
-        var paragraphs = normalizedText.Split('\n');
-        var builder = new System.Text.StringBuilder();
-
-        for (var paragraphIndex = 0; paragraphIndex < paragraphs.Length; paragraphIndex++)
-        {
-            if (paragraphIndex > 0)
-            {
-                builder.AppendLine();
-            }
-
-            var paragraph = paragraphs[paragraphIndex].Trim();
-            if (paragraph.Length == 0)
-            {
-                continue;
-            }
-
-            var words = paragraph.Split(
-                ' ',
-                StringSplitOptions.RemoveEmptyEntries);
-            var line = new System.Text.StringBuilder();
-
-            foreach (var word in words)
-            {
-                if (line.Length == 0)
-                {
-                    line.Append(word);
-                    continue;
-                }
-
-                if (line.Length + 1 + word.Length > TooltipWrapLimit)
-                {
-                    builder.AppendLine(line.ToString());
-                    line.Clear();
-                    line.Append(word);
-                    continue;
-                }
-
-                line.Append(' ').Append(word);
-            }
-
-            if (line.Length > 0)
-            {
-                builder.Append(line);
-            }
-        }
-
-        return builder.ToString();
     }
 
     private static void DrawRenderedTooltipBlock(RenderedTextBlock block)
@@ -530,17 +493,16 @@ public sealed class HoverTooltipManager
     }
 
     private static void DrawPlainTooltipText(
-        string text,
+        HoverTooltipPreparedText preparedText,
         bool rightAligned)
     {
         if (!rightAligned)
         {
-            ImGui.TextUnformatted(text);
+            ImGui.TextUnformatted(preparedText.WrappedText);
             return;
         }
 
-        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        foreach (var line in lines)
+        foreach (var line in preparedText.Lines)
         {
             if (line.Length == 0)
             {
@@ -633,20 +595,6 @@ public sealed class HoverTooltipManager
 
         return this.rtlTexturePresentationService.TryRender(request);
     }
-
-    private sealed record HoverTooltipEntry(
-        Vector2 TopLeft,
-        Vector2 BottomRight,
-        string Title,
-        string Body,
-        bool Enabled,
-        bool UseGeneralFont,
-        bool DisplaysOriginalSwapText,
-        bool RichOriginalBodyCaptureResolved,
-        RichOriginalTextPresentation? RichOriginalBodyPresentation,
-        string Surface,
-        HoverTooltipAnchorKind AnchorKind,
-        DateTime LastUpdatedUtc);
 }
 
 

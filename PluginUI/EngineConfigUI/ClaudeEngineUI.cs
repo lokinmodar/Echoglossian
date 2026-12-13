@@ -5,6 +5,7 @@
 
 using Echoglossian.PluginUI.Components;
 using Echoglossian.PluginUI.Helpers;
+using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.Claude;
 
 namespace Echoglossian.PluginUI.EngineConfigUI;
@@ -67,9 +68,10 @@ public static class ClaudeEngineUI
                 LiveModelRefreshCoordinator.ForceRefresh(
                     LiveModelRefreshScope,
                     BuildLiveModelRefreshSignature(config),
-                    () => ClaudeModelManager.RefreshAsync(
+                    cancellationToken => ClaudeModelManager.RefreshAsync(
                         config.ClaudeApiKey,
-                        config.ClaudeBaseUrl));
+                        config.ClaudeBaseUrl,
+                        cancellationToken));
             }
             else if (!config.UseLiveClaudeModelList)
             {
@@ -88,9 +90,10 @@ public static class ClaudeEngineUI
                 LiveModelRefreshCoordinator.ForceRefresh(
                     LiveModelRefreshScope,
                     BuildLiveModelRefreshSignature(config),
-                    () => ClaudeModelManager.RefreshAsync(
+                    cancellationToken => ClaudeModelManager.RefreshAsync(
                         config.ClaudeApiKey,
-                        config.ClaudeBaseUrl));
+                        config.ClaudeBaseUrl,
+                        cancellationToken));
             }
         }
 
@@ -98,9 +101,10 @@ public static class ClaudeEngineUI
             LiveModelRefreshScope,
             config.UseLiveClaudeModelList,
             BuildLiveModelRefreshSignature(config),
-            () => ClaudeModelManager.RefreshAsync(
+            cancellationToken => ClaudeModelManager.RefreshAsync(
                 config.ClaudeApiKey,
-                config.ClaudeBaseUrl));
+                config.ClaudeBaseUrl,
+                cancellationToken));
 
         var tooltips = new Dictionary<string, string>
         {
@@ -121,14 +125,40 @@ public static class ClaudeEngineUI
             "Claude",
             tooltips);
 
+        var scope = LlmCapabilityPolicyService.CreateScope(
+            Echoglossian.TransEngines.Claude,
+            "Anthropic",
+            string.IsNullOrWhiteSpace(config.ClaudeBaseUrl)
+                ? "https://api.anthropic.com"
+                : config.ClaudeBaseUrl,
+            string.IsNullOrWhiteSpace(config.ClaudeModel)
+                ? "claude-sonnet-4-20250514"
+                : config.ClaudeModel);
+        var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
+            scope,
+            0.1f,
+            1.0f);
         var temp = config.ClaudeTemperature;
-        if (ImGui.SliderFloat(Resources.Temperature, ref temp, 0.1f, 1.0f, "%.1f"))
+        ImGui.BeginDisabled(!sliderState.IsEnabled);
+        if (ImGui.SliderFloat(
+                Resources.Temperature,
+                ref temp,
+                sliderState.MinValue,
+                sliderState.MaxValue,
+                "%.1f"))
         {
             config.ClaudeTemperature = temp;
             changed = true;
         }
 
-        PromptEditorUI.Draw(
+        ImGui.EndDisabled();
+        if (!sliderState.IsEnabled &&
+            ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(sliderState.TooltipText);
+        }
+
+        changed |= PromptEditorUI.Draw(
             promptManager,
             Echoglossian.PromptType.Claude,
             PromptTemplateManager.DefaultPrompt,
@@ -137,7 +167,6 @@ public static class ClaudeEngineUI
         if (changed)
         {
             FieldValidationHelper.MarkAllRequiredFieldsTouched(config);
-            Echoglossian.SaveConfig(config);
         }
 
         return changed;

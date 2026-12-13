@@ -1,0 +1,50 @@
+---
+title: Editor de banco de dados
+description: Localize traduções salvas, copie registros em CSV e corrija uma linha com segurança.
+---
+
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+Digite `/eglodbmanager` no chat para consultar o banco local do Echoglossian.
+Você pode consultar as tabelas sem alterar os registros.
+
+<ConfigScreenshot page="database-editor" alt="Editor com a lista de tabelas à esquerda e o painel à direita aguardando a seleção de uma tabela" />
+
+## Encontre a fala de um NPC
+
+1. Selecione `TalkMessage` na coluna esquerda. Se você veio do
+   [depurador](../translator-debugger/) por **View In DB Manager**, a tabela
+   correspondente já estará aberta na primeira página.
+2. Compare `OriginalTalkMessage` com a fala do jogo. Confira também `SenderName`
+   e `TranslationLang` para distinguir frases repetidas.
+3. Use os botões de página para navegar. Mudar **Tamanho da página** leva à
+   primeira página. **Recarregar** atualiza a página atual. Ao carregar uma
+   página, o editor desmarca as linhas.
+
+| Texto no jogo | Tabela |
+| --- | --- |
+| Diálogo | `TalkMessage` |
+| Fala de combate | `BattleTalkMessage` |
+| Legenda de cena | `TalkSubtitleMessage` |
+| Escolha em cena | `SelectString` |
+| Dica do jogo | `TextGimmickHintMessage` |
+
+## Guarde uma cópia antes de editar
+
+Marque as caixas das linhas desejadas e clique em **Exportar CSV selecionado**.
+Para copiar todas as linhas da página atual, use **Exportar CSV da página**.
+Cole o conteúdo da área de transferência em um arquivo de texto e salve-o. O CSV
+cobre apenas os registros copiados. Revise nomes e diálogos antes de
+compartilhá-lo.
+
+## Corrija uma tradução
+
+1. Dê um clique duplo no texto da linha para abrir **Edit Record**.
+2. Em `TalkMessage`, ajuste `TranslatedTalkMessage`. Chaves primárias, datas e
+   campos que começam com `Original` são somente leitura.
+3. Clique em **Salvar** e confira o registro após a atualização. Use
+   **Cancelar** para sair sem salvar.
+
+**Excluir** remove o registro aberto. **Excluir selecionados** remove as linhas
+marcadas. Os dois comandos enviam a exclusão sem uma segunda confirmação. O
+editor não oferece uma opção de desfazer.

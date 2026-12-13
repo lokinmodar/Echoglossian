@@ -132,10 +132,6 @@
   <data name="AssetsPresentPopupMsg" xml:space="preserve">
     <value>Все активы плагина присутствуют!</value>
   </data>
-  <assembly alias="System.Windows.Forms" name="System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"/>
-  <data name="choice" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\choice.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
   <data name="CloseButtonLabel" xml:space="preserve">
     <value>Закрывать</value>
   </data>
@@ -168,13 +164,9 @@
   </data>
   <data name="ConfigWindowTitle" xml:space="preserve">
     <value>Эхоглоссионная конфигурация</value>
-    <comment>Config Window title bar</comment>
   </data>
   <data name="ContribText" xml:space="preserve">
     <value>Пожалуйста, поддержите нас, внося свой вклад в развитие проекта, отправляя вопросы или помогая нам с кофе.</value>
-  </data>
-  <data name="cutscenechoice" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\cutscenechoice.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="DisclaimerText1" xml:space="preserve">
     <value>Этот плагин направлен на решение одной из самых больших проблем для аудитории, которая не говорит ни на английском, ни на немецком, ни на французском, ни на японском языках: понимание диалогов и других элементов игрового интерфейса.</value>
@@ -199,7 +191,6 @@
   </data>
   <data name="HelpMessage" xml:space="preserve">
     <value>Открывает окно конфигурации Echoglossian</value>
-    <comment>Shown in plugin install window</comment>
   </data>
   <data name="ImguiAdjustmentsLabel" xml:space="preserve">
     <value>Настройте параметры, связанные с наложением перевода:</value>
@@ -218,12 +209,6 @@
   </data>
   <data name="LanguageSelectLabelText" xml:space="preserve">
     <value>Язык для перевода</value>
-  </data>
-  <data name="logo" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\logo.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="minfilia" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\minfilia.ico;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="Name" xml:space="preserve">
     <value>Эхоглоссия</value>
@@ -254,7 +239,6 @@
   </data>
   <data name="OverlayName" xml:space="preserve">
     <value>Перевод разговора о битве (диалоговые строки Энениса)</value>
-    <comment>Translation overlay window name</comment>
   </data>
   <data name="OverlayPositionAdjustmentLabel" xml:space="preserve">
     <value>Регулировка положения</value>
@@ -269,16 +253,13 @@
     <value>Множитель ширины наложения перевода</value>
   </data>
   <data name="PathInputInstructions" xml:space="preserve">
-    <value>Абсолютный путь к папке Echoglossian (внутри XIVLauncher -> папка pluginConfigs)</value>
+    <value>Абсолютный путь к папке Echoglossian (внутри XIVLauncher -&gt; папка pluginConfigs)</value>
   </data>
   <data name="PathTypeInstructions" xml:space="preserve">
     <value>Пожалуйста, введите путь и сохраните, чтобы плагин мог работать правильно!</value>
   </data>
   <data name="PatronButtonLabel" xml:space="preserve">
     <value>Купить локинмодар кофе</value>
-  </data>
-  <data name="pix" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\pix.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="PixQrWindowLabel" xml:space="preserve">
     <value>QR-код PIX</value>
@@ -291,9 +272,6 @@
   </data>
   <data name="PluginInterfaceLanguageSelectorText" xml:space="preserve">
     <value>Конфигурационное окно LanguageInfo:</value>
-  </data>
-  <data name="prttws" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\prttws.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="QRCodeInstructionsText" xml:space="preserve">
     <value>Отсканируйте QR-код, чтобы отправить мне PIX - действительно только в Бразилии</value>
@@ -660,9 +638,6 @@
   </data>
   <data name="SendCryptoButton" xml:space="preserve">
     <value>Отправить криптовалюту</value>
-  </data>
-  <data name="crypto" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\metamask.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="UnableToLoadEntityForEditing" xml:space="preserve">
     <value>Не удается загрузить сущность для редактирования.</value>

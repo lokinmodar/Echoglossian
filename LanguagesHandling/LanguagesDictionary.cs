@@ -10,6 +10,10 @@ namespace Echoglossian;
 /// </summary>
 public partial class Echoglossian
 {
+    internal const int KoreanLanguageId = 56;
+
+    private const int LiteraryChineseLanguageId = 163;
+
     private static readonly HashSet<int> NativeReplacementDiacriticsFallbackLanguageIds =
     [
         24,
@@ -25,6 +29,95 @@ public partial class Echoglossian
         105,
         109,
         110,
+    ];
+
+    private const string NativeGlyphFallbackCommonCharacters =
+        "abcdefghijklmnopqrstuvwxyz0123456789 .,!?:;()[]'\"«»‘’“”„…" + "\u2010\u2013\u2014";
+
+    private const string BelarusianLetters = "абвгджзеёійклмнопрстуўфхцчшыьэюяʼ";
+    private const string MongolianCyrillicLetters = "абвгдеёжзийклмноөпрстуүфхцчшщъыьэюя";
+    private const string SerbianCyrillicLetters = "абвгдђежзијклљмнњопрстћуфхцчџш";
+    private const string SerbianLatinLetters = "čćžđš";
+    private const string TurkmenLatinLetters = "äçňöşüýž";
+
+    private static readonly IReadOnlyDictionary<string, string> DedicatedNativeRepertoires =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["NotoSansArmenian-Medium.ttf"] = NativeScriptCharacters((0x0530, 0x058F), (0xFB13, 0xFB17)),
+            ["NotoSansGeorgian-Medium.ttf"] = NativeScriptCharacters((0x10A0, 0x10FF), (0x1C90, 0x1CBF), (0x2D00, 0x2D2F)),
+            ["NotoSansEthiopic-Medium.ttf"] = NativeScriptCharacters((0x1200, 0x137F)),
+            ["NotoSansOlChiki-Regular.ttf"] = NativeScriptCharacters((0x1C50, 0x1C7F)),
+            ["NotoSansCanadianAboriginal-Regular.ttf"] = NativeScriptCharacters((0x1400, 0x167F), (0x18B0, 0x18FF)),
+            ["NotoSansBengali-Medium.ttf"] = NativeScriptCharacters((0x0980, 0x09FF)),
+            ["NotoSansDevanagari-Medium.ttf"] = NativeScriptCharacters((0x0900, 0x097F), (0x1CD0, 0x1CFF), (0xA8E0, 0xA8FF)),
+            ["NotoSansGujarati-Medium.ttf"] = NativeScriptCharacters((0x0A80, 0x0AFF)),
+            ["NotoSansGurmukhi-Medium.ttf"] = NativeScriptCharacters((0x0A00, 0x0A7F)),
+            ["NotoSansJavanese-Regular.ttf"] = NativeScriptCharacters((0xA980, 0xA9DF)),
+            ["NotoSansKannada-Medium.ttf"] = NativeScriptCharacters((0x0C80, 0x0CFF)),
+            ["NotoSansKhmer-Medium.ttf"] = NativeScriptCharacters((0x1780, 0x17FF), (0x19E0, 0x19FF)),
+            ["NotoSansLao-Medium.ttf"] = NativeScriptCharacters((0x0E80, 0x0EFF)),
+            ["NotoSansMalayalam-Medium.ttf"] = NativeScriptCharacters((0x0D00, 0x0D7F)),
+            ["NotoSansMyanmar-Medium.ttf"] = NativeScriptCharacters((0x1000, 0x109F), (0xA9E0, 0xA9FF), (0xAA60, 0xAA7F)),
+            ["NotoSansOriya-Regular.ttf"] = NativeScriptCharacters((0x0B00, 0x0B7F)),
+            ["NotoSansSinhala-Medium.ttf"] = NativeScriptCharacters((0x0D80, 0x0DFF)),
+            ["NotoSansTamil-Medium.ttf"] = NativeScriptCharacters((0x0B80, 0x0BFF)),
+            ["NotoSansTelugu-Medium.ttf"] = NativeScriptCharacters((0x0C00, 0x0C7F)),
+            ["NotoSansThai-Medium.ttf"] = NativeScriptCharacters((0x0E00, 0x0E7F)),
+            ["NotoSerifTibetan-Regular.ttf"] = NativeScriptCharacters((0x0F00, 0x0FFF)),
+            ["NotoSansCJKjp-Regular.otf"] = NativeEncodedCharacters(51932, 0xA1, 0xF4, (0xA1, 0xFE)),
+            ["NotoSansCJKsc-Regular.otf"] = NativeEncodedCharacters(20936, 0xA1, 0xF7, (0xA1, 0xFE)),
+            ["NotoSansCJKtc-Regular.otf"] = NativeEncodedCharacters(950, 0xA1, 0xF9, (0x40, 0x7E), (0xA1, 0xFE)),
+        };
+
+    // Basic Latin and common punctuation are shared across these repertoires.
+    // Restrict automatic atlases to the selected language's ordinary characters.
+    private static readonly (int LanguageId, string Letters)[] NativeGlyphFallbackRepertoires =
+    [
+        (12, "čćžđš"), // Bosnian
+        (24, "čćžđš"), // Croatian
+        (25, "áčďéěíňóřšťúůýž"), // Czech
+        (29, "ĉĝĥĵŝŭ"), // Esperanto
+        (41, "āēīōūʻ"), // Hawaiian
+        (44, "áéíóöőúüű"), // Hungarian
+        (46, "ịṅọụ"), // Igbo
+        (60, "āčēģīķļņšūž"), // Latvian
+        (61, "ąčęėįšųūž"), // Lithuanian
+        (68, "àċèġħìòùż"), // Maltese
+        (69, "āēīōū"), // Maori
+        (80, "ąćęłńóśźż"), // Polish
+        (83, "ăâîșț"), // Romanian
+        (85, "āēīōūʻ"), // Samoan
+        (91, "áäčďéíĺľňóôŕšťúýž"), // Slovak
+        (92, "čšž"), // Slovenian
+        (104, "çğıİöşü"), // Turkish
+        (105, TurkmenLatinLetters), // Turkmen
+        (109, "ʻʼ"), // Uzbek (Latin orthography)
+        (110, "àảãáạăằẳẵắặâầẩẫấậđèẻẽéẹêềểễếệìỉĩíịòỏõóọôồổỗốộơờởỡớợùủũúụưừửữứựỳỷỹýỵ"), // Vietnamese
+        (113, "áàâäéèêëíìîïóòôöúùûüẃẁŵẅýỳŷÿ"), // Welsh
+        (125, "çəğıİöşü"), // Azerbaijani (Latin)
+        (145, SerbianLatinLetters), // Serbian (Latin)
+        (147, TurkmenLatinLetters), // Turkmen
+        (160, "çêîşû"), // Kurmanji Kurdish
+        (8, BelarusianLetters), // Belarusian
+        (9, BelarusianLetters), // Belarusian (classical orthography)
+        (14, "абвгдежзийклмнопрстуфхцчшщъьюяѝ"), // Bulgarian
+        (37, "αάβγδεέζηήθιίϊΐκλμνξοόπρσςτυύϋΰφχψωώ"), // Modern Greek
+        (53, "аәбвгғдеёжзийкқлмнңоөпрстуұүфхһцчшщъыіьэюя"), // Kazakh
+        (55, "абгдеёжзийклмнңоөпрстуүхчшъыэюя"), // Kyrgyz
+        (64, "абвгдѓежзѕијклљмнњопрстќуфхцчџш"), // Macedonian
+        (71, MongolianCyrillicLetters), // Mongolian
+        (84, "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"), // Russian
+        (86, SerbianCyrillicLetters + SerbianLatinLetters), // Serbian
+        (99, "абвгғдеёжзиӣйкқлмнопрстуӯфхҳчҷшъэюя"), // Tajik
+        (101, "аәбвгдеёжҗзийклмнңоөпрстуүфхһцчшщъыьэюя"), // Tatar
+        (107, "абвгґдеєжзиіїйклмнопрстуфхцчшщьюяʼ"), // Ukrainian
+        (126, "аәбвгғдҙеёжзийкҡлмнңоөпрсҫтуүфхһцчшщъыьэюя"), // Bashkir
+        (142, "абгҕдийклмнҥоөпрстуүхһчыьэ"), // Sakha
+        (164, MongolianCyrillicLetters), // Mongolian (Cyrillic)
+        (171, SerbianCyrillicLetters), // Serbian (Cyrillic)
+        (176, "абвгдеёжзийклмноөпрстуүфхһцчшщъыьэюя"), // Buryat
+        (186, "абвгдеёжзийклмнңоөпрстуүфхцчшщъыьэюя"), // Tuvan
+        (188, "абвгғдеёжзийкқлмнопрстуўфхҳчшъэюя"), // Uzbek (Cyrillic)
     ];
 
     private readonly Dictionary<int, LanguageInfo> languagesDictionary = CreateLanguagesDictionary();
@@ -373,7 +466,7 @@ public partial class Echoglossian
             "NotoSans-Medium.ttf",
             string.Empty,
             new List<int>()),
-        [56] = new LanguageInfo(
+        [KoreanLanguageId] = new LanguageInfo(
             @"ko",
             @"한국어 Han'Gug'Ô; Korean",
             "NotoSansCJKkr-Regular.otf",
@@ -802,7 +895,7 @@ public partial class Echoglossian
         [127] = new LanguageInfo(
             "brx",
             "Bodo",
-            "NotoSansBengali-Medium.ttf",
+            "NotoSansDevanagari-Medium.ttf",
             "अआइईउऊऋऌऍऎएऐऑऒओऔकखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह",
             new List<int> { 8 }),
         [128] = new LanguageInfo(
@@ -1015,7 +1108,7 @@ public partial class Echoglossian
             "NotoSans-Medium.ttf",
             string.Empty,
             new List<int>()),
-        [163] = new LanguageInfo(
+        [LiteraryChineseLanguageId] = new LanguageInfo(
             "lzh",
             "Literary Chinese",
             "NotoSansCJKsc-Regular.otf",
@@ -1192,7 +1285,86 @@ public partial class Echoglossian
         };
 
         ApplyNativeReplacementDiacriticsFallbackEligibility(languages);
+        foreach (var (languageId, letters) in NativeGlyphFallbackRepertoires)
+        {
+            var language = languages[languageId];
+            language.NativeGlyphFallbackFontName = UiFontFileNames.BaseFontFileName;
+            var characters = NativeGlyphFallbackCommonCharacters + letters;
+            language.NativeGlyphFallbackCharacters = characters + characters.ToUpperInvariant();
+        }
+
+        var korean = languages[KoreanLanguageId];
+        korean.NativeGlyphFallbackFontName = korean.FontName;
+        korean.NativeGlyphFallbackCharacters = new string(
+            korean.ExclusiveCharsToAdd.Where(character => character is >= '\uAC00' and <= '\uD7A3').ToArray());
+
+        foreach (var language in languages.Values)
+        {
+            if (DedicatedNativeRepertoires.TryGetValue(language.FontName, out var characters))
+            {
+                language.NativeGlyphFallbackFontName = language.FontName;
+                language.NativeGlyphFallbackCharacters = characters;
+            }
+        }
+
+        // Literary Chinese commonly uses traditional characters even with the existing SC face.
+        languages[LiteraryChineseLanguageId].NativeGlyphFallbackCharacters =
+            DedicatedNativeRepertoires["NotoSansCJKtc-Regular.otf"];
+
         return languages;
+    }
+
+    /// <summary>Builds an ordinary native text repertoire from Unicode script ranges.</summary>
+    /// <param name="ranges">The inclusive blocks used by the selected script.</param>
+    /// <returns>The assigned non-private characters in those ranges.</returns>
+    private static string NativeScriptCharacters(params (int Start, int End)[] ranges)
+    {
+        return string.Concat(ranges
+            .SelectMany(range => Enumerable.Range(range.Start, range.End - range.Start + 1))
+            .Select(value => (char)value)
+            .Where(IsNativeRepertoireCharacter));
+    }
+
+    /// <summary>Builds a bounded repertoire from the public two-byte range of a legacy CJK encoding.</summary>
+    /// <param name="codePage">The decoding table for EUC-JP, GB2312, or Big5.</param>
+    /// <param name="firstLead">The first lead byte in the two-byte range.</param>
+    /// <param name="lastLead">The last lead byte in the two-byte range.</param>
+    /// <param name="trails">The valid inclusive ranges of trail bytes.</param>
+    /// <returns>The distinct ordinary characters represented by those code pairs.</returns>
+    private static string NativeEncodedCharacters(int codePage, int firstLead, int lastLead, params (int Start, int End)[] trails)
+    {
+        var encoding = CodePagesEncodingProvider.Instance.GetEncoding(
+            codePage, EncoderFallback.ReplacementFallback, new DecoderReplacementFallback("\uFFFD"))!;
+        var characters = new HashSet<char>();
+        Span<byte> pair = stackalloc byte[2];
+        Span<char> decoded = stackalloc char[2];
+        for (var lead = firstLead; lead <= lastLead; lead++)
+        {
+            pair[0] = (byte)lead;
+            foreach (var (start, end) in trails)
+            {
+                for (var trail = start; trail <= end; trail++)
+                {
+                    pair[1] = (byte)trail;
+                    if (encoding.GetChars(pair, decoded) == 1 && IsNativeRepertoireCharacter(decoded[0]))
+                    {
+                        characters.Add(decoded[0]);
+                    }
+                }
+            }
+        }
+
+        return new string(characters.Order().ToArray());
+    }
+
+    /// <summary>Excludes control characters and game-reserved private-use code points from font fallbacks.</summary>
+    /// <param name="character">A potential text character from a script or code page.</param>
+    /// <returns>Whether it is an ordinary non-ASCII text character.</returns>
+    private static bool IsNativeRepertoireCharacter(char character)
+    {
+        return character is > '\u007F' and not '\uFFFD' &&
+            char.GetUnicodeCategory(character) is not (UnicodeCategory.Control or UnicodeCategory.Format or
+                UnicodeCategory.PrivateUse or UnicodeCategory.Surrogate or UnicodeCategory.OtherNotAssigned);
     }
 
     /// <summary>

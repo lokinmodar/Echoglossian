@@ -27,6 +27,7 @@ internal sealed class ToastGuiCaptureRuntime
   private readonly Func<ToastMessage, ToastMessage?> findToastMessage;
   private readonly object stateGate = new();
   private readonly Func<ToastMessage, Task<string>> insertToastMessageAsync;
+  private readonly Func<bool> isToastCachePreloaded;
   private readonly HashSet<string> inFlightKeys = [];
   private readonly TranslationService translationService;
 
@@ -42,16 +43,21 @@ internal sealed class ToastGuiCaptureRuntime
   /// <param name="insertToastMessageAsync">
   ///     Delegate used to persist translated toast rows.
   /// </param>
+  /// <param name="isToastCachePreloaded">
+  ///     Reports whether committed toast rows are available for DB-first lookup.
+  /// </param>
   public ToastGuiCaptureRuntime(
       Config config,
       TranslationService translationService,
       Func<ToastMessage, ToastMessage?> findToastMessage,
-      Func<ToastMessage, Task<string>> insertToastMessageAsync)
+      Func<ToastMessage, Task<string>> insertToastMessageAsync,
+      Func<bool>? isToastCachePreloaded = null)
   {
     this.config = config;
     this.translationService = translationService;
     this.findToastMessage = findToastMessage;
     this.insertToastMessageAsync = insertToastMessageAsync;
+    this.isToastCachePreloaded = isToastCachePreloaded ?? (() => true);
   }
 
   /// <summary>
@@ -158,6 +164,11 @@ internal sealed class ToastGuiCaptureRuntime
             storedToast,
             originalText,
             toastType))
+    {
+      return;
+    }
+
+    if (!this.isToastCachePreloaded())
     {
       return;
     }

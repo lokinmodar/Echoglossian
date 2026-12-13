@@ -5,6 +5,9 @@
 
 using FFXIVClientStructs.FFXIV.Application.Network.WorkDefinitions;
 
+using Echoglossian.DBHelpers;
+using Echoglossian.Persistence;
+
 using QuestManager = FFXIVClientStructs.FFXIV.Client.Game.QuestManager;
 
 namespace Echoglossian;
@@ -12,6 +15,8 @@ namespace Echoglossian;
 public partial class Echoglossian
 {
   private const int AcceptedQuestPrefetchQuestsPerTick = 2;
+
+  private const string AcceptedQuestDialogueMetadataDerivationVersion = "v1";
 
   private const bool AcceptedQuestPrefetchEmitDalamudLog = true;
 
@@ -28,6 +33,12 @@ public partial class Echoglossian
   private readonly AsyncSerialActionPump acceptedQuestPrefetchActionPump =
       new();
 
+  private readonly OwnedAsyncOperationSet acceptedQuestDialogueMetadataOperations =
+      new();
+
+  private CancellationTokenSource acceptedQuestDialogueMetadataGenerationCancellationSource =
+      new();
+
   private string acceptedQuestPrefetchSignature = string.Empty;
 
   private DateTime acceptedQuestPrefetchLastTickUtc = DateTime.MinValue;
@@ -40,6 +51,8 @@ public partial class Echoglossian
 
   private int acceptedQuestPrefetchGeneration;
 
+  private long acceptedQuestDialogueMetadataLastObservedAtUtcTicks;
+
   /// <summary>
   ///     Ticks the accepted-quest prefetch runtime so active quests can be
   ///     translated into the canonical quest table before quest addons need to
@@ -47,7 +60,7 @@ public partial class Echoglossian
   /// </summary>
   private void TickAcceptedQuestPrefetch()
   {
-    if (!this.ShouldPrefetchAcceptedQuests() ||
+    if (!this.ShouldProcessAcceptedQuests() ||
         DateTime.UtcNow - this.acceptedQuestPrefetchLastTickUtc <
         AcceptedQuestPrefetchTickInterval)
     {
@@ -181,6 +194,11 @@ public partial class Echoglossian
   /// </summary>
   private void ClearAcceptedQuestPrefetchState()
   {
+    var previousGenerationCancellationSource = Interlocked.Exchange(
+        ref this.acceptedQuestDialogueMetadataGenerationCancellationSource,
+        new CancellationTokenSource());
+    previousGenerationCancellationSource.Cancel();
+    previousGenerationCancellationSource.Dispose();
     Interlocked.Increment(ref this.acceptedQuestPrefetchGeneration);
     this.acceptedQuestPrefetchQueue.Clear();
     this.acceptedQuestPrefetchRequestedQuestQueue.Clear();
@@ -198,7 +216,9 @@ public partial class Echoglossian
   /// <param name="questCount">The number of accepted quests being prefetched.</param>
   private void NotifyAcceptedQuestPrefetchStarted(int questCount)
   {
-    if (questCount <= 0 || !this.configuration.ShowQuestProgressNotifications)
+    if (questCount <= 0 ||
+        !this.configuration.ShowQuestProgressNotifications ||
+        !IsAcceptedQuestCanonicalPrefetchEnabled(this.configuration))
     {
       return;
     }
@@ -256,23 +276,47 @@ public partial class Echoglossian
   ///     runtime state.
   /// </summary>
   /// <returns>True when the background prefetch should run.</returns>
-  private bool ShouldPrefetchAcceptedQuests()
+  private bool ShouldProcessAcceptedQuests()
   {
-    return this.configuration.Translate &&
-           FrameworkAccessGuard.IsClientReadyForPlayerScopedFrameworkAccess() &&
-           (this.configuration.TranslateJournal ||
-            this.configuration.TranslateJournalDetail ||
-            this.configuration.TranslateJournalAccept ||
-            this.configuration.TranslateJournalResult ||
-            this.configuration.TranslateToDoList ||
-            this.configuration.TranslateScenarioTree ||
-            this.configuration.TranslateRecommendList ||
-            this.configuration.TranslateAreaMap);
+    return FrameworkAccessGuard.IsClientReadyForPlayerScopedFrameworkAccess() &&
+           (IsAcceptedQuestCanonicalPrefetchEnabled(this.configuration) ||
+            IsAcceptedQuestDialogueMetadataGenerationEnabled(this.configuration));
   }
 
   /// <summary>
-  ///     Captures one accepted-quest snapshot on the plugin tick and queues the
-  ///     heavy canonical prefetch work onto a serialized background worker.
+  ///     Gets whether canonical accepted-quest prefetch is enabled by the
+  ///     current translation configuration.
+  /// </summary>
+  /// <param name="configuration">The active plugin configuration.</param>
+  /// <returns><see langword="true" /> when canonical prefetch is enabled.</returns>
+  private static bool IsAcceptedQuestCanonicalPrefetchEnabled(Config configuration)
+  {
+    return configuration.Translate &&
+           (configuration.TranslateJournal ||
+            configuration.TranslateJournalDetail ||
+            configuration.TranslateJournalAccept ||
+            configuration.TranslateJournalResult ||
+            configuration.TranslateToDoList ||
+            configuration.TranslateScenarioTree ||
+            configuration.TranslateRecommendList ||
+            configuration.TranslateAreaMap);
+  }
+
+  /// <summary>
+  ///     Gets whether accepted-quest dialogue metadata generation is enabled
+  ///     by a dialogue translation surface.
+  /// </summary>
+  /// <param name="configuration">The active plugin configuration.</param>
+  /// <returns><see langword="true" /> when metadata generation is enabled.</returns>
+  private static bool IsAcceptedQuestDialogueMetadataGenerationEnabled(Config configuration)
+  {
+    return configuration.Translate &&
+           (configuration.TranslateTalk || configuration.TranslateBattleTalk);
+  }
+
+  /// <summary>
+  ///     Captures lightweight accepted-quest state on the plugin tick and queues
+  ///     sheet-backed work onto a serialized background worker.
   /// </summary>
   /// <param name="questId">The accepted quest identifier.</param>
   /// <param name="requestSources">
@@ -288,16 +332,121 @@ public partial class Echoglossian
             requestSources,
             out var workItem))
     {
+      if (!string.IsNullOrWhiteSpace(requestSources))
+      {
+        _ = this.acceptedQuestPrefetchRequestedQuestQueue.Complete(questId);
+      }
+
       return;
     }
 
     this.acceptedQuestPrefetchActionPump.Enqueue(
-        () => this.ProcessAcceptedQuestPrefetchWorkItem(workItem));
+        () =>
+        {
+          Task completion;
+          try
+          {
+            completion = this.ProcessAcceptedQuestPrefetchWorkItem(workItem);
+          }
+          catch
+          {
+            if (!string.IsNullOrWhiteSpace(requestSources))
+            {
+              _ = this.acceptedQuestPrefetchRequestedQuestQueue.Complete(questId);
+            }
+
+            return;
+          }
+
+          if (!string.IsNullOrWhiteSpace(requestSources))
+          {
+            _ = completion.ContinueWith(
+                _ => this.acceptedQuestPrefetchRequestedQuestQueue.Complete(questId),
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+          }
+        });
+  }
+
+  /// <summary>
+  ///     Captures a strictly increasing observation time before dialogue
+  ///     metadata work crosses the background handoff.
+  /// </summary>
+  /// <returns>The immutable UTC observation time.</returns>
+  private DateTime CaptureAcceptedQuestDialogueMetadataObservedAtUtc()
+  {
+    var utcNowTicks = DateTime.UtcNow.Ticks;
+    while (true)
+    {
+      var previousTicks = Volatile.Read(
+          ref this.acceptedQuestDialogueMetadataLastObservedAtUtcTicks);
+      var observedAtUtcTicks = Math.Max(utcNowTicks, previousTicks + 1);
+      if (Interlocked.CompareExchange(
+              ref this.acceptedQuestDialogueMetadataLastObservedAtUtcTicks,
+              observedAtUtcTicks,
+              previousTicks) == previousTicks)
+      {
+        return new DateTime(observedAtUtcTicks, DateTimeKind.Utc);
+      }
+    }
+  }
+
+  /// <summary>
+  ///     Starts owned background generation of persistent dialogue metadata for
+  ///     one accepted-quest snapshot.
+  /// </summary>
+  /// <param name="workItem">The immutable metadata generation work item.</param>
+  private void ScheduleAcceptedQuestDialogueMetadataGeneration(
+      AcceptedQuestDialogueMetadataWorkItem workItem)
+  {
+    this.acceptedQuestDialogueMetadataOperations.Run(
+        cancellationToken =>
+            this.ProcessAcceptedQuestDialogueMetadataWorkItemAsync(
+                workItem,
+                cancellationToken),
+        workItem.GenerationCancellationToken);
+  }
+
+  /// <summary>
+  ///     Derives and persists dialogue metadata without blocking the framework
+  ///     tick that captured the accepted quest.
+  /// </summary>
+  /// <param name="workItem">The immutable metadata generation work item.</param>
+  /// <param name="cancellationToken">The token that cancels the owned operation.</param>
+  /// <returns>A task representing the metadata generation operation.</returns>
+  private async Task ProcessAcceptedQuestDialogueMetadataWorkItemAsync(
+      AcceptedQuestDialogueMetadataWorkItem workItem,
+      CancellationToken cancellationToken)
+  {
+    var dialogueEntries = QuestDialogueMetadataDerivation.ReadDialogueEntries(
+        workItem.QuestProgressSnapshot,
+        cancellationToken);
+    var metadataEntries = QuestDialogueMetadataDerivation.BuildEntries(
+        workItem.QuestProgressSnapshot,
+        dialogueEntries,
+        workItem.SourceLanguage.PersistenceCode,
+        workItem.GameVersion,
+        workItem.DerivationVersion,
+        workItem.ObservedAtUtc,
+        cancellationToken);
+    if (workItem.Generation !=
+        Volatile.Read(ref this.acceptedQuestPrefetchGeneration))
+    {
+      return;
+    }
+
+    cancellationToken.ThrowIfCancellationRequested();
+
+    await this.UpsertQuestDialogueMetadataBatchAsync(
+            metadataEntries,
+            cancellationToken)
+        .ConfigureAwait(false);
   }
 
   /// <summary>
   ///     Captures one immutable accepted-quest prefetch work item from the
-  ///     current live quest state.
+  ///     current live quest state without traversing Lumina sheets.
   /// </summary>
   /// <param name="questId">The accepted quest identifier.</param>
   /// <param name="requestSources">
@@ -305,7 +454,7 @@ public partial class Echoglossian
   ///     prefetch cycle.
   /// </param>
   /// <param name="workItem">
-  ///     The captured background work item when snapshot capture succeeds.
+  ///     The captured background work item when native state capture succeeds.
   /// </param>
   /// <returns><see langword="true" /> when a complete work item was captured.</returns>
   private bool TryCaptureAcceptedQuestPrefetchWorkItem(
@@ -322,18 +471,6 @@ public partial class Echoglossian
         detail:
         $"source={requestSourceLabel}; Accepted-quest prefetch tick queued this quest for background processing.");
 
-    if (!QuestProgressResolver.TryResolveQuestProgress(
-            questId.ToString(CultureInfo.InvariantCulture),
-            out var questProgressSnapshot))
-    {
-      this.LogAcceptedQuestPrefetchEvent(
-          "resolve-failed",
-          questId,
-          detail: "QuestProgressResolver could not resolve live progress for this accepted quest.");
-      workItem = default;
-      return false;
-    }
-
     if (!TryCapturePrefetchOperationScope(
             ResolveCurrentPrefetchSourceLanguage,
             this.configuration,
@@ -344,14 +481,25 @@ public partial class Echoglossian
       return false;
     }
 
+    var runtimeQuestId = (ushort)(questId & 0xFFFF);
+    var questProgressCapture = new QuestProgressCapture(
+        questId,
+        QuestManager.GetQuestSequence(runtimeQuestId),
+        ClientStateInterface.ClientLanguage);
+    var generateDialogueMetadata =
+        IsAcceptedQuestDialogueMetadataGenerationEnabled(this.configuration);
     workItem = new AcceptedQuestPrefetchWorkItem(
-        questProgressSnapshot,
-        QuestCanonicalData.Create(
-            questProgressSnapshot,
-            GetGameVersion()),
+        questProgressCapture,
         sourceLanguage,
         scope,
-        Volatile.Read(ref this.acceptedQuestPrefetchGeneration));
+        GetGameVersion() ?? string.Empty,
+        IsAcceptedQuestCanonicalPrefetchEnabled(this.configuration),
+        generateDialogueMetadata,
+        generateDialogueMetadata
+            ? this.CaptureAcceptedQuestDialogueMetadataObservedAtUtc()
+            : default,
+        Volatile.Read(ref this.acceptedQuestPrefetchGeneration),
+        this.acceptedQuestDialogueMetadataGenerationCancellationSource.Token);
     return true;
   }
 
@@ -360,52 +508,186 @@ public partial class Echoglossian
   ///     schedules any missing translations through the shared paced broker.
   /// </summary>
   /// <param name="workItem">The captured accepted-quest prefetch work item.</param>
-  private void ProcessAcceptedQuestPrefetchWorkItem(
+  private Task ProcessAcceptedQuestPrefetchWorkItem(
       AcceptedQuestPrefetchWorkItem workItem)
   {
     if (workItem.Generation !=
         Volatile.Read(ref this.acceptedQuestPrefetchGeneration))
     {
-      return;
+      return Task.CompletedTask;
     }
 
-    var questProgressSnapshot = workItem.QuestProgressSnapshot;
-    var questCanonicalData = workItem.QuestCanonicalData;
-    var currentQuestSequenceText = questCanonicalData.CurrentSequenceText;
-    var translationService = TranslationService;
-    var nameDispatchResult = RunAcceptedQuestPrefetchOperationEntry(
-        questCanonicalData,
-        workItem.SourceLanguage,
-        workItem.Scope,
-        this.TryGetQueuedTranslation,
-        this.QueueTranslation,
-        (sourceText, capturedSource, targetLanguage, originContext) =>
-            translationService.Translate(
-                sourceText,
-                capturedSource,
-                targetLanguage,
-                originContext: originContext),
-        this.FindQuestPlate,
-        this.FindQuestPlateByName,
-        questPlate =>
-        {
-          this.InsertQuestPlate(questPlate);
-        },
-        (questPlate, fromCache) =>
-        {
-          this.LogAcceptedQuestPrefetchTranslationEvent(
+    if (!QuestProgressResolver.TryResolveQuestProgress(
+            workItem.QuestProgressCapture,
+            workItem.GenerationCancellationToken,
+            out var questProgressSnapshot))
+    {
+      this.LogAcceptedQuestPrefetchEvent(
+          "resolve-failed",
+          workItem.QuestProgressCapture.QuestId,
+          detail: "QuestProgressResolver could not resolve live progress for this accepted quest.");
+      return Task.CompletedTask;
+    }
+
+    if (workItem.Generation !=
+        Volatile.Read(ref this.acceptedQuestPrefetchGeneration))
+    {
+      return Task.CompletedTask;
+    }
+
+    workItem.GenerationCancellationToken.ThrowIfCancellationRequested();
+    if (workItem.GenerateDialogueMetadata)
+    {
+      this.ScheduleAcceptedQuestDialogueMetadataGeneration(
+          new AcceptedQuestDialogueMetadataWorkItem(
               questProgressSnapshot,
-              "Name",
-              fromCache ? "cache-hit" : "resolved",
-              sourceText: questProgressSnapshot.QuestName,
-              translatedText: questPlate.TranslatedQuestName);
-          this.UpdateQuestPlate(questPlate);
-        },
-        out var existingQuestPlate);
-    if (existingQuestPlate == null)
+              workItem.SourceLanguage,
+              workItem.GameVersion,
+              AcceptedQuestDialogueMetadataDerivationVersion,
+              workItem.ObservedAtUtc,
+              workItem.Generation,
+              workItem.GenerationCancellationToken));
+    }
+
+    if (!workItem.RunCanonicalPrefetch)
+    {
+      return Task.CompletedTask;
+    }
+
+    var questCanonicalData = QuestCanonicalData.Create(
+        questProgressSnapshot,
+        workItem.GameVersion);
+    var currentQuestSequenceText = questCanonicalData.CurrentSequenceText;
+    return this.ScheduleAcceptedQuestPrefetchQuestPlate(
+        questCanonicalData,
+        questProgressSnapshot,
+        currentQuestSequenceText,
+        workItem);
+  }
+
+  /// <summary>
+  ///     Schedules the cache-first QuestPlate lookup and all later persistence
+  ///     work without blocking the accepted-quest worker.
+  /// </summary>
+  /// <param name="questCanonicalData">The immutable canonical quest data.</param>
+  /// <param name="questProgressSnapshot">The managed quest snapshot.</param>
+  /// <param name="currentQuestSequenceText">The captured current sequence text.</param>
+  /// <param name="workItem">The captured operation scope and generation.</param>
+  private Task ScheduleAcceptedQuestPrefetchQuestPlate(
+      QuestCanonicalData questCanonicalData,
+      QuestProgressSnapshot questProgressSnapshot,
+      string currentQuestSequenceText,
+      AcceptedQuestPrefetchWorkItem workItem)
+  {
+    var writer = this.questPlatePersistenceWriter;
+    if (writer is null || workItem.GenerationCancellationToken.IsCancellationRequested)
+    {
+      return Task.CompletedTask;
+    }
+
+    var canonicalQuestPlate = this.CreateAcceptedQuestPrefetchPlate(
+        questCanonicalData,
+        workItem.Scope);
+    var priority = PersistencePriority.Background;
+    var admission = writer.TryFind(
+        canonicalQuestPlate,
+        workItem.Scope,
+        priority,
+        out var read);
+    if (admission is PersistenceAdmissionStatus.RejectedCapacity or
+        PersistenceAdmissionStatus.RejectedShutdown)
+    {
+      return Task.CompletedTask;
+    }
+
+    return read.ContinueWith(
+        task => this.CompleteAcceptedQuestPrefetchQuestPlateAsync(
+            writer,
+            canonicalQuestPlate,
+            questProgressSnapshot,
+            currentQuestSequenceText,
+            workItem,
+            task),
+        CancellationToken.None,
+        TaskContinuationOptions.None,
+        TaskScheduler.Default).Unwrap();
+  }
+
+  /// <summary>
+  ///     Continues a completed cache-first lookup and only starts translation
+  ///     after the canonical row is committed or read from the projection.
+  /// </summary>
+  private async Task CompleteAcceptedQuestPrefetchQuestPlateAsync(
+      QuestPlatePersistenceWriter writer,
+      QuestPlate canonicalQuestPlate,
+      QuestProgressSnapshot questProgressSnapshot,
+      string currentQuestSequenceText,
+      AcceptedQuestPrefetchWorkItem workItem,
+      Task<PersistenceReadResult<QuestPlate?>> read)
+  {
+    if (workItem.Generation != Volatile.Read(ref this.acceptedQuestPrefetchGeneration) ||
+        workItem.GenerationCancellationToken.IsCancellationRequested)
     {
       return;
     }
+
+    var readResult = await read.ConfigureAwait(false);
+    if (readResult.Status is not PersistenceCompletionStatus.Succeeded or
+        PersistenceCompletionStatus.Unchanged)
+    {
+      return;
+    }
+
+    var existingQuestPlate = readResult.Value;
+    if (existingQuestPlate is null)
+    {
+      var admission = writer.TryPersist(
+          canonicalQuestPlate,
+          workItem.Scope,
+          PersistencePriority.Background,
+          out var write);
+      if (admission is PersistenceAdmissionStatus.RejectedCapacity or
+          PersistenceAdmissionStatus.RejectedShutdown)
+      {
+        return;
+      }
+
+      var writeResult = await write.ConfigureAwait(false);
+      if (writeResult.Status is not PersistenceCompletionStatus.Succeeded or
+          PersistenceCompletionStatus.Unchanged)
+      {
+        return;
+      }
+
+      existingQuestPlate = canonicalQuestPlate;
+    }
+
+    if (workItem.Generation != Volatile.Read(ref this.acceptedQuestPrefetchGeneration) ||
+        workItem.GenerationCancellationToken.IsCancellationRequested)
+    {
+      return;
+    }
+
+    await this.StartAcceptedQuestPrefetchTranslations(
+        questProgressSnapshot,
+        currentQuestSequenceText,
+        existingQuestPlate,
+        workItem.SourceLanguage,
+        workItem.Scope);
+  }
+
+  /// <summary>
+  ///     Starts broker-owned translation requests from a committed QuestPlate
+  ///     projection, with visible TODO objectives admitted before enrichment.
+  /// </summary>
+  private Task StartAcceptedQuestPrefetchTranslations(
+      QuestProgressSnapshot questProgressSnapshot,
+      string currentQuestSequenceText,
+      QuestPlate existingQuestPlate,
+      SourceClientLanguage sourceLanguage,
+      TranslationReuseScope scope)
+  {
+    List<Task> completions = [];
 
     this.LogAcceptedQuestPrefetchEvent(
         "resolved",
@@ -418,8 +700,35 @@ public partial class Echoglossian
         questProgressSnapshot.QuestName,
         $"translatedName={(!string.IsNullOrWhiteSpace(existingQuestPlate.TranslatedQuestName)).ToString()}, translatedMessage={(!string.IsNullOrWhiteSpace(existingQuestPlate.TranslatedQuestMessage)).ToString()}, translatedObjectives={existingQuestPlate.TranslatedObjectives.Count}, translatedSummaries={existingQuestPlate.TranslatedSummaries.Count}, translatedSystem={existingQuestPlate.TranslatedSystemRows.Count}");
     this.EmitAcceptedQuestPrefetchDiagnostic(
-        questCanonicalData,
+        QuestCanonicalData.Create(questProgressSnapshot, GetGameVersion()),
         existingQuestPlate);
+
+    if (string.IsNullOrWhiteSpace(existingQuestPlate.TranslatedQuestName) &&
+        !string.IsNullOrWhiteSpace(questProgressSnapshot.QuestName))
+    {
+      var translationService = TranslationService;
+      var nameDispatch = this.DispatchAcceptedQuestPrefetchTranslationAsync(
+          $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|Name|{questProgressSnapshot.QuestName}",
+          sourceLanguage,
+          scope,
+          () => translationService.TranslateAsync(
+              questProgressSnapshot.QuestName,
+              sourceLanguage,
+              scope.TargetLanguageCode,
+              originContext: BuildAcceptedQuestOriginContext(questProgressSnapshot, "Name")),
+          (translatedName, capturedScope, _) =>
+          {
+            if (string.IsNullOrWhiteSpace(translatedName))
+            {
+              return Task.CompletedTask;
+            }
+
+            var translatedPlate = existingQuestPlate.Clone();
+            translatedPlate.TranslatedQuestName = translatedName;
+            return this.ScheduleAcceptedQuestPrefetchPersistence(translatedPlate, capturedScope);
+          });
+      completions.Add(nameDispatch.Completion);
+    }
 
     if (!string.IsNullOrWhiteSpace(existingQuestPlate.TranslatedQuestName))
     {
@@ -429,42 +738,35 @@ public partial class Echoglossian
           "skip-existing",
           sourceText: questProgressSnapshot.QuestName);
     }
-    else if (nameDispatchResult is PrefetchTranslationDispatchResult.Queued or
-             PrefetchTranslationDispatchResult.AlreadyPending)
-    {
-      this.LogAcceptedQuestPrefetchTranslationEvent(
-          questProgressSnapshot,
-          "Name",
-          nameDispatchResult == PrefetchTranslationDispatchResult.Queued
-              ? "queued"
-              : "already-in-flight",
-          sourceText: questProgressSnapshot.QuestName);
-    }
-
-    this.PrefetchAcceptedQuestCurrentMessage(
-        questProgressSnapshot,
-        currentQuestSequenceText,
-        existingQuestPlate,
-        workItem.SourceLanguage,
-        workItem.Scope);
-    this.PrefetchAcceptedQuestSummaries(
-        questProgressSnapshot,
-        currentQuestSequenceText,
-        existingQuestPlate,
-        workItem.SourceLanguage,
-        workItem.Scope);
     this.PrefetchAcceptedQuestObjectives(
         questProgressSnapshot,
         currentQuestSequenceText,
         existingQuestPlate,
-        workItem.SourceLanguage,
-        workItem.Scope);
+        sourceLanguage,
+        scope,
+        completions);
+    this.PrefetchAcceptedQuestCurrentMessage(
+        questProgressSnapshot,
+        currentQuestSequenceText,
+        existingQuestPlate,
+        sourceLanguage,
+        scope,
+        completions);
+    this.PrefetchAcceptedQuestSummaries(
+        questProgressSnapshot,
+        currentQuestSequenceText,
+        existingQuestPlate,
+        sourceLanguage,
+        scope,
+        completions);
     this.PrefetchAcceptedQuestSystemRows(
         questProgressSnapshot,
         currentQuestSequenceText,
         existingQuestPlate,
-        workItem.SourceLanguage,
-        workItem.Scope);
+        sourceLanguage,
+        scope,
+        completions);
+    return Task.WhenAll(completions);
   }
 
   /// <summary>
@@ -481,7 +783,8 @@ public partial class Echoglossian
       string currentQuestSequenceText,
       QuestPlate existingQuestPlate,
       SourceClientLanguage sourceLanguage,
-      TranslationReuseScope scope)
+      TranslationReuseScope scope,
+      ICollection<Task> completions)
   {
     if (string.IsNullOrWhiteSpace(currentQuestSequenceText) ||
         !string.IsNullOrWhiteSpace(existingQuestPlate.TranslatedQuestMessage))
@@ -497,13 +800,11 @@ public partial class Echoglossian
     }
 
     var translationService = TranslationService;
-    var dispatchResult = DispatchAcceptedQuestPrefetchTranslation(
+    var dispatchResult = this.DispatchAcceptedQuestPrefetchTranslationAsync(
         $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|Message|{currentQuestSequenceText}",
         sourceLanguage,
         scope,
-        this.TryGetQueuedTranslation,
-        this.QueueTranslation,
-        () => translationService.Translate(
+        () => translationService.TranslateAsync(
             currentQuestSequenceText,
             sourceLanguage,
             scope.TargetLanguageCode,
@@ -518,19 +819,21 @@ public partial class Echoglossian
               fromCache ? "cache-hit" : "resolved",
               sourceText: currentQuestSequenceText,
               translatedText: translatedQuestMessage);
-          this.ApplyAcceptedQuestMessageTranslation(
+          return this.ApplyAcceptedQuestMessageTranslation(
               questProgressSnapshot,
               currentQuestSequenceText,
               translatedQuestMessage,
               capturedScope);
         });
-    if (dispatchResult is PrefetchTranslationDispatchResult.Queued or
+    completions.Add(dispatchResult.Completion);
+    var dispatchResultValue = dispatchResult.Admission;
+    if (dispatchResultValue is PrefetchTranslationDispatchResult.Queued or
         PrefetchTranslationDispatchResult.AlreadyPending)
     {
       this.LogAcceptedQuestPrefetchTranslationEvent(
           questProgressSnapshot,
           "Message",
-          dispatchResult == PrefetchTranslationDispatchResult.Queued
+          dispatchResultValue == PrefetchTranslationDispatchResult.Queued
               ? "queued"
               : "already-in-flight",
           sourceText: currentQuestSequenceText);
@@ -550,7 +853,8 @@ public partial class Echoglossian
       string currentQuestSequenceText,
       QuestPlate existingQuestPlate,
       SourceClientLanguage sourceLanguage,
-      TranslationReuseScope scope)
+      TranslationReuseScope scope,
+      ICollection<Task> completions)
   {
     foreach (var questSequenceEntry in questProgressSnapshot.QuestSeqTexts)
     {
@@ -575,13 +879,11 @@ public partial class Echoglossian
       }
 
       var translationService = TranslationService;
-      var dispatchResult = DispatchAcceptedQuestPrefetchTranslation(
+      var dispatchResult = this.DispatchAcceptedQuestPrefetchTranslationAsync(
           $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|Summary|{questSequenceEntry.KeyText}|{questSequenceEntry.Text}",
           sourceLanguage,
           scope,
-          this.TryGetQueuedTranslation,
-          this.QueueTranslation,
-          () => translationService.Translate(
+          () => translationService.TranslateAsync(
               questSequenceEntry.Text,
               sourceLanguage,
               scope.TargetLanguageCode,
@@ -597,7 +899,7 @@ public partial class Echoglossian
                   questSequenceEntry.KeyText,
                   questSequenceEntry.Text,
                   translatedSummaryTextValue);
-              this.ApplyAcceptedQuestSummaryTranslation(
+              return this.ApplyAcceptedQuestSummaryTranslation(
                   questProgressSnapshot,
                   currentQuestSequenceText,
                   questSequenceEntry.KeyText,
@@ -605,13 +907,15 @@ public partial class Echoglossian
                   translatedSummaryTextValue,
                   capturedScope);
           });
-      if (dispatchResult is PrefetchTranslationDispatchResult.Queued or
+      completions.Add(dispatchResult.Completion);
+      var dispatchResultValue = dispatchResult.Admission;
+      if (dispatchResultValue is PrefetchTranslationDispatchResult.Queued or
           PrefetchTranslationDispatchResult.AlreadyPending)
       {
         this.LogAcceptedQuestPrefetchTranslationEvent(
             questProgressSnapshot,
             "Summary",
-            dispatchResult == PrefetchTranslationDispatchResult.Queued
+            dispatchResultValue == PrefetchTranslationDispatchResult.Queued
                 ? "queued"
                 : "already-in-flight",
             questSequenceEntry.KeyText,
@@ -633,7 +937,8 @@ public partial class Echoglossian
       string currentQuestSequenceText,
       QuestPlate existingQuestPlate,
       SourceClientLanguage sourceLanguage,
-      TranslationReuseScope scope)
+      TranslationReuseScope scope,
+      ICollection<Task> completions)
   {
     foreach (var questStep in questProgressSnapshot.QuestSteps)
     {
@@ -658,13 +963,11 @@ public partial class Echoglossian
       }
 
       var translationService = TranslationService;
-      var dispatchResult = DispatchAcceptedQuestPrefetchTranslation(
+      var dispatchResult = this.DispatchAcceptedQuestPrefetchTranslationAsync(
           $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|Objective|{questStep.KeyText}|{questStep.Text}",
           sourceLanguage,
           scope,
-          this.TryGetQueuedTranslation,
-          this.QueueTranslation,
-          () => translationService.Translate(
+          () => translationService.TranslateAsync(
               questStep.Text,
               sourceLanguage,
               scope.TargetLanguageCode,
@@ -680,7 +983,7 @@ public partial class Echoglossian
                   questStep.KeyText,
                   questStep.Text,
                   translatedObjectiveTextValue);
-              this.ApplyAcceptedQuestObjectiveTranslation(
+              return this.ApplyAcceptedQuestObjectiveTranslation(
                   questProgressSnapshot,
                   currentQuestSequenceText,
                   questStep.KeyText,
@@ -688,13 +991,15 @@ public partial class Echoglossian
                   translatedObjectiveTextValue,
                   capturedScope);
           });
-      if (dispatchResult is PrefetchTranslationDispatchResult.Queued or
+      completions.Add(dispatchResult.Completion);
+      var dispatchResultValue = dispatchResult.Admission;
+      if (dispatchResultValue is PrefetchTranslationDispatchResult.Queued or
           PrefetchTranslationDispatchResult.AlreadyPending)
       {
         this.LogAcceptedQuestPrefetchTranslationEvent(
             questProgressSnapshot,
             "Objective",
-            dispatchResult == PrefetchTranslationDispatchResult.Queued
+            dispatchResultValue == PrefetchTranslationDispatchResult.Queued
                 ? "queued"
                 : "already-in-flight",
             questStep.KeyText,
@@ -716,7 +1021,8 @@ public partial class Echoglossian
       string currentQuestSequenceText,
       QuestPlate existingQuestPlate,
       SourceClientLanguage sourceLanguage,
-      TranslationReuseScope scope)
+      TranslationReuseScope scope,
+      ICollection<Task> completions)
   {
     foreach (var questSystemText in questProgressSnapshot.QuestSystemTexts)
     {
@@ -741,13 +1047,11 @@ public partial class Echoglossian
       }
 
       var translationService = TranslationService;
-      var dispatchResult = DispatchAcceptedQuestPrefetchTranslation(
+      var dispatchResult = this.DispatchAcceptedQuestPrefetchTranslationAsync(
           $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|System|{questSystemText.KeyText}|{questSystemText.Text}",
           sourceLanguage,
           scope,
-          this.TryGetQueuedTranslation,
-          this.QueueTranslation,
-          () => translationService.Translate(
+          () => translationService.TranslateAsync(
               questSystemText.Text,
               sourceLanguage,
               scope.TargetLanguageCode,
@@ -763,7 +1067,7 @@ public partial class Echoglossian
                   questSystemText.KeyText,
                   questSystemText.Text,
                   translatedSystemTextValue);
-              this.ApplyAcceptedQuestSystemTranslation(
+              return this.ApplyAcceptedQuestSystemTranslation(
                   questProgressSnapshot,
                   currentQuestSequenceText,
                   questSystemText.KeyText,
@@ -771,13 +1075,15 @@ public partial class Echoglossian
                   translatedSystemTextValue,
                   capturedScope);
           });
-      if (dispatchResult is PrefetchTranslationDispatchResult.Queued or
+      completions.Add(dispatchResult.Completion);
+      var dispatchResultValue = dispatchResult.Admission;
+      if (dispatchResultValue is PrefetchTranslationDispatchResult.Queued or
           PrefetchTranslationDispatchResult.AlreadyPending)
       {
         this.LogAcceptedQuestPrefetchTranslationEvent(
             questProgressSnapshot,
             "System",
-            dispatchResult == PrefetchTranslationDispatchResult.Queued
+            dispatchResultValue == PrefetchTranslationDispatchResult.Queued
                 ? "queued"
                 : "already-in-flight",
             questSystemText.KeyText,
@@ -794,7 +1100,7 @@ public partial class Echoglossian
   /// <param name="currentQuestSequenceText">The current SEQ row text.</param>
   /// <param name="translatedQuestMessage">The translated quest message.</param>
   /// <param name="scope">The immutable operation reuse scope.</param>
-  private void ApplyAcceptedQuestMessageTranslation(
+  private Task ApplyAcceptedQuestMessageTranslation(
       QuestProgressSnapshot questProgressSnapshot,
       string currentQuestSequenceText,
       string translatedQuestMessage,
@@ -803,7 +1109,7 @@ public partial class Echoglossian
     if (string.IsNullOrWhiteSpace(currentQuestSequenceText) ||
         string.IsNullOrWhiteSpace(translatedQuestMessage))
     {
-      return;
+      return Task.CompletedTask;
     }
 
     var questCanonicalData = QuestCanonicalData.Create(
@@ -829,7 +1135,7 @@ public partial class Echoglossian
           translatedQuestMessage);
     }
 
-    this.UpdateQuestPlate(questPlate);
+    return this.ScheduleAcceptedQuestPrefetchPersistence(questPlate, scope);
   }
 
   /// <summary>
@@ -842,7 +1148,7 @@ public partial class Echoglossian
   /// <param name="originalSummaryText">The original summary text.</param>
   /// <param name="translatedSummaryText">The translated summary text.</param>
   /// <param name="scope">The immutable operation reuse scope.</param>
-  private void ApplyAcceptedQuestSummaryTranslation(
+  private Task ApplyAcceptedQuestSummaryTranslation(
       QuestProgressSnapshot questProgressSnapshot,
       string currentQuestSequenceText,
       string summaryRowKey,
@@ -853,7 +1159,7 @@ public partial class Echoglossian
     if (string.IsNullOrWhiteSpace(originalSummaryText) ||
         string.IsNullOrWhiteSpace(translatedSummaryText))
     {
-      return;
+      return Task.CompletedTask;
     }
 
     var questCanonicalData = QuestCanonicalData.Create(
@@ -875,7 +1181,7 @@ public partial class Echoglossian
       questPlate.TranslatedQuestMessage = translatedSummaryText;
     }
 
-    this.UpdateQuestPlate(questPlate);
+    return this.ScheduleAcceptedQuestPrefetchPersistence(questPlate, scope);
   }
 
   /// <summary>
@@ -888,7 +1194,7 @@ public partial class Echoglossian
   /// <param name="originalObjectiveText">The original objective text.</param>
   /// <param name="translatedObjectiveText">The translated objective text.</param>
   /// <param name="scope">The immutable operation reuse scope.</param>
-  private void ApplyAcceptedQuestObjectiveTranslation(
+  private Task ApplyAcceptedQuestObjectiveTranslation(
       QuestProgressSnapshot questProgressSnapshot,
       string currentQuestSequenceText,
       string objectiveRowKey,
@@ -899,7 +1205,7 @@ public partial class Echoglossian
     if (string.IsNullOrWhiteSpace(originalObjectiveText) ||
         string.IsNullOrWhiteSpace(translatedObjectiveText))
     {
-      return;
+      return Task.CompletedTask;
     }
 
     var questCanonicalData = QuestCanonicalData.Create(
@@ -912,7 +1218,7 @@ public partial class Echoglossian
         objectiveRowKey,
         originalObjectiveText,
         translatedObjectiveText);
-    this.UpdateQuestPlate(questPlate);
+    return this.ScheduleAcceptedQuestPrefetchPersistence(questPlate, scope);
   }
 
   /// <summary>
@@ -925,7 +1231,7 @@ public partial class Echoglossian
   /// <param name="originalSystemText">The original SYSTEM-row text.</param>
   /// <param name="translatedSystemText">The translated SYSTEM-row text.</param>
   /// <param name="scope">The immutable operation reuse scope.</param>
-  private void ApplyAcceptedQuestSystemTranslation(
+  private Task ApplyAcceptedQuestSystemTranslation(
       QuestProgressSnapshot questProgressSnapshot,
       string currentQuestSequenceText,
       string systemRowKey,
@@ -936,7 +1242,7 @@ public partial class Echoglossian
     if (string.IsNullOrWhiteSpace(originalSystemText) ||
         string.IsNullOrWhiteSpace(translatedSystemText))
     {
-      return;
+      return Task.CompletedTask;
     }
 
     var questCanonicalData = QuestCanonicalData.Create(
@@ -949,7 +1255,7 @@ public partial class Echoglossian
         systemRowKey,
         originalSystemText,
         translatedSystemText);
-    this.UpdateQuestPlate(questPlate);
+    return this.ScheduleAcceptedQuestPrefetchPersistence(questPlate, scope);
   }
 
   /// <summary>
@@ -968,6 +1274,30 @@ public partial class Echoglossian
         scope.TargetLanguageCode,
         scope.TranslationEngine!.Value,
         DateTime.Now);
+  }
+
+  /// <summary>
+  ///     Admits a completed accepted-quest projection for coordinator-backed
+  ///     persistence without synchronously touching the QuestPlate database.
+  /// </summary>
+  /// <param name="questPlate">The detached translated QuestPlate projection.</param>
+  /// <param name="scope">The captured translation reuse scope.</param>
+  private Task ScheduleAcceptedQuestPrefetchPersistence(
+      QuestPlate questPlate,
+      TranslationReuseScope scope)
+  {
+    var writer = this.questPlatePersistenceWriter;
+    if (writer is null)
+    {
+      return Task.CompletedTask;
+    }
+
+    _ = writer.TryPersist(
+        questPlate,
+        scope,
+        PersistencePriority.Background,
+        out var completion);
+    return completion;
   }
 
   /// <summary>
@@ -994,6 +1324,94 @@ public partial class Echoglossian
       string fieldName)
   {
     return $"AcceptedQuest/{questProgressSnapshot.QuestId}/{fieldName}";
+  }
+
+  /// <summary>
+  ///     Dispatches one accepted-quest translation and retains its completion
+  ///     through the broker callback and the resulting persistence terminal.
+  /// </summary>
+  /// <param name="payloadIdentity">The accepted-quest payload identity.</param>
+  /// <param name="sourceLanguage">The operation-captured source contract.</param>
+  /// <param name="scope">The operation-captured reuse scope.</param>
+  /// <param name="resolver">The translation resolver.</param>
+  /// <param name="onCompleted">The async persistence callback.</param>
+  /// <returns>The broker admission and terminal completion.</returns>
+  private (PrefetchTranslationDispatchResult Admission, Task Completion)
+      DispatchAcceptedQuestPrefetchTranslationAsync(
+          string payloadIdentity,
+          SourceClientLanguage sourceLanguage,
+          TranslationReuseScope scope,
+          Func<Task<string>> resolver,
+          Func<string, TranslationReuseScope, bool, Task> onCompleted)
+  {
+    var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    if (!this.configuration.Translate ||
+        !TranslationService.IsKnownCapturedSourceLanguage(sourceLanguage) ||
+        !RuntimeLanguageHelper.LanguagesMatch(
+            sourceLanguage.PersistenceCode,
+            scope.SourceLanguageCode) ||
+        string.IsNullOrWhiteSpace(scope.TargetLanguageCode) ||
+        !scope.TranslationEngine.HasValue)
+    {
+      _ = completion.TrySetResult();
+      return (PrefetchTranslationDispatchResult.Rejected, completion.Task);
+    }
+
+    var translationKey = BuildAcceptedQuestScopedTranslationKey(payloadIdentity, scope);
+    if (this.TryGetQueuedTranslation(translationKey, out var cachedTranslation))
+    {
+      _ = this.CompleteAcceptedQuestPrefetchTranslationAsync(
+          cachedTranslation,
+          scope,
+          fromCache: true,
+          onCompleted,
+          completion);
+      return (PrefetchTranslationDispatchResult.Cached, completion.Task);
+    }
+
+    var admission = this.queuedTranslationBroker.TryQueueOrJoin(
+        translationKey,
+        resolver,
+        translatedText => _ = this.CompleteAcceptedQuestPrefetchTranslationAsync(
+            translatedText,
+            scope,
+            fromCache: false,
+            onCompleted,
+            completion),
+        surfaceIdentity: "AcceptedQuestPrefetch",
+        _ => _ = completion.TrySetResult(),
+        retainExisting: false,
+        tryRetainOnJoin: static () => true);
+    return admission switch
+    {
+      QueuedTranslationAdmission.Accepted =>
+          (PrefetchTranslationDispatchResult.Queued, completion.Task),
+      QueuedTranslationAdmission.JoinedInFlight =>
+          (PrefetchTranslationDispatchResult.AlreadyPending, completion.Task),
+      _ => (PrefetchTranslationDispatchResult.Rejected, Task.CompletedTask),
+    };
+  }
+
+  /// <summary>
+  ///     Completes a broker subscriber only after its persistence callback has
+  ///     reached a terminal state.
+  /// </summary>
+  private async Task CompleteAcceptedQuestPrefetchTranslationAsync(
+      string translatedText,
+      TranslationReuseScope scope,
+      bool fromCache,
+      Func<string, TranslationReuseScope, bool, Task> onCompleted,
+      TaskCompletionSource completion)
+  {
+    try
+    {
+      await onCompleted(translatedText, scope, fromCache).ConfigureAwait(false);
+      _ = completion.TrySetResult();
+    }
+    catch (Exception exception)
+    {
+      _ = completion.TrySetException(exception);
+    }
   }
 
   /// <summary>
@@ -1439,11 +1857,24 @@ public partial class Echoglossian
   }
 
   private readonly record struct AcceptedQuestPrefetchWorkItem(
-      QuestProgressSnapshot QuestProgressSnapshot,
-      QuestCanonicalData QuestCanonicalData,
+      QuestProgressCapture QuestProgressCapture,
       SourceClientLanguage SourceLanguage,
       TranslationReuseScope Scope,
-      int Generation);
+      string GameVersion,
+      bool RunCanonicalPrefetch,
+      bool GenerateDialogueMetadata,
+      DateTime ObservedAtUtc,
+      int Generation,
+      CancellationToken GenerationCancellationToken);
+
+  private readonly record struct AcceptedQuestDialogueMetadataWorkItem(
+      QuestProgressSnapshot QuestProgressSnapshot,
+      SourceClientLanguage SourceLanguage,
+      string GameVersion,
+      string DerivationVersion,
+      DateTime ObservedAtUtc,
+      int Generation,
+      CancellationToken GenerationCancellationToken);
 }
 
 

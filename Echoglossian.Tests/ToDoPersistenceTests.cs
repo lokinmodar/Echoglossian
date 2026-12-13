@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.LanguagesHandling;
+using Echoglossian.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using Xunit;
@@ -30,6 +31,8 @@ public sealed class ToDoPersistenceTests
     public async Task InsertToDoTextData_InsertsThenUpdatesDedicatedRow()
     {
         var configDir = CreateTempConfigDirectory();
+        await using var coordinator = new PersistenceCoordinator(
+            new EchoglossianDbContextRuntimeFactory(configDir));
         var previousConfigDirectory = PluginEntry.ConfigDirectory;
         PluginEntry.ConfigDirectory = configDir + Path.DirectorySeparatorChar;
         var plugin = CreateFormattingPlugin(new Config
@@ -38,6 +41,7 @@ public sealed class ToDoPersistenceTests
             ChosenTransEngine = 0,
             TranslateAlreadyTranslatedTexts = true,
         });
+        AttachCoordinator(plugin, coordinator);
         var originalTexts = JsonConvert.SerializeObject(
             new[] { "Halatali", "Clear the Hall of the Cesti: 0/1" });
 
@@ -64,15 +68,15 @@ public sealed class ToDoPersistenceTests
             };
 
             Assert.Equal(
-                "Data inserted to ToDoTexts table.",
-                await plugin.InsertToDoTextData(row));
+                PersistenceCompletionStatus.Succeeded,
+                (await plugin.PersistToDoTextAsync(row)).Status);
 
             row.Id = 0;
             row.TranslatedTextsAsText = JsonConvert.SerializeObject(
                 new[] { "Halatali", "Conclua o Hall of the Cesti: 0/1" });
             Assert.Equal(
-                "Data updated in ToDoTexts table.",
-                await plugin.InsertToDoTextData(row));
+                PersistenceCompletionStatus.Succeeded,
+                (await plugin.PersistToDoTextAsync(row)).Status);
 
             await using var verification = new EchoglossianDbContext(configDir);
             var persisted = Assert.Single(await verification.ToDoTexts
@@ -91,9 +95,11 @@ public sealed class ToDoPersistenceTests
     ///     Ensures a ToDo payload reuses its dedicated persisted row.
     /// </summary>
     [Fact]
-    public void FindToDoText_ReusesExclusiveToDoRow()
+    public async Task FindToDoText_ReusesExclusiveToDoRow()
     {
         var configDir = CreateTempConfigDirectory();
+        await using var coordinator = new PersistenceCoordinator(
+            new EchoglossianDbContextRuntimeFactory(configDir));
         var previousConfigDirectory = PluginEntry.ConfigDirectory;
         PluginEntry.ConfigDirectory = configDir + Path.DirectorySeparatorChar;
         var plugin = CreateFormattingPlugin(new Config
@@ -102,6 +108,8 @@ public sealed class ToDoPersistenceTests
             ChosenTransEngine = 0,
             TranslateAlreadyTranslatedTexts = true,
         });
+
+        AttachCoordinator(plugin, coordinator);
 
         try
         {
@@ -124,7 +132,7 @@ public sealed class ToDoPersistenceTests
                 context.SaveChanges();
             }
 
-            Assert.NotNull(plugin.FindToDoText(new ToDoText
+            Assert.NotNull(await plugin.FindToDoTextAsync(new ToDoText
             {
                 AddonName = "ToDo",
                 OriginalTextsAsText = JsonConvert.SerializeObject(new[] { "Halatali", "Clear the Hall of the Cesti: 0/1", "???" }),
@@ -143,6 +151,13 @@ public sealed class ToDoPersistenceTests
             PluginEntry.ConfigDirectory = previousConfigDirectory;
             TryDeleteDirectory(configDir);
         }
+    }
+
+    /// <summary>Wires an isolated coordinator into the test instance.</summary>
+    private static void AttachCoordinator(PluginEntry plugin, PersistenceCoordinator coordinator)
+    {
+        typeof(PluginEntry).GetField("persistenceCoordinator", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(plugin, coordinator);
     }
 
     /// <summary>

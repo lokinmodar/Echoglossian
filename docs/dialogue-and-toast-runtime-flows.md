@@ -79,7 +79,7 @@ High-level ownership:
 | `_MiniTalk` | `MiniTalkHandler` | `MiniTalkMessage` | visible bubble text nodes |
 | `_WideText` | `WideTextToastHandler` | `ToastMessage` | visible toast text node |
 | `_TextError` | `ErrorToastHandler` | `ToastMessage` | visible toast text node |
-| `_AreaText` | `AreaToastHandler` | `ToastMessage` | visible toast text node |
+| `_AreaText` | `AreaToastHandler` | `MapText` | visible toast text node matched within current map/territory context |
 | `_TextClassChange` | `ClassChangeToastHandler` | `ToastMessage` | visible toast text node |
 | `_TextGimmickHint` | `TextGimmickHintHandler` | `TextGimmickHintMessage` | visible text node |
 | quest toast callback | `QuestToastRuntime` | `ToastMessage` | callback `SeString` payload |
@@ -190,6 +190,12 @@ flowchart TD
     K -->|no| L[Leave native UI untouched]
     K -->|yes| M[Apply text-node mutation and resize]
 ```
+
+`_AreaText` is the sheet-backed exception to this dynamic toast flow. It uses
+the same lifecycle, overlay, native mutation, and restoration machinery, but
+resolves only committed `MapText` pairs through
+`MapTextCurrentContextResolver`. A miss leaves the game text unchanged and
+never falls back to `ToastMessage`, a database lookup, or a provider call.
 
 Native behavior today:
 
@@ -516,8 +522,10 @@ Important limitation:
 
 - generic `IToastGui.Toast` does not expose enough subtype metadata to replace
   the per-addon presentation model outright
-- because of that, `_WideText`, `_AreaText`, and `_TextClassChange` still keep
-  the addon handlers as presentation owners
+- because of that, `_WideText` and `_TextClassChange` keep addon handlers as
+  presentation owners when the callback route is inactive
+- `_AreaText` always keeps addon ownership while enabled because it requires a
+  current-map `MapText` identity
 - `_TextGimmickHint` remains addon-only for now
 
 ## Overlay ownership

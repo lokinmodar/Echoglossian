@@ -7,6 +7,8 @@ using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.NativeUI.Helpers;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace Echoglossian;
 
 /// <summary>
@@ -60,163 +62,126 @@ public static class ReferenceTextPersistenceHelper
     }
 
     /// <summary>
-    ///     Inserts or updates one canonical reference-text row.
+    ///     Finds one canonical reference-text row asynchronously using an
+    ///     explicit translation reuse scope.
     /// </summary>
     /// <typeparam name="TRow">The concrete row type.</typeparam>
-    /// <param name="configDirectory">The plugin config directory containing SQLite.</param>
-    /// <param name="row">The row to persist.</param>
-    /// <param name="setSelector">Selects the matching DbSet.</param>
-    /// <param name="onPersisted">Optional callback invoked after the DB write succeeds.</param>
-    /// <returns>A status message describing the result.</returns>
-    public static string InsertReferenceText<TRow>(
-        string configDirectory,
-        TRow row,
-        Func<EchoglossianDbContext, DbSet<TRow>> setSelector,
-        Action<TRow>? onPersisted = null)
-        where TRow : ReferenceTextRowBase
-    {
-        using var context = new EchoglossianDbContext(configDirectory);
-
-        try
-        {
-            if (!IsValidForPersistence(row))
-            {
-                return "Invalid data.";
-            }
-
-            var set = setSelector(context);
-            var hasRequestedGameVersion =
-                GameVersionLookupHelper.HasRequestedVersion(row.GameVersion);
-            var existing = set
-                .Where(existing =>
-                    existing.ReferenceId == row.ReferenceId &&
-                    existing.TranslationEngine == row.TranslationEngine &&
-                    ((!hasRequestedGameVersion && existing.GameVersion == null) ||
-                     (hasRequestedGameVersion &&
-                      (existing.GameVersion == null ||
-                       existing.GameVersion == row.GameVersion))) &&
-                    existing.SourceContentHash == row.SourceContentHash)
-                .AsEnumerable()
-                .Where(existing => RuntimeLanguageHelper.LanguagesMatch(
-                    existing.OriginalLang,
-                    row.OriginalLang) &&
-                    RuntimeLanguageHelper.LanguagesMatch(
-                        existing.TranslationLang,
-                        row.TranslationLang))
-                .OrderByDescending(GetTranslationCompletenessScore)
-                .ThenByDescending(existing => existing.UpdatedDate)
-                .FirstOrDefault();
-            if (existing != null)
-            {
-                MergeValues(existing, row);
-                existing.UpdatedDate = DateTime.UtcNow;
-
-                set.Update(existing);
-                context.SaveChanges();
-                onPersisted?.Invoke(existing);
-
-                return "Record updated.";
-            }
-
-            row.CreatedDate = DateTime.UtcNow;
-            row.UpdatedDate = DateTime.UtcNow;
-
-            set.Add(row);
-            context.SaveChanges();
-            onPersisted?.Invoke(row);
-
-            return "New record inserted.";
-        }
-        catch (Exception ex)
-        {
-            return $"Error inserting {typeof(TRow).Name}: {ex.Message}";
-        }
-    }
-
-    /// <summary>
-    ///     Finds one canonical reference-text row using the same lookup scope
-    ///     as persistence.
-    /// </summary>
-    /// <typeparam name="TRow">The concrete row type.</typeparam>
-    /// <param name="configDirectory">The plugin config directory containing SQLite.</param>
-    /// <param name="probe">The probe row that defines the lookup scope.</param>
-    /// <param name="setSelector">Selects the matching DbSet.</param>
-    /// <returns>The matching row, or <see langword="null" />.</returns>
-    public static TRow? FindReferenceText<TRow>(
-        string configDirectory,
-        TRow probe,
-        Func<EchoglossianDbContext, DbSet<TRow>> setSelector)
-        where TRow : ReferenceTextRowBase
-    {
-        if (probe == null)
-        {
-            return null;
-        }
-
-        return FindReferenceText(
-            configDirectory,
-            probe,
-            new TranslationReuseScope(
-                probe.OriginalLang ?? string.Empty,
-                probe.TranslationLang ?? string.Empty,
-                probe.TranslationEngine,
-                true),
-            setSelector);
-    }
-
-    /// <summary>
-    ///     Finds one canonical reference-text row using an explicit translation
-    ///     reuse scope.
-    /// </summary>
-    /// <typeparam name="TRow">The concrete row type.</typeparam>
-    /// <param name="configDirectory">The plugin config directory containing SQLite.</param>
+    /// <param name="context">The short-lived context that executes the lookup.</param>
     /// <param name="probe">The probe row that defines the content and version identity.</param>
     /// <param name="scope">The source, target, and engine reuse policy.</param>
     /// <param name="setSelector">Selects the matching DbSet.</param>
+    /// <param name="cancellationToken">The cancellation token for the query.</param>
     /// <returns>The matching row, or <see langword="null" />.</returns>
-    public static TRow? FindReferenceText<TRow>(
-        string configDirectory,
+    internal static async Task<TRow?> FindReferenceTextAsync<TRow>(
+        EchoglossianDbContext context,
         TRow probe,
         TranslationReuseScope scope,
-        Func<EchoglossianDbContext, DbSet<TRow>> setSelector)
+        Func<EchoglossianDbContext, DbSet<TRow>> setSelector,
+        CancellationToken cancellationToken)
         where TRow : ReferenceTextRowBase
     {
-        using var context = new EchoglossianDbContext(configDirectory);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(probe);
+        ArgumentNullException.ThrowIfNull(setSelector);
 
-        try
-        {
-            if (!IsValidForPersistence(probe))
-            {
-                return null;
-            }
-
-            var set = setSelector(context);
-            var hasRequestedGameVersion =
-                GameVersionLookupHelper.HasRequestedVersion(probe.GameVersion);
-
-            return set
-                .AsNoTracking()
-                .Where(existing =>
-                    existing.ReferenceId == probe.ReferenceId &&
-                    ((!hasRequestedGameVersion &&
-                      existing.GameVersion == null) ||
-                     (hasRequestedGameVersion &&
-                      (existing.GameVersion == null ||
-                       existing.GameVersion == probe.GameVersion))) &&
-                    existing.SourceContentHash == probe.SourceContentHash)
-                .AsEnumerable()
-                .Where(existing => scope.Matches(
-                    existing.OriginalLang,
-                    existing.TranslationLang,
-                    existing.TranslationEngine))
-                .OrderByDescending(GetTranslationCompletenessScore)
-                .ThenByDescending(existing => existing.UpdatedDate)
-                .FirstOrDefault();
-        }
-        catch
+        if (!IsValidForPersistence(probe))
         {
             return null;
         }
+
+        var hasRequestedGameVersion =
+            GameVersionLookupHelper.HasRequestedVersion(probe.GameVersion);
+        var candidates = await setSelector(context)
+            .AsNoTracking()
+            .Where(existing =>
+                existing.ReferenceId == probe.ReferenceId &&
+                ((!hasRequestedGameVersion && existing.GameVersion == null) ||
+                 (hasRequestedGameVersion &&
+                  (existing.GameVersion == null ||
+                   existing.GameVersion == probe.GameVersion))) &&
+                existing.SourceContentHash == probe.SourceContentHash)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var matches = candidates
+            .Where(existing => scope.Matches(
+                existing.OriginalLang,
+                existing.TranslationLang,
+                existing.TranslationEngine))
+            .OrderByDescending(GetTranslationCompletenessScore)
+            .ThenByDescending(existing => existing.UpdatedDate);
+        // Candidates are already materialized; only enumerate the in-memory ordering.
+        using var enumerator = matches.GetEnumerator();
+        return enumerator.MoveNext() ? enumerator.Current : null;
+    }
+
+    /// <summary>
+    ///     Applies one canonical reference-text upsert to the supplied
+    ///     coordinator-owned context without saving it.
+    /// </summary>
+    /// <typeparam name="TRow">The concrete row type.</typeparam>
+    /// <param name="context">The coordinator-owned write context.</param>
+    /// <param name="row">The immutable incoming canonical row.</param>
+    /// <param name="setSelector">Selects the matching DbSet.</param>
+    /// <param name="cancellationToken">The cancellation token for the query.</param>
+    /// <returns>The persisted row and whether tracked state changed.</returns>
+    internal static async Task<(TRow Row, bool Changed)> UpsertReferenceTextAsync<TRow>(
+        EchoglossianDbContext context,
+        TRow row,
+        Func<EchoglossianDbContext, DbSet<TRow>> setSelector,
+        CancellationToken cancellationToken)
+        where TRow : ReferenceTextRowBase
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(setSelector);
+
+        if (!IsValidForPersistence(row))
+        {
+            throw new ArgumentException(
+                "The reference-text row does not contain a valid persistence identity.",
+                nameof(row));
+        }
+
+        var set = setSelector(context);
+        var hasRequestedGameVersion =
+            GameVersionLookupHelper.HasRequestedVersion(row.GameVersion);
+        var candidates = await set
+            .Where(existing =>
+                existing.ReferenceId == row.ReferenceId &&
+                existing.TranslationEngine == row.TranslationEngine &&
+                ((!hasRequestedGameVersion && existing.GameVersion == null) ||
+                 (hasRequestedGameVersion &&
+                  (existing.GameVersion == null ||
+                   existing.GameVersion == row.GameVersion))) &&
+                existing.SourceContentHash == row.SourceContentHash)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var matches = candidates
+            .Where(candidate => RuntimeLanguageHelper.LanguagesMatch(
+                candidate.OriginalLang,
+                row.OriginalLang) && RuntimeLanguageHelper.LanguagesMatch(
+                candidate.TranslationLang,
+                row.TranslationLang))
+            .OrderByDescending(GetTranslationCompletenessScore)
+            .ThenByDescending(candidate => candidate.UpdatedDate);
+        using var enumerator = matches.GetEnumerator();
+        var existing = enumerator.MoveNext() ? enumerator.Current : null;
+        if (existing is not null)
+        {
+            if (!MergeValues(existing, row))
+            {
+                return (existing, false);
+            }
+
+            existing.UpdatedDate = DateTime.UtcNow;
+            return (existing, true);
+        }
+
+        row.CreatedDate = DateTime.UtcNow;
+        row.UpdatedDate = DateTime.UtcNow;
+        await set.AddAsync(row, cancellationToken).ConfigureAwait(false);
+        return (row, true);
     }
 
     /// <summary>
@@ -226,11 +191,13 @@ public static class ReferenceTextPersistenceHelper
     /// <typeparam name="TRow">The concrete row type.</typeparam>
     /// <param name="row">The row to validate.</param>
     /// <returns>True when the row has a safe persistence identity.</returns>
-    private static bool IsValidForPersistence<TRow>(TRow row)
+    internal static bool IsValidForPersistence<TRow>(TRow row)
         where TRow : ReferenceTextRowBase
     {
         return row != null &&
                row.ReferenceId > 0 &&
+               (row is not MapText mapText ||
+                Enum.IsDefined(mapText.SourceKind)) &&
                !string.IsNullOrWhiteSpace(row.OriginalLang) &&
                !string.IsNullOrWhiteSpace(row.TranslationLang) &&
                !string.IsNullOrWhiteSpace(row.SourceContentHash);
@@ -243,23 +210,75 @@ public static class ReferenceTextPersistenceHelper
     /// <typeparam name="TRow">The concrete row type.</typeparam>
     /// <param name="target">The existing stored row.</param>
     /// <param name="source">The incoming row.</param>
-    private static void MergeValues<TRow>(TRow target, TRow source)
+    private static bool MergeValues<TRow>(TRow target, TRow source)
         where TRow : ReferenceTextRowBase
     {
-        target.OriginalName = FirstNonEmpty(source.OriginalName, target.OriginalName);
-        target.OriginalDescription = FirstNonEmpty(
-            source.OriginalDescription,
-            target.OriginalDescription);
-        target.OriginalLang = FirstNonEmpty(source.OriginalLang, target.OriginalLang);
-        target.TranslatedName = FirstNonEmpty(
-            source.TranslatedName,
-            target.TranslatedName);
-        target.TranslatedDescription = FirstNonEmpty(
-            source.TranslatedDescription,
-            target.TranslatedDescription);
-        target.CanonicalPayloadAsText = FirstNonEmpty(
-            source.CanonicalPayloadAsText,
-            target.CanonicalPayloadAsText);
+        var changed = false;
+        changed |= AssignIfChanged(
+            target.OriginalName,
+            FirstNonEmpty(source.OriginalName, target.OriginalName),
+            value => target.OriginalName = value);
+        changed |= AssignIfChanged(
+            target.OriginalDescription,
+            FirstNonEmpty(source.OriginalDescription, target.OriginalDescription),
+            value => target.OriginalDescription = value);
+        changed |= AssignIfChanged(
+            target.OriginalLang,
+            FirstNonEmpty(source.OriginalLang, target.OriginalLang),
+            value => target.OriginalLang = value);
+        changed |= AssignIfChanged(
+            target.TranslatedName,
+            FirstNonEmpty(source.TranslatedName, target.TranslatedName),
+            value => target.TranslatedName = value);
+        changed |= AssignIfChanged(
+            target.TranslatedDescription,
+            FirstNonEmpty(source.TranslatedDescription, target.TranslatedDescription),
+            value => target.TranslatedDescription = value);
+        changed |= AssignIfChanged(
+            target.CanonicalPayloadAsText,
+            FirstNonEmpty(source.CanonicalPayloadAsText, target.CanonicalPayloadAsText),
+            value => target.CanonicalPayloadAsText = value);
+        if (target is MapText targetMapText && source is MapText sourceMapText)
+        {
+            changed |= AssignIfChanged(
+                targetMapText.OriginalNamePrepositional,
+                FirstNonEmpty(
+                    sourceMapText.OriginalNamePrepositional,
+                    targetMapText.OriginalNamePrepositional),
+                value => targetMapText.OriginalNamePrepositional = value);
+            changed |= AssignIfChanged(
+                targetMapText.TranslatedNamePrepositional,
+                FirstNonEmpty(
+                    sourceMapText.TranslatedNamePrepositional,
+                    targetMapText.TranslatedNamePrepositional),
+                value => targetMapText.TranslatedNamePrepositional = value);
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    ///     Assigns a string field only when its non-null-aware value changes.
+    /// </summary>
+    /// <param name="current">The currently stored value.</param>
+    /// <param name="incoming">The preferred incoming value.</param>
+    /// <param name="assign">Assigns the changed value.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the value changed; otherwise,
+    ///     <see langword="false" />.
+    /// </returns>
+    private static bool AssignIfChanged(
+        string? current,
+        string? incoming,
+        Action<string?> assign)
+    {
+        if (string.Equals(current, incoming, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        assign(incoming);
+        return true;
     }
 
     /// <summary>
@@ -290,6 +309,12 @@ public static class ReferenceTextPersistenceHelper
         }
 
         if (!string.IsNullOrWhiteSpace(row.TranslatedDescription))
+        {
+            score++;
+        }
+
+        if (row is MapText mapText &&
+            !string.IsNullOrWhiteSpace(mapText.TranslatedNamePrepositional))
         {
             score++;
         }

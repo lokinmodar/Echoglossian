@@ -8,6 +8,7 @@ using System.Globalization;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.NativeUI.Helpers;
+using Echoglossian.Persistence;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -82,12 +83,17 @@ public static class StringArrayDataPersistenceHelper
     /// </summary>
     /// <param name="configDirectory">The plugin config directory containing the SQLite database.</param>
     /// <param name="stringArrayData">The string-array payload to persist.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A status message describing the result.</returns>
-    public static string InsertStringArrayData(
+    public static async Task<string> InsertStringArrayDataAsync(
         string configDirectory,
-        StringArrayDatas stringArrayData)
+        StringArrayDatas stringArrayData,
+        CancellationToken cancellationToken = default)
     {
-        using var context = new EchoglossianDbContext(configDirectory);
+        await using var context = await new EchoglossianDbContextRuntimeFactory(
+                configDirectory)
+            .CreateDbContextAsync(cancellationToken)
+            .ConfigureAwait(false);
 
         try
         {
@@ -96,28 +102,19 @@ public static class StringArrayDataPersistenceHelper
                 return "Invalid data.";
             }
 
-            var existing = BuildLookupQuery(
-                    context.StringArrayDatas,
-                    stringArrayData)
-                .FirstOrDefault();
-            if (existing != null)
+            var result = await UpsertAsync(
+                    context,
+                    stringArrayData,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            var inserted = context.Entry(result.Row).State == EntityState.Added;
+            if (result.Changed)
             {
-                MergeValues(existing, stringArrayData);
-                existing.UpdatedAt = DateTime.UtcNow;
-
-                context.StringArrayDatas.Update(existing);
-                context.SaveChanges();
-
-                return "Record updated.";
+                await context.SaveChangesAsync(cancellationToken)
+                    .ConfigureAwait(false);
             }
 
-            stringArrayData.CreatedAt = DateTime.UtcNow;
-            stringArrayData.UpdatedAt = DateTime.UtcNow;
-
-            context.StringArrayDatas.Add(stringArrayData);
-            context.SaveChanges();
-
-            return "New record inserted.";
+            return inserted ? "New record inserted." : "Record updated.";
         }
         catch (Exception ex)
         {
@@ -126,31 +123,90 @@ public static class StringArrayDataPersistenceHelper
     }
 
     /// <summary>
+    ///     Merges one canonical row into a coordinator-owned database context.
+    /// </summary>
+    /// <param name="context">The coordinator-owned context.</param>
+    /// <param name="stringArrayData">The caller-owned row to snapshot.</param>
+    /// <param name="cancellationToken">The worker cancellation token.</param>
+    /// <returns>The tracked row and whether persistence changed it.</returns>
+    internal static async Task<(StringArrayDatas Row, bool Changed)> UpsertAsync(
+        EchoglossianDbContext context,
+        StringArrayDatas stringArrayData,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(stringArrayData);
+        if (!IsValidForPersistence(stringArrayData))
+        {
+            throw new ArgumentException(
+                "The StringArrayData row does not have a valid persistence identity.",
+                nameof(stringArrayData));
+        }
+
+        var candidates = await BuildLookupCandidatesQuery(
+                context.StringArrayDatas,
+                stringArrayData)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var existing = candidates.FirstOrDefault(row =>
+            LookupLanguagesMatch(row, stringArrayData));
+        existing ??= context.StringArrayDatas.Local.FirstOrDefault(row =>
+            context.Entry(row).State == EntityState.Added &&
+            LookupIdentityMatches(row, stringArrayData));
+        if (existing == null)
+        {
+            var inserted = Clone(stringArrayData);
+            inserted.Id = 0;
+            inserted.RowVersion = null;
+            inserted.CreatedAt = DateTime.UtcNow;
+            inserted.UpdatedAt = inserted.CreatedAt;
+            context.StringArrayDatas.Add(inserted);
+            return (inserted, true);
+        }
+
+        var before = Clone(existing);
+        MergeValues(existing, stringArrayData);
+        if (PersistedValuesEqual(before, existing))
+        {
+            return (existing, false);
+        }
+
+        existing.UpdatedAt = DateTime.UtcNow;
+        return (existing, true);
+    }
+
+    /// <summary>
     ///     Finds a <see cref="StringArrayDatas" /> row using the same canonical
     ///     lookup contract used by persistence.
     /// </summary>
     /// <param name="configDirectory">The plugin config directory containing the SQLite database.</param>
     /// <param name="probe">The probe payload that defines the lookup scope.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The matching row, or <see langword="null" /> when not found.</returns>
-    public static StringArrayDatas? FindStringArrayData(
+    public static async Task<StringArrayDatas?> FindStringArrayDataAsync(
         string configDirectory,
-        StringArrayDatas probe)
+        StringArrayDatas probe,
+        CancellationToken cancellationToken = default)
     {
         if (probe == null)
         {
             return null;
         }
 
+        await using var context = await new EchoglossianDbContextRuntimeFactory(
+                configDirectory)
+            .CreateDbContextAsync(cancellationToken)
+            .ConfigureAwait(false);
         if (!HasCanonicalScope(probe))
         {
-            using var context = new EchoglossianDbContext(configDirectory);
             try
             {
                 return IsValidForPersistence(probe)
-                    ? BuildLookupQuery(
-                            context.StringArrayDatas.AsNoTracking(),
-                            probe)
-                        .FirstOrDefault()
+                    ? await FindExactAsync(
+                            context,
+                            probe,
+                            cancellationToken)
+                        .ConfigureAwait(false)
                     : null;
             }
             catch
@@ -159,14 +215,15 @@ public static class StringArrayDataPersistenceHelper
             }
         }
 
-        return FindStringArrayData(
-            configDirectory,
+        return await FindAsync(
+            context,
             probe,
             new TranslationReuseScope(
                 probe.OriginalLang ?? string.Empty,
                 probe.TranslationLang ?? string.Empty,
                 probe.TranslationEngine,
-                true));
+                true),
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -176,31 +233,64 @@ public static class StringArrayDataPersistenceHelper
     /// <param name="configDirectory">The plugin config directory containing the SQLite database.</param>
     /// <param name="probe">The probe payload that defines content and version identity.</param>
     /// <param name="scope">The source, target, and engine reuse policy.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The matching row, or <see langword="null" /> when not found.</returns>
-    public static StringArrayDatas? FindStringArrayData(
+    public static async Task<StringArrayDatas?> FindStringArrayDataAsync(
         string configDirectory,
         StringArrayDatas probe,
-        TranslationReuseScope scope)
+        TranslationReuseScope scope,
+        CancellationToken cancellationToken = default)
     {
-        using var context = new EchoglossianDbContext(configDirectory);
+        await using var context = await new EchoglossianDbContextRuntimeFactory(
+                configDirectory)
+            .CreateDbContextAsync(cancellationToken)
+            .ConfigureAwait(false);
 
         try
         {
-            if (!IsValidForPersistence(probe))
-            {
-                return null;
-            }
-
-            return BuildReuseLookupQuery(
-                    context.StringArrayDatas.AsNoTracking(),
+            return await FindAsync(
+                    context,
                     probe,
-                    scope)
-                .FirstOrDefault();
+                    scope,
+                    cancellationToken)
+                .ConfigureAwait(false);
         }
         catch
         {
             return null;
         }
+    }
+
+    /// <summary>
+    ///     Resolves one policy-compatible row through a coordinator-owned
+    ///     context.
+    /// </summary>
+    /// <param name="context">The coordinator-owned context.</param>
+    /// <param name="probe">The canonical lookup identity.</param>
+    /// <param name="scope">The captured reuse policy.</param>
+    /// <param name="cancellationToken">The worker cancellation token.</param>
+    /// <returns>The matching detached row, or <see langword="null" />.</returns>
+    internal static async Task<StringArrayDatas?> FindAsync(
+        EchoglossianDbContext context,
+        StringArrayDatas probe,
+        TranslationReuseScope scope,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!IsValidForPersistence(probe))
+        {
+            return null;
+        }
+
+        var candidates = await BuildReuseLookupCandidatesQuery(
+                context.StringArrayDatas.AsNoTracking(),
+                probe)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return candidates.FirstOrDefault(row => scope.Matches(
+            row.OriginalLang,
+            row.TranslationLang,
+            row.TranslationEngine));
     }
 
     /// <summary>
@@ -210,10 +300,9 @@ public static class StringArrayDataPersistenceHelper
     /// <param name="row">The row that defines content and version identity.</param>
     /// <param name="scope">The source, target, and engine reuse policy.</param>
     /// <returns>The policy-compatible lookup query.</returns>
-    private static IEnumerable<StringArrayDatas> BuildReuseLookupQuery(
+    private static IQueryable<StringArrayDatas> BuildReuseLookupCandidatesQuery(
         IQueryable<StringArrayDatas> rows,
-        StringArrayDatas row,
-        TranslationReuseScope scope)
+        StringArrayDatas row)
     {
         var hasRequestedGameVersion =
             GameVersionLookupHelper.HasRequestedVersion(row.GameVersion);
@@ -234,12 +323,7 @@ public static class StringArrayDataPersistenceHelper
                    existing.GameVersion == row.GameVersion))) &&
                 existing.FormattedRawData == row.FormattedRawData);
 
-        return matchingRows
-            .AsEnumerable()
-            .Where(existing => scope.Matches(
-                existing.OriginalLang,
-                existing.TranslationLang,
-                existing.TranslationEngine));
+        return matchingRows;
     }
 
     /// <summary>
@@ -268,7 +352,7 @@ public static class StringArrayDataPersistenceHelper
     /// <param name="rows">The source query.</param>
     /// <param name="row">The row that defines the lookup scope.</param>
     /// <returns>The lookup query.</returns>
-    private static IEnumerable<StringArrayDatas> BuildLookupQuery(
+    private static IQueryable<StringArrayDatas> BuildLookupCandidatesQuery(
         IQueryable<StringArrayDatas> rows,
         StringArrayDatas row)
     {
@@ -287,11 +371,7 @@ public static class StringArrayDataPersistenceHelper
                      (hasRequestedGameVersion &&
                       (existing.GameVersion == null ||
                        existing.GameVersion == row.GameVersion))) &&
-                    existing.SourceContentHash == row.SourceContentHash)
-                .AsEnumerable()
-                .Where(existing => RuntimeLanguageHelper.LanguagesMatch(
-                    existing.OriginalLang,
-                    row.OriginalLang));
+                    existing.SourceContentHash == row.SourceContentHash);
         }
 
         return rows
@@ -303,11 +383,63 @@ public static class StringArrayDataPersistenceHelper
                  (hasRequestedGameVersion &&
                   (existing.GameVersion == null ||
                    existing.GameVersion == row.GameVersion))) &&
-                existing.FormattedRawData == row.FormattedRawData)
-            .AsEnumerable()
-            .Where(existing => LegacySourceLanguagesMatch(
-                existing.OriginalLang,
-                row.OriginalLang));
+                existing.FormattedRawData == row.FormattedRawData);
+    }
+
+    /// <summary>
+    ///     Resolves one exact row for legacy standalone callers.
+    /// </summary>
+    /// <param name="context">The database context.</param>
+    /// <param name="probe">The lookup identity.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The matching row, or <see langword="null" />.</returns>
+    private static async Task<StringArrayDatas?> FindExactAsync(
+        EchoglossianDbContext context,
+        StringArrayDatas probe,
+        CancellationToken cancellationToken)
+    {
+        var candidates = await BuildLookupCandidatesQuery(
+                context.StringArrayDatas.AsNoTracking(),
+                probe)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return candidates.FirstOrDefault(row => LookupLanguagesMatch(row, probe));
+    }
+
+    /// <summary>
+    ///     Compares the language portion of the persisted lookup identity.
+    /// </summary>
+    /// <param name="stored">The stored row.</param>
+    /// <param name="requested">The requested row.</param>
+    /// <returns>Whether the language identity matches.</returns>
+    private static bool LookupLanguagesMatch(
+        StringArrayDatas stored,
+        StringArrayDatas requested)
+    {
+        return HasCanonicalScope(requested)
+            ? RuntimeLanguageHelper.LanguagesMatch(
+                stored.OriginalLang,
+                requested.OriginalLang)
+            : LegacySourceLanguagesMatch(
+                stored.OriginalLang,
+                requested.OriginalLang);
+    }
+
+    /// <summary>
+    ///     Matches one tracked or pending row against the stored identity.
+    /// </summary>
+    /// <param name="stored">The tracked row.</param>
+    /// <param name="requested">The requested row.</param>
+    /// <returns>Whether the rows share one persistence identity.</returns>
+    private static bool LookupIdentityMatches(
+        StringArrayDatas stored,
+        StringArrayDatas requested)
+    {
+        return BuildLookupCandidatesQuery(
+                new[] { stored }.AsQueryable(),
+                requested)
+            .Any() &&
+            LookupLanguagesMatch(stored, requested);
     }
 
     /// <summary>
@@ -387,6 +519,68 @@ public static class StringArrayDataPersistenceHelper
         target.TranslatedStructuredPayload = FirstNonEmpty(
             source.TranslatedStructuredPayload,
             target.TranslatedStructuredPayload);
+    }
+
+    /// <summary>
+    ///     Copies persisted values so queued work and cache publication do not
+    ///     share tracked entities.
+    /// </summary>
+    /// <param name="row">The row to copy.</param>
+    /// <returns>The detached copy.</returns>
+    internal static StringArrayDatas Clone(StringArrayDatas row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return new StringArrayDatas(
+            row.Type,
+            row.Size,
+            row.RawData?.ToArray(),
+            row.FormattedRawData,
+            row.OriginalLang,
+            row.OriginalStrings,
+            row.TranslationLang,
+            row.TranslatedStrings,
+            row.TranslatedStringsWithPayloads,
+            row.TranslationEngine,
+            row.GameVersion,
+            row.CreatedAt,
+            row.UpdatedAt)
+        {
+            Id = row.Id,
+            ContextKey = row.ContextKey,
+            SchemaVersion = row.SchemaVersion,
+            SourceContentHash = row.SourceContentHash,
+            OriginalStructuredPayload = row.OriginalStructuredPayload,
+            TranslatedStructuredPayload = row.TranslatedStructuredPayload,
+            RowVersion = row.RowVersion?.ToArray(),
+        };
+    }
+
+    /// <summary>
+    ///     Compares the values updated by <see cref="MergeValues" />.
+    /// </summary>
+    /// <param name="left">The original values.</param>
+    /// <param name="right">The merged values.</param>
+    /// <returns>Whether persistence would be unchanged.</returns>
+    private static bool PersistedValuesEqual(
+        StringArrayDatas left,
+        StringArrayDatas right)
+    {
+        return left.Type == right.Type &&
+               left.Size == right.Size &&
+               (left.RawData ?? []).SequenceEqual(right.RawData ?? []) &&
+               left.FormattedRawData == right.FormattedRawData &&
+               left.OriginalLang == right.OriginalLang &&
+               left.OriginalStrings == right.OriginalStrings &&
+               left.TranslationLang == right.TranslationLang &&
+               left.TranslatedStrings == right.TranslatedStrings &&
+               left.TranslatedStringsWithPayloads ==
+               right.TranslatedStringsWithPayloads &&
+               left.TranslationEngine == right.TranslationEngine &&
+               left.ContextKey == right.ContextKey &&
+               left.SchemaVersion == right.SchemaVersion &&
+               left.SourceContentHash == right.SourceContentHash &&
+               left.OriginalStructuredPayload == right.OriginalStructuredPayload &&
+               left.TranslatedStructuredPayload == right.TranslatedStructuredPayload;
     }
 
     /// <summary>

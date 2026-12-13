@@ -171,16 +171,31 @@ public abstract class SelectionDialogHandlerBase :
         out List<string> translatedTexts);
 
     /// <summary>
+    ///     Asynchronously resolves a persisted translation after a callback-safe
+    ///     cache miss.
+    /// </summary>
+    /// <param name="sourceLanguage">The resolved source language.</param>
+    /// <param name="originalTexts">The ordered source payload.</param>
+    /// <param name="cancellationToken">The operation cancellation token.</param>
+    /// <returns>The translated payload, or <see langword="null" />.</returns>
+    protected abstract Task<List<string>?> FindStoredTranslationAsync(
+        SourceClientLanguage sourceLanguage,
+        IReadOnlyList<string> originalTexts,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     ///     Persists one translated payload.
     /// </summary>
     /// <param name="sourceLanguage">The resolved source language.</param>
     /// <param name="originalTexts">The ordered source payload.</param>
     /// <param name="translatedTexts">The ordered translated payload.</param>
+    /// <param name="cancellationToken">The operation cancellation token.</param>
     /// <returns>A task that completes with the persistence result message.</returns>
     protected abstract Task<string> PersistTranslationAsync(
         SourceClientLanguage sourceLanguage,
         IReadOnlyList<string> originalTexts,
-        IReadOnlyList<string> translatedTexts);
+        IReadOnlyList<string> translatedTexts,
+        CancellationToken cancellationToken);
 
     /// <summary>
     ///     Determines whether the hover tooltip should promote the first
@@ -771,6 +786,38 @@ public abstract class SelectionDialogHandlerBase :
         int requestId,
         SourceClientLanguage sourceLanguage)
     {
+        List<string>? storedTranslatedTexts;
+        try
+        {
+            storedTranslatedTexts = await this.FindStoredTranslationAsync(
+                    sourceLanguage,
+                    payload.Texts,
+                    CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch
+        {
+            storedTranslatedTexts = null;
+        }
+
+        if (storedTranslatedTexts?.Count == payload.Texts.Count)
+        {
+            var storedReplacementTexts = storedTranslatedTexts
+                .Select(this.NormalizeForReplacement)
+                .ToList();
+            this.SetResolvedState(
+                payload,
+                sourceLanguage,
+                storedTranslatedTexts,
+                storedReplacementTexts,
+                requestId);
+            return;
+        }
+
         List<string> translatedTexts;
         try
         {
@@ -809,7 +856,8 @@ public abstract class SelectionDialogHandlerBase :
         _ = await this.PersistTranslationAsync(
                 sourceLanguage,
                 payload.Texts,
-                translatedTexts)
+                translatedTexts,
+                CancellationToken.None)
             .ConfigureAwait(false);
         this.SetResolvedState(
             payload,

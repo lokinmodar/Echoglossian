@@ -16,6 +16,20 @@ namespace Echoglossian.Tests;
 public sealed class TranslationOverlayRendererTests
 {
     /// <summary>
+    /// Ensures already display-safe text is returned without allocating a
+    /// replacement string.
+    /// </summary>
+    [Fact]
+    public void NormalizeForDisplay_DisplaySafeText_ReturnsOriginalInstance()
+    {
+        var text = new string("Texto já normalizado".ToCharArray());
+
+        var actual = TranslationOverlayTextNormalizationHelper.NormalizeForDisplay(text);
+
+        Assert.Same(text, actual);
+    }
+
+    /// <summary>
     /// Ensures the inline RTL title path only activates after the title block is available.
     /// </summary>
     /// <param name="hasTitleBlock">Whether the RTL title texture is ready.</param>

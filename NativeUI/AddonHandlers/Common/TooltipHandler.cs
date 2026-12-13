@@ -21,17 +21,20 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
 {
     private const ushort AdditionalTooltipWrapWidth = 8;
     private const int MinimumTooltipBackgroundHorizontalPadding = 8;
-    private const int MinimumTooltipBackgroundVerticalPadding = 8;
+    private const int MinimumTooltipBackgroundVerticalPadding = 5;
     private readonly Dictionary<string, NativeTextNodeLayoutSnapshot>
         appliedLayoutSnapshots = new(StringComparer.Ordinal);
     private readonly List<string> pendingCapturedTexts = [];
+    private readonly Func<string, SourceClientLanguage, Action?, QuestTooltipTextResolution>
+        resolveQuestTooltipText;
     private readonly Func<TooltipText, TooltipText?> findTooltipText;
     private readonly Func<TooltipText, IReadOnlyList<TooltipText>>
         findTooltipTextCandidates;
-    private readonly Func<TooltipText, Task<string>> insertTooltipTextAsync;
+    private readonly Func<TooltipText, Func<Action, bool>, Task<string>> insertTooltipTextAsync;
     private readonly TooltipAddonAnchoredOverlayRuntime
         tooltipAddonAnchoredOverlayRuntime;
     private readonly TranslationOverlay tooltipAddonOverlay;
+    private readonly Func<bool> ensureTooltipProjection;
     private bool nativeTooltipHiddenByOverlay;
 
     /// <summary>
@@ -47,6 +50,10 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     /// <param name="tooltipAddonAnchoredOverlayRuntime">
     ///     The Tooltip addon anchored overlay state runtime.
     /// </param>
+    /// <param name="resolveQuestTooltipText">
+    ///     Resolves map-marker quest titles through the canonical QuestPlate
+    ///     cache-first path.
+    /// </param>
     /// <param name="findTooltipText">Resolves a persisted Tooltip payload.</param>
     /// <param name="findTooltipTextCandidates">
     ///     Resolves candidate Tooltip payloads for canonical original
@@ -55,15 +62,19 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     /// <param name="insertTooltipTextAsync">
     ///     Persists a Tooltip payload asynchronously.
     /// </param>
+    /// <param name="ensureTooltipProjection">Starts a retry if the persisted projection is unavailable.</param>
     public TooltipHandler(
         Config configuration,
         HoverTooltipManager hoverTooltipManager,
         TranslationService translationService,
         TranslationOverlay tooltipAddonOverlay,
         TooltipAddonAnchoredOverlayRuntime tooltipAddonAnchoredOverlayRuntime,
+        Func<string, SourceClientLanguage, Action?, QuestTooltipTextResolution>
+            resolveQuestTooltipText,
         Func<TooltipText, TooltipText?> findTooltipText,
         Func<TooltipText, IReadOnlyList<TooltipText>> findTooltipTextCandidates,
-        Func<TooltipText, Task<string>> insertTooltipTextAsync)
+        Func<TooltipText, Func<Action, bool>, Task<string>> insertTooltipTextAsync,
+        Func<bool>? ensureTooltipProjection = null)
         : base(
             addonName: "Tooltip",
             config: configuration,
@@ -78,9 +89,11 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         this.tooltipAddonOverlay = tooltipAddonOverlay;
         this.tooltipAddonAnchoredOverlayRuntime =
             tooltipAddonAnchoredOverlayRuntime;
+        this.resolveQuestTooltipText = resolveQuestTooltipText;
         this.findTooltipText = findTooltipText;
         this.findTooltipTextCandidates = findTooltipTextCandidates;
         this.insertTooltipTextAsync = insertTooltipTextAsync;
+        this.ensureTooltipProjection = ensureTooltipProjection ?? (static () => true);
     }
 
     /// <inheritdoc />
@@ -93,6 +106,45 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     protected override bool ShouldRefreshAppliedStateOnPreDraw()
     {
         return false;
+    }
+
+    /// <inheritdoc />
+    protected override void OnLifecycleEvent(AddonEvent evt, AddonArgs args)
+    {
+        if (!ShouldDeferNativeRefreshUntilPreDraw(evt))
+        {
+            base.OnLifecycleEvent(evt, args);
+            return;
+        }
+
+        var addon = args.Addon.Address == IntPtr.Zero
+            ? ResolveTooltipAddonInstance()
+            : (AtkUnitBase*)args.Addon.Address;
+        this.ClearAnchoredOverlay(addon, "before-native-refresh");
+        if (addon != null)
+        {
+            this.RestoreAppliedLayoutSnapshots(addon);
+        }
+        else
+        {
+            this.appliedLayoutSnapshots.Clear();
+        }
+
+        this.RequestPreDrawRefresh();
+    }
+
+    /// <summary>
+    ///     Determines whether Tooltip capture must wait until the game has
+    ///     completed the native refresh that follows the lifecycle callback.
+    /// </summary>
+    /// <param name="evt">The lifecycle event being dispatched.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the event runs before a native payload
+    ///     repaint; otherwise <see langword="false" />.
+    /// </returns>
+    internal static bool ShouldDeferNativeRefreshUntilPreDraw(AddonEvent evt)
+    {
+        return evt is AddonEvent.PreRefresh or AddonEvent.PreRequestedUpdate;
     }
 
     /// <inheritdoc />
@@ -245,6 +297,21 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         out DbFirstGameWindowPayload translatedPayload)
     {
         translatedPayload = DbFirstGameWindowPayload.Empty;
+        if (this.TryResolveQuestTooltipPayload(
+                sourceLanguage,
+                originalPayload,
+                requestRefreshWhenReady: true,
+                out translatedPayload,
+                out var isQuestMarker))
+        {
+            return true;
+        }
+
+        if (isQuestMarker)
+        {
+            return false;
+        }
+
         var scope = new TranslationReuseScope(
             sourceLanguage.PersistenceCode,
             RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(
@@ -309,7 +376,7 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
                             task.Result.Value.TextNodes,
                             out var rebuiltTextNodes))
                     {
-                        return false;
+                        return Task.FromResult(false);
                     }
 
                     var translatedPayload = new DbFirstGameWindowPayload(
@@ -324,10 +391,10 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
                             originalPayload,
                             translatedPayload))
                     {
-                        return false;
+                        return Task.FromResult(false);
                     }
 
-                    return this.PersistResolvedGameWindowPayload(
+                    return this.PersistResolvedGameWindowPayloadAsync(
                         scope,
                         sourceOperation,
                         originalPayload,
@@ -336,7 +403,7 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
                             originalPayload,
                             translatedPayload));
                 },
-                TaskScheduler.Default);
+                TaskScheduler.Default).Unwrap();
     }
 
     /// <inheritdoc />
@@ -347,7 +414,18 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         DbFirstGameWindowPayload originalPayload,
         bool retryCoolingDown)
     {
-        if (retryCoolingDown)
+        _ = this.TryResolveQuestTooltipPayload(
+            sourceLanguage,
+            originalPayload,
+            requestRefreshWhenReady: false,
+            out _,
+            out var isQuestMarker);
+        if (isQuestMarker)
+        {
+            return false;
+        }
+
+        if (retryCoolingDown || !this.ensureTooltipProjection())
         {
             return false;
         }
@@ -382,25 +460,67 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     }
 
     /// <inheritdoc />
-    private protected override void AfterRestoreStaleTranslatedTextNodes(
-        AtkUnitBase* addon)
+    private protected override bool AfterRestoreStaleTranslatedTextNodes(
+        AtkUnitBase* addon,
+        bool restoredStaleText)
     {
+        if (this.appliedLayoutSnapshots.Count == 0)
+        {
+            return false;
+        }
+
         this.ClearAnchoredOverlay(addon);
+        if (!restoredStaleText)
+        {
+            this.RestoreAppliedLayoutSnapshots(
+                addon,
+                restoreLayout: false);
+            return false;
+        }
+
         this.RestoreAppliedLayoutSnapshots(addon);
+        return true;
     }
 
     /// <inheritdoc />
-    private protected override bool TryPersistDedicatedPayload(
-        TranslationReuseScope scope,
+    private protected override bool ShouldPersistNewGameWindowPayload(
         DbFirstGameWindowPayload originalPayload,
         DbFirstGameWindowPayload translatedPayload)
+    {
+        return Echoglossian.ShouldSaveToDB(JsonConvert.SerializeObject(
+            GetOrderedTextNodes(translatedPayload.TextNodes).Select(pair => pair.Value)));
+    }
+
+    /// <inheritdoc />
+    private protected override bool ShouldPersistNewGameWindowPayload(
+        SourceClientLanguage sourceLanguage,
+        DbFirstGameWindowPayload originalPayload,
+        DbFirstGameWindowPayload translatedPayload)
+    {
+        _ = this.TryResolveQuestTooltipPayload(
+            sourceLanguage,
+            originalPayload,
+            requestRefreshWhenReady: false,
+            out _,
+            out var isQuestMarker);
+        return !isQuestMarker &&
+               this.ShouldPersistNewGameWindowPayload(
+                   originalPayload,
+                   translatedPayload);
+    }
+
+    /// <inheritdoc />
+    private protected override Task<bool>? PersistDedicatedPayloadAsync(
+        TranslationReuseScope scope,
+        DbFirstGameWindowPayload originalPayload,
+        DbFirstGameWindowPayload translatedPayload,
+        Func<Action, bool> publishIfCurrent)
     {
         var row = this.CreateTooltipText(
             scope,
             originalPayload,
             translatedPayload);
-        _ = this.insertTooltipTextAsync(row);
-        return true;
+        return CompleteDedicatedPersistenceAsync(this.insertTooltipTextAsync(row, publishIfCurrent));
     }
 
     /// <inheritdoc />
@@ -435,22 +555,17 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             }
 
             var currentText = this.ReadTextNode(textNode);
-            if (string.Equals(
-                    NativeTextComparisonNormalizationHelper.NormalizeForComparison(
-                        currentText),
-                    NativeTextComparisonNormalizationHelper.NormalizeForComparison(
-                        targetText),
-                    StringComparison.Ordinal))
+            if (!ShouldApplyNativeTextReplacement(currentText, targetText))
             {
                 continue;
             }
 
             var sourceTextPayload =
-                ReadableSeStringPayloadHelper.TryCaptureMatchingPayload(
+                ReadableSeStringPayloadHelper.TryCaptureMatchingTooltipPayload(
                     textNode,
                     sourceText);
             var replacementPayload =
-                ReadableSeStringPayloadHelper.ProjectReadablePayloadBytes(
+                ReadableSeStringPayloadHelper.ProjectTooltipReadablePayloadBytes(
                     sourceTextPayload,
                     sourceText,
                     targetText);
@@ -466,13 +581,98 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
                     MinimumTooltipBackgroundHorizontalPadding,
                     minimumSecondaryVerticalPadding:
                     MinimumTooltipBackgroundVerticalPadding,
-                    replacementPayload: replacementPayload);
+                    preferCompactDetachedBaselineForHeight: true,
+                    replacementPayload: replacementPayload,
+                    preferCompactWrappedHeight: true,
+                    preferExactDetachedContainerGeometry: true);
             if (layoutSnapshot != null)
             {
+                NativeTextNodeLayoutHelper.SuspendAutoAdjustNodeSize(
+                    layoutSnapshot);
                 this.appliedLayoutSnapshots[textNodeKey] = layoutSnapshot;
             }
         }
 
+        return true;
+    }
+
+    /// <summary>
+    ///     Determines whether native Tooltip text still requires replacement.
+    ///     Game-owned wrap payloads are presentation details and must not cause
+    ///     an otherwise identical value to be rewritten and reflowed.
+    /// </summary>
+    /// <param name="currentText">The current native text.</param>
+    /// <param name="targetText">The desired semantic text.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the semantic values differ; otherwise
+    ///     <see langword="false" />.
+    /// </returns>
+    internal static bool ShouldApplyNativeTextReplacement(
+        string currentText,
+        string targetText)
+    {
+        return !string.Equals(
+            NativeTextComparisonNormalizationHelper.NormalizeForComparison(
+                currentText),
+            NativeTextComparisonNormalizationHelper.NormalizeForComparison(
+                targetText),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Resolves a single-node quest-marker Tooltip without consulting or
+    ///     populating the generic TooltipText translation store.
+    /// </summary>
+    /// <param name="sourceLanguage">The operation-captured source language.</param>
+    /// <param name="originalPayload">The original Tooltip payload.</param>
+    /// <param name="requestRefreshWhenReady">
+    ///     Whether an asynchronous cache publication should request one fresh
+    ///     pre-draw resolution pass.
+    /// </param>
+    /// <param name="translatedPayload">
+    ///     Receives the canonical QuestPlate-backed translation when ready.
+    /// </param>
+    /// <param name="isQuestMarker">
+    ///     Receives whether this payload is a confirmed quest marker even when
+    ///     its asynchronous cache lookup is still pending.
+    /// </param>
+    /// <returns>
+    ///     <see langword="true" /> when a committed translated payload is
+    ///     ready; otherwise <see langword="false" />.
+    /// </returns>
+    private bool TryResolveQuestTooltipPayload(
+        SourceClientLanguage sourceLanguage,
+        DbFirstGameWindowPayload originalPayload,
+        bool requestRefreshWhenReady,
+        out DbFirstGameWindowPayload translatedPayload,
+        out bool isQuestMarker)
+    {
+        translatedPayload = DbFirstGameWindowPayload.Empty;
+        isQuestMarker = false;
+        if (originalPayload.TextNodes.Count != 1)
+        {
+            return false;
+        }
+
+        var sourceNode = originalPayload.TextNodes.Single();
+        var resolution = this.resolveQuestTooltipText(
+            sourceNode.Value,
+            sourceLanguage,
+            requestRefreshWhenReady ? this.RequestPreDrawRefresh : null);
+        isQuestMarker = resolution.IsQuestMarker;
+        if (!isQuestMarker ||
+            string.IsNullOrWhiteSpace(resolution.TranslatedText))
+        {
+            return false;
+        }
+
+        translatedPayload = new DbFirstGameWindowPayload(
+            originalPayload.AtkValues,
+            originalPayload.StringArrayValues,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [sourceNode.Key] = resolution.TranslatedText,
+            });
         return true;
     }
 
@@ -908,10 +1108,17 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
 
     /// <summary>
     ///     Restores cached native layout snapshots so one reused Tooltip addon
-    ///     does not accumulate stale dimensions across distinct payloads.
+    ///     does not accumulate plugin-owned state across distinct payloads.
     /// </summary>
     /// <param name="addon">The live addon.</param>
-    private void RestoreAppliedLayoutSnapshots(AtkUnitBase* addon)
+    /// <param name="restoreLayout">
+    ///     Whether dimensions and positions should be restored. When the game
+    ///     already repainted a fresh payload, only plugin-added reflow flags are
+    ///     released.
+    /// </param>
+    private void RestoreAppliedLayoutSnapshots(
+        AtkUnitBase* addon,
+        bool restoreLayout = true)
     {
         if (this.appliedLayoutSnapshots.Count == 0)
         {
@@ -938,10 +1145,19 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
                 continue;
             }
 
-            NativeTextNodeLayoutHelper.RestoreLayoutSnapshot(
-                layoutSnapshot,
-                string.Empty,
-                restoreText: false);
+            if (restoreLayout)
+            {
+                NativeTextNodeLayoutHelper.RestoreLayoutSnapshot(
+                    layoutSnapshot,
+                    string.Empty,
+                    restoreText: false);
+            }
+            else
+            {
+                NativeTextNodeLayoutHelper.ReleaseTextReflowFlags(
+                    layoutSnapshot);
+            }
+
             restoredKeys.Add(textNodeKey);
         }
 

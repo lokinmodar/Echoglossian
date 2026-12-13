@@ -1,0 +1,29 @@
+---
+title: Übersetzungsdebugger und Metriken
+description: Prüfe, welcher Dienst eine Zeile übersetzt hat und wie lange die Anfrage dauerte.
+---
+
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+Lass den Dialog geöffnet und gib `/eglotranslatordebugger` im Chat ein.
+Vergleiche den Hauptdienst mit dem tatsächlich für Dialoge verwendeten Dienst.
+
+<ConfigScreenshot page="translator-debugger" alt="Debugger vor dem ersten Dialog mit Google als Hauptdienst und Dialogdienst" />
+
+## Letzte Übersetzung prüfen
+
+Vergleiche unter **Latest Visible Story Surface** den Originaltext mit der
+Übersetzung und prüfe die Quelle. Fehlen Daten, aktiviere die Dialogübersetzung
+und sprich einen NPC an. **View In DB Manager** öffnet die passende Tabelle,
+ohne eine Zeile auszuwählen.
+
+Solange der Text sichtbar ist, sendet
+**Retranslate Visible Story Text And Persist** eine neue Anfrage und speichert
+das Ergebnis, sofern möglich. Das kann dein Kontingent belasten. Übersetzungen
+mit temporärem Gesprächskontext können auf die Sitzung beschränkt bleiben.
+
+Setze die Zähler vor dem nächsten Test mit **Clear Metrics** zurück. Prüfe
+Fehler und Antwortzeiten in Millisekunden. **Clear Dialogue Sessions** leert den
+Gesprächskontext und behält gespeicherte Übersetzungen bei.
+
+[Datenbankeditor](../database-editor/) · `/eglodbmanager`

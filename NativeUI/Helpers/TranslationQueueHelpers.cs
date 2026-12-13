@@ -19,6 +19,12 @@ public partial class Echoglossian
       string key,
       out string translatedText)
   {
+    if (!this.configuration.Translate)
+    {
+      translatedText = string.Empty;
+      return false;
+    }
+
     return this.queuedTranslationBroker.TryGetCached(key, out translatedText);
   }
 
@@ -35,6 +41,11 @@ public partial class Echoglossian
       Func<Task<string>> resolver,
       Action<string>? onResolved = null)
   {
+    if (!this.configuration.Translate)
+    {
+      return false;
+    }
+
     return this.queuedTranslationBroker.Queue(
         key,
         resolver,
@@ -59,6 +70,11 @@ public partial class Echoglossian
       Action<string>? onResolved,
       string? surfaceIdentity)
   {
+    if (!this.configuration.Translate)
+    {
+      return false;
+    }
+
     return this.queuedTranslationBroker.Queue(
         key,
         resolver,
@@ -203,8 +219,17 @@ public partial class Echoglossian
   {
     return this.QueueTranslation(
         key,
-        () => SerializeTranslationBatch(
-            sourceTexts.Select(text => this.Translate(text, sourceLanguage)).ToArray()),
+        async () =>
+        {
+          var translatedTexts = new List<string>(sourceTexts.Count);
+          foreach (var text in sourceTexts)
+          {
+            translatedTexts.Add(
+                await this.TranslateAsync(text, sourceLanguage).ConfigureAwait(false));
+          }
+
+          return SerializeTranslationBatch(translatedTexts.ToArray());
+        },
         translatedPayload =>
         {
           if (!TryDeserializeTranslationBatch(
@@ -224,13 +249,15 @@ public partial class Echoglossian
   /// </summary>
   /// <param name="toastMessage">The translated toast row to persist.</param>
   /// <returns>The persistence result message.</returns>
-  private string InsertToastMessageData(ToastMessage toastMessage)
+  private Task<string> InsertToastMessageData(
+      ToastMessage toastMessage,
+      CancellationToken cancellationToken = default)
   {
     return string.Equals(
             toastMessage.ToastType,
             "Error",
             StringComparison.OrdinalIgnoreCase)
-        ? this.InsertErrorToastMessageData(toastMessage)
-        : this.InsertOtherToastMessageData(toastMessage);
+        ? this.InsertErrorToastMessageData(toastMessage, cancellationToken)
+        : this.InsertOtherToastMessageData(toastMessage, cancellationToken);
   }
 }

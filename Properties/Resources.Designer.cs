@@ -3056,6 +3056,50 @@ namespace Echoglossian.Properties
                 return ResourceManager.GetString("QuestWindowsTabTitle", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Maps.
+        /// </summary>
+        public static string MapsTabTitle
+        {
+            get
+            {
+                return ResourceManager.GetString("MapsTabTitle", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Map-related windows and messages share the same sheet-backed MapText catalog and committed translation cache.
+        /// </summary>
+        public static string MapSettingsDescription
+        {
+            get
+            {
+                return ResourceManager.GetString("MapSettingsDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Controls both the Area Map and Mini Map.
+        /// </summary>
+        public static string MapAreaAndMiniMapDescription
+        {
+            get
+            {
+                return ResourceManager.GetString("MapAreaAndMiniMapDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Area Toast also requires general toast translation to be enabled.
+        /// </summary>
+        public static string AreaToastRequiresToastTranslation
+        {
+            get
+            {
+                return ResourceManager.GetString("AreaToastRequiresToastTranslation", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///     Pesquisa uma cadeia de caracteres localizada semelhante a Recheck assets.
@@ -3573,6 +3617,39 @@ namespace Echoglossian.Properties
                 return ResourceManager.GetString("Temperature", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///     Looks up a localized string similar to Temperature is unavailable because the selected model requires the provider default-only setting..
+        /// </summary>
+        public static string TemperatureControlDefaultOnlyTooltip
+        {
+            get
+            {
+                return ResourceManager.GetString("TemperatureControlDefaultOnlyTooltip", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up a localized string similar to Temperature support for the selected model is unknown, so the setting is disabled and omitted from requests..
+        /// </summary>
+        public static string TemperatureControlUnknownTooltip
+        {
+            get
+            {
+                return ResourceManager.GetString("TemperatureControlUnknownTooltip", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up a localized string similar to Temperature is unavailable for the selected model..
+        /// </summary>
+        public static string TemperatureControlUnsupportedTooltip
+        {
+            get
+            {
+                return ResourceManager.GetString("TemperatureControlUnsupportedTooltip", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///     Pesquisa uma cadeia de caracteres localizada semelhante a Tip: Double-click a row to edit..
@@ -4005,6 +4082,17 @@ namespace Echoglossian.Properties
         }
         
         /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Aethernet Window.
+        /// </summary>
+        public static string TranslateAethernetWindowToggle
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslateAethernetWindowToggle", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///     Pesquisa uma cadeia de caracteres localizada semelhante a Translate AreaMap.
         /// </summary>
         public static string TranslateAreaMapToggle
@@ -4023,6 +4111,17 @@ namespace Echoglossian.Properties
             get
             {
                 return ResourceManager.GetString("TranslateAreaToastToggleText", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Teleport Window.
+        /// </summary>
+        public static string TranslateTeleportWindowToggle
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslateTeleportWindowToggle", resourceCulture);
             }
         }
         
@@ -4423,6 +4522,171 @@ namespace Echoglossian.Properties
         }
         
         /// <summary>
+        ///     Looks up a localized string similar to Translations are already disabled.
+        /// </summary>
+        public static string TranslationCommandAlreadyDisabled
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationCommandAlreadyDisabled", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up a localized string similar to Translations are already enabled.
+        /// </summary>
+        public static string TranslationCommandAlreadyEnabled
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationCommandAlreadyEnabled", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up a localized string for incomplete engine configuration.
+        /// </summary>
+        public static string TranslationCommandBlockedEngineConfiguration
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationCommandBlockedEngineConfiguration", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up a localized string for missing required font assets.
+        /// </summary>
+        public static string TranslationCommandBlockedMissingAssets
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationCommandBlockedMissingAssets", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up a localized string for an unsupported target language.
+        /// </summary>
+        public static string TranslationCommandBlockedUnsupportedLanguage
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationCommandBlockedUnsupportedLanguage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up a localized string similar to Translations disabled.
+        /// </summary>
+        public static string TranslationCommandDisabled
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationCommandDisabled", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up a localized string similar to Translations enabled.
+        /// </summary>
+        public static string TranslationCommandEnabled
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationCommandEnabled", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up a localized string for an activation failure.
+        /// </summary>
+        public static string TranslationCommandFailed
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationCommandFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up a localized string for a transition already in progress.
+        /// </summary>
+        public static string TranslationCommandTransitionInProgress
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationCommandTransitionInProgress", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up the localized translation command usage string.
+        /// </summary>
+        public static string TranslationCommandUsage
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationCommandUsage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up the localized draggable translation-toggle setting label.
+        /// </summary>
+        public static string ShowTranslationToggleButton
+        {
+            get
+            {
+                return ResourceManager.GetString("ShowTranslationToggleButton", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up the localized draggable translation-toggle setting tooltip.
+        /// </summary>
+        public static string ShowTranslationToggleButtonTooltip
+        {
+            get
+            {
+                return ResourceManager.GetString("ShowTranslationToggleButtonTooltip", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up the localized disabled translation-toggle tooltip.
+        /// </summary>
+        public static string TranslationToggleDisabledTooltip
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationToggleDisabledTooltip", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up the localized enabled translation-toggle tooltip.
+        /// </summary>
+        public static string TranslationToggleEnabledTooltip
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationToggleEnabledTooltip", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up the localized transitioning translation-toggle tooltip.
+        /// </summary>
+        public static string TranslationToggleTransitioningTooltip
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationToggleTransitioningTooltip", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///     Pesquisa uma cadeia de caracteres localizada semelhante a Translations are Disabled!.
         /// </summary>
         public static string TranslationDisabled
@@ -4455,6 +4719,17 @@ namespace Echoglossian.Properties
             }
         }
         
+        /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Changes here affect new requests only. Existing stored translations stay in the database. Use Translator Debugger &gt; &quot;{0}&quot; if you want to refresh the current visible story text explicitly..
+        /// </summary>
+        public static string TranslationSettingsNewRequestsOnlyNotice
+        {
+            get
+            {
+                return ResourceManager.GetString("TranslationSettingsNewRequestsOnlyNotice", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///     Pesquisa uma cadeia de caracteres localizada semelhante a This translation engine does not require any special settings..
         /// </summary>
@@ -5937,6 +6212,143 @@ namespace Echoglossian.Properties
             get
             {
                 return ResourceManager.GetString("TranslatorDebuggerVisibleStorySurfaceViewInDbManager", resourceCulture);
+            }
+        }
+
+        public static string UseCustomFonts
+        {
+            get
+            {
+                return ResourceManager.GetString("UseCustomFonts", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsDescription
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsDescription", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsNativeLanguageOnly
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsNativeLanguageOnly", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsSystemFonts
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsSystemFonts", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsChooseFile
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsChooseFile", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsUseGameFont
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsUseGameFont", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsSearch
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsSearch", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsNoSystemFonts
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsNoSystemFonts", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsMiedingerNumbers
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsMiedingerNumbers", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsJupiterLarge
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsJupiterLarge", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsFailed
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsFailed", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsInitializationFailed
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsInitializationFailed", resourceCulture);
+            }
+        }
+
+        public static string CustomFontsUnavailable
+        {
+            get
+            {
+                return ResourceManager.GetString("CustomFontsUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Enable recommended translations.
+        /// </summary>
+        public static string EnableRecommendedTranslations
+        {
+            get
+            {
+                return ResourceManager.GetString("EnableRecommendedTranslations", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Advanced setup.
+        /// </summary>
+        public static string AdvancedTranslationSetup
+        {
+            get
+            {
+                return ResourceManager.GetString("AdvancedTranslationSetup", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Hide advanced setup.
+        /// </summary>
+        public static string HideAdvancedTranslationSetup
+        {
+            get
+            {
+                return ResourceManager.GetString("HideAdvancedTranslationSetup", resourceCulture);
             }
         }
     }

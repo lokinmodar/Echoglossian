@@ -31,6 +31,8 @@ test('buildExpectedLocalizedFiles expands all published user pages for requested
       'da/users/installation.mdx',
       'da/users/configuration.mdx',
       'da/users/translation-modes.mdx',
+      'da/users/translator-debugger.mdx',
+      'da/users/database-editor.mdx',
       'da/users/support-matrix.mdx',
       'da/users/troubleshooting.mdx',
     ],

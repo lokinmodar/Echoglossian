@@ -1,0 +1,32 @@
+---
+title: Datenbankeditor
+description: Finde, kopiere und korrigiere lokal gespeicherte Übersetzungen.
+---
+
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+Gib `/eglodbmanager` im Chat ein. Beim Durchsehen der Tabellen bleiben die Daten
+unverändert.
+
+<ConfigScreenshot page="database-editor" alt="Datenbankeditor mit Tabellenliste links und leerem Datenbereich rechts" />
+
+## Eine Zeile suchen und kopieren
+
+Wähle `TalkMessage` und vergleiche `OriginalTalkMessage`, `SenderName` und
+`TranslationLang`. Untertitel findest du in `TalkSubtitleMessage`. Beim Blättern
+und Neuladen wird die Auswahl aufgehoben.
+
+Markiere die gewünschten Zeilen. Exportiere die Auswahl oder die aktuelle Seite
+als CSV. Füge den Inhalt der Zwischenablage in eine Textdatei ein und speichere
+sie vor der Bearbeitung.
+
+## Einen Eintrag korrigieren
+
+Doppelklicke auf den Text und ändere `TranslatedTalkMessage`. Speichere die
+Änderung oder brich ab. Primärschlüssel, Datumsangaben und Felder mit dem Präfix
+`Original` sind schreibgeschützt. Einzelne und markierte Einträge werden ohne
+weitere Bestätigung gelöscht. Der Editor kann die Löschung nicht rückgängig
+machen.
+
+[Übersetzungsdebugger und Metriken](../translator-debugger/) ·
+`/eglotranslatordebugger`

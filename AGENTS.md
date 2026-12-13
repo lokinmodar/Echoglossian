@@ -61,6 +61,14 @@ For inspection, validation, repo analysis, log parsing, repo-wide search, auditi
 - Do not add heavy tooling for a trivial one-off task.
 - For PowerShell prefer a broad reusable command prefix for the session instead of narrow one-off approval prompts. Keep that prefix scoped to safe repo work such as build, test, search, and inspection commands.
 
+### Agent instruction and context tooling
+
+- Load every applicable `AGENTS.md`, selected `SKILL.md`, and required referenced instruction file completely and in that order before acting on it. Do not replace instruction loading with summaries, search indexes, embeddings, or context-mode retrieval.
+- When an instruction file is larger than 16 KiB or a full read is blocked, read it sequentially in pages of at most 200 lines until EOF. Preserve file order and do not skip pages.
+- Reserve context-mode for large data such as logs, builds, tests, JSON/CSV, broad searches, and web pages. For those data, call the installed `ctx_*` tools directly and return only the needed result. Do not use context-mode as a substitute for reading instructions.
+- Before compaction, save the active task, decisions, changed files, validation state, and open issues through the available context state mechanism. After compaction or resume, restore that state before repeating work.
+- Treat hooks as independent policies. Correctness must not depend on their physical or execution order, and a hook must not assume another hook already transformed the event.
+
 When runtime behavior depends on Dalamud services, plugin startup, plugin-window hosting, font/ImGui behavior, or integration that pure unit tests cannot cover:
 
 - Use `Echoglossian.Mock` and/or the DalaMock-backed harness when necessary and feasible.
@@ -78,7 +86,21 @@ For release submissions that update `DalamudPluginsD17` manifests:
 - Never type commit hashes manually.
 - Resolve the release commit with `git rev-parse <ref>`.
 - Verify the same hash exists on the remote with `git ls-remote <remote> <hash>`.
-- Only then write the `commit = "..."` field and open the official PR.
+- After verifying the remote commit, write the `commit = "..."` field.
+- Generate the entire official `DalamudPluginsD17` PR body with
+  `.\scripts\new-d17-pr-body.ps1 -OutputPath <path>`. Use the maintainer's
+  human-written description and AI disclosure as inputs. Follow
+  `docs/discord-webhook-safe-pr-format.md` for both creation and edits.
+- Review the generated file and submit it verbatim with `gh pr create --body-file`
+  or `gh pr edit --body-file`. Verify the stored body matches the generated file.
+
+## Release Authorization
+
+- Never create or publish a release until the user has tested a build from the exact source commit and explicitly confirmed the test result.
+- A successful test, approved or merged pull request, release-eligible milestone, or prior release authorization does not authorize a release by itself.
+- After successful user testing, wait for the user to expressly request that specific release before changing release metadata, creating a tag or GitHub release, or submitting a `DalamudPluginsD17` manifest pull request.
+- If the source commit changes materially after testing, provide a new build and repeat the user-test and explicit-release-request gate.
+- Without both gates, stop at the validated branch/build and report that the release is awaiting user authorization.
 
 ## Issue Workflow
 
@@ -93,6 +115,13 @@ For release submissions that update `DalamudPluginsD17` manifests:
 
 ## UI Rules
 
+- Check the official Dalamud API and the version targeted by the project before
+  introducing native interop. Use `IGameGui.GetAddonByName<T>()` when the
+  consumer needs a typed addon pointer. Preserve addon name, index, readiness,
+  lifetime and thread checks at the use site.
+- Prefer `ImRaii` for supported ImGui scopes. Keep each scope as narrow as its
+  matching Begin/End or Push/Pop pair and check whether the scope opened where
+  the API requires it.
 - If a window should remain untouched in a given translation mode, keep it untouched.
 - Do not leave addon nodes in a mutated or partially restored state unless that is the explicit intent.
 - If visuals are wrong, first check whether code is restoring state that was never changed.
@@ -106,6 +135,11 @@ Be especially careful with dense or frequently repainted windows such as `Journa
 
 ## Data
 
+- Explain which threads share the protected state and what each new lock keeps
+  consistent. Keep database, network and blocking waits outside critical
+  sections reachable from Framework, addon or draw callbacks. Use measured
+  contention or a concrete ownership problem to justify changing an existing
+  lock.
 - Preserve current DB tables, save format, and lookup semantics unless an explicit migration is requested.
 - Use additive migrations for new data.
 - Keep DB as the source of truth.
@@ -132,6 +166,10 @@ Be especially careful with dense or frequently repainted windows such as `Journa
 - Do not omit braces.
 - Follow normal C# conventions.
 - Use code blocks for proposed code changes.
+- Never use U+2014, the Unicode em dash, in any documentation. This ban is
+  absolute and covers Markdown, XML documentation, code comments, release
+  notes, changelogs, pull request and issue text, examples, generated
+  documentation, user-facing help, and all other documentary content.
 - Commit `Echoglossian.xml` when it changes as part of a validated code change.
 
 ## References
@@ -175,7 +213,7 @@ When proposing or applying a change:
 5. Note behavior-sensitive risks.
 6. Keep the patch narrow.
 7. Validate with:
-   - `dotnet build Echoglossian.sln -c Debug --no-restore`
+   - `dotnet build Echoglossian.slnx -c Debug --no-restore`
    - `dotnet test Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build`
 8. Add `Echoglossian.Mock.Tests`/DalaMock validation when the change touches runtime integrations that pure unit tests cannot cover, especially real game data reads, addon lifecycle, or native UI payload capture/application.
 9. If runtime UI behavior changed, note what should be verified in-game.

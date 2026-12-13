@@ -32,6 +32,21 @@ public sealed class ContextMenuRuntimeContractTests
     }
 
     /// <summary>
+    ///     Ensures provider work remains gated until the dedicated committed
+    ///     context-menu projection is available.
+    /// </summary>
+    [Fact]
+    public void ContextMenu_GatesProviderWorkOnCommittedPreload()
+    {
+        var source = ReadContextMenuHandlerSource();
+
+        Assert.Contains("isContextMenuCachePreloaded", source);
+        Assert.Contains(
+            "base.ShouldQueueNewGameWindowTranslation(originalPayload)",
+            source);
+    }
+
+    /// <summary>
     ///     Ensures ContextMenu registers each hover target from its visible
     ///     row collision bounds.
     /// </summary>
@@ -177,7 +192,7 @@ public sealed class ContextMenuRuntimeContractTests
         var current = new DirectoryInfo(Directory.GetCurrentDirectory());
         while (current is not null)
         {
-            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.slnx")))
             {
                 return current;
             }

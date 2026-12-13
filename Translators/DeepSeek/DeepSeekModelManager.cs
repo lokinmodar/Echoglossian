@@ -4,6 +4,7 @@
 // </copyright>
 
 using Echoglossian.Translators.OpenAI;
+using Echoglossian.Translators.Capabilities;
 
 namespace Echoglossian.Translators.DeepSeek;
 
@@ -34,7 +35,11 @@ public static class DeepSeekModelManager
     /// </summary>
     /// <param name="apiKey">The configured DeepSeek API key.</param>
     /// <param name="baseUrl">The configured DeepSeek base URL.</param>
-    public static async Task RefreshAsync(string apiKey, string baseUrl)
+    /// <param name="cancellationToken">The token that cancels live discovery.</param>
+    public static async Task RefreshAsync(
+        string apiKey,
+        string baseUrl,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(apiKey) ||
             string.IsNullOrWhiteSpace(baseUrl))
@@ -51,14 +56,17 @@ public static class DeepSeekModelManager
             request.Headers.Authorization =
                 new AuthenticationHeaderValue("Bearer", apiKey);
 
-            using var response = await HttpClient.SendAsync(request).ConfigureAwait(false);
+            using var response = await HttpClient.SendAsync(
+                request,
+                cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 ResetToDefault();
                 return;
             }
 
-            var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            var json = await response.Content.ReadAsStringAsync(
+                cancellationToken).ConfigureAwait(false);
             var root = JObject.Parse(json);
             var data = root["data"] as JArray;
             if (data == null)
@@ -108,16 +116,24 @@ public static class DeepSeekModelManager
                         "DeepSeek"));
             }
 
-            lock (SyncLock)
+            if (models.Count > 0)
             {
-                if (models.Count > 0)
-                {
-                    CurrentModelList = models;
-                    return;
-                }
+                cancellationToken.ThrowIfCancellationRequested();
+                await ApplyRefreshSuccessAsync(
+                        baseUrl,
+                        models,
+                        DateTime.UtcNow,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                return;
             }
 
             ResetToDefault();
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch
         {
@@ -133,5 +149,35 @@ public static class DeepSeekModelManager
     internal static string BuildModelsEndpoint(string baseUrl)
     {
         return $"{baseUrl.Trim().TrimEnd('/')}/models";
+    }
+
+    /// <summary>
+    ///     Applies a successful DeepSeek model discovery result and promotes
+    ///     any known capability overlays without risking the discovered list.
+    /// </summary>
+    /// <param name="baseUrl">The configured DeepSeek base URL.</param>
+    /// <param name="models">The discovered supported model list.</param>
+    /// <param name="observedAtUtc">The UTC discovery observation time.</param>
+    /// <param name="cancellationToken">The token that cancels capability persistence.</param>
+    /// <returns>A task completed after capability persistence reaches a terminal state.</returns>
+    internal static async Task ApplyRefreshSuccessAsync(
+        string baseUrl,
+        IReadOnlyList<LlmTextModel> models,
+        DateTime observedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        lock (SyncLock)
+        {
+            CurrentModelList = models.ToList();
+        }
+
+        await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
+                Echoglossian.TransEngines.DeepSeek,
+                "DeepSeek",
+                baseUrl,
+                models.Select(static model => model.Id).ToArray(),
+                observedAtUtc,
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 }

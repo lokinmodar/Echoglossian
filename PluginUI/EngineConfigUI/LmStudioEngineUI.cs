@@ -5,6 +5,7 @@
 
 using Echoglossian.PluginUI.Components;
 using Echoglossian.PluginUI.Helpers;
+using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.LmStudio;
 using Echoglossian.Translators.OpenAI;
 
@@ -62,9 +63,10 @@ public static class LmStudioEngineUI
                 LiveModelRefreshCoordinator.ForceRefresh(
                     LiveModelRefreshScope,
                     BuildLiveModelRefreshSignature(config),
-                    () => LmStudioModelManager.RefreshAsync(
+                    cancellationToken => LmStudioModelManager.RefreshAsync(
                         config.LmStudioBaseUrl ?? string.Empty,
-                        config.UseLmStudioAuth ? config.LmStudioApiKey : null));
+                        config.UseLmStudioAuth ? config.LmStudioApiKey : null,
+                        cancellationToken));
             }
             else if (!config.UseLiveLmStudioModelList)
             {
@@ -87,9 +89,10 @@ public static class LmStudioEngineUI
                 LiveModelRefreshCoordinator.ForceRefresh(
                     LiveModelRefreshScope,
                     BuildLiveModelRefreshSignature(config),
-                    () => LmStudioModelManager.RefreshAsync(
+                    cancellationToken => LmStudioModelManager.RefreshAsync(
                         config.LmStudioBaseUrl ?? string.Empty,
-                        config.UseLmStudioAuth ? config.LmStudioApiKey : null));
+                        config.UseLmStudioAuth ? config.LmStudioApiKey : null,
+                        cancellationToken));
             }
         }
 
@@ -97,9 +100,10 @@ public static class LmStudioEngineUI
             LiveModelRefreshScope,
             config.UseLiveLmStudioModelList,
             BuildLiveModelRefreshSignature(config),
-            () => LmStudioModelManager.RefreshAsync(
+            cancellationToken => LmStudioModelManager.RefreshAsync(
                 config.LmStudioBaseUrl ?? string.Empty,
-                config.UseLmStudioAuth ? config.LmStudioApiKey : null));
+                config.UseLmStudioAuth ? config.LmStudioApiKey : null,
+                cancellationToken));
 
         changed |= ModelDropdownUI.Draw(
             Resources.Model,
@@ -107,19 +111,36 @@ public static class LmStudioEngineUI
             models,
             "LmStudio");
 
+        var scope = LlmCapabilityPolicyService.CreateScope(
+            Echoglossian.TransEngines.LmStudio,
+            "LmStudio",
+            config.LmStudioBaseUrl?.TrimEnd('/') ?? "http://localhost:1234/v1",
+            config.LmStudioModel ?? "llama3");
+        var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
+            scope,
+            0.1f,
+            1.0f);
         var temp = config.LmStudioTemperature;
+        ImGui.BeginDisabled(!sliderState.IsEnabled);
         if (ImGui.SliderFloat(
                 Resources.Temperature,
                 ref temp,
-                0.1f,
-                1.0f,
+                sliderState.MinValue,
+                sliderState.MaxValue,
                 "%.1f"))
         {
             config.LmStudioTemperature = temp;
             changed = true;
         }
 
-        PromptEditorUI.Draw(
+        ImGui.EndDisabled();
+        if (!sliderState.IsEnabled &&
+            ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(sliderState.TooltipText);
+        }
+
+        changed |= PromptEditorUI.Draw(
             promptManager,
             Echoglossian.PromptType.LmStudio,
             PromptTemplateManager.GetDefaultPrompt(Echoglossian.PromptType.LmStudio),
@@ -128,7 +149,6 @@ public static class LmStudioEngineUI
         if (changed)
         {
             FieldValidationHelper.MarkAllRequiredFieldsTouched(config);
-            Echoglossian.SaveConfig(config);
         }
 
         return changed;

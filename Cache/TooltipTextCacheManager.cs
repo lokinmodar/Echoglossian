@@ -53,47 +53,27 @@ public static class TooltipTextCacheManager
     /// <summary>
     ///     Loads all dedicated Tooltip addon rows into memory.
     /// </summary>
-    /// <param name="configDir">The plugin configuration directory.</param>
-    public static void Preload(string configDir)
+    /// <param name="context">The startup-owned database context.</param>
+    /// <param name="cancellationToken">Cancels the startup read.</param>
+    /// <returns>A task completed after the cache snapshot has been published.</returns>
+    internal static async Task PreloadAsync(
+        EchoglossianDbContext context,
+        CancellationToken cancellationToken)
     {
         try
         {
-            using var context = new EchoglossianDbContext(configDir);
-            var allRows = context.TooltipTexts
-                .AsNoTracking()
-                .Where(row =>
-                    !string.IsNullOrWhiteSpace(row.AddonName) &&
-                    !string.IsNullOrWhiteSpace(row.OriginalTextsAsText) &&
-                    !string.IsNullOrWhiteSpace(row.GameVersion) &&
-                    !string.IsNullOrWhiteSpace(row.SourceContentHash) &&
-                    !string.IsNullOrWhiteSpace(row.TranslatedTextsAsText))
-                .OrderBy(row => row.Id)
-                .ToList();
-
-            CacheLock.EnterWriteLock();
-            try
-            {
-                Cache.Clear();
-                ExactCache.Clear();
-                ScopeCache.Clear();
-                foreach (var row in allRows)
-                {
-                    IndexRecord(row);
-                }
-
-                isPreloaded = true;
-                Interlocked.Increment(ref revision);
-            }
-            finally
-            {
-                CacheLock.ExitWriteLock();
-            }
+            var expectedRevision = Revision;
+            var tooltipQuery = PreloadQuery(context);
+            var allRows = await tooltipQuery.ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            _ = TryPublishPreload(allRows, expectedRevision);
 
             PluginRuntimeLog.Debug(
                 "TooltipTextCacheManager",
                 $"Loaded {allRows.Count} TooltipText rows into {Cache.Count} addon buckets.");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             CacheLock.EnterWriteLock();
             try
@@ -108,6 +88,46 @@ public static class TooltipTextCacheManager
             PluginRuntimeLog.Error(
                 "TooltipTextCacheManager",
                 $"Failed to preload cache: {ex}");
+        }
+    }
+
+    /// <summary>Defines the shared startup and recovery projection.</summary>
+    internal static IOrderedQueryable<TooltipText> PreloadQuery(EchoglossianDbContext context) =>
+        context.TooltipTexts.AsNoTracking()
+            .Where(row =>
+                !string.IsNullOrWhiteSpace(row.AddonName) &&
+                !string.IsNullOrWhiteSpace(row.OriginalTextsAsText) &&
+                !string.IsNullOrWhiteSpace(row.GameVersion) &&
+                !string.IsNullOrWhiteSpace(row.SourceContentHash) &&
+                !string.IsNullOrWhiteSpace(row.TranslatedTextsAsText))
+            .OrderBy(row => row.Id);
+
+    /// <summary>Publishes a snapshot only if no clear or committed update superseded it.</summary>
+    internal static bool TryPublishPreload(IReadOnlyList<TooltipText> rows, long expectedRevision)
+    {
+        CacheLock.EnterWriteLock();
+        try
+        {
+            if (Revision != expectedRevision)
+            {
+                return false;
+            }
+
+            Cache.Clear();
+            ExactCache.Clear();
+            ScopeCache.Clear();
+            foreach (var row in rows)
+            {
+                IndexRecord(row);
+            }
+
+            isPreloaded = true;
+            Interlocked.Increment(ref revision);
+            return true;
+        }
+        finally
+        {
+            CacheLock.ExitWriteLock();
         }
     }
 

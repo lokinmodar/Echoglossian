@@ -47,50 +47,47 @@ namespace Echoglossian
               translatedText)
           : Resources.WaitingForTranslation;
 
-      if (!this.TryEnterOverlaySemaphore(overlay.NameSemaphore))
+      var nextOriginalName = originalName ?? string.Empty;
+      var nextCurrentName = translatedName ?? string.Empty;
+      if (!string.Equals(
+              overlay.OriginalName,
+              nextOriginalName,
+              StringComparison.Ordinal) ||
+          !string.Equals(
+              overlay.CurrentName,
+              nextCurrentName,
+              StringComparison.Ordinal))
+      {
+        overlay.OriginalName = nextOriginalName;
+        overlay.CurrentName = nextCurrentName;
+        Interlocked.Increment(ref overlay.CurrentNameId);
+      }
+
+      if (overlay.IsDisposed)
       {
         return;
       }
 
-      try
+      var textChanged = overlay.TryUpdateCurrentText(normalizedText);
+      var presentationChanged =
+          overlay.DisplaysOriginalSwapText != displaysOriginalSwapText ||
+          !ReferenceEquals(
+              overlay.RichOriginalTextPresentation,
+              displaysOriginalSwapText
+                  ? richOriginalTextPresentation
+                  : null);
+      var displayChanged = overlay.Display != hasValidText;
+      if (presentationChanged)
       {
-        if (overlay.IsDisposed)
-        {
-          return;
-        }
-
-        overlay.OriginalName = originalName ?? string.Empty;
-        overlay.CurrentName = translatedName ?? string.Empty;
-        overlay.CurrentNameId++;
-      }
-      finally
-      {
-        this.TryReleaseOverlaySemaphore(overlay.NameSemaphore);
-      }
-
-      if (!this.TryEnterOverlaySemaphore(overlay.Semaphore))
-      {
-        return;
-      }
-
-      try
-      {
-        if (overlay.IsDisposed)
-        {
-          return;
-        }
-
-        overlay.CurrentText =
-            normalizedText;
         overlay.UpdateContentPresentation(
             displaysOriginalSwapText,
             richOriginalTextPresentation);
-        overlay.Display = hasValidText;
-        overlay.CurrentTextId++;
       }
-      finally
+
+      overlay.Display = hasValidText;
+      if (textChanged || presentationChanged || displayChanged)
       {
-        this.TryReleaseOverlaySemaphore(overlay.Semaphore);
+        Interlocked.Increment(ref overlay.CurrentTextId);
       }
     }
 
@@ -123,73 +120,18 @@ namespace Echoglossian
         TranslationOverlay overlay,
         bool clearText = false)
     {
-      if (overlay == null ||
-          overlay.IsDisposed ||
-          !this.TryEnterOverlaySemaphore(overlay.Semaphore))
+      if (overlay == null || overlay.IsDisposed)
       {
         return;
       }
 
-      try
-      {
-        if (overlay.IsDisposed)
-        {
-          return;
-        }
+      overlay.Display = false;
+      overlay.ClearRuntimePresentation();
 
-        overlay.Display = false;
-        overlay.ClearRuntimePresentation();
-
-        if (clearText)
-        {
-          overlay.CurrentText = string.Empty;
-          overlay.ClearContentPresentation();
-        }
-      }
-      finally
+      if (clearText)
       {
-        this.TryReleaseOverlaySemaphore(overlay.Semaphore);
-      }
-    }
-
-    /// <summary>
-    /// Attempts to enter an overlay semaphore without throwing when the overlay
-    /// has already been disposed during plugin unload.
-    /// </summary>
-    /// <param name="semaphore">The overlay semaphore.</param>
-    /// <returns>
-    /// <see langword="true" /> when the semaphore was entered successfully;
-    /// otherwise, <see langword="false" />.
-    /// </returns>
-    private bool TryEnterOverlaySemaphore(SemaphoreSlim semaphore)
-    {
-      try
-      {
-        semaphore.Wait();
-        return true;
-      }
-      catch (ObjectDisposedException)
-      {
-        return false;
-      }
-    }
-
-    /// <summary>
-    /// Releases an overlay semaphore without throwing when it has already been
-    /// disposed during plugin unload.
-    /// </summary>
-    /// <param name="semaphore">The overlay semaphore.</param>
-    private void TryReleaseOverlaySemaphore(SemaphoreSlim semaphore)
-    {
-      try
-      {
-        semaphore.Release();
-      }
-      catch (ObjectDisposedException)
-      {
-      }
-      catch (SemaphoreFullException)
-      {
+        overlay.CurrentText = string.Empty;
+        overlay.ClearContentPresentation();
       }
     }
 
@@ -521,10 +463,10 @@ namespace Echoglossian
         return false;
       }
 
-      var addonPtr = GameGuiInterface.GetAddonByName(addonName, index);
-      if (addonPtr.Address != IntPtr.Zero)
+      var resolvedAddon = GameGuiInterface.GetAddonByName<AtkUnitBase>(addonName, index);
+      if (resolvedAddon != null)
       {
-        addon = (AtkUnitBase*)addonPtr.Address;
+        addon = resolvedAddon;
         resolvedIndex = index;
         return true;
       }
@@ -596,11 +538,8 @@ namespace Echoglossian
     /// </returns>
     private bool TrySyncQuestToastOverlayToViewport()
     {
-      this.questToastOverlay.Semaphore.Wait();
-      var shouldDisplay = this.questToastOverlay.Display;
-      this.questToastOverlay.Semaphore.Release();
-
-      if (!shouldDisplay)
+      if (!this.questToastOverlay.TryReadDisplay(out var shouldDisplay) ||
+          !shouldDisplay)
       {
         return false;
       }

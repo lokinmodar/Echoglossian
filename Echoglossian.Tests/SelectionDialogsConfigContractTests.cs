@@ -93,6 +93,10 @@ public sealed class SelectionDialogsConfigContractTests
             "Resources.TranslateSelectIconStringLabel",
             source,
             StringComparison.Ordinal);
+        Assert.Contains(
+            "OverlayTab.DrawCutSceneSelectStringSettings(config)",
+            source,
+            StringComparison.Ordinal);
         Assert.DoesNotContain(
             "OverlayDisplayModeOverlayTranslationOnly",
             source,
@@ -108,7 +112,7 @@ public sealed class SelectionDialogsConfigContractTests
         var current = new DirectoryInfo(Directory.GetCurrentDirectory());
         while (current is not null)
         {
-            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.slnx")))
             {
                 return current;
             }

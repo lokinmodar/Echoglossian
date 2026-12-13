@@ -67,6 +67,7 @@ public sealed class OverlayTabTests
 
         Assert.Contains("Resources.SelectionDialogsTabTitle", source);
         Assert.Contains("changed |= SelectionDialogsTab.Draw(config);", source);
+        Assert.DoesNotContain("Resources.OverlayTabCutSceneSelectStringText", source);
     }
 
     /// <summary>
@@ -78,7 +79,7 @@ public sealed class OverlayTabTests
         var current = new DirectoryInfo(Directory.GetCurrentDirectory());
         while (current is not null)
         {
-            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.slnx")))
             {
                 return current;
             }

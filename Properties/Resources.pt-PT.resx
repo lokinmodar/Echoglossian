@@ -132,10 +132,6 @@
   <data name="AssetsPresentPopupMsg" xml:space="preserve">
     <value>Todos os ativos do plugin presentes!</value>
   </data>
-  <assembly alias="System.Windows.Forms" name="System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"/>
-  <data name="choice" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\choice.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
   <data name="CloseButtonLabel" xml:space="preserve">
     <value>Fechar</value>
   </data>
@@ -168,13 +164,9 @@
   </data>
   <data name="ConfigWindowTitle" xml:space="preserve">
     <value>Configuração ecoglossiana</value>
-    <comment>Config Window title bar</comment>
   </data>
   <data name="ContribText" xml:space="preserve">
     <value>Por favor, apoie-nos contribuindo para o desenvolvimento do projeto, enviando problemas ou ajudando-nos com um café.</value>
-  </data>
-  <data name="cutscenechoice" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\cutscenechoice.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="DisclaimerText1" xml:space="preserve">
     <value>Este plugin visa resolver um dos maiores problemas para o público que não fala inglês, alemão, francês ou japonês: entender os diálogos e outros elementos da interface do jogo.</value>
@@ -199,7 +191,6 @@
   </data>
   <data name="HelpMessage" xml:space="preserve">
     <value>Abre a janela de configuração do Echoglossian</value>
-    <comment>Shown in plugin install window</comment>
   </data>
   <data name="ImguiAdjustmentsLabel" xml:space="preserve">
     <value>Ajuste as opções relacionadas à sobreposição de translação:</value>
@@ -218,12 +209,6 @@
   </data>
   <data name="LanguageSelectLabelText" xml:space="preserve">
     <value>Idioma para o qual traduzir</value>
-  </data>
-  <data name="logo" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\logo.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="minfilia" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\minfilia.ico;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="Name" xml:space="preserve">
     <value>Ecoglossiano</value>
@@ -254,7 +239,6 @@
   </data>
   <data name="OverlayName" xml:space="preserve">
     <value>Tradução de Battle talk (linhas de diálogo Enenies)</value>
-    <comment>Translation overlay window name</comment>
   </data>
   <data name="OverlayPositionAdjustmentLabel" xml:space="preserve">
     <value>Ajuste de posição</value>
@@ -269,16 +253,13 @@
     <value>Multiplicador de largura de sobreposição de translação</value>
   </data>
   <data name="PathInputInstructions" xml:space="preserve">
-    <value>Caminho absoluto para a pasta Echoglossian (dentro da pasta XIVLauncher -> pluginConfigs)</value>
+    <value>Caminho absoluto para a pasta Echoglossian (dentro da pasta XIVLauncher -&gt; pluginConfigs)</value>
   </data>
   <data name="PathTypeInstructions" xml:space="preserve">
     <value>Por favor, digite o caminho e salve para que o plugin funcione corretamente!</value>
   </data>
   <data name="PatronButtonLabel" xml:space="preserve">
     <value>Compre um café lokinmodar</value>
-  </data>
-  <data name="pix" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Resources\pix.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="PixQrWindowLabel" xml:space="preserve">
     <value>QRCODE PIX</value>
@@ -291,9 +272,6 @@
   </data>
   <data name="PluginInterfaceLanguageSelectorText" xml:space="preserve">
     <value>Janela de configuração LanguageInfo:</value>
-  </data>
-  <data name="prttws" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\prttws.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="QRCodeInstructionsText" xml:space="preserve">
     <value>Escaneie o código QR para me enviar um PIX - válido apenas no Brasil</value>
@@ -658,9 +636,6 @@
   <data name="SendCryptoButton" xml:space="preserve">
     <value>Enviar criptomoedas</value>
   </data>
-  <data name="crypto" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\images\metamask.png;System.Byte[], mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
   <data name="UnableToLoadEntityForEditing" xml:space="preserve">
     <value>Não é possível carregar a entidade para edição.</value>
   </data>
@@ -756,5 +731,53 @@
   </data>
   <data name="TooltipRegisterLoggingStartedFormat" xml:space="preserve">
     <value>Registo de tooltips iniciado para a superfície '{0}' durante {1}. Verifique o Echoglossian.log para os diagnósticos de registo e hover.</value>
+  </data>
+  <data name="UseCustomFonts" xml:space="preserve">
+    <value>Usar tipos de letra personalizados</value>
+  </data>
+  <data name="CustomFontsDescription" xml:space="preserve">
+    <value>Escolha um tipo de letra para cada família do jogo no idioma selecionado. Estas escolhas aplicam-se enquanto a tradução nativa estiver ativa.</value>
+  </data>
+  <data name="CustomFontsNativeLanguageOnly" xml:space="preserve">
+    <value>Este idioma usa apresentação em sobreposição.</value>
+  </data>
+  <data name="CustomFontsSystemFonts" xml:space="preserve">
+    <value>Tipos de letra do sistema</value>
+  </data>
+  <data name="CustomFontsChooseFile" xml:space="preserve">
+    <value>Escolher ficheiro TTF/OTF</value>
+  </data>
+  <data name="CustomFontsUseGameFont" xml:space="preserve">
+    <value>Usar tipo de letra do jogo</value>
+  </data>
+  <data name="CustomFontsSearch" xml:space="preserve">
+    <value>Pesquisar tipos de letra</value>
+  </data>
+  <data name="CustomFontsNoSystemFonts" xml:space="preserve">
+    <value>Os tipos de letra do Windows estão indisponíveis.</value>
+  </data>
+  <data name="CustomFontsMiedingerNumbers" xml:space="preserve">
+    <value>Miedinger (números)</value>
+  </data>
+  <data name="CustomFontsJupiterLarge" xml:space="preserve">
+    <value>Jupiter grande</value>
+  </data>
+  <data name="CustomFontsFailed" xml:space="preserve">
+    <value>Não foi possível aplicar o tipo de letra selecionado para {0}.</value>
+  </data>
+  <data name="CustomFontsInitializationFailed" xml:space="preserve">
+    <value>Não foi possível iniciar a substituição de tipos de letra na interface do jogo. Os tipos de letra do jogo continuam em uso. Se o problema persistir, reinicie o jogo.</value>
+  </data>
+  <data name="CustomFontsUnavailable" xml:space="preserve">
+    <value>Não foi possível iniciar os tipos de letra personalizados do jogo.</value>
+  </data>
+  <data name="EnableRecommendedTranslations" xml:space="preserve">
+    <value>Ativar traduções recomendadas</value>
+  </data>
+  <data name="AdvancedTranslationSetup" xml:space="preserve">
+    <value>Configuração avançada</value>
+  </data>
+  <data name="HideAdvancedTranslationSetup" xml:space="preserve">
+    <value>Ocultar configuração avançada</value>
   </data>
 </root>

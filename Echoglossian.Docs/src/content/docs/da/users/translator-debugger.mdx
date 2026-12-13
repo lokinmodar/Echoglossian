@@ -1,0 +1,28 @@
+---
+title: Fejlfinding og målinger
+description: Se, hvilken motor der oversatte en replik, og hvor lang tid det tog.
+---
+
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+Lad dialogen stå åben, og skriv `/eglotranslatordebugger` i chatten. Sammenlign
+den primære motor med den motor, der bruges til dialog.
+
+<ConfigScreenshot page="translator-debugger" alt="Vinduet før den første replik med Google som både primær motor og dialogmotor" />
+
+## Tjek den seneste replik
+
+Sammenlign originalen med oversættelsen under **Latest Visible Story Surface**,
+og tjek kilden. Hvis feltet er tomt, så slå dialogoversættelse til, og tal med
+en NPC. **View In DB Manager** åbner den relevante tabel uden at vælge en række.
+
+Mens teksten er synlig, sender **Retranslate Visible Story Text And Persist** en
+ny forespørgsel og gemmer resultatet, når det er muligt. Det kan bruge af din
+kvote. Oversættelser, der bygger på midlertidig samtalekontekst, kan være
+begrænset til sessionen.
+
+Brug **Clear Metrics**, før du gentager testen. Tjek fejl og svartider i
+millisekunder. **Clear Dialogue Sessions** rydder den seneste samtalekontekst og
+bevarer gemte oversættelser.
+
+[Databaseeditor](../database-editor/) · `/eglodbmanager`

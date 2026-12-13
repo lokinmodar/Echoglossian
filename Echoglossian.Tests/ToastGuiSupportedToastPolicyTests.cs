@@ -43,12 +43,33 @@ public class ToastGuiSupportedToastPolicyTests
     {
         var config = new Config
         {
+            Translate = true,
             TranslateToast = true,
             TranslateWideTextToast = true,
         };
 
         Assert.Equal(
             ToastGuiRouteState.ToastGuiFullRuntime,
+            ToastGuiSupportedToastPolicy.GetSupportedNormalToastRouteState(config));
+    }
+
+    /// <summary>
+    ///     Ensures the sheet-backed Area Toast retains addon-specific ownership
+    ///     because the generic ToastGui callback does not expose its subtype.
+    /// </summary>
+    [Fact]
+    public void GetSupportedNormalToastRouteState_ReturnsLegacyAddonHandlers_WhenAreaToastIsEnabled()
+    {
+        var config = new Config
+        {
+            Translate = true,
+            TranslateToast = true,
+            TranslateWideTextToast = true,
+            TranslateAreaToast = true,
+        };
+
+        Assert.Equal(
+            ToastGuiRouteState.LegacyAddonHandlers,
             ToastGuiSupportedToastPolicy.GetSupportedNormalToastRouteState(config));
     }
 
@@ -62,6 +83,7 @@ public class ToastGuiSupportedToastPolicyTests
     {
         var config = new Config
         {
+            Translate = true,
             TranslateToast = true,
             TranslateWideTextToast = false,
             TranslateAreaToast = false,
@@ -101,6 +123,7 @@ public class ToastGuiSupportedToastPolicyTests
     {
         var config = new Config
         {
+            Translate = true,
             TranslateToast = true,
             TranslateErrorToast = true,
         };
@@ -119,6 +142,7 @@ public class ToastGuiSupportedToastPolicyTests
     {
         var config = new Config
         {
+            Translate = true,
             TranslateToast = true,
             TranslateErrorToast = true,
             UseToastGuiCaptureForSupportedToasts = true,
@@ -139,6 +163,7 @@ public class ToastGuiSupportedToastPolicyTests
     {
         var config = new Config
         {
+            Translate = true,
             TranslateToast = true,
             TranslateWideTextToast = true,
             TranslateErrorToast = true,

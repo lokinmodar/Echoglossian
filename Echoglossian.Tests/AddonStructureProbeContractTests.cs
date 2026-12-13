@@ -34,6 +34,24 @@ public sealed class AddonStructureProbeContractTests
     }
 
     /// <summary>
+    ///     Ensures text-node probe output includes the native presentation
+    ///     flags needed to diagnose reflow ownership leaks.
+    /// </summary>
+    [Fact]
+    public void AddonProbe_LogsTextPresentationFlags()
+    {
+        var root = FindRepositoryRoot();
+        var source = File.ReadAllText(Path.Combine(
+            root.FullName,
+            "NativeUI",
+            "Helpers",
+            "AddonStructureProbe.cs"));
+
+        Assert.Contains("textFlags=", source, StringComparison.Ordinal);
+        Assert.Contains("fontSize=", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Finds the repository root from the test output directory.
     /// </summary>
     /// <returns>The repository root directory.</returns>
@@ -42,7 +60,7 @@ public sealed class AddonStructureProbeContractTests
         var current = new DirectoryInfo(Directory.GetCurrentDirectory());
         while (current is not null)
         {
-            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(current.FullName, "Echoglossian.slnx")))
             {
                 return current;
             }

@@ -13,7 +13,7 @@ import { buildDevelopmentWorkflowDiagram } from '../../../../components/diagrams
 
 ## Κανόνες repository για αυτό το site
 
-- Το `Echoglossian.Docs/` δεν αποτελεί σκόπιμα μέρος του `Echoglossian.sln`.
+- Το `Echoglossian.Docs/` δεν αποτελεί σκόπιμα μέρος του `Echoglossian.slnx`.
 - Το root plugin project εξαιρεί ρητά το δέντρο docs από `Compile`, `EmbeddedResource` και `None`.
 - Το flow deployment των docs είναι ξεχωριστό από το flow release του plugin και του D17.
 
@@ -22,7 +22,7 @@ import { buildDevelopmentWorkflowDiagram } from '../../../../components/diagrams
 Επικύρωση plugin:
 
 ```powershell
-dotnet build .\Echoglossian.sln -c Debug --no-restore
+dotnet build .\Echoglossian.slnx -c Debug --no-restore
 dotnet test .\Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build
 ```
 

@@ -479,7 +479,7 @@ public partial class Echoglossian
         .NormalizeAndSyncSelection(
             this.configuration,
             loadedConfigVersion,
-            LangDict.TryGetValue(this.configuration.Lang, out var language)
+            this.languagesDictionary.TryGetValue(this.configuration.Lang, out var language)
                 ? language.SupportedEngines
                 : null);
 
@@ -522,9 +522,18 @@ public partial class Echoglossian
       return;
     }
 
+    var snapshot = config.CreatePersistenceSnapshot();
+    var instance = activeInstance;
+    if (instance != null)
+    {
+      instance.QueueConfigurationSave(snapshot);
+      instance.OnConfigurationSaved(config);
+      return;
+    }
+
     try
     {
-      PluginInterface.SavePluginConfig(config);
+      PluginInterface.SavePluginConfig(snapshot);
     }
     catch (Exception ex)
     {
@@ -535,6 +544,46 @@ public partial class Echoglossian
 
     activeInstance?.OnConfigurationSaved(config);
   }
+
+  /// <summary>
+  ///     Queues one immutable configuration snapshot for background
+  ///     persistence.
+  /// </summary>
+  /// <param name="snapshot">The immutable snapshot to persist.</param>
+  private void QueueConfigurationSave(Config snapshot)
+  {
+    this.configurationSaveCoordinator.QueueSave(snapshot);
+  }
+
+  /// <summary>
+  ///     Persists one immutable configuration snapshot on the coordinator's
+  ///     worker thread.
+  /// </summary>
+  /// <param name="configurationHost">The host that owns the snapshot's plugin lifetime.</param>
+  /// <param name="snapshot">The immutable snapshot to persist.</param>
+  /// <param name="cancellationToken">The cancellation token for the save.</param>
+  /// <returns>A task that completes when persistence finishes.</returns>
+  private static Task PersistPluginConfigurationSnapshotAsync(
+      IDalamudPluginInterface configurationHost,
+      Config snapshot,
+      CancellationToken cancellationToken)
+  {
+    cancellationToken.ThrowIfCancellationRequested();
+    configurationHost.SavePluginConfig(snapshot);
+    return Task.CompletedTask;
+  }
+
+  /// <summary>
+  ///     Reports one unexpected configuration persistence failure.
+  /// </summary>
+  /// <param name="exception">The failure to report.</param>
+  private void ObserveConfigurationSaveFailure(Exception exception)
+  {
+    PluginRuntimeLog.Error(
+        "Config",
+        $"Failed to save plugin configuration: {exception}");
+  }
+
 
   /// <summary>
   ///     Rebuilds the shared translation service using the current config while
@@ -607,10 +656,7 @@ public partial class Echoglossian
     var notification = new Notification
     {
       Title = Resources.Name,
-      Content = Resources.ResourceManager.GetString(
-                    nameof(Resources.ConfigVersionUpgradeRecommendedMessage),
-                    this.cultureInfo) ??
-                Resources.ConfigVersionUpgradeRecommendedMessage,
+      Content = Resources.ConfigVersionUpgradeRecommendedMessage,
       Icon = FontAwesomeIcon.ExclamationTriangle.ToNotificationIcon(),
       Type = NotificationType.Warning,
       UserDismissable = true,
@@ -621,10 +667,7 @@ public partial class Echoglossian
     var activeNotification = NotificationManager.AddNotification(notification);
     Action<Dalamud.Interface.ImGuiNotification.EventArgs.INotificationDrawArgs>?
         drawActions = null;
-    var openConfigurationLabel = Resources.ResourceManager.GetString(
-                                     nameof(Resources.OpenConfigurationButtonLabel),
-                                     this.cultureInfo) ??
-                                 Resources.OpenConfigurationButtonLabel;
+    var openConfigurationLabel = Resources.OpenConfigurationButtonLabel;
 
     drawActions = _ =>
     {
@@ -699,16 +742,8 @@ public partial class Echoglossian
       Title = Resources.Name,
       Content = blockReason ==
                 TranslationActivationGuard.BlockReason.MissingRequiredAssets
-          ? Resources.ResourceManager.GetString(
-                nameof(Resources
-                    .TranslationBlockedByMissingAssetsNotificationText),
-                this.cultureInfo) ??
-            Resources.TranslationBlockedByMissingAssetsNotificationText
-          : Resources.ResourceManager.GetString(
-                nameof(Resources
-                    .TranslationBlockedByEngineConfigurationNotificationText),
-                this.cultureInfo) ??
-            Resources.TranslationBlockedByEngineConfigurationNotificationText,
+          ? Resources.TranslationBlockedByMissingAssetsNotificationText
+          : Resources.TranslationBlockedByEngineConfigurationNotificationText,
       Icon = FontAwesomeIcon.ExclamationTriangle.ToNotificationIcon(),
       Type = NotificationType.Warning,
       UserDismissable = true,
@@ -719,10 +754,7 @@ public partial class Echoglossian
     var activeNotification = NotificationManager.AddNotification(notification);
     Action<Dalamud.Interface.ImGuiNotification.EventArgs.INotificationDrawArgs>?
         drawActions = null;
-    var openConfigurationLabel = Resources.ResourceManager.GetString(
-                                     nameof(Resources.OpenConfigurationButtonLabel),
-                                     this.cultureInfo) ??
-                                 Resources.OpenConfigurationButtonLabel;
+    var openConfigurationLabel = Resources.OpenConfigurationButtonLabel;
 
     drawActions = _ =>
     {
@@ -950,21 +982,33 @@ public partial class Echoglossian
   }
 
   /// <summary>
-  ///     Removes diacritics from a string based on a set of supported characters.
+  ///     Applies the optional diacritics fallback for the configured target language.
   /// </summary>
-  /// <param name="text">Text to be cleaned of diacritics.</param>
-  /// <param name="supportedChars">
-  ///     List of chars to be parsed into their plain Latin
-  ///     chars.
-  /// </param>
-  /// <returns>Cleand text.</returns>
+  /// <param name="text">The native replacement text.</param>
+  /// <param name="supportedChars">Characters the game font can already render.</param>
+  /// <returns>The original or normalized native replacement text.</returns>
   public string RemoveDiacritics(string text, HashSet<char> supportedChars)
   {
-    // PluginRuntimeLog.Debug(
-    //     $"Removing diacritics from text: {text}, supportedChars count: {supportedChars.Count}");
-    if (string.IsNullOrEmpty(text))
+    return ApplyNativeReplacementDiacriticsFallback(
+        text,
+        supportedChars,
+        this.languagesDictionary.GetValueOrDefault(this.configuration.Lang));
+  }
+
+  /// <summary>
+  ///     Removes unsupported diacritics for languages that expose the native fallback.
+  /// </summary>
+  /// <param name="text">The native replacement text.</param>
+  /// <param name="supportedChars">Characters the game font can already render.</param>
+  /// <param name="language">The target language for the replacement.</param>
+  /// <returns>The original or normalized native replacement text.</returns>
+  internal static string ApplyNativeReplacementDiacriticsFallback(
+      string text,
+      HashSet<char> supportedChars,
+      LanguageInfo? language)
+  {
+    if (language?.SupportsNativeReplacementDiacriticsFallback != true || string.IsNullOrEmpty(text))
     {
-      // PluginRuntimeLog.Debug("Text is null or empty, returning as is.");
       return text;
     }
 

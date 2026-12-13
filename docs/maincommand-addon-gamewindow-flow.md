@@ -1,99 +1,106 @@
 # Main menu addon runtime flow
 
-This document covers the live main-menu surfaces that currently share the
-DB-first GameWindow runtime family, plus the dedicated adjacent `ContextMenu`
-runtime that now belongs to the same implementation area.
+This document covers the live main-menu surfaces and their persistence
+boundaries. `_MainCommand` is now sheet-first for its seven canonical category
+buttons. Other dynamic surfaces retain their existing dedicated or live
+fallback ownership until they expose a stable sheet identity.
 
 ## Runtime owners
 
-| Surface | Handler | Persistence owner | Capture shape |
-|---------|---------|-------------------|---------------|
-| `_MainCommand` | `NativeUI/AddonHandlers/MainMenu/MainCommandHandler.cs` | `GameWindow` | live text-node payload |
-| `AddonContextMenuTitle` | `NativeUI/AddonHandlers/MainMenu/AddonContextMenuTitleHandler.cs` | `GameWindow` | live text-node payload |
-| `SystemMenu` | `NativeUI/AddonHandlers/MainMenu/SystemMenuHandler.cs` | `GameWindow` with supplemental canonical lookup | filtered live text-node payload |
-| `ContextMenu` | `NativeUI/AddonHandlers/MainMenu/ContextMenuHandler.cs` | dedicated `ContextMenuText` | live row-chain text-node payload |
+| Surface | Handler | Semantic source | Live responsibility |
+|---|---|---|---|
+| `_MainCommand` | `MainCommandHandler.cs` | `MainCommandCategoryText` by RowId | capture index and bounds, apply, hover, restore |
+| `AddonContextMenuTitle` | `AddonContextMenuTitleHandler.cs` | `MainCommandText` supplemental lookup, otherwise `GameWindow` | capture and present dynamic title text |
+| `SystemMenu` | `SystemMenuHandler.cs` | `MainCommandText` supplemental lookup, otherwise `GameWindow` | capture and present filtered live payload |
+| `ContextMenu` | `ContextMenuHandler.cs` | `ContextMenuText` | capture dynamic row-chain text and row bounds |
 
-Shared base runtime:
+Shared live fallback base:
 
 - `NativeUI/AddonHandlers/Common/DbFirstGameWindowAddonHandler.cs`
 
-## Data flow
+## `_MainCommand` sheet-first flow
 
-```text
-main-menu addon lifecycle
-  -> capture visible payload from live addon
-  -> owner-specific lookup
-  -> background translation when missing
-  -> owner-specific persistence
-  -> native apply / hover tooltip registration / guarded restore
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#4f46e5', 'primaryTextColor': '#ffffff', 'primaryBorderColor': '#3730a3', 'lineColor': '#94a3b8', 'secondaryColor': '#10b981', 'tertiaryColor': '#f59e0b', 'background': '#ffffff', 'mainBkg': '#f8fafc', 'nodeBorder': '#cbd5e1', 'clusterBkg': '#f1f5f9', 'clusterBorder': '#e2e8f0', 'titleColor': '#1e293b', 'edgeLabelBackground': '#ffffff', 'textColor': '#334155'}}}%%
+sequenceDiagram
+    participant Game as _MainCommand addon
+    participant Handler as MainCommandHandler
+    participant Cache as MainCommandCategory cache
+    participant UI as Native and hover presentation
+
+    Game->>Handler: lifecycle payload with AtkValue indices 3..9
+    Handler->>Handler: map index to category RowId
+    Handler->>Cache: lookup RowId plus captured reuse scope
+    alt committed translation exists
+        Cache-->>Handler: canonical original and translation
+        Handler->>UI: apply selected presentation mode
+    else translation is pending
+        Cache-->>Handler: canonical original or miss
+        Handler->>UI: keep original, no live translation request
+    end
+    Cache-->>Handler: revision changes after commit
+    Handler->>Handler: request one refresh
 ```
 
-## Ownership boundaries
+The handler consults the canonical category cache before any `GameWindow`
+lookup. A payload made only of indices 3 through 9 is fully reconciled and is
+never persisted to `GameWindow`. Unexpected payload indices may use the
+existing live fallback path.
 
-- `_MainCommand`, `AddonContextMenuTitle`, and `SystemMenu` remain live
-  GameWindow-family runtimes.
-- None of those surfaces are being migrated to `StringArrayDatas`.
-- `MainCommandText` remains a sheet-backed canonical lookup source. It does not
-  replace the live runtime owner.
-- `ContextMenu` is intentionally separate from `GameWindow`. It has its own
-  `ContextMenuText` table because row labels come from instanced or
-  context-sensitive menu content that does not reconcile cleanly with the
-  `GameWindow` row shape.
-- Dalamud `IContextMenu` / `Dalamud.Game.Gui.ContextMenu.ContextMenu` is not
-  the runtime owner for translation. At most, it is an auxiliary future signal
-  for menu-open timing.
+## Presentation modes
 
-## Surface notes
+| Mode | Native addon | Hover overlay |
+|---|---|---|
+| Native | canonical translation | none |
+| Overlay | canonical original remains untouched | canonical translation |
+| Swap | canonical translation | canonical original |
 
-### `_MainCommand`
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#4f46e5', 'primaryTextColor': '#ffffff', 'primaryBorderColor': '#3730a3', 'lineColor': '#94a3b8', 'secondaryColor': '#10b981', 'tertiaryColor': '#f59e0b', 'background': '#ffffff', 'mainBkg': '#f8fafc', 'nodeBorder': '#cbd5e1', 'clusterBkg': '#f1f5f9', 'clusterBorder': '#e2e8f0', 'titleColor': '#1e293b', 'edgeLabelBackground': '#ffffff', 'textColor': '#334155'}}}%%
+stateDiagram-v2
+    [*] --> Original
+    Original --> NativeTranslated: Native or Swap apply
+    Original --> Original: Overlay mode
+    NativeTranslated --> Original: disable, source transition, or Overlay mode
+    NativeTranslated --> NativeTranslated: same scope and same generation
+```
 
-- Keeps its live runtime on `GameWindow`.
-- Captures the visible text-node payload and persists translated rows in
-  `GameWindow`.
-- `MainCommandText` stays complementary: it is reusable canonical data, not the
-  mutation owner for the live addon.
+Restoration uses the same category RowId mapping. It does not reverse-match the
+visible translated string. A source, target, engine, policy, version, or
+generation transition invalidates prior native and hover state before a new
+scope publishes.
+
+## Other main-menu surfaces
 
 ### `AddonContextMenuTitle`
 
-- Shares the GameWindow base but must stay strict about visible payload shape.
-- Compatible superset payload reuse is not stable because submenu contexts
-  recycle the same visible slots.
+The title addon recycles one text node across submenu contexts and does not
+currently expose the originating MainCommand RowId to this handler. Exact
+canonical text reuse remains supplemental, and truly dynamic titles stay in
+the live `GameWindow` fallback. Compatible-superset reuse remains disabled.
 
 ### `SystemMenu`
 
-- Shares the GameWindow base and the same display-mode contract as
-  `_MainCommand`.
-- Filters capture to the title and menu-entry text nodes actually used by the
-  live SystemMenu states.
-- Reuses `MainCommandCanonicalTextResolver` as a supplemental source of
-  original and translated text, but still keeps native capture/apply local to
-  the live addon.
-- Broad compatible-payload reuse must remain disabled because SystemMenu
-  recycles the same visible slots across states.
+SystemMenu filters capture to its title and live entry nodes. It may reuse
+`MainCommandText` as a supplemental canonical source, but dynamic rows without
+a stable command identity remain in `GameWindow`. Compatible-superset reuse
+remains disabled.
 
 ### `ContextMenu`
 
-- Resolves row labels from the live row chain instead of generic readable
-  text-node scans.
-- Persists only normalized printable row labels into the dedicated
-  `ContextMenuText` table.
-- Hover registration uses row collision bounds, not the whole addon rectangle.
-- Native replacement is guarded: if the live row still contains decorations the
-  handler cannot safely rebuild, native mutation is skipped and hover falls back
-  to translated tooltip presentation for that row.
+ContextMenu remains separate from `GameWindow`. It uses `ContextMenuText`
+because instanced row labels cannot be reliably reconciled to MainCommand
+sheets. Hover bounds come from each row, and decorated rows fall back to
+tooltip presentation when native mutation is unsafe.
 
-## #139 Runtime rules
+## Operation invariants
 
-- Capture one complete `TranslationReuseScope` for each live operation: source
-  client identity, target, effective engine, and engine-reuse policy. Retain it
-  through lookup, translation, persistence, and publication; do not reread
-  mutable target or engine configuration after the request begins.
-- A source, target, engine, or policy change retires prior asynchronous work;
-  a same-scope `PreDraw` must preserve the in-flight operation. Dynamic
-  main-menu contexts must not use broad compatible-superset payload reuse.
-- Preserve visible text-node `nodeId:ordinal` traversal across capture, apply,
-  stale recovery, and restore. Every visible node consumes its ordinal before
-  capture filters run.
-- On any source, target, engine, or policy transition, invalidate old
-  native/hover/publication state before publishing the new scope generation.
-  Overlay-only mode must not mutate native state.
+- Capture one `TranslationReuseScope` containing source language, target,
+  effective engine, and engine-reuse policy.
+- Retain that scope through lookup, translation, persistence, commit, and
+  publication.
+- Overlay-only mode does not mutate `AtkValue`s or text nodes.
+- Native restoration runs only for state owned by the handler.
+- Canonical cache updates request one refresh and never cause database work in
+  the callback.
+- Shared generation, cancellation, and shutdown guards reject stale work.

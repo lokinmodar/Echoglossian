@@ -24,6 +24,7 @@ internal sealed class ToastGuiSupportedToastRuntime
   private readonly Config config;
   private readonly Func<ToastMessage, ToastMessage?> findToastMessage;
   private readonly Func<ToastMessage, Task<string>> insertToastMessageAsync;
+  private readonly Func<bool> isToastCachePreloaded;
   private readonly Func<string, string> normalizeReplacementText;
   private readonly object stateGate = new();
   private readonly TranslationService translationService;
@@ -64,6 +65,9 @@ internal sealed class ToastGuiSupportedToastRuntime
   ///     Delegate used to normalize text before native replacement when the
   ///     game font requires it.
   /// </param>
+  /// <param name="isToastCachePreloaded">
+  ///     Reports whether committed toast rows are available for DB-first lookup.
+  /// </param>
   public ToastGuiSupportedToastRuntime(
       Config config,
       TranslationService translationService,
@@ -73,7 +77,8 @@ internal sealed class ToastGuiSupportedToastRuntime
       Action clearNormalOverlay,
       Action<string, string, string> updateErrorOverlay,
       Action clearErrorOverlay,
-      Func<string, string> normalizeReplacementText)
+      Func<string, string> normalizeReplacementText,
+      Func<bool>? isToastCachePreloaded = null)
   {
     this.config = config;
     this.translationService = translationService;
@@ -84,6 +89,7 @@ internal sealed class ToastGuiSupportedToastRuntime
     this.updateErrorOverlay = updateErrorOverlay;
     this.clearErrorOverlay = clearErrorOverlay;
     this.normalizeReplacementText = normalizeReplacementText;
+    this.isToastCachePreloaded = isToastCachePreloaded ?? (() => true);
   }
 
   /// <summary>
@@ -143,6 +149,11 @@ internal sealed class ToastGuiSupportedToastRuntime
           originalText,
           storedToast!.TranslatedToastMessage!,
           requestId);
+      return;
+    }
+
+    if (!this.isToastCachePreloaded())
+    {
       return;
     }
 
@@ -215,6 +226,11 @@ internal sealed class ToastGuiSupportedToastRuntime
       return;
     }
 
+    if (!this.isToastCachePreloaded())
+    {
+      return;
+    }
+
     this.PublishErrorOverlay(originalText, string.Empty, "IToastGui.ErrorToast");
     ToastTranslationDebugLog.Queued(
         this.GetErrorSurfaceIdentity(),
@@ -237,10 +253,7 @@ internal sealed class ToastGuiSupportedToastRuntime
   /// </returns>
   public bool TrySyncNormalToastOverlayToViewport(TranslationOverlay overlay)
   {
-    overlay.Semaphore.Wait();
-    var shouldDisplay = overlay.Display;
-    overlay.Semaphore.Release();
-    if (!shouldDisplay)
+    if (!overlay.TryReadDisplay(out var shouldDisplay) || !shouldDisplay)
     {
       return false;
     }
@@ -276,10 +289,7 @@ internal sealed class ToastGuiSupportedToastRuntime
   /// </returns>
   public bool TrySyncErrorToastOverlayToViewport(TranslationOverlay overlay)
   {
-    overlay.Semaphore.Wait();
-    var shouldDisplay = overlay.Display;
-    overlay.Semaphore.Release();
-    if (!shouldDisplay)
+    if (!overlay.TryReadDisplay(out var shouldDisplay) || !shouldDisplay)
     {
       return false;
     }
@@ -651,7 +661,8 @@ internal sealed class ToastGuiSupportedToastRuntime
   {
     lock (this.stateGate)
     {
-      return requestId == this.activeNormalRequestId &&
+      return this.config.Translate &&
+             requestId == this.activeNormalRequestId &&
              string.Equals(
                  this.currentNormalOriginalText,
                  originalText,
@@ -675,7 +686,8 @@ internal sealed class ToastGuiSupportedToastRuntime
   {
     lock (this.stateGate)
     {
-      return requestId == this.activeErrorRequestId &&
+      return this.config.Translate &&
+             requestId == this.activeErrorRequestId &&
              string.Equals(
                  this.currentErrorOriginalText,
                  originalText,
@@ -693,7 +705,8 @@ internal sealed class ToastGuiSupportedToastRuntime
   /// </returns>
   private bool ShouldUseNormalOverlay()
   {
-    return TranslationDisplayModeHelper.UsesOverlayPresentation(
+    return this.config.Translate &&
+           TranslationDisplayModeHelper.UsesOverlayPresentation(
         this.GetCurrentNormalToastDisplayMode(),
         this.config.OverlayOnlyLanguage);
   }
@@ -708,7 +721,8 @@ internal sealed class ToastGuiSupportedToastRuntime
   /// </returns>
   private bool ShouldApplyNativeNormalText()
   {
-    return TranslationDisplayModeHelper.WritesNativeTranslation(
+    return this.config.Translate &&
+           TranslationDisplayModeHelper.WritesNativeTranslation(
         this.GetCurrentNormalToastDisplayMode(),
         this.config.OverlayOnlyLanguage);
   }
@@ -723,7 +737,8 @@ internal sealed class ToastGuiSupportedToastRuntime
   /// </returns>
   private bool ShouldSwapNormalTexts()
   {
-    return TranslationDisplayModeHelper.ShowsOriginalOverlayText(
+    return this.config.Translate &&
+           TranslationDisplayModeHelper.ShowsOriginalOverlayText(
         this.GetCurrentNormalToastDisplayMode(),
         this.config.OverlayOnlyLanguage);
   }
@@ -749,7 +764,8 @@ internal sealed class ToastGuiSupportedToastRuntime
   /// </returns>
   private bool ShouldUseErrorOverlay()
   {
-    return TranslationDisplayModeHelper.UsesOverlayPresentation(
+    return this.config.Translate &&
+           TranslationDisplayModeHelper.UsesOverlayPresentation(
         this.config.ErrorToastTranslationDisplayMode,
         this.config.OverlayOnlyLanguage);
   }
@@ -764,7 +780,8 @@ internal sealed class ToastGuiSupportedToastRuntime
   /// </returns>
   private bool ShouldApplyNativeErrorText()
   {
-    return TranslationDisplayModeHelper.WritesNativeTranslation(
+    return this.config.Translate &&
+           TranslationDisplayModeHelper.WritesNativeTranslation(
         this.config.ErrorToastTranslationDisplayMode,
         this.config.OverlayOnlyLanguage);
   }
@@ -779,7 +796,8 @@ internal sealed class ToastGuiSupportedToastRuntime
   /// </returns>
   private bool ShouldSwapErrorTexts()
   {
-    return TranslationDisplayModeHelper.ShowsOriginalOverlayText(
+    return this.config.Translate &&
+           TranslationDisplayModeHelper.ShowsOriginalOverlayText(
         this.config.ErrorToastTranslationDisplayMode,
         this.config.OverlayOnlyLanguage);
   }
