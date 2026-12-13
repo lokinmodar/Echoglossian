@@ -13,7 +13,7 @@ import { buildDevelopmentWorkflowDiagram } from '../../../../components/diagrams
 
 ## Regras do repositório para este site
 
-- `Echoglossian.Docs/` não faz intencionalmente parte de `Echoglossian.sln`.
+- `Echoglossian.Docs/` não faz intencionalmente parte de `Echoglossian.slnx`.
 - O projeto raiz do plugin exclui explicitamente a árvore docs de `Compile`, `EmbeddedResource` e `None`.
 - O fluxo de deploy das docs é separado do fluxo de release do plugin e do D17.
 
@@ -22,7 +22,7 @@ import { buildDevelopmentWorkflowDiagram } from '../../../../components/diagrams
 Validação do plugin:
 
 ```powershell
-dotnet build .\Echoglossian.sln -c Debug --no-restore
+dotnet build .\Echoglossian.slnx -c Debug --no-restore
 dotnet test .\Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build
 ```
 

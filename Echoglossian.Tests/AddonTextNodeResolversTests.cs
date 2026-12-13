@@ -4,6 +4,7 @@
 // </copyright>
 
 using Echoglossian.NativeUI.AddonHandlers.Toasts;
+using FFXIVClientStructs.FFXIV.Component.GUI;
 
 using Xunit;
 
@@ -14,6 +15,30 @@ namespace Echoglossian.Tests;
 /// </summary>
 public class AddonTextNodeResolversTests
 {
+    /// <summary>Ensures cleanup can locate an owned text node after it is hidden.</summary>
+    [Fact]
+    public unsafe void ResolveReadableTextNodes_FindsHiddenTextDuringCleanup()
+    {
+        AtkUnitBase addon = default;
+        AtkTextNode textNode = default;
+        textNode.AtkResNode.Type = NodeType.Text;
+
+        var content = "Quest title\0"u8;
+        fixed (byte* text = content)
+        {
+            textNode.NodeText.StringPtr = text;
+            textNode.NodeText.BufUsed = content.Length;
+            var nodes = stackalloc AtkResNode*[1];
+            nodes[0] = (AtkResNode*)&textNode;
+            addon.UldManager.NodeList = nodes;
+            addon.UldManager.NodeListCount = 1;
+
+            Assert.Equal((NodeFlags)0, textNode.AtkResNode.NodeFlags);
+            Assert.Equal((nint)nodes[0], Assert.Single(
+                AddonTextNodeResolvers.ResolveReadableTextNodes(&addon, includeHidden: true)));
+        }
+    }
+
     /// <summary>
     ///     Ensures one resolver walk does not recurse through the same native
     ///     node address more than once when it is reachable from both a node

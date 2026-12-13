@@ -6,7 +6,7 @@
 
 ## Validation
 
-- [ ] `dotnet build Echoglossian.sln -c Debug --no-restore`
+- [ ] `dotnet build Echoglossian.slnx -c Debug --no-restore`
 - [ ] `dotnet test Echoglossian.Tests\Echoglossian.Tests.csproj -c Debug --no-build`
 - [ ] in-game verification was performed when runtime UI behavior changed
 
@@ -17,10 +17,15 @@ went beyond basic autocomplete or inline suggestions.
 
 Select one when applicable:
 
-- [ ] `Assist` — human-led work with AI used for specific tasks
-- [ ] `Pair` — active human/AI collaboration throughout
-- [ ] `Copilot` — AI did most of the writing while the human planned and reviewed
-- [ ] `Auto` — AI acted mostly autonomously with minimal human direction
+- [ ] `Assist`: human-led work with AI used for specific tasks
+- [ ] `Pair`: active human/AI collaboration throughout
+- [ ] `Copilot`: AI did most of the writing while the human planned and reviewed
+- [ ] `Auto`: AI acted mostly autonomously with minimal human direction
+
+For Echoglossian release and submission work, this note does not mean every PR
+requires disclosure. When disclosure is required, do not choose `Auto` solely
+because an agent executed many intermediate steps under human direction,
+approval, review, or QA.
 
 If you selected one of the levels above, describe the scope briefly:
 

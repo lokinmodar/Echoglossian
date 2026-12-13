@@ -5,8 +5,10 @@
 
 namespace Echoglossian.EFCoreSqlite
 {
+  /// <summary>Supplies the required synchronous factory entry point for EF migration tooling.</summary>
   public class EchoglossianDbContextFactory : IDesignTimeDbContextFactory<EchoglossianDbContext>
   {
+    /// <inheritdoc />
     public EchoglossianDbContext CreateDbContext(string[] args)
     {
       string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);

@@ -1,0 +1,29 @@
+---
+title: Editor de la base de datos
+description: Consulta, copia y corrige traducciones guardadas en el equipo.
+---
+
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+Escribe `/eglodbmanager` en el chat. Puedes consultar las tablas sin modificar
+los datos.
+
+<ConfigScreenshot page="database-editor" alt="Editor con la lista de tablas a la izquierda y el panel de registros vacío" />
+
+## Busca y copia una frase
+
+Selecciona `TalkMessage` y compara `OriginalTalkMessage`, `SenderName` y
+`TranslationLang`. Para los subtítulos usa `TalkSubtitleMessage`. Al cambiar de
+página o recargarla se pierde la selección.
+
+Marca las filas y exporta la selección o la página actual como CSV. Pega el
+contenido del portapapeles en un archivo y guárdalo antes de editar.
+
+## Corrige un registro
+
+Haz doble clic en el texto, cambia `TranslatedTalkMessage` y guarda o cancela.
+Las claves principales, las fechas y los campos `Original` son de solo lectura.
+**Eliminar** y la eliminación en bloque se ejecutan sin segunda confirmación y
+no se pueden deshacer en el editor.
+
+[Depurador y métricas](../translator-debugger/) · `/eglotranslatordebugger`

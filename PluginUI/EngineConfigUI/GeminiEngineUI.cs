@@ -5,6 +5,7 @@
 
 using Echoglossian.PluginUI.Components;
 using Echoglossian.PluginUI.Helpers;
+using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.Gemini;
 
 namespace Echoglossian.PluginUI.EngineConfigUI;
@@ -41,8 +42,9 @@ public static class GeminiEngineUI
                 LiveModelRefreshCoordinator.ForceRefresh(
                     LiveModelRefreshScope,
                     BuildLiveModelRefreshSignature(config),
-                    () => GeminiModelManager.RefreshAsync(
-                        config.GeminiTranslatorApiKey ?? string.Empty));
+                    cancellationToken => GeminiModelManager.RefreshAsync(
+                        config.GeminiTranslatorApiKey ?? string.Empty,
+                        cancellationToken));
             }
             else
             {
@@ -61,8 +63,9 @@ public static class GeminiEngineUI
                 LiveModelRefreshCoordinator.ForceRefresh(
                     LiveModelRefreshScope,
                     BuildLiveModelRefreshSignature(config),
-                    () => GeminiModelManager.RefreshAsync(
-                        config.GeminiTranslatorApiKey ?? string.Empty));
+                    cancellationToken => GeminiModelManager.RefreshAsync(
+                        config.GeminiTranslatorApiKey ?? string.Empty,
+                        cancellationToken));
             }
         }
 
@@ -70,8 +73,9 @@ public static class GeminiEngineUI
             LiveModelRefreshScope,
             config.UseLiveGeminiModelList,
             BuildLiveModelRefreshSignature(config),
-            () => GeminiModelManager.RefreshAsync(
-                config.GeminiTranslatorApiKey ?? string.Empty));
+            cancellationToken => GeminiModelManager.RefreshAsync(
+                config.GeminiTranslatorApiKey ?? string.Empty,
+                cancellationToken));
 
         var tooltips = new Dictionary<string, string>
         {
@@ -92,7 +96,36 @@ public static class GeminiEngineUI
             tooltips);
         config.GeminiModel = config.GeminiModelId;
 
-        PromptEditorUI.Draw(
+        var scope = LlmCapabilityPolicyService.CreateScope(
+            Echoglossian.TransEngines.Gemini,
+            "Gemini",
+            "https://generativelanguage.googleapis.com",
+            config.GeminiModel ?? "gemini-2.5-flash");
+        var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
+            scope,
+            0.1f,
+            1.0f);
+        var temp = config.GeminiTemperature;
+        ImGui.BeginDisabled(!sliderState.IsEnabled);
+        if (ImGui.SliderFloat(
+                Resources.Temperature,
+                ref temp,
+                sliderState.MinValue,
+                sliderState.MaxValue,
+                "%.1f"))
+        {
+            config.GeminiTemperature = temp;
+            changed = true;
+        }
+
+        ImGui.EndDisabled();
+        if (!sliderState.IsEnabled &&
+            ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(sliderState.TooltipText);
+        }
+
+        changed |= PromptEditorUI.Draw(
             promptManager,
             Echoglossian.PromptType.Gemini,
             PromptTemplateManager.DefaultPrompt,
@@ -101,7 +134,6 @@ public static class GeminiEngineUI
         if (changed)
         {
             FieldValidationHelper.MarkAllRequiredFieldsTouched(config);
-            Echoglossian.SaveConfig(config);
         }
 
         return changed;

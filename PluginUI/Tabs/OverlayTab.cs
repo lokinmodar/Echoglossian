@@ -21,9 +21,9 @@ public static class OverlayTab
         Resources.ToastTabTitle,
         Resources.SubtitleTabTitle,
         Resources.OverlayTabMiniTalkText,
-        Resources.OverlayTabCutSceneSelectStringText,
         Resources.ConfigTab4Name,
         Resources.QuestWindowsTabTitle,
+        Resources.MapsTabTitle,
         Resources.SelectionDialogsTabTitle,
         Resources.GameWindowsTabTitle,
         Resources.TooltipTabTitle,
@@ -35,7 +35,6 @@ public static class OverlayTab
         Resources.ToastOverlayTabGeneralText,
         Resources.ToastOverlayTabScreenInfoText,
         Resources.ToastOverlayTabErrorText,
-        Resources.ToastOverlayTabAreaText,
         Resources.ToastOverlayTabClassJobText,
         Resources.ToastOverlayTabTextGimmickHintText,
         Resources.ToastOverlayTabQuestText,
@@ -51,7 +50,14 @@ public static class OverlayTab
     /// <summary>
     ///     Draws the full Overlay tab with vertical sub-tabs.
     /// </summary>
-    public static bool Draw(Config config)
+    public static bool Draw(Config config) => Draw(config, null, null);
+
+    /// <summary>Draws surface settings with optional preview capture selections.</summary>
+    /// <param name="config">The active configuration.</param>
+    /// <param name="captureSurface">The selected surface for a preview capture.</param>
+    /// <param name="captureToast">The selected toast page for a preview capture.</param>
+    /// <returns>Whether the configuration changed.</returns>
+    internal static bool Draw(Config config, int? captureSurface, int? captureToast)
     {
         var changed = false;
 
@@ -69,7 +75,7 @@ public static class OverlayTab
         ImGui.BeginChild("overlay_tab_left", new Vector2(185, 0), true);
         for (var i = 0; i < OverlayTabs.Length; i++)
         {
-            if (ImGui.Selectable(OverlayTabs[i], selectedOverlayTab == i))
+            if (ImGui.Selectable(OverlayTabs[i], (captureSurface ?? selectedOverlayTab) == i))
             {
                 selectedOverlayTab = i;
             }
@@ -81,7 +87,7 @@ public static class OverlayTab
 
         ImGui.BeginChild("overlay_tab_right", new Vector2(0, 0), true);
 
-        switch (selectedOverlayTab)
+        switch (captureSurface ?? selectedOverlayTab)
         {
             case 0:
                 changed |= DrawTalkOverlay(config);
@@ -90,7 +96,7 @@ public static class OverlayTab
                 changed |= DrawBattleTalkOverlay(config);
                 break;
             case 2:
-                changed |= DrawToastOverlay(config);
+                changed |= DrawToastOverlay(config, captureToast);
                 break;
             case 3:
                 changed |= DrawSubtitleOverlay(config);
@@ -99,13 +105,13 @@ public static class OverlayTab
                 changed |= DrawMiniTalkOverlay(config);
                 break;
             case 5:
-                changed |= DrawCutSceneSelectStringOverlay(config);
-                break;
-            case 6:
                 changed |= JournalTab.Draw(config);
                 break;
-            case 7:
+            case 6:
                 changed |= QuestWindowsTab.Draw(config);
+                break;
+            case 7:
+                changed |= MapsTab.Draw(config);
                 break;
             case 8:
                 changed |= SelectionDialogsTab.Draw(config);
@@ -232,7 +238,11 @@ public static class OverlayTab
         return changed;
     }
 
-    private static bool DrawToastOverlay(Config config)
+    /// <summary>Draws the toast subpages and optionally selects a page for capture.</summary>
+    /// <param name="config">The active configuration.</param>
+    /// <param name="captureToast">The selected toast page for a preview capture.</param>
+    /// <returns>Whether the configuration changed.</returns>
+    private static bool DrawToastOverlay(Config config, int? captureToast)
     {
         var changed = false;
 
@@ -263,7 +273,7 @@ public static class OverlayTab
         {
             if (ImGui.Selectable(
                     ToastOverlayTabs[i],
-                    selectedToastOverlayTab == i))
+                    (captureToast ?? selectedToastOverlayTab) == i))
             {
                 selectedToastOverlayTab = i;
             }
@@ -275,7 +285,7 @@ public static class OverlayTab
 
         ImGui.BeginChild("toast_overlay_tab_right", new Vector2(0, 0), true);
 
-        switch (selectedToastOverlayTab)
+        switch (captureToast ?? selectedToastOverlayTab)
         {
             case 0:
                 changed |= DrawToastGeneralPage(config);
@@ -313,24 +323,6 @@ public static class OverlayTab
                 changed |= NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastPolicy
                     .UseSupportedNormalToastRuntime(config)
                     ? DrawSupportedNormalToastMemberPage(
-                        Resources.ToastOverlayAreaSectionTitle,
-                        ref config.TranslateAreaToast)
-                    : DrawToastTypePage(
-                        config,
-                        Resources.ToastOverlayAreaSectionTitle,
-                        ref config.TranslateAreaToast,
-                        ref config.AreaToastTranslationDisplayMode,
-                        ref config.AreaToastFontScale,
-                        ref config.ImGuiAreaToastWindowWidthMult,
-                        ref config.ImGuiAreaToastWindowPosCorrection,
-                        ref config.OverlayAreaToastTextColor,
-                        ref config.AreaToastBackgroundOpacity,
-                        ref config.FontChangeTime);
-                break;
-            case 4:
-                changed |= NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastPolicy
-                    .UseSupportedNormalToastRuntime(config)
-                    ? DrawSupportedNormalToastMemberPage(
                         Resources.ToastOverlayClassJobChangeSectionTitle,
                         ref config.TranslateClassChangeToast)
                     : DrawToastTypePage(
@@ -345,7 +337,7 @@ public static class OverlayTab
                         ref config.ClassChangeToastBackgroundOpacity,
                         ref config.FontChangeTime);
                 break;
-            case 5:
+            case 4:
                 changed |= DrawToastTypePage(
                     config,
                     Resources.ToastOverlayTextGimmickHintSectionTitle,
@@ -358,7 +350,7 @@ public static class OverlayTab
                     ref config.TextGimmickHintBackgroundOpacity,
                     ref config.FontChangeTime);
                 break;
-            case 6:
+            case 5:
                 changed |= DrawQuestToastPlacementPage(config);
                 break;
         }
@@ -402,9 +394,6 @@ public static class OverlayTab
         changed |= ImGui.Checkbox(
             Resources.TranslateErrorToastToggleText,
             ref config.TranslateErrorToast);
-        changed |= ImGui.Checkbox(
-            Resources.TranslateAreaToastToggleText,
-            ref config.TranslateAreaToast);
         changed |= ImGui.Checkbox(
             Resources.TranslateClassChangeToastToggleText,
             ref config.TranslateClassChangeToast);
@@ -451,6 +440,69 @@ public static class OverlayTab
         };
     }
 #endif
+
+    /// <summary>
+    ///     Draws the MapText-backed Area Toast settings in the canonical map
+    ///     configuration tab.
+    /// </summary>
+    /// <param name="config">The active plugin configuration.</param>
+    /// <returns><c>true</c> when a setting changed.</returns>
+    internal static bool DrawAreaToastSettings(Config config)
+    {
+        var changed = false;
+
+        ImGui.Spacing();
+        ImGui.TextUnformatted(Resources.ToastOverlayAreaSectionTitle);
+        ImGui.Separator();
+        changed |= ImGui.Checkbox(
+            Resources.TranslateToastToggleText,
+            ref config.TranslateToast);
+        if (!config.TranslateToast)
+        {
+            ImGui.TextWrapped(Resources.AreaToastRequiresToastTranslation);
+            return changed;
+        }
+
+        changed |= ImGui.Checkbox(
+            Resources.ToastOverlayEnableThisToastTypeLabel,
+            ref config.TranslateAreaToast);
+        if (!config.TranslateAreaToast)
+        {
+            return changed;
+        }
+
+        if (NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastPolicy
+            .UseSupportedNormalToastRuntime(config))
+        {
+            ImGui.Spacing();
+            ImGui.TextWrapped(
+                Resources.ToastOverlaySupportedNormalSharedSettingsMessage);
+            return changed;
+        }
+
+        changed |= DrawOverlayDisplayModeCombo(
+            config,
+            Resources.ToastOverlayAreaSectionTitle,
+            ref config.AreaToastTranslationDisplayMode);
+        if (!ShouldDrawOverlaySettings(
+                config.AreaToastTranslationDisplayMode,
+                config.OverlayOnlyLanguage))
+        {
+            ImGui.Spacing();
+            ImGui.TextWrapped(
+                Resources.NativeReplacementModeIsActiveForThisToastTypeOverlayStyleControlsAreNotUsedInThisMode);
+            return changed;
+        }
+
+        changed |= DrawToastOverlaySettings(
+            ref config.AreaToastFontScale,
+            ref config.ImGuiAreaToastWindowWidthMult,
+            ref config.ImGuiAreaToastWindowPosCorrection,
+            ref config.OverlayAreaToastTextColor,
+            ref config.AreaToastBackgroundOpacity,
+            ref config.FontChangeTime);
+        return changed;
+    }
 
     private static bool DrawToastTypePage(
         Config config,
@@ -896,20 +948,11 @@ public static class OverlayTab
     ///     Draws the CutSceneSelectString overlay settings. The question becomes
     ///     the title bar and the options are rendered as a multiline body.
     /// </summary>
-    private static bool DrawCutSceneSelectStringOverlay(Config config)
+    /// <param name="config">The current plugin configuration.</param>
+    /// <returns><c>true</c> when a setting changed.</returns>
+    internal static bool DrawCutSceneSelectStringSettings(Config config)
     {
         var changed = false;
-
-        using var scrollingChildCutSceneSelectString = ImRaii.Child(
-            "CutSceneSelectStringOverlaySettings",
-            new Vector2(-1, -1),
-            false,
-            ImGuiWindowFlags.NoBackground);
-
-        if (!scrollingChildCutSceneSelectString)
-        {
-            return false;
-        }
 
         changed |= ImGui.Checkbox(
             Resources.TranslateCutSceneSelectStringLabel,

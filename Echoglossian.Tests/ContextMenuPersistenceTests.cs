@@ -48,6 +48,11 @@ public class ContextMenuPersistenceTests
                 await context.Database.MigrateAsync();
             }
 
+            await using var persistence = UiSurfacePersistenceTestScope.Create(
+                plugin,
+                configDir);
+            await persistence.PreloadAsync();
+
             var row = new ContextMenuText
             {
                 AddonName = "ContextMenu",
@@ -64,14 +69,14 @@ public class ContextMenuPersistenceTests
             };
 
             Assert.Equal(
-                "Data inserted to ContextMenuTexts table.",
+                "Data persisted in ContextMenuTexts table.",
                 await plugin.InsertContextMenuTextData(row));
 
             row.Id = 0;
             row.TranslatedTextsAsText = JsonConvert.SerializeObject(
                 new[] { "Fechar", "Emote" });
             Assert.Equal(
-                "Data updated in ContextMenuTexts table.",
+                "Data persisted in ContextMenuTexts table.",
                 await plugin.InsertContextMenuTextData(row));
 
             await using var verification = new EchoglossianDbContext(configDir);
@@ -92,7 +97,7 @@ public class ContextMenuPersistenceTests
     ///     content hash.
     /// </summary>
     [Fact]
-    public void FindContextMenuText_ReusesHashScopedPayload()
+    public async Task FindContextMenuText_ReusesHashScopedPayload()
     {
         var configDir = CreateTempConfigDirectory();
         var previousConfigDirectory = PluginEntry.ConfigDirectory;
@@ -124,6 +129,11 @@ public class ContextMenuPersistenceTests
                 });
                 context.SaveChanges();
             }
+
+            await using var persistence = UiSurfacePersistenceTestScope.Create(
+                plugin,
+                configDir);
+            await persistence.PreloadAsync();
 
             var lookup = new ContextMenuText
             {

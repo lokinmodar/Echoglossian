@@ -1,0 +1,38 @@
+{
+  "ca-ES": {
+    "approved": 3
+  },
+  "da-DK": {
+    "approved": 193
+  },
+  "de-DE": {
+    "approved": 198
+  },
+  "el-GR": {
+    "approved": 197
+  },
+  "es-ES": {
+    "approved": 197
+  },
+  "eu-ES": {
+    "approved": 198
+  },
+  "fr-FR": {
+    "approved": 196
+  },
+  "it-IT": {
+    "approved": 194
+  },
+  "nl-NL": {
+    "approved": 3
+  },
+  "pt-PT": {
+    "approved": 205
+  },
+  "pt-BR": {
+    "approved": 225
+  },
+  "ru-RU": {
+    "approved": 201
+  }
+}

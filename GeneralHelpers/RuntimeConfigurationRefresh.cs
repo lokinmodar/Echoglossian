@@ -4,6 +4,7 @@
 // </copyright>
 
 using Echoglossian.NativeUI.AddonHandlers.Common;
+using Echoglossian.Cache;
 
 using Newtonsoft.Json;
 
@@ -34,15 +35,21 @@ public partial class Echoglossian
   /// <summary>
   ///     Applies pending runtime configuration changes on the framework thread.
   /// </summary>
-  private void ApplyPendingRuntimeConfigurationChanges()
+  /// <param name="refreshPresentation">Whether to refresh presentation even when the engine is unchanged.</param>
+  private void ApplyPendingRuntimeConfigurationChanges(bool refreshPresentation = false)
   {
-    if (!this.runtimeConfigurationReady || !this.runtimeConfigurationDirty)
+    if (!this.runtimeConfigurationReady || (!this.runtimeConfigurationDirty && !refreshPresentation) ||
+        Volatile.Read(ref this.brokerShutdownStarted))
     {
       return;
     }
 
     this.runtimeConfigurationDirty = false;
+    TargetLanguageRuntimeState.Synchronize(
+        this.configuration,
+        this.languagesDictionary);
     this.EnforceTranslationActivationConstraints();
+    this.RefreshNativeFontProfile();
     this.TryShowTranslationActivationBlockedNotification();
     PluginInterface.UiBuilder.DisableCutsceneUiHide =
         this.configuration.ShowInCutscenes;
@@ -63,12 +70,16 @@ public partial class Echoglossian
         this.translationRuntimeSignature,
         StringComparison.Ordinal);
 
-    if (translationChanged)
+    if (translationChanged || refreshPresentation)
     {
       this.RestoreVisibleAddonPresentationStateBeforeRuntimeReset();
       this.ResetRuntimeTranslationPresentationState();
-      this.RebuildTranslationServiceSafely();
-      this.RebuildQueuedTranslationBroker();
+      if (translationChanged)
+      {
+        this.RebuildTranslationServiceSafely();
+        this.RebuildQueuedTranslationBroker();
+      }
+
       this.RebuildToastGuiRuntimes();
       this.RebuildNamePlateTranslationRuntime();
       this.translationRuntimeSignature = translationSignature;
@@ -113,6 +124,9 @@ public partial class Echoglossian
           this.configuration.Translate,
           this.configuration.TranslateAlreadyTranslatedTexts,
           this.configuration.AiTranslatorPrompt,
+          this.configuration.UseDialogueLlmOverride,
+          this.configuration.DialogueLlmEngine,
+          this.configuration.DialogueLlmEngineKey,
           this.configuration.GoogleTranslateVersion,
           this.configuration.DeeplTranslatorApiKey,
           this.configuration.DeeplTranslatorUsingApiKey,
@@ -238,8 +252,9 @@ public partial class Echoglossian
       return;
     }
 
-    StructuredDialogueGlossaryStore.Refresh(
-        this.configuration.DialogueGlossaryFilePath);
+    _ = StructuredDialogueGlossaryStore.RefreshAsync(
+        this.configuration.DialogueGlossaryFilePath,
+        CancellationToken.None);
   }
 
   /// <summary>
@@ -274,6 +289,14 @@ public partial class Echoglossian
           configuration.TranslateBattleTalk,
           configuration.TranslateTalkSubtitle,
           configuration.TranslateMiniTalk,
+          configuration.TranslateJournal,
+          configuration.TranslateJournalDetail,
+          configuration.TranslateJournalAccept,
+          configuration.TranslateJournalResult,
+          configuration.TranslateRecommendList,
+          configuration.TranslateAreaMap,
+          configuration.TranslateAethernetWindow,
+          configuration.TranslateTeleportWindow,
           configuration.TranslateCutSceneSelectString,
           configuration.TranslateYesNoScreen,
           configuration.TranslateSelectOk,
@@ -297,11 +320,25 @@ public partial class Echoglossian
   /// </summary>
   private void RebuildQueuedTranslationBroker()
   {
-    this.queuedTranslationBroker.Dispose();
-    this.queuedTranslationBroker = new QueuedTranslationBroker(
-        (TransEngines)this.configuration.ChosenTransEngine,
-        message => PluginRuntimeLog.Warning(message),
-        message => PluginRuntimeLog.Error(message));
+    lock (this.brokerLifecycleGate)
+    {
+      if (this.brokerShutdownStarted)
+      {
+        return;
+      }
+
+      var retired = this.queuedTranslationBroker;
+      retired.StopAccepting();
+      this.queuedTranslationBroker = new QueuedTranslationBroker(
+          (TransEngines)this.configuration.ChosenTransEngine,
+          message => PluginRuntimeLog.Warning(message),
+          message => PluginRuntimeLog.Error(message));
+      this.retiredBrokerDrains.RemoveAll(static drain => drain.IsCompleted);
+      // The broker reports its own cleanup failure. Track settlement so a
+      // concurrent unload cannot finish while this retired broker is active.
+      this.retiredBrokerDrains.Add(Task.Run(async () =>
+          await retired.DisposeAsync().AsTask().ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing)));
+    }
   }
 
   /// <summary>
@@ -334,13 +371,7 @@ public partial class Echoglossian
       return;
     }
 
-    foreach (var (_, handler) in this.registeredAddonHandlers)
-    {
-      if (handler is IPluginUnloadAwareAddonHandler unloadAwareHandler)
-      {
-        unloadAwareHandler.OnPluginUnload();
-      }
-    }
+    RestoreMutatedAddonHandlers(this.registeredAddonHandlers);
 
     this.translationRefreshRestoreApplied = true;
   }
@@ -354,13 +385,7 @@ public partial class Echoglossian
     {
       if (!this.translationRefreshRestoreApplied)
       {
-        foreach (var (_, handler) in this.registeredAddonHandlers)
-        {
-          if (handler is IPluginUnloadAwareAddonHandler unloadAwareHandler)
-          {
-            unloadAwareHandler.OnPluginUnload();
-          }
-        }
+        RestoreMutatedAddonHandlers(this.registeredAddonHandlers);
       }
 
       AddonHandlerRegistrar.UnregisterMany(
@@ -380,6 +405,9 @@ public partial class Echoglossian
   /// </summary>
   private void ResetRuntimeTranslationPresentationState()
   {
+    LlmCapabilityCacheManager.Clear();
+    this.capabilityPreloadTask =
+        this.capabilityPersistenceWriter?.PreloadAsync();
     this.hoverTooltipManager.Clear();
     this.rtlTexturePresentationService.Clear();
     this.ClearOverlay(this.talkOverlay, clearText: true);

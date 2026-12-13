@@ -13,6 +13,11 @@ namespace Echoglossian.NativeUI.Helpers;
 /// </summary>
 internal static unsafe class NativeTextNodeLayoutHelper
 {
+  private const TextFlags WrappedTextReflowFlags =
+      TextFlags.WordWrap |
+      TextFlags.MultiLine |
+      TextFlags.AutoAdjustNodeSize;
+
   /// <summary>
   ///     Captures the current text-node and container sizing so a later native
   ///     replacement can grow the layout using inferred padding instead of fixed
@@ -28,14 +33,24 @@ internal static unsafe class NativeTextNodeLayoutHelper
   /// <param name="anchoredXNode">
   ///     An optional sibling node whose X position is anchored to the text width.
   /// </param>
+  /// <param name="preferCompactWrappedHeight">
+  ///     Whether wrapped-node height measurement should prefer the current draw
+  ///     height over a larger live node height when callers know the live
+  ///     extent may still reflect stale plugin-applied growth.
+  /// </param>
   /// <returns>The captured layout snapshot.</returns>
   public static NativeTextNodeLayoutSnapshot CaptureLayoutSnapshot(
       AtkTextNode* textNode,
       AtkResNode* primaryContainerNode = null,
       AtkResNode* secondaryContainerNode = null,
-      AtkResNode* anchoredXNode = null)
+      AtkResNode* anchoredXNode = null,
+      bool preferCompactWrappedHeight = false)
   {
-    TryMeasureTextNode(textNode, out var textWidth, out var textHeight);
+    TryMeasureTextNode(
+        textNode,
+        out var textWidth,
+        out var textHeight,
+        preferCompactWrappedHeight);
     var textNodeWidth = textNode != null ? textNode->GetWidth() : (ushort)0;
     var textNodeHeight = textNode != null ? textNode->GetHeight() : (ushort)0;
     var textNodeTextFlags = textNode != null ? textNode->TextFlags : default;
@@ -152,6 +167,11 @@ internal static unsafe class NativeTextNodeLayoutHelper
   ///     The optional rich SeString payload to write after layout flags and
   ///     wrap width are prepared.
   /// </param>
+  /// <param name="preferCompactWrappedHeight">
+  ///     Whether wrapped-node height measurement should prefer the current draw
+  ///     height over a larger live node height when callers know the live
+  ///     extent may still reflect stale plugin-applied growth.
+  /// </param>
   /// <returns>The measured size after the text replacement.</returns>
   public static NativeTextNodeResizeResult ApplyWrappedTextAndMeasure(
       AtkTextNode* textNode,
@@ -159,7 +179,8 @@ internal static unsafe class NativeTextNodeLayoutHelper
       ushort preferredWrapWidth,
       bool allowWidthGrowth = false,
       bool measureReplacementWidthBeforeApply = false,
-      byte[]? replacementPayload = null)
+      byte[]? replacementPayload = null,
+      bool preferCompactWrappedHeight = false)
   {
     if (textNode == null)
     {
@@ -175,9 +196,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
             : (ushort)0,
         allowWidthGrowth);
 
-    textNode->TextFlags |= TextFlags.WordWrap
-                           | TextFlags.MultiLine
-                           | TextFlags.AutoAdjustNodeSize;
+    textNode->TextFlags |= WrappedTextReflowFlags;
 
     if (resolvedWrapWidth > 0)
     {
@@ -208,7 +227,18 @@ internal static unsafe class NativeTextNodeLayoutHelper
       }
     }
 
-    TryMeasureTextNode(textNode, out var width, out var height);
+    TryMeasureTextNode(
+        textNode,
+        out var width,
+        out var height,
+        preferCompactWrappedHeight);
+    if (preferCompactWrappedHeight &&
+        height > 0 &&
+        textNode->GetHeight() != height)
+    {
+      textNode->SetHeight(height);
+    }
+
     if (resolvedWrapWidth > 0)
     {
       width = ResolveReplacementContainerWidth(
@@ -252,6 +282,21 @@ internal static unsafe class NativeTextNodeLayoutHelper
   ///     The minimum vertical padding to preserve inside the secondary
   ///     container when it grows.
   /// </param>
+  /// <param name="preferCompactDetachedBaselineForHeight">
+  ///     Whether detached-container height synchronization should explicitly
+  ///     prefer the more compact of the preserved container baselines instead
+  ///     of preserving the largest detached extent.
+  /// </param>
+  /// <param name="preserveHorizontalGeometry">
+  ///     Whether horizontal geometry such as sibling anchor X positions and
+  ///     secondary-container widths must remain fixed to the captured baseline
+  ///     instead of being recomputed from the resized text width.
+  /// </param>
+  /// <param name="preferExactDetachedContainerGeometry">
+  ///     Whether resolved root and background extents should be rebuilt from
+  ///     measured text plus its live leading inset and requested trailing
+  ///     padding, even when the root-like node is also in the ancestor chain.
+  /// </param>
   public static void ResizeFromSnapshot(
       NativeTextNodeLayoutSnapshot snapshot,
       NativeTextNodeResizeResult resizeResult,
@@ -261,7 +306,10 @@ internal static unsafe class NativeTextNodeLayoutHelper
       bool allowWidthGrowth = false,
       bool restoreHorizontalCentering = true,
       int minimumSecondaryHorizontalPadding = 0,
-      int minimumSecondaryVerticalPadding = 0)
+      int minimumSecondaryVerticalPadding = 0,
+      bool preferCompactDetachedBaselineForHeight = false,
+      bool preserveHorizontalGeometry = false,
+      bool preferExactDetachedContainerGeometry = false)
   {
     var childWidth = resizeResult.Width;
     var childHeight = resizeResult.Height;
@@ -324,7 +372,9 @@ internal static unsafe class NativeTextNodeLayoutHelper
             snapshot.SecondaryContainerHeight,
             snapshot.TextHeight,
             resizeResult.Height,
-            minimumSecondaryVerticalPadding);
+            minimumSecondaryVerticalPadding,
+            preferCompactDetachedBaseline:
+            preferCompactDetachedBaselineForHeight);
         if (synchronizedHeight > 0)
         {
           primaryContainerNode->SetHeight(synchronizedHeight);
@@ -360,7 +410,8 @@ internal static unsafe class NativeTextNodeLayoutHelper
                 snapshot.SecondaryContainerHeight,
                 snapshot.TextHeight,
                 resizeResult.Height,
-                minimumSecondaryVerticalPadding)
+                minimumSecondaryVerticalPadding,
+                preferCompactDetachedBaseline: preferCompactDetachedBaselineForHeight)
             : ResolveExpandedContainerExtent(
                 snapshot.SecondaryContainerHeight,
                 snapshot.TextHeight,
@@ -370,7 +421,44 @@ internal static unsafe class NativeTextNodeLayoutHelper
       }
     }
 
-    if (anchoredXNode != null)
+    if (preferExactDetachedContainerGeometry)
+    {
+      if (allowWidthGrowth)
+      {
+        var exactWidth = ResolveExactDetachedContainerExtent(
+            resizeResult.Width,
+            snapshot.TextNodeOriginalX,
+            minimumSecondaryHorizontalPadding);
+        if (primaryContainerNode != null)
+        {
+          primaryContainerNode->SetWidth(exactWidth);
+        }
+
+        if (secondaryContainerNode != null)
+        {
+          secondaryContainerNode->SetWidth(exactWidth);
+        }
+
+        childWidth = exactWidth;
+      }
+
+      var exactHeight = ResolveExactDetachedContainerExtent(
+          resizeResult.Height,
+          snapshot.TextNodeOriginalY,
+          minimumSecondaryVerticalPadding);
+      if (primaryContainerNode != null)
+      {
+        primaryContainerNode->SetHeight(exactHeight);
+      }
+
+      if (secondaryContainerNode != null)
+      {
+        secondaryContainerNode->SetHeight(exactHeight);
+      }
+    }
+
+    if (!preserveHorizontalGeometry &&
+        anchoredXNode != null)
     {
       anchoredXNode->SetXShort(
           (short)Math.Max(short.MinValue, Math.Min(
@@ -378,7 +466,8 @@ internal static unsafe class NativeTextNodeLayoutHelper
               childWidth + snapshot.AnchoredXOffset)));
     }
 
-    if (secondaryContainerNode != null &&
+    if (!preserveHorizontalGeometry &&
+        secondaryContainerNode != null &&
         anchoredXNode != null &&
         snapshot.AnchoredXWidth > 0)
     {
@@ -534,6 +623,86 @@ internal static unsafe class NativeTextNodeLayoutHelper
   }
 
   /// <summary>
+  ///     Releases only the wrapped-text flags added by this helper while
+  ///     preserving reflow flags that were already owned by the native node
+  ///     and unrelated flags on the reused node.
+  /// </summary>
+  /// <param name="snapshot">The layout snapshot captured before replacement.</param>
+  public static void ReleaseTextReflowFlags(
+      NativeTextNodeLayoutSnapshot snapshot)
+  {
+    if (snapshot == null)
+    {
+      return;
+    }
+
+    var textNode = (AtkTextNode*)snapshot.TextNodeAddress;
+    if (textNode == null)
+    {
+      return;
+    }
+
+    textNode->TextFlags = ResolveReleasedTextReflowFlags(
+        textNode->TextFlags,
+        snapshot.TextNodeTextFlags);
+  }
+
+  /// <summary>
+  ///     Suspends native auto-sizing after explicit translated geometry has
+  ///     been committed while retaining wrapping and multiline rendering.
+  ///     Restoring the owning snapshot reinstates the original flag set.
+  /// </summary>
+  /// <param name="snapshot">The layout snapshot captured before replacement.</param>
+  public static void SuspendAutoAdjustNodeSize(
+      NativeTextNodeLayoutSnapshot snapshot)
+  {
+    if (snapshot == null)
+    {
+      return;
+    }
+
+    var textNode = (AtkTextNode*)snapshot.TextNodeAddress;
+    if (textNode == null)
+    {
+      return;
+    }
+
+    textNode->TextFlags = ResolveSuspendedAutoAdjustTextFlags(
+        textNode->TextFlags);
+  }
+
+  /// <summary>
+  ///     Resolves the live text flags retained while explicit translated
+  ///     geometry owns the reused node.
+  /// </summary>
+  /// <param name="currentTextFlags">The flags on the translated live node.</param>
+  /// <returns>
+  ///     The current flags without native auto-adjust ownership.
+  /// </returns>
+  public static TextFlags ResolveSuspendedAutoAdjustTextFlags(
+      TextFlags currentTextFlags)
+  {
+    return currentTextFlags & ~TextFlags.AutoAdjustNodeSize;
+  }
+
+  /// <summary>
+  ///     Resolves the native flags that remain after releasing the wrapped-text
+  ///     flags introduced by this helper for one replacement.
+  /// </summary>
+  /// <param name="currentTextFlags">The flags on the reused live node.</param>
+  /// <param name="originalTextFlags">
+  ///     The flags captured before the helper applied wrapped-text reflow.
+  /// </param>
+  /// <returns>The flags that remain owned by the game.</returns>
+  public static TextFlags ResolveReleasedTextReflowFlags(
+      TextFlags currentTextFlags,
+      TextFlags originalTextFlags)
+  {
+    var addedTextFlags = WrappedTextReflowFlags & ~originalTextFlags;
+    return currentTextFlags & ~addedTextFlags;
+  }
+
+  /// <summary>
   ///     Resolves the nearest component-backed container for a text node and the
   ///     first nine-grid background nested inside that container.
   /// </summary>
@@ -580,6 +749,11 @@ internal static unsafe class NativeTextNodeLayoutHelper
     backgroundNode = FindFirstNineGridNode(
         addon->UldManager.NodeList,
         (int)addon->UldManager.NodeListCount);
+    if (containerNode == null && backgroundNode != null)
+    {
+      containerNode = backgroundNode->AtkResNode.ParentNode;
+    }
+
     return containerNode != null || backgroundNode != null;
   }
 
@@ -610,6 +784,11 @@ internal static unsafe class NativeTextNodeLayoutHelper
   ///     The minimum vertical padding to preserve inside the secondary
   ///     background when it grows.
   /// </param>
+  /// <param name="preferCompactDetachedBaselineForHeight">
+  ///     Whether detached-container height synchronization should explicitly
+  ///     prefer the more compact of the preserved container baselines instead
+  ///     of preserving the largest detached extent.
+  /// </param>
   /// <param name="measureReplacementWidthBeforeApply">
   ///     Whether the candidate replacement text should be measured before
   ///     native apply so width growth can use its draw width.
@@ -617,6 +796,15 @@ internal static unsafe class NativeTextNodeLayoutHelper
   /// <param name="replacementPayload">
   ///     The optional rich SeString payload to write while keeping the same
   ///     replacement-text measurement and layout flow.
+  /// </param>
+  /// <param name="preferCompactWrappedHeight">
+  ///     Whether wrapped-node height measurement should prefer the current draw
+  ///     height over a larger live node height when callers know the live
+  ///     extent may still reflect stale plugin-applied growth.
+  /// </param>
+  /// <param name="preferExactDetachedContainerGeometry">
+  ///     Whether resolved root and background extents should use measured text
+  ///     geometry instead of recycled live-container baselines.
   /// </param>
   public static NativeTextNodeLayoutSnapshot? ApplyTextReplacementWithInferredReflow(
       AtkUnitBase* addon,
@@ -627,8 +815,11 @@ internal static unsafe class NativeTextNodeLayoutHelper
       ushort additionalWrapWidth = 0,
       int minimumSecondaryHorizontalPadding = 0,
       int minimumSecondaryVerticalPadding = 0,
+      bool preferCompactDetachedBaselineForHeight = false,
       bool measureReplacementWidthBeforeApply = false,
-      byte[]? replacementPayload = null)
+      byte[]? replacementPayload = null,
+      bool preferCompactWrappedHeight = false,
+      bool preferExactDetachedContainerGeometry = false)
   {
     if (textNode == null)
     {
@@ -647,7 +838,8 @@ internal static unsafe class NativeTextNodeLayoutHelper
     var snapshot = CaptureLayoutSnapshot(
         textNode,
         containerNode,
-        backgroundResNode);
+        backgroundResNode,
+        preferCompactWrappedHeight: preferCompactWrappedHeight);
     var preferredWrapWidth = ResolvePreferredWrapWidth(
         textNode,
         containerNode,
@@ -665,7 +857,8 @@ internal static unsafe class NativeTextNodeLayoutHelper
         preferredWrapWidth,
         allowWidthGrowth,
         measureReplacementWidthBeforeApply,
-        replacementPayload);
+        replacementPayload,
+        preferCompactWrappedHeight);
     ResizeFromSnapshot(
         snapshot,
         resizeResult,
@@ -674,7 +867,11 @@ internal static unsafe class NativeTextNodeLayoutHelper
         allowWidthGrowth: allowWidthGrowth,
         restoreHorizontalCentering: restoreHorizontalCentering,
         minimumSecondaryHorizontalPadding: minimumSecondaryHorizontalPadding,
-        minimumSecondaryVerticalPadding: minimumSecondaryVerticalPadding);
+        minimumSecondaryVerticalPadding: minimumSecondaryVerticalPadding,
+        preferCompactDetachedBaselineForHeight:
+        preferCompactDetachedBaselineForHeight,
+        preferExactDetachedContainerGeometry:
+        preferExactDetachedContainerGeometry);
     return snapshot;
   }
 
@@ -734,6 +931,11 @@ internal static unsafe class NativeTextNodeLayoutHelper
       ushort measuredWidth,
       bool preferMeasuredOverflow)
   {
+    if (measuredWidth > short.MaxValue)
+    {
+      return resolvedWrapWidth;
+    }
+
     if (resolvedWrapWidth == 0)
     {
       return measuredWidth;
@@ -787,13 +989,19 @@ internal static unsafe class NativeTextNodeLayoutHelper
   /// <param name="drawWidth">The measured text draw width.</param>
   /// <param name="drawHeight">The measured text draw height.</param>
   /// <param name="textFlags">The live text flags.</param>
+  /// <param name="preferCompactWrappedHeight">
+  ///     Whether wrapped-node height measurement should prefer the current draw
+  ///     height over a larger live node height when callers know the live
+  ///     extent may still reflect stale plugin-applied growth.
+  /// </param>
   /// <returns>The effective measured width and height.</returns>
   public static NativeTextNodeResizeResult ResolveMeasuredTextExtent(
       ushort liveWidth,
       ushort liveHeight,
       ushort drawWidth,
       ushort drawHeight,
-      TextFlags textFlags)
+      TextFlags textFlags,
+      bool preferCompactWrappedHeight = false)
   {
     var width = liveWidth;
     var height = liveHeight;
@@ -805,7 +1013,17 @@ internal static unsafe class NativeTextNodeLayoutHelper
     if (prefersDrawSize)
     {
       width = Math.Max(width, drawWidth);
-      height = Math.Max(height, drawHeight);
+      if (preferCompactWrappedHeight)
+      {
+        if (drawHeight > 0)
+        {
+          height = drawHeight;
+        }
+      }
+      else
+      {
+        height = Math.Max(height, drawHeight);
+      }
     }
 
     if (width == 0)
@@ -952,6 +1170,29 @@ internal static unsafe class NativeTextNodeLayoutHelper
   }
 
   /// <summary>
+  ///     Resolves a deterministic detached container extent from measured text
+  ///     plus its leading inset and the required trailing padding.
+  /// </summary>
+  /// <param name="measuredTextExtent">The measured text width or height.</param>
+  /// <param name="leadingInset">The text node's leading X or Y inset.</param>
+  /// <param name="minimumTrailingPadding">
+  ///     The minimum padding required after the measured text.
+  /// </param>
+  /// <returns>The exact bounded detached-container extent.</returns>
+  public static ushort ResolveExactDetachedContainerExtent(
+      ushort measuredTextExtent,
+      short leadingInset,
+      int minimumTrailingPadding)
+  {
+    var resolvedExtent = measuredTextExtent +
+                         Math.Max(0, (int)leadingInset) +
+                         Math.Max(0, minimumTrailingPadding);
+    return (ushort)Math.Min(
+        ushort.MaxValue,
+        Math.Max(1, resolvedExtent));
+  }
+
+  /// <summary>
   ///     Resolves one shared extent for detached tooltip-style containers that
   ///     must stay visually aligned even when the text node does not live under
   ///     the same native wrapper chain.
@@ -964,22 +1205,40 @@ internal static unsafe class NativeTextNodeLayoutHelper
   ///     The explicit padding that should remain inside the synchronized
   ///     tooltip-style background.
   /// </param>
+  /// <param name="preferCompactDetachedBaseline">
+  ///     Whether the synchronized extent should explicitly prefer the more
+  ///     compact of the preserved detached-container baselines instead of
+  ///     preserving the largest detached extent.
+  /// </param>
   /// <returns>The synchronized extent shared by both containers.</returns>
   public static ushort ResolveSynchronizedContainerExtent(
       ushort primaryContainerExtent,
       ushort secondaryContainerExtent,
       ushort currentTextExtent,
       ushort measuredTextExtent,
-      int minimumSecondaryPadding)
+      int minimumSecondaryPadding,
+      bool preferCompactDetachedBaseline = false)
   {
-    if (minimumSecondaryPadding <= 0 &&
-        secondaryContainerExtent > 0)
+    if (preferCompactDetachedBaseline)
     {
+      var compactBaseline = primaryContainerExtent > 0 &&
+                            secondaryContainerExtent > 0
+          ? Math.Min(
+              primaryContainerExtent,
+              secondaryContainerExtent)
+          : Math.Max(
+              primaryContainerExtent,
+              secondaryContainerExtent);
+      if (compactBaseline <= 0)
+      {
+        return 0;
+      }
+
       return ResolveExpandedContainerExtent(
-          secondaryContainerExtent,
+          compactBaseline,
           currentTextExtent,
           measuredTextExtent,
-          minimumPadding: 0);
+          minimumSecondaryPadding);
     }
 
     var baseExtent = Math.Max(
@@ -1050,10 +1309,16 @@ internal static unsafe class NativeTextNodeLayoutHelper
   /// <param name="textNode">The text node to measure.</param>
   /// <param name="width">Receives the measured width.</param>
   /// <param name="height">Receives the measured height.</param>
+  /// <param name="preferCompactWrappedHeight">
+  ///     Whether wrapped-node height measurement should prefer the current draw
+  ///     height over a larger live node height when callers know the live
+  ///     extent may still reflect stale plugin-applied growth.
+  /// </param>
   public static void TryMeasureTextNode(
       AtkTextNode* textNode,
       out ushort width,
-      out ushort height)
+      out ushort height,
+      bool preferCompactWrappedHeight = false)
   {
     width = 0;
     height = 0;
@@ -1083,7 +1348,8 @@ internal static unsafe class NativeTextNodeLayoutHelper
         liveHeight,
         measuredWidth,
         measuredHeight,
-        textNode->TextFlags);
+        textNode->TextFlags,
+        preferCompactWrappedHeight);
     width = resolvedExtent.Width;
     height = resolvedExtent.Height;
   }

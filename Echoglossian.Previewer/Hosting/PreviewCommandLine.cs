@@ -65,6 +65,9 @@ internal sealed class PreviewCommandLine
     /// </summary>
     internal PreviewCaptureTarget? CaptureTarget { get; private set; }
 
+    /// <summary>Gets the optional config window page to select for a capture.</summary>
+    internal (int Tab, int Surface, int Toast, bool Advanced)? ConfigPage { get; private set; }
+
     /// <summary>
     ///     Gets the requested screenshot output directory.
     /// </summary>
@@ -121,6 +124,10 @@ internal sealed class PreviewCommandLine
                     commandLine.CaptureTarget = ParseCaptureTarget(
                         GetValue(args, ref index, "--capture-target"));
                     break;
+                case "--config-page":
+                    commandLine.ConfigPage = ParseConfigPage(
+                        GetValue(args, ref index, "--config-page"));
+                    break;
                 case "--output":
                     commandLine.OutputDirectory = GetValue(args, ref index, "--output");
                     break;
@@ -141,7 +148,47 @@ internal sealed class PreviewCommandLine
                 "Previewer plugin-window capture targets require --screenshot full.");
         }
 
+        if (commandLine.ConfigPage is not null &&
+            (commandLine.CaptureTarget != PreviewCaptureTarget.ConfigWindow ||
+             commandLine.PluginWindowBackendMode != PluginWindowPreviewBackendMode.Standalone))
+        {
+            throw new ArgumentException(
+                "--config-page requires --capture-target config-window and --plugin-window-backend standalone.");
+        }
+
         return commandLine;
+    }
+
+    /// <summary>Resolves the screenshot page within the configuration window.</summary>
+    /// <param name="value">The page slug.</param>
+    /// <returns>The config tab, surface page, toast page and advanced setup state.</returns>
+    private static (int Tab, int Surface, int Toast, bool Advanced) ParseConfigPage(string value)
+    {
+        return value switch
+        {
+            "setup" => (0, 0, 0, false),
+            "advanced" => (0, 0, 0, true),
+            "talk" => (1, 0, 0, false),
+            "battle-talk" => (1, 1, 0, false),
+            "toast-general" => (1, 2, 0, false),
+            "toast-screen-info" => (1, 2, 1, false),
+            "toast-error" => (1, 2, 2, false),
+            "toast-class-job" => (1, 2, 3, false),
+            "toast-hint" => (1, 2, 4, false),
+            "toast-quest" => (1, 2, 5, false),
+            "subtitles" => (1, 3, 0, false),
+            "mini-talk" => (1, 4, 0, false),
+            "journal" => (1, 5, 0, false),
+            "quest-windows" => (1, 6, 0, false),
+            "maps" => (1, 7, 0, false),
+            "selection-dialogs" => (1, 8, 0, false),
+            "game-windows" => (1, 9, 0, false),
+            "tooltips" => (1, 10, 0, false),
+            "nameplates" => (1, 11, 0, false),
+            "troubleshooting" => (2, 0, 0, false),
+            "about" => (3, 0, 0, false),
+            _ => throw new ArgumentException($"Unknown configuration page: {value}"),
+        };
     }
 
     /// <summary>

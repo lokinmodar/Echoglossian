@@ -16,13 +16,32 @@ namespace Echoglossian.Tests;
 public sealed class TranslationOverlayRichOriginalPresentationTests
 {
     /// <summary>
+    /// Ensures unchanged text retains one normalized render snapshot instead
+    /// of rebuilding line state for every frame or repeated publication.
+    /// </summary>
+    [Fact]
+    public void TryUpdateCurrentText_UnchangedText_ReusesRenderState()
+    {
+        using var overlay = new TranslationOverlay();
+
+        Assert.True(overlay.TryUpdateCurrentText("First\r\nSecond"));
+        var first = overlay.CaptureRenderContentSnapshot();
+        Assert.False(overlay.TryUpdateCurrentText("First\r\nSecond"));
+        var second = overlay.CaptureRenderContentSnapshot();
+
+        Assert.Equal("First\nSecond", first.NormalizedText);
+        Assert.Equal(["First", "Second"], first.Lines);
+        Assert.Same(first.Lines, second.Lines);
+    }
+
+    /// <summary>
     /// Ensures an overlay keeps a rich payload only while it is explicitly
     /// showing original swap content.
     /// </summary>
     [Fact]
     public void UpdateContentPresentation_NonSwapContent_ClearsRichPayload()
     {
-        var overlay = new TranslationOverlay();
+        using var overlay = new TranslationOverlay();
         var presentation = new RichOriginalTextPresentation(
             "Original",
             new byte[] { 0x02, 0x03 });
@@ -49,7 +68,7 @@ public sealed class TranslationOverlayRichOriginalPresentationTests
     [Fact]
     public void ClearContentPresentation_ClearsSwapAndPayloadState()
     {
-        var overlay = new TranslationOverlay();
+        using var overlay = new TranslationOverlay();
         overlay.UpdateContentPresentation(
             displaysOriginalSwapText: true,
             new RichOriginalTextPresentation(

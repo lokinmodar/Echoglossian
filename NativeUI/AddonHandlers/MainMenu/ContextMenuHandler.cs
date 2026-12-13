@@ -31,6 +31,7 @@ internal sealed unsafe class ContextMenuHandler : DbFirstGameWindowAddonHandler
 
     private readonly Func<ContextMenuText, ContextMenuText?> findContextMenuText;
     private readonly Func<ContextMenuText, Task<string>> insertContextMenuTextAsync;
+    private readonly Func<bool> isContextMenuCachePreloaded;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="ContextMenuHandler" />
@@ -45,12 +46,17 @@ internal sealed unsafe class ContextMenuHandler : DbFirstGameWindowAddonHandler
     /// <param name="insertContextMenuTextAsync">
     ///     Persists a dedicated ContextMenu payload asynchronously.
     /// </param>
+    /// <param name="isContextMenuCachePreloaded">
+    ///     Reports whether committed dedicated rows are available for DB-first
+    ///     lookup.
+    /// </param>
     public ContextMenuHandler(
         Config configuration,
         HoverTooltipManager hoverTooltipManager,
         TranslationService translationService,
         Func<ContextMenuText, ContextMenuText?> findContextMenuText,
-        Func<ContextMenuText, Task<string>> insertContextMenuTextAsync)
+        Func<ContextMenuText, Task<string>> insertContextMenuTextAsync,
+        Func<bool>? isContextMenuCachePreloaded = null)
         : base(
             addonName: "ContextMenu",
             config: configuration,
@@ -64,6 +70,16 @@ internal sealed unsafe class ContextMenuHandler : DbFirstGameWindowAddonHandler
     {
         this.findContextMenuText = findContextMenuText;
         this.insertContextMenuTextAsync = insertContextMenuTextAsync;
+        this.isContextMenuCachePreloaded =
+            isContextMenuCachePreloaded ?? (() => true);
+    }
+
+    /// <inheritdoc />
+    private protected override bool ShouldQueueNewGameWindowTranslation(
+        DbFirstGameWindowPayload originalPayload)
+    {
+        return this.isContextMenuCachePreloaded() &&
+               base.ShouldQueueNewGameWindowTranslation(originalPayload);
     }
 
     /// <inheritdoc />
@@ -125,10 +141,21 @@ internal sealed unsafe class ContextMenuHandler : DbFirstGameWindowAddonHandler
     }
 
     /// <inheritdoc />
-    private protected override bool TryPersistDedicatedPayload(
-        TranslationReuseScope scope,
+    private protected override bool ShouldPersistNewGameWindowPayload(
         DbFirstGameWindowPayload originalPayload,
         DbFirstGameWindowPayload translatedPayload)
+    {
+        var normalizedPayload = NormalizeContextMenuTranslatedPayload(translatedPayload);
+        return Echoglossian.ShouldSaveToDB(JsonConvert.SerializeObject(
+            GetOrderedTextNodes(normalizedPayload.TextNodes).Select(pair => pair.Value)));
+    }
+
+    /// <inheritdoc />
+    private protected override Task<bool>? PersistDedicatedPayloadAsync(
+        TranslationReuseScope scope,
+        DbFirstGameWindowPayload originalPayload,
+        DbFirstGameWindowPayload translatedPayload,
+        Func<Action, bool> publishIfCurrent)
     {
         var normalizedTranslatedPayload = NormalizeContextMenuTranslatedPayload(
             translatedPayload);
@@ -136,8 +163,7 @@ internal sealed unsafe class ContextMenuHandler : DbFirstGameWindowAddonHandler
             scope,
             originalPayload,
             normalizedTranslatedPayload);
-        _ = this.insertContextMenuTextAsync(row);
-        return true;
+        return CompleteDedicatedPersistenceAsync(this.insertContextMenuTextAsync(row));
     }
 
     /// <inheritdoc />

@@ -7,6 +7,271 @@ This changelog is curated from two sources:
 
 It is intentionally high-signal rather than a verbatim dump of every commit.
 
+## Release `v4.2601.1213.0019`
+
+This release includes the native font, setup, and documentation work from
+[PR #321](https://github.com/lokinmodar/Echoglossian/pull/321).
+
+- Choose a Windows font or a TTF/OTF file for each game font family and language. Bundled Noto fonts fill missing characters while game icons and private-use glyphs are preserved.
+- Use the recommended translation preset to enable supported surfaces and choose display modes for the selected language.
+- Use native translation in more languages, including Korean, Greek, and additional Latin and Cyrillic profiles. RTL languages continue to use the overlay.
+- Prepare font changes in the background, restore game fonts when translation stops, and preserve dialogue wrapping across refreshes.
+- Follow the illustrated [configuration guide](https://lokinmodar.github.io/Echoglossian/users/configuration/) and the localized guides for the database editor, translator debugger, and HUD controls.
+- Update the plugin and documentation dependencies, including .NET 10 maintenance patches, SQLite, Astro, and Mermaid.
+
+## Published Release `v4.2601.1207.2331`
+
+Published in `DalamudPluginsD17` via
+[PR #9663](https://github.com/goatcorp/DalamudPluginsD17/pull/9663) on
+2026-12-08.
+
+### Interface and localization
+
+- Uses the Windows display language for the plugin interface in Auto mode,
+  preserves explicit overrides and distinct Brazilian and European Portuguese
+  resources, and falls back to English for missing strings.
+- Restores reviewed community translations and validates Crowdin resource
+  files for locale names, source keys, and matching format placeholders.
+- Shows the dialogue glossary when an LLM is selected for translation or
+  dialogue is routed to an LLM.
+- Groups cutscene choices with selection dialogs and groups map-related
+  translation options together.
+
+### Map, quests, and native text
+
+- Restores original `ScenarioTree` text and `MainCommand` hover labels when
+  translations are disabled or the plugin unloads.
+- Reuses sheet-backed location translations across AreaMap, Aethernet,
+  Teleport, and area toasts. Keeps translated map labels when the game
+  refreshes or recreates the corresponding text nodes.
+- Reads MainCommand category names from game sheets and uses stable source
+  keys to reuse their translations.
+- Reapplies translated Journal titles after game updates and preserves the
+  original titles for restoration.
+- Fixes stale native tooltip geometry and keeps tooltip layout stable during
+  quest and map refreshes.
+
+### Runtime and maintenance
+
+- Moves remaining database reads and writes off Dalamud callbacks, including
+  quest, tooltip, nameplate, and translation-capability paths.
+- Coordinates asynchronous startup and shutdown with database work and the
+  database editor. Adds a CI gate against synchronous database access in
+  runtime callbacks.
+- Migrates the build solution to `Echoglossian.slnx` and updates the D17
+  submission workflow to generate a Discord-compatible pull request body.
+
+Resolved issues [#258](https://github.com/lokinmodar/Echoglossian/issues/258),
+[#283](https://github.com/lokinmodar/Echoglossian/issues/283), and
+[#294](https://github.com/lokinmodar/Echoglossian/issues/294).
+
+## Published Release `v4.2601.1128.2348`
+
+This release publishes the DB-5 and DB-6 persistence work merged through
+[PR #292](https://github.com/lokinmodar/Echoglossian/pull/292) and
+[PR #297](https://github.com/lokinmodar/Echoglossian/pull/297). It advances
+the asynchronous persistence plan in issue #258 through structured game-window
+and string-array data without closing the remaining DB-7 work.
+
+Published in `DalamudPluginsD17` via
+[PR #9625](https://github.com/goatcorp/DalamudPluginsD17/pull/9625) on
+2026-11-29 after human in-game validation of the exact DB-5 and DB-6
+release candidate.
+
+Highlights:
+
+- moves game-window preload, cache-miss reads, writes, batching, and shutdown
+  drain through the shared bounded asynchronous persistence coordinator while
+  preserving DB-first reuse and existing lookup semantics
+- moves structured `StringArrayData` preload, cache-miss reads, writes, and
+  cache publication off addon callbacks, with generation guards preventing
+  retired-session completions from changing the current cache or UI
+- reduces the synchronous database hot-path audit from 224 findings in the
+  previous published baseline to 189, with zero remaining findings in DB-5 or
+  DB-6
+- stabilizes reused native Tooltip geometry, including the Journal reward and
+  HUD Gil tooltips, so translated short/long/short transitions do not retain
+  stale width or height
+
+## Published Release `v4.2601.1031.2017`
+
+This release published the first production tranche of the asynchronous
+persistence work tracked by `#258`, through DB-4 and its UI-A companion. It
+moves the highest-impact reference-text, quest, ToDo, action, item, and trait
+database flows away from Dalamud callbacks and adds one coordinated global
+translation control surface.
+
+Published in `DalamudPluginsD17` via
+[PR #9547](https://github.com/goatcorp/DalamudPluginsD17/pull/9547) on
+2026-11-01 after human in-game validation of the DB-4 + UI-A build.
+
+Highlights:
+
+- adds one bounded asynchronous persistence coordinator with prioritized
+  admission, coalesced reads and writes, short-lived contexts, serialized
+  SQLite writes, retry handling, and bounded shutdown ownership
+- migrates reference-text, QuestPlate, accepted-quest and ToDo prefetch, plus
+  action, item, and trait detail persistence away from Framework callbacks
+  while preserving existing schemas, canonical identities, lookup fallbacks,
+  and database-first cache publication
+- persists known Google no-translation outcomes so unsupported text is not
+  retried continuously, while generic empty results remain eligible for later
+  recovery
+- adds `/eglo translations on|off|toggle` and an optional draggable HUD button
+  backed by the same persistent activation state as the configuration checkbox
+- restores only plugin-mutated native presentation, clears translated overlays
+  when disabled, and reapplies committed cached translations safely when
+  translation is enabled again
+
+## Published Release `v4.2601.0829.2219`
+
+This package was published to the official Dalamud feed after the `#274`
+Arabic RTL overlay investigation and fix. It keeps configured target-language
+identity consistent from translator request through overlay presentation, adds
+a deterministic Arabic Previewer regression gate with the bundled font path,
+and hardens startup engine-selection migration against stale global language
+state exposed by hosted validation.
+
+Published in `DalamudPluginsD17` via
+[PR #9271](https://github.com/goatcorp/DalamudPluginsD17/pull/9271) on
+2026-08-30.
+
+Highlights:
+
+- fixes `#274` by making `Config.Lang` plus the language dictionary
+  authoritative for target-language runtime synchronization across startup,
+  config refresh, and overlay presentation
+- makes `GTranslateTranslator` honor the per-call target-language argument and
+  removes the overlay's dependency on `SelectedLanguage.Code` for RTL backend
+  selection
+- adds a real Arabic raster test, deterministic Previewer scenario and sample
+  config, and a Mock-validated guard against constructor-time engine migration
+  reading stale global language state
+
+## Published Release `v4.2601.0816.1235`
+
+This package was published to the official Dalamud feed after
+[PR #271](https://github.com/lokinmodar/Echoglossian/pull/271). It focuses on
+the remaining dialogue LLM release follow-ups: prompt save and async glossary
+refresh completion, per-surface runtime invalidation when the dialogue-only LLM
+override is active, and shutdown-safe cancellation for live model discovery.
+
+Published in `DalamudPluginsD17` via
+[PR #9213](https://github.com/goatcorp/DalamudPluginsD17/pull/9213) on
+2026-08-16.
+
+Highlights:
+
+- completes the remaining `#252` follow-up by saving LLM prompt edits through
+  the shared persistence flow and refreshing structured dialogue glossaries
+  asynchronously instead of blocking the caller path
+- fixes `#270` so dialogue-only LLM override changes and quest/map surface
+  toggles rebuild the right runtime state, keeping disabled surfaces such as
+  Journal, RecommendList, and AreaMap turned off
+- cancels in-flight live model discovery during plugin shutdown or reload so
+  provider model catalogs and capability overlays cannot keep updating after
+  teardown
+
+## Published Release `v4.2601.0815.1339`
+
+This package was published to the official Dalamud feed after
+[PR #262](https://github.com/lokinmodar/Echoglossian/pull/262). It focuses on
+first-line dialogue speaker context recovery, precomputed quest dialogue
+interlocutor metadata, shared glossary enforcement for dialogue LLM requests,
+and capability-aware parameter handling plus diagnostics across the structured
+LLM providers.
+
+Published in `DalamudPluginsD17` via
+[PR #9207](https://github.com/goatcorp/DalamudPluginsD17/pull/9207) on
+2026-08-15.
+
+Highlights:
+
+- preserves speaker-aware dialogue context from the very first line by
+  carrying speaker identity through the shared translation path and reusing
+  precomputed quest dialogue metadata plus live actor fallbacks when a visible
+  NPC or target can disambiguate the interlocutor
+- precomputes and persists quest dialogue interlocutor metadata asynchronously
+  after quest acceptance, keeping quest-sheet traversal, EF lookups, and stale
+  result suppression off Dalamud callbacks while preserving DB-first lookup
+  semantics for later dialogue resolution
+- enforces glossary term protection in the shared dialogue LLM flow so
+  provider-specific structured requests reuse the same protected replacements
+  instead of silently dropping configured glossary terms
+- adds conservative model capability learning, capability-gated LLM settings
+  UI, and structured request diagnostics so unsupported parameters such as
+  reasoning or temperature controls can be disabled or sanitized without
+  provider-specific guesswork
+
+## Published Release `v4.2601.0809.2000`
+
+This package was published to the official Dalamud feed after
+[PR #265](https://github.com/lokinmodar/Echoglossian/pull/265). It focuses on
+the `_BattleTalk` native-layout restore fix, the remaining `_MiniTalk`
+pooled-background baseline cleanup, and the follow-up localization string
+corrections that shipped with that stabilization pass.
+
+Published in `DalamudPluginsD17` via
+[PR #9183](https://github.com/goatcorp/DalamudPluginsD17/pull/9183) on
+2026-08-10.
+
+Highlights:
+
+- restores clean native `_BattleTalk` and `_MiniTalk` baselines after plugin
+  ownership ends, preventing cumulative stale translated dimensions while
+  preserving game-owned horizontal geometry in `_BattleTalk`
+- scopes compact wrapped-height measurement to the known stale-layout reuse
+  paths in `_BattleTalk` and `_MiniTalk`, keeping the shared tooltip and
+  toast-style helper behavior unchanged for legitimate game-owned padding
+- aligns the plugin UI dialogue-family source strings and unifies the
+  `Translation Display Mode` label across tabs and localized resources
+- includes regression coverage for the helper default height policy plus the
+  explicit compact wrapped-height opt-in used by `_BattleTalk` and `_MiniTalk`
+
+## Published Release `v4.2601.0809.0046`
+
+This package was published to the official Dalamud feed with the runtime
+localization correction merged through
+[PR #260](https://github.com/lokinmodar/Echoglossian/pull/260). It keeps the
+locale-specific resource naming introduced for Crowdin while ensuring the
+plugin actually loads the locale selected in its configuration.
+
+Published in `DalamudPluginsD17` via
+[PR #9177](https://github.com/goatcorp/DalamudPluginsD17/pull/9177) on
+2026-08-09.
+
+Highlights:
+
+- applies the normalized plugin UI culture before the first strongly typed
+  resource lookup, preventing Dalamud's thread culture from silently falling
+  back to English
+- preserves distinct locale-specific resources such as `pt-BR`, `pt-PT`, and
+  `fr-FR`, and adds the missing `ca -> ca-ES` and `nl -> nl-NL` normalization
+  mappings
+- adds exact-resource-set regression coverage and permanent Crowdin review,
+  synchronization, recovery, and rollback guardrails
+
+## Published Release `v4.2601.0807.1730`
+
+This package was published to the official Dalamud feed after the follow-up
+MiniTalk native-layout regression fix and keeps the release focused on the
+remaining recycled-bubble height edge case.
+
+Published in `DalamudPluginsD17` via
+[PR #9163](https://github.com/goatcorp/DalamudPluginsD17/pull/9163) on
+2026-08-08.
+
+Highlights:
+
+- isolates the compact detached-container baseline preference to `_MiniTalk_`
+  so recycled oversized bubble slots stop stretching later native dialogue
+  balloons in `Native` and `Swap` mode
+- keeps the shared detached-container layout helper default unchanged for the
+  tooltip and toast-style callers that still need the historical larger
+  baseline behavior
+- adds regression coverage for both stale-primary and stale-secondary recycled
+  `_MiniTalk_` detached-container height paths
+
 ## Published Release `v4.2601.0806.0051`
 
 This package was published to the official Dalamud feed and focuses on
@@ -248,6 +513,11 @@ repository workflow.
 | 2026-07-19 | [PR #9031](https://github.com/goatcorp/DalamudPluginsD17/pull/9031) `v4.2601.0718.2006` | OpenRouter live-model refresh and hosted preview infrastructure follow-up |
 | 2026-08-05 | [PR #9125](https://github.com/goatcorp/DalamudPluginsD17/pull/9125) `v4.2601.0802.2355` | broad native UI runtime expansion across selection dialogs, tooltips, quest surfaces, nameplates, toasts, persistence, and diagnostics |
 | 2026-08-06 | [PR #9151](https://github.com/goatcorp/DalamudPluginsD17/pull/9151) `v4.2601.0806.0051` | MiniTalk native bubble stabilization follow-up, ActionDetail and ItemDetail overlay control activation, and localized plugin-label sync |
+| 2026-08-08 | [PR #9163](https://github.com/goatcorp/DalamudPluginsD17/pull/9163) `v4.2601.0807.1730` | MiniTalk recycled-bubble height stabilization follow-up |
+| 2026-08-09 | [PR #9177](https://github.com/goatcorp/DalamudPluginsD17/pull/9177) `v4.2601.0809.0046` | plugin UI culture application, locale-specific resource loading, and localization guardrails |
+| 2026-08-10 | [PR #9183](https://github.com/goatcorp/DalamudPluginsD17/pull/9183) `v4.2601.0809.2000` | BattleTalk and MiniTalk stale native-layout stabilization plus dialogue-family label corrections |
+| 2026-11-01 | [PR #9547](https://github.com/goatcorp/DalamudPluginsD17/pull/9547) `v4.2601.1031.2017` | DB-1 through DB-4 and UI-A asynchronous persistence rollout plus the global translation toggle |
+| 2026-11-29 | [PR #9625](https://github.com/goatcorp/DalamudPluginsD17/pull/9625) `v4.2601.1128.2348` | DB-5 and DB-6 asynchronous persistence rollout plus reused Journal and HUD Gil tooltip geometry stabilization |
 
 ## Pre-Official History
 

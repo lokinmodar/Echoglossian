@@ -22,12 +22,25 @@
 
 ## Usage
 
-Enable the desired translations and configure the various options through the Configuration Window.
+Open the [configuration guide](https://lokinmodar.github.io/Echoglossian/users/configuration/)
+for step-by-step setup instructions and screenshots of each settings tab.
+
+Select a language in the first configuration tab and click **Enable recommended
+translations**. The preset enables available surfaces and chooses native
+translation where supported, with overlays or tooltips for the other surfaces.
+It uses the language's automatic font fallback and respects enabled custom
+font selections. **Advanced setup** opens the engine, font, activation, and
+general settings. Individual surface controls remain available in the
+translation settings tab.
 
 For an up-to-date inventory of what can be translated, which mode family each
 surface uses, and which surfaces are temporarily hidden or disabled in the
 current release, see
 [docs/translation-surface-support-matrix.md](docs/translation-surface-support-matrix.md).
+Maintainers can refresh the generated catalog documentation with
+`.\scripts\update-translation-surface-docs.ps1`; the runtime ownership and
+handler map is documented in
+[docs/translation-surface-runtime-map.md](docs/translation-surface-runtime-map.md).
 
 For current translation-engine architecture and future LLM-specific
 improvements such as surface-group engine routing and optional dialogue

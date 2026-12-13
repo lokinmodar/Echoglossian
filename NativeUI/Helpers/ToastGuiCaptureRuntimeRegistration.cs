@@ -3,6 +3,8 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.Cache;
+
 namespace Echoglossian;
 
 /// <summary>
@@ -22,7 +24,8 @@ public partial class Echoglossian
         this.configuration,
         TranslationService,
         this.FindAndReturnToastMessage,
-        toastMessage => Task.Run(() => this.InsertToastMessageData(toastMessage)));
+        toastMessage => this.InsertToastMessageData(toastMessage),
+        static () => ToastMessageCacheManager.IsPreloaded);
   }
 
   /// <summary>
@@ -31,6 +34,11 @@ public partial class Echoglossian
   /// </summary>
   private void RegisterToastGuiCaptureRuntime()
   {
+    if (!this.configuration.Translate)
+    {
+      return;
+    }
+
     ToastGuiInterface.Toast += this.toastGuiCaptureRuntime.HandleNormalToast;
     ToastGuiInterface.ErrorToast += this.toastGuiCaptureRuntime.HandleErrorToast;
   }

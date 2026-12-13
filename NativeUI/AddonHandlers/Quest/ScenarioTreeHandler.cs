@@ -3,6 +3,8 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.NativeUI.AddonHandlers.Common;
+
 using AgentScenarioTree = FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentScenarioTree;
 using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType;
 
@@ -31,8 +33,10 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
 
   private readonly Dictionary<int, ScenarioTreeRuntimeEntry>
       scenarioTreeRuntimeEntries = [];
-  private readonly HashSet<int> scenarioTreeNativeMutationIndices = [];
-  private readonly HashSet<nint> scenarioTreeNativeMutationTextNodeKeys = [];
+  private readonly Dictionary<int, NativeTextMutation> scenarioTreeValueMutations = [];
+  private readonly Dictionary<nint, NativeTextMutation> scenarioTreeNodeMutations = [];
+
+  private nint scenarioTreeMutationOwner;
 
   private readonly QuestWaitingNotificationGate
       scenarioTreeWaitingNotificationGate = new();
@@ -69,14 +73,22 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
   /// <inheritdoc />
   public override unsafe void OnPluginUnload()
   {
-    if (TryGetVisibleScenarioTree(out _, out var atkValues))
+    if (this.scenarioTreeMutationOwner != nint.Zero)
     {
-      this.RestoreScenarioTreeOriginals(atkValues);
+      var addon = GameGuiInterface.GetAddonByName<AtkUnitBase>(ScenarioTreeAddonName);
+      this.RestoreScenarioTreeOriginals(addon);
     }
 
+    this.ResetScenarioTreeState();
+  }
+
+  /// <summary>Discards presentation state after restoring the owned native text.</summary>
+  private void ResetScenarioTreeState()
+  {
     this.scenarioTreeRuntimeEntries.Clear();
-    this.scenarioTreeNativeMutationIndices.Clear();
-    this.scenarioTreeNativeMutationTextNodeKeys.Clear();
+    this.scenarioTreeValueMutations.Clear();
+    this.scenarioTreeNodeMutations.Clear();
+    this.scenarioTreeMutationOwner = nint.Zero;
     this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
     this.currentScenarioTreeDataReady = false;
     this.lastAppliedDisplayMode = null;
@@ -145,7 +157,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     if (!this.Config.TranslateScenarioTree ||
         this.DisableTranslationAccordingToState())
     {
-      this.RestoreScenarioTreeOriginals(atkValues);
+      this.RestoreScenarioTreeOriginals(addon);
       this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
       this.currentScenarioTreeDataReady = false;
       this.lastAppliedDisplayMode = null;
@@ -158,9 +170,16 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
       return;
     }
 
+    if (this.scenarioTreeMutationOwner != nint.Zero &&
+        this.scenarioTreeMutationOwner != (nint)addon)
+    {
+      this.ResetScenarioTreeState();
+    }
+
     var visibleEntries = this.CollectVisibleScenarioTreeEntries(addon, atkValues);
     if (visibleEntries.Count == 0)
     {
+      this.RestoreScenarioTreeOriginals(addon);
       this.scenarioTreeRuntimeEntries.Clear();
       this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
       this.currentScenarioTreeDataReady = false;
@@ -197,7 +216,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     {
       this.currentScenarioTreeDataReady = false;
       this.nextScenarioTreeRetryUtc = DateTime.UtcNow + ScenarioTreeRetryInterval;
-      this.RestoreScenarioTreeOriginals(atkValues);
+      this.RestoreScenarioTreeOriginals(addon);
       this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
       this.lastAppliedDisplayMode = null;
       this.NotifyScenarioTreeWaitingForQuestData(blockingQuestLabels);
@@ -221,8 +240,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
       out AtkUnitBase* addon,
       out AtkValue* atkValues)
   {
-    addon = AtkStage.Instance()->RaptureAtkUnitManager->GetAddonByName(
-        ScenarioTreeAddonName);
+    addon = GameGuiInterface.GetAddonByName<AtkUnitBase>(ScenarioTreeAddonName);
     atkValues = null;
 
     if (addon == null || !addon->IsVisible)
@@ -244,7 +262,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
       AtkUnitBase* addon,
       AtkValue* atkValues)
   {
-    var atkValueEntries = this.CollectScenarioTreeAtkValueEntries(atkValues);
+    var atkValueEntries = this.CollectScenarioTreeAtkValueEntries(atkValues, addon->AtkValuesCount);
     var titleTextNodeEntries = this.CollectScenarioTreeTitleTextNodeEntries(
         addon,
         atkValueEntries);
@@ -275,8 +293,10 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
   /// </summary>
   /// <param name="atkValues">The live addon payload.</param>
   /// <returns>The visible AtkValue-backed quest slots.</returns>
+  /// <param name="atkValueCount">The length of the live ATK payload.</param>
   private unsafe List<ScenarioTreeVisibleEntry> CollectScenarioTreeAtkValueEntries(
-      AtkValue* atkValues)
+      AtkValue* atkValues,
+      int atkValueCount)
   {
     List<ScenarioTreeVisibleEntry> visibleEntries = [];
     if (atkValues == null)
@@ -286,7 +306,8 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
 
     foreach (var questSlot in CollectScenarioTreeQuestSlots())
     {
-      if (!TryGetScenarioTreeText(
+      if ((uint)questSlot.ValueIndex >= atkValueCount ||
+          !TryGetScenarioTreeText(
               atkValues,
               questSlot.ValueIndex,
               out var visibleText))
@@ -876,29 +897,12 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
       string visibleText,
       nint textNodeKey = 0)
   {
-    ScenarioTreeRuntimeEntry? previousEntry = null;
-    if (textNodeKey != nint.Zero)
-    {
-      previousEntry = this.scenarioTreeRuntimeEntries.Values.FirstOrDefault(
-          entry => entry.TextNodeKey == textNodeKey);
-    }
-    else
-    {
-      this.scenarioTreeRuntimeEntries.TryGetValue(
-          valueIndex,
-          out previousEntry);
-    }
-
-    if (previousEntry is not null &&
-        !string.IsNullOrWhiteSpace(previousEntry.OriginalText))
-    {
-      return QuestAddonOriginalTextHelper.ResolveOriginalVisibleText(
-          visibleText,
-          previousEntry.OriginalText,
-          this.GetScenarioTreeTranslatedDisplayText(previousEntry.TranslatedText));
-    }
-
-    return visibleText;
+    var mutation = textNodeKey != nint.Zero
+        ? this.scenarioTreeNodeMutations.GetValueOrDefault(textNodeKey)
+        : this.scenarioTreeValueMutations.GetValueOrDefault(valueIndex);
+    return string.Equals(visibleText, mutation.AppliedText?.Trim(), StringComparison.Ordinal)
+        ? mutation.OriginalText.Trim()
+        : visibleText;
   }
 
   /// <summary>
@@ -913,10 +917,15 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
   {
     if (!this.currentScenarioTreeDataReady)
     {
-      this.RestoreScenarioTreeOriginals(atkValues);
+      this.RestoreScenarioTreeOriginals(addon);
       this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
       this.lastAppliedDisplayMode = null;
       return;
+    }
+
+    if (this.ScenarioTreeWritesNativeTranslation)
+    {
+      this.scenarioTreeMutationOwner = (nint)addon;
     }
 
     foreach (var runtimeEntry in this.scenarioTreeRuntimeEntries.Values)
@@ -929,22 +938,28 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
           continue;
         }
 
-        if (atkValues == null)
+        var index = runtimeEntry.ValueIndex;
+        if (atkValues == null ||
+            (uint)index >= addon->AtkValuesCount ||
+            !TryGetScenarioTreeText(atkValues, index, out var currentText))
         {
           continue;
         }
 
-        var displayText = this.GetScenarioTreeTranslatedDisplayText(
-            runtimeEntry.TranslatedText);
-        atkValues[runtimeEntry.ValueIndex].SetManagedString(
-            displayText ?? string.Empty);
-        this.scenarioTreeNativeMutationIndices.Add(runtimeEntry.ValueIndex);
+        var displayText = this.GetScenarioTreeTranslatedDisplayText(runtimeEntry.TranslatedText);
+        if (IsTranslatedPayloadReady(displayText) &&
+            !string.Equals(currentText, displayText, StringComparison.Ordinal))
+        {
+          this.scenarioTreeValueMutations[index] = this.scenarioTreeValueMutations
+              .GetValueOrDefault(index).WithReplacement(currentText, displayText);
+          atkValues[index].SetManagedString(displayText);
+        }
       }
     }
 
     if (!this.ScenarioTreeWritesNativeTranslation)
     {
-      this.RestoreScenarioTreeOriginals(atkValues);
+      this.RestoreScenarioTreeOriginals(addon);
     }
 
     if (this.ScenarioTreeUsesHoverTooltips)
@@ -960,35 +975,47 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
         this.Config.ScenarioTreeTranslationDisplayMode;
   }
 
-  /// <summary>
-  ///     Restores the original ScenarioTree text for all slots currently
-  ///     tracked in the local runtime state.
-  /// </summary>
-  /// <param name="atkValues">The live addon payload.</param>
-  private unsafe void RestoreScenarioTreeOriginals(AtkValue* atkValues)
+  /// <summary>Restores only still-owned text in the live addon instance.</summary>
+  /// <param name="addon">The current addon, including during hide or finalize.</param>
+  private unsafe void RestoreScenarioTreeOriginals(AtkUnitBase* addon)
   {
-    foreach (var runtimeEntry in this.scenarioTreeRuntimeEntries.Values)
+    if (addon == null || (nint)addon != this.scenarioTreeMutationOwner)
     {
-      if (runtimeEntry.TextNodeKey != nint.Zero)
-      {
-        this.RestoreScenarioTreeTextNodeOriginal(runtimeEntry);
-        continue;
-      }
-
-      if (atkValues == null)
-      {
-        continue;
-      }
-
-      if (!this.scenarioTreeNativeMutationIndices.Remove(runtimeEntry.ValueIndex))
-      {
-        continue;
-      }
-
-      atkValues[runtimeEntry.ValueIndex].SetManagedString(
-          runtimeEntry.OriginalText ?? string.Empty);
+      return;
     }
 
+    if (addon->AtkValues != null)
+    {
+      foreach (var (index, mutation) in this.scenarioTreeValueMutations)
+      {
+        if ((uint)index < addon->AtkValuesCount &&
+            TryGetScenarioTreeText(addon->AtkValues, index, out var liveText) &&
+            mutation.Owns(liveText))
+        {
+          addon->AtkValues[index].SetManagedString(mutation.OriginalText);
+        }
+      }
+    }
+
+    if (this.scenarioTreeNodeMutations.Count != 0)
+    {
+      foreach (var nodeAddress in AddonTextNodeResolvers.ResolveReadableTextNodes(addon, includeHidden: true))
+      {
+        if (this.scenarioTreeNodeMutations.TryGetValue(nodeAddress, out var mutation))
+        {
+          var node = (AtkTextNode*)nodeAddress;
+          if (node->AtkResNode.NodeId == ScenarioTreeQuestTitleNodeId &&
+              mutation.Owns(node->NodeText.ToString()))
+          {
+            node->NodeText.SetString(mutation.OriginalText);
+          }
+        }
+      }
+    }
+
+    this.scenarioTreeValueMutations.Clear();
+    this.scenarioTreeNodeMutations.Clear();
+    this.scenarioTreeMutationOwner = nint.Zero;
     this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
   }
 
@@ -1006,33 +1033,15 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
       return;
     }
 
-    var displayText = this.GetScenarioTreeTranslatedDisplayText(
-        runtimeEntry.TranslatedText);
-    textNode->NodeText.SetString(displayText ?? string.Empty);
-    this.scenarioTreeNativeMutationTextNodeKeys.Add(runtimeEntry.TextNodeKey);
-  }
-
-  /// <summary>
-  ///     Restores a ScenarioTree text node only if this handler previously
-  ///     wrote translated text into it.
-  /// </summary>
-  /// <param name="runtimeEntry">The text-node-backed runtime entry.</param>
-  private unsafe void RestoreScenarioTreeTextNodeOriginal(
-      ScenarioTreeRuntimeEntry runtimeEntry)
-  {
-    if (!this.scenarioTreeNativeMutationTextNodeKeys.Remove(
-            runtimeEntry.TextNodeKey))
+    var currentText = textNode->NodeText.ToString();
+    var displayText = this.GetScenarioTreeTranslatedDisplayText(runtimeEntry.TranslatedText);
+    if (IsTranslatedPayloadReady(displayText) &&
+        !string.Equals(currentText, displayText, StringComparison.Ordinal))
     {
-      return;
+      this.scenarioTreeNodeMutations[runtimeEntry.TextNodeKey] = this.scenarioTreeNodeMutations
+          .GetValueOrDefault(runtimeEntry.TextNodeKey).WithReplacement(currentText, displayText);
+      textNode->NodeText.SetString(displayText);
     }
-
-    var textNode = (AtkTextNode*)runtimeEntry.TextNodeKey;
-    if (textNode == null)
-    {
-      return;
-    }
-
-    textNode->NodeText.SetString(runtimeEntry.OriginalText ?? string.Empty);
   }
 
   /// <summary>
@@ -1191,10 +1200,16 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     if (!this.Config.TranslateScenarioTree ||
         this.DisableTranslationAccordingToState())
     {
-      this.RestoreScenarioTreeOriginals(atkValues);
+      this.RestoreScenarioTreeOriginals(addon);
       this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
       this.currentScenarioTreeDataReady = false;
       this.lastAppliedDisplayMode = null;
+      return;
+    }
+
+    if (this.scenarioTreeMutationOwner != nint.Zero && this.scenarioTreeMutationOwner != (nint)addon)
+    {
+      this.RefreshScenarioTree();
       return;
     }
 
@@ -1236,19 +1251,12 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
       return;
     }
 
-    if (TryGetVisibleScenarioTree(out _, out var atkValues))
+    var addon = (AtkUnitBase*)args.Addon.Address;
+    if ((nint)addon == this.scenarioTreeMutationOwner || this.scenarioTreeMutationOwner == nint.Zero)
     {
-      this.RestoreScenarioTreeOriginals(atkValues);
+      this.RestoreScenarioTreeOriginals(addon);
+      this.ResetScenarioTreeState();
     }
-
-    this.scenarioTreeRuntimeEntries.Clear();
-    this.scenarioTreeNativeMutationIndices.Clear();
-    this.scenarioTreeNativeMutationTextNodeKeys.Clear();
-    this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
-    this.currentScenarioTreeDataReady = false;
-    this.lastAppliedDisplayMode = null;
-    this.nextScenarioTreeRetryUtc = DateTime.MinValue;
-    this.ClearScenarioTreeWaitingState();
   }
 
   /// <summary>
@@ -1380,7 +1388,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
 
     if (atkValues[valueIndex].Type is not
         (ValueType.String or
-         ValueType.String8 or
+         ValueType.ConstString or
          ValueType.ManagedString) ||
         !atkValues[valueIndex].String.HasValue)
     {

@@ -63,6 +63,8 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
   private readonly Config config;
   private readonly Dictionary<AddonEvent, List<LocalAddonHandlerDelegate>> eventHandlers = new();
   private readonly Func<MiniTalkMessage, MiniTalkMessage?> findMiniTalkMessage;
+  private readonly Func<MiniTalkMessage, CancellationToken, Task<MiniTalkMessage?>>
+      findMiniTalkMessageAsync;
   private readonly Func<MiniTalkMessage, CancellationToken, Task<string>> insertMiniTalkMessageAsync;
   private readonly Func<string, string> normalizeReplacementText;
   private readonly SourcePublicationLifecycle sourceLifecycle = new();
@@ -168,10 +170,51 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
       SyncMiniTalkBubbleOverlayBoundsDelegate updateOverlayBounds,
       ResolveMiniTalkBubbleNodesDelegate resolveMiniTalkBubbleTextNodes,
       Func<string, string> normalizeReplacementText)
+    : this(
+        config,
+        translationService,
+        findMiniTalkMessage,
+        (message, _) => Task.FromResult(findMiniTalkMessage(message)),
+        insertMiniTalkMessageAsync,
+        updateOverlay,
+        clearOverlay,
+        updateOverlayBounds,
+        resolveMiniTalkBubbleTextNodes,
+        normalizeReplacementText)
+  {
+  }
+
+  /// <summary>
+  ///     Initializes a MiniTalk handler with cache-only callback lookup and a
+  ///     coordinator-owned asynchronous database lookup.
+  /// </summary>
+  /// <param name="config">The active plugin configuration.</param>
+  /// <param name="translationService">The shared translation service.</param>
+  /// <param name="findCachedMiniTalkMessage">The callback-safe cache lookup.</param>
+  /// <param name="findMiniTalkMessageAsync">The bounded asynchronous database lookup.</param>
+  /// <param name="insertMiniTalkMessageAsync">The cancellation-aware persistence delegate.</param>
+  /// <param name="updateOverlay">The overlay publication callback.</param>
+  /// <param name="clearOverlay">The overlay clear callback.</param>
+  /// <param name="updateOverlayBounds">The overlay-bounds synchronization callback.</param>
+  /// <param name="resolveMiniTalkBubbleTextNodes">The native bubble resolver.</param>
+  /// <param name="normalizeReplacementText">The native replacement normalizer.</param>
+  internal unsafe MiniTalkHandler(
+      Config config,
+      TranslationService translationService,
+      Func<MiniTalkMessage, MiniTalkMessage?> findCachedMiniTalkMessage,
+      Func<MiniTalkMessage, CancellationToken, Task<MiniTalkMessage?>>
+          findMiniTalkMessageAsync,
+      Func<MiniTalkMessage, CancellationToken, Task<string>> insertMiniTalkMessageAsync,
+      UpdateMiniTalkBubbleOverlayDelegate updateOverlay,
+      ClearMiniTalkBubbleOverlayDelegate clearOverlay,
+      SyncMiniTalkBubbleOverlayBoundsDelegate updateOverlayBounds,
+      ResolveMiniTalkBubbleNodesDelegate resolveMiniTalkBubbleTextNodes,
+      Func<string, string> normalizeReplacementText)
   {
     this.config = config;
     this.translationService = translationService;
-    this.findMiniTalkMessage = findMiniTalkMessage;
+    this.findMiniTalkMessage = findCachedMiniTalkMessage;
+    this.findMiniTalkMessageAsync = findMiniTalkMessageAsync;
     this.insertMiniTalkMessageAsync = insertMiniTalkMessageAsync;
     this.updateOverlay = updateOverlay;
     this.clearOverlay = clearOverlay;
@@ -449,28 +492,31 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
     foreach (var bubbleNodeAddress in bubbleTextNodes)
     {
       var textNode = (AtkTextNode*)bubbleNodeAddress;
+      var bubbleKey = this.ResolveBubbleKey(
+          textNode,
+          bubbleNodeAddress);
       if (!this.IsMiniTalkBubbleVisible(textNode))
       {
-        this.clearOverlay(bubbleNodeAddress, false);
+        this.clearOverlay(bubbleKey, false);
         continue;
       }
 
-      activeBubbleKeys.Add(bubbleNodeAddress);
+      activeBubbleKeys.Add(bubbleKey);
 
-      if (!this.TryReadCurrentSource(bubbleNodeAddress, textNode, out var originalText))
+      if (!this.TryReadCurrentSource(bubbleKey, textNode, out var originalText))
       {
         // PluginRuntimeLog.Debug(
         //     $"[MiniTalk] trigger={type} addon=0x{((nint)addon):X} readable text unavailable {this.DescribeMiniTalkTextNode(textNode)}");
         continue;
       }
 
-      this.updateOverlayBounds(bubbleNodeAddress, addon, textNode);
+      this.updateOverlayBounds(bubbleKey, addon, textNode);
 
       // PluginRuntimeLog.Debug(
       //     $"[MiniTalk] trigger={type} addon=0x{((nint)addon):X} bubble=0x{bubbleNodeAddress:X} visible-capture overlay={this.ShouldUseOverlay()} native={this.ShouldApplyNativeText()} swap={this.ShouldSwapTexts()}");
 
       if (this.TryCaptureOrQueueMiniTalkSource(
-              bubbleNodeAddress,
+              bubbleKey,
               originalText,
               type.ToString(),
               sourceLanguage))
@@ -516,22 +562,25 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
     foreach (var bubbleNodeAddress in bubbleTextNodes)
     {
       var textNode = (AtkTextNode*)bubbleNodeAddress;
+      var bubbleKey = this.ResolveBubbleKey(
+          textNode,
+          bubbleNodeAddress);
       if (!this.IsMiniTalkBubbleVisible(textNode))
       {
-        this.clearOverlay(bubbleNodeAddress, false);
+        this.clearOverlay(bubbleKey, false);
         continue;
       }
 
-      activeBubbleKeys.Add(bubbleNodeAddress);
-      if (!this.TryReadCurrentSource(bubbleNodeAddress, textNode, out var visibleOriginalText))
+      activeBubbleKeys.Add(bubbleKey);
+      if (!this.TryReadCurrentSource(bubbleKey, textNode, out var visibleOriginalText))
       {
         continue;
       }
 
-      this.updateOverlayBounds(bubbleNodeAddress, addon, textNode);
+      this.updateOverlayBounds(bubbleKey, addon, textNode);
 
       if (this.TryHandleVisibleSourceChange(
-              bubbleNodeAddress,
+              bubbleKey,
               visibleOriginalText,
               $"{type}-visible-reconcile",
               sourceLanguage))
@@ -543,14 +592,14 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
       //     $"[MiniTalk] trigger={type} addon=0x{((nint)addon):X} bubble=0x{bubbleNodeAddress:X} visible-update overlay={this.ShouldUseOverlay()} native={this.ShouldApplyNativeText()} swap={this.ShouldSwapTexts()}");
 
       if (!this.TryGetCurrentResolvedTranslation(
-              bubbleNodeAddress,
+              bubbleKey,
               sourceLanguage,
               out var resolvedOriginalText,
               out var translatedText,
               out var replacementText))
       {
         if (this.TryCaptureOrQueueMiniTalkSource(
-                bubbleNodeAddress,
+                bubbleKey,
                 visibleOriginalText,
                 $"{type}-visible-fallback",
                 sourceLanguage))
@@ -564,7 +613,7 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
       if (this.ShouldUseOverlay())
       {
         this.PublishOverlay(
-            bubbleNodeAddress,
+            bubbleKey,
             resolvedOriginalText,
             translatedText,
             type.ToString());
@@ -576,12 +625,12 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
 
       if (!this.ShouldApplyNativeText())
       {
-        this.RestoreTrackedBubbleLayoutIfNeeded(bubbleNodeAddress);
+        this.RestoreTrackedBubbleLayoutIfNeeded(bubbleKey);
         continue;
       }
 
       this.RestoreTrackedBubbleLayoutIfNeeded(
-          bubbleNodeAddress,
+          bubbleKey,
           resolvedOriginalText);
 
       if (textNode == null)
@@ -598,7 +647,7 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
       }
 
       this.PrepareTrackedBubbleLayoutForReapply(
-          bubbleNodeAddress,
+          bubbleKey,
           resolvedOriginalText);
 
       var layoutSnapshot = NativeTextNodeLayoutHelper.ApplyTextReplacementWithInferredReflow(
@@ -606,14 +655,16 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
           textNode,
           replacementText,
           allowWidthGrowth: true,
+          preferCompactDetachedBaselineForHeight: true,
           additionalWrapWidth: this.ResolveMiniTalkAdditionalWrapWidth(
               addon,
-              textNode));
+              textNode),
+          preferCompactWrappedHeight: true);
       if (layoutSnapshot != null)
       {
         lock (this.stateGate)
         {
-          if (this.bubbleStates.TryGetValue(bubbleNodeAddress, out var state))
+          if (this.bubbleStates.TryGetValue(bubbleKey, out var state))
           {
             state.NativeLayoutSnapshot = layoutSnapshot;
             state.NativeLayoutOriginalText = resolvedOriginalText;
@@ -622,7 +673,7 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
         }
       }
 
-      this.updateOverlayBounds(bubbleNodeAddress, addon, textNode);
+      this.updateOverlayBounds(bubbleKey, addon, textNode);
     }
 
     this.PruneHiddenMiniTalkBubbles(activeBubbleKeys);
@@ -708,6 +759,48 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
   {
     var operationScope = sourceOperation.Scope ??
                          this.CreateDialogueReuseScope(sourceLanguage);
+    MiniTalkMessage? stored;
+    try
+    {
+      stored = await this.findMiniTalkMessageAsync(
+          this.BuildLookupMessage(originalText, sourceLanguage),
+          sourceOperation.CancellationToken).ConfigureAwait(false);
+    }
+    catch (OperationCanceledException)
+        when (sourceOperation.CancellationToken.IsCancellationRequested)
+    {
+      return;
+    }
+
+    if (this.IsStoredTranslationUsable(stored, originalText))
+    {
+      var storedText = stored!.TranslatedMiniTalkMessage!;
+      var storedReplacement = this.NormalizeForReplacement(storedText);
+      this.sourceLifecycle.TryPublish(
+          sourceOperation,
+          () =>
+          {
+            lock (this.stateGate)
+            {
+              if (!this.TryGetBubbleState(bubbleKey, out var state) ||
+                  requestId != state.ActiveRequestId ||
+                  !NativeRuntimeSourceScope.MatchesSource(
+                      state.CurrentSourceLanguageCode,
+                      sourceLanguage))
+              {
+                return;
+              }
+
+              state.CurrentTranslatedText = storedText;
+              state.CurrentReplacementText = storedReplacement;
+              state.TranslationInFlight = false;
+            }
+
+            this.PublishOverlay(bubbleKey, originalText, storedText);
+          });
+      return;
+    }
+
     var translatorResolution = this.translationService
         .CaptureTranslatorResolution(
             operationScope.TranslationEngine.GetValueOrDefault(),
@@ -1330,6 +1423,35 @@ internal sealed class MiniTalkHandler : IAddonTranslationHandler
            left <= viewport.Pos.X + viewport.Size.X &&
            bottom >= viewport.Pos.Y &&
            top <= viewport.Pos.Y + viewport.Size.Y;
+  }
+
+  /// <summary>
+  ///     Resolves one stable MiniTalk bubble key from the owning component slot
+  ///     when available so pooled-slot reuse restores the prior dirty baseline
+  ///     before any new source or text-node address is captured.
+  /// </summary>
+  /// <param name="textNode">The visible MiniTalk text node.</param>
+  /// <param name="fallbackBubbleKey">
+  ///     The fallback key to use when no owning component container can be
+  ///     resolved.
+  /// </param>
+  /// <returns>The stable key used for native and overlay state.</returns>
+  private unsafe nint ResolveBubbleKey(
+      AtkTextNode* textNode,
+      nint fallbackBubbleKey)
+  {
+    if (textNode != null &&
+        NativeTextNodeLayoutHelper.TryResolveContainerNodes(
+            addon: null,
+            textNode,
+            out var containerNode,
+            out _) &&
+        containerNode != null)
+    {
+      return (nint)containerNode;
+    }
+
+    return fallbackBubbleKey;
   }
 
   /// <summary>

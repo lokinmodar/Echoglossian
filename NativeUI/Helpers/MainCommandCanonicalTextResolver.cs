@@ -13,6 +13,160 @@ namespace Echoglossian.NativeUI.Helpers;
 /// </summary>
 public static class MainCommandCanonicalTextResolver
 {
+    internal const int FirstCategoryPayloadIndex = 3;
+    internal const int LastCategoryPayloadIndex = 9;
+
+    /// <summary>
+    ///     Gets whether one live <c>_MainCommand</c> payload is fully covered
+    ///     by the stable MainCommandCategory row-id mapping.
+    /// </summary>
+    /// <param name="sourceValues">The captured live payload.</param>
+    /// <returns>
+    ///     <see langword="true" /> when every captured index maps to one
+    ///     MainCommandCategory row identifier; otherwise
+    ///     <see langword="false" />.
+    /// </returns>
+    public static bool IsCanonicalCategoryPayload(
+        SortedDictionary<int, string> sourceValues)
+    {
+        return sourceValues.Count > 0 &&
+               sourceValues.Keys.All(
+                   static payloadIndex =>
+                       TryMapCategoryId(payloadIndex, out _));
+    }
+
+    /// <summary>
+    ///     Resolves translated <c>_MainCommand</c> category labels by the
+    ///     payload index's stable MainCommandCategory row identifier.
+    /// </summary>
+    /// <param name="sourceValues">The live category labels.</param>
+    /// <param name="scope">The required translation reuse scope.</param>
+    /// <param name="gameVersion">The current game version.</param>
+    /// <param name="translatedValues">
+    ///     Receives canonical translated labels and source fallbacks.
+    /// </param>
+    /// <returns>
+    ///     <see langword="true" /> when at least one category translation is
+    ///     ready; otherwise <see langword="false" />.
+    /// </returns>
+    public static bool TryResolveTranslatedCategoryIntMap(
+        SortedDictionary<int, string> sourceValues,
+        TranslationReuseScope scope,
+        string? gameVersion,
+        out SortedDictionary<int, string> translatedValues)
+    {
+        translatedValues = [];
+        var translatedAny = false;
+
+        foreach (var (payloadIndex, liveText) in sourceValues)
+        {
+            if (!TryMapCategoryId(payloadIndex, out var categoryId))
+            {
+                translatedValues[payloadIndex] = liveText;
+                continue;
+            }
+
+            var row = ReferenceTextCacheRegistry.MainCommandCategoryTexts
+                .TryFindSourceIdentityMatch(
+                    categoryId,
+                    scope,
+                    gameVersion);
+            if (row == null)
+            {
+                translatedValues[payloadIndex] = liveText;
+                continue;
+            }
+
+            var canonicalOriginal = string.IsNullOrWhiteSpace(row.OriginalName)
+                ? liveText
+                : row.OriginalName;
+            if (string.IsNullOrWhiteSpace(row.TranslatedName))
+            {
+                translatedValues[payloadIndex] = canonicalOriginal;
+                continue;
+            }
+
+            translatedValues[payloadIndex] = row.TranslatedName;
+            translatedAny = true;
+        }
+
+        return translatedAny;
+    }
+
+    /// <summary>
+    ///     Recovers original <c>_MainCommand</c> category labels by the
+    ///     payload index's stable MainCommandCategory row identifier.
+    /// </summary>
+    /// <param name="sourceValues">The currently visible category labels.</param>
+    /// <param name="scope">The required translation reuse scope.</param>
+    /// <param name="gameVersion">The current game version.</param>
+    /// <param name="originalValues">
+    ///     Receives canonical source labels and live fallbacks.
+    /// </param>
+    /// <returns>
+    ///     <see langword="true" /> when at least one canonical category source
+    ///     row resolves; otherwise <see langword="false" />.
+    /// </returns>
+    public static bool TryResolveOriginalCategoryIntMap(
+        SortedDictionary<int, string> sourceValues,
+        TranslationReuseScope scope,
+        string? gameVersion,
+        out SortedDictionary<int, string> originalValues)
+    {
+        originalValues = [];
+        var resolvedAny = false;
+
+        foreach (var (payloadIndex, liveText) in sourceValues)
+        {
+            if (!TryMapCategoryId(payloadIndex, out var categoryId))
+            {
+                originalValues[payloadIndex] = liveText;
+                continue;
+            }
+
+            var row = ReferenceTextCacheRegistry.MainCommandCategoryTexts
+                .TryFindSourceIdentityMatch(
+                    categoryId,
+                    scope,
+                    gameVersion);
+            if (row == null || string.IsNullOrWhiteSpace(row.OriginalName))
+            {
+                originalValues[payloadIndex] = liveText;
+                continue;
+            }
+
+            originalValues[payloadIndex] = row.OriginalName;
+            resolvedAny = true;
+        }
+
+        return resolvedAny;
+    }
+
+    /// <summary>
+    ///     Maps one <c>_MainCommand</c> category payload index to the stable
+    ///     MainCommandCategory row identifier used by the native button.
+    /// </summary>
+    /// <param name="payloadIndex">The live ATK payload index.</param>
+    /// <param name="categoryId">The mapped MainCommandCategory row identifier.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the index belongs to a category
+    ///     button; otherwise <see langword="false" />.
+    /// </returns>
+    internal static bool TryMapCategoryId(
+        int payloadIndex,
+        out uint categoryId)
+    {
+        if (payloadIndex < FirstCategoryPayloadIndex ||
+            payloadIndex > LastCategoryPayloadIndex)
+        {
+            categoryId = 0;
+            return false;
+        }
+
+        categoryId = (uint)(payloadIndex - FirstCategoryPayloadIndex + 1);
+        return true;
+    }
+
     /// <summary>
     ///     Tries to translate one integer-keyed MainCommand payload map from
     ///     canonical cache data.

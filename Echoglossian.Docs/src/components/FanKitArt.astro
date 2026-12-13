@@ -1,0 +1,89 @@
+---
+import { Image } from 'astro:assets';
+import coast from '../assets/fan-kit/coast.jpg';
+import forest from '../assets/fan-kit/forest.jpg';
+import windmills from '../assets/fan-kit/windmills.jpg';
+
+const scenes = { coast, forest, windmills };
+interface Props {
+  scene: keyof typeof scenes;
+}
+const { scene } = Astro.props;
+---
+
+<div class="scenery" data-scene={scene} aria-hidden="true">
+  <Image
+    src={scenes[scene]}
+    alt=""
+    widths={[640, 960, 1440, 1920]}
+    sizes={scene === 'coast' ? '100vw' : '(min-width: 72rem) 65vw, 100vw'}
+    format="webp"
+    quality={83}
+    priority
+  />
+</div>
+<a class="credit" href="https://na.finalfantasyxiv.com/lodestone/special/fankit/" data-pagefind-ignore>
+  FFXIV Fan Kit © SQUARE ENIX
+</a>
+
+<style>
+  .scenery {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .scenery img {
+    width: 100%;
+    height: 135%;
+    object-fit: cover;
+    object-position: 76% 25%;
+  }
+
+  /* Keep the windmill clear of longer technical headings. */
+  .scenery[data-scene="windmills"] img {
+    margin-inline-start: 25%;
+    width: 75%;
+    object-position: 34% 10%;
+    mask-image: linear-gradient(to right, transparent, black 28%);
+  }
+
+  .scenery::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--shade);
+  }
+
+  .credit {
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: 0;
+    padding: 0.32rem 0.8rem;
+    color: #f3ecdb;
+    background: #0b172bc9;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    text-decoration: none;
+  }
+
+  .credit:hover,
+  .credit:focus-visible {
+    color: var(--gold);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  @media (max-width: 44.99rem) {
+    .scenery[data-scene="coast"] {
+      height: clamp(15rem, 58vw, 25rem);
+    }
+  }
+
+  @media print {
+    .scenery, .credit {
+      display: none;
+    }
+  }
+</style>

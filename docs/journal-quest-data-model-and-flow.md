@@ -246,6 +246,45 @@ This helps avoid:
 - mixing adjacent quest steps
 - showing stale tooltips when the quest text repaints
 
+### Future backlog: instance-content duty objectives
+
+Status: future investigation candidate tracked by
+[GitHub issue #282](https://github.com/lokinmodar/Echoglossian/issues/282);
+no runtime change is included yet.
+
+When the player enters a dungeon or another duty, the duty objectives shown at
+the bottom of `_ToDoList` are not translated reliably. Treat these rows as
+instance-content objectives, not as ordinary accepted-quest rows, so future
+work does not force them through quest-name or quest-id resolution.
+
+The investigation clue supplied with this backlog item is
+`InstanceContentDirector.GetDirectorTodos()`. The current FFXIVClientStructs
+metadata exposes that inherited method with a `StdVector<DirectorTodo>*` return
+type. Echoglossian already obtains the active instance-content director in
+`Utils.IsInInstance()`, while `QuestTodoProgressResolver` currently derives its
+state from quest progress plus `ToDoListNumberArray`. Before implementation,
+verify in game that the returned director todos correspond to the visible duty
+objective rows and identify which fields provide stable source text, identity,
+completion state, and progress.
+
+Minimum future investigation checklist:
+
+1. Capture the active director todos on duty entry and on objective-progress
+   changes, without polling or retranslating unchanged rows every frame.
+2. Keep duty objectives separate from canonical quest rows and quest
+   persistence unless a stable game-owned identity proves that reuse is safe.
+3. Route captured source text through the shared translation service, caches,
+   and existing `_ToDoList` presentation path; do not create another
+   translation queue or cache.
+4. Preserve overlay-only, native, and swap ownership rules, including not
+   restoring native state that this path did not mutate.
+5. Invalidate duty-only state on director changes, duty exit, and recycled
+   `_ToDoList` rows so objectives from the previous instance cannot leak.
+6. Validate ordinary dungeons, multi-stage objective changes, counter updates,
+   duty completion, and duty exit. Use DalaMock only if it can drive the actual
+   instance director and native todo payload; otherwise keep explicit in-game
+   verification as the acceptance gate.
+
 ### ScenarioTree
 
 ScenarioTree uses the quest name plus live progression state to stabilize translation and hover behavior.

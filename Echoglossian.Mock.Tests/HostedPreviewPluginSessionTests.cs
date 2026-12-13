@@ -6,7 +6,9 @@
 using Echoglossian.Mock.Hosting;
 using Echoglossian.NativeUI.AddonHandlers.Quest;
 using Echoglossian.NativeUI.AddonHandlers.SelectionDialogs;
+using Echoglossian.NativeUI.AddonHandlers.Toasts;
 using Echoglossian.NativeUI.Handlers;
+using DalaMock.Core.Mocks.DalamudServices;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Newtonsoft.Json;
@@ -139,10 +141,13 @@ public sealed class HostedPreviewPluginSessionTests
         using var fixture = PreviewOwnedHostedSessionFixture.Create(
             config: new global::Echoglossian.Config
             {
+                Translate = true,
                 TranslateJournalAccept = true,
                 TranslateJournalResult = true,
                 TranslateRecommendList = true,
                 TranslateAreaMap = true,
+                TranslateAethernetWindow = true,
+                TranslateTeleportWindow = true,
             });
 
         await using var session = await HostedPreviewPluginSessionFactory.StartAsync(
@@ -164,6 +169,92 @@ public sealed class HostedPreviewPluginSessionTests
         registeredHandlers.Should().Contain(entry =>
             entry.AddonName == "_NaviMap" &&
             entry.Handler is MapSurfaceStringArrayHandler);
+        registeredHandlers.Should().Contain(entry =>
+            entry.AddonName == "TelepotTown" &&
+            entry.Handler is MapSurfaceStringArrayHandler);
+        registeredHandlers.Should().Contain(entry =>
+            entry.AddonName == "Teleport" &&
+            entry.Handler is MapSurfaceStringArrayHandler);
+    }
+
+    /// <summary>
+    /// Verifies that the Aethernet Window can be enabled without AreaMap or
+    /// MiniMap registration.
+    /// </summary>
+    /// <returns>A task that completes after hosted startup wires the addon handler.</returns>
+    [Fact]
+    public async Task StartAsync_registers_aethernet_window_independently()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create(
+            config: new global::Echoglossian.Config
+            {
+                Translate = true,
+                TranslateAreaMap = false,
+                TranslateAethernetWindow = true,
+            });
+
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(
+            fixture.Options);
+
+        var registeredHandlers = GetRegisteredAddonHandlers(session.Plugin);
+        registeredHandlers.Should().Contain(entry =>
+            entry.AddonName == "TelepotTown" &&
+            entry.Handler is MapSurfaceStringArrayHandler);
+        registeredHandlers.Should().NotContain(entry =>
+            entry.AddonName == "AreaMap" || entry.AddonName == "_NaviMap");
+    }
+
+    /// <summary>
+    /// Verifies that the Teleport Window can be enabled without AreaMap,
+    /// MiniMap, or Aethernet Window registration.
+    /// </summary>
+    /// <returns>A task that completes after hosted startup wires the addon handler.</returns>
+    [Fact]
+    public async Task StartAsync_registers_teleport_window_independently()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create(
+            config: new global::Echoglossian.Config
+            {
+                Translate = true,
+                TranslateTeleportWindow = true,
+            });
+
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(
+            fixture.Options);
+
+        var registeredHandlers = GetRegisteredAddonHandlers(session.Plugin);
+        registeredHandlers.Should().Contain(entry =>
+            entry.AddonName == "Teleport" &&
+            entry.Handler is MapSurfaceStringArrayHandler);
+        registeredHandlers.Should().NotContain(entry =>
+            entry.AddonName == "AreaMap" ||
+            entry.AddonName == "_NaviMap" ||
+            entry.AddonName == "TelepotTown");
+    }
+
+    /// <summary>
+    /// Verifies that the sheet-backed Area Toast retains its identifiable native
+    /// addon handler instead of the untyped normal ToastGui route.
+    /// </summary>
+    /// <returns>A task that completes after hosted startup wires the addon handler.</returns>
+    [Fact]
+    public async Task StartAsync_registers_sheet_backed_area_toast_handler()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create(
+            config: new global::Echoglossian.Config
+            {
+                Translate = true,
+                TranslateToast = true,
+                TranslateAreaToast = true,
+            });
+
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(
+            fixture.Options);
+
+        var registeredHandlers = GetRegisteredAddonHandlers(session.Plugin);
+        registeredHandlers.Should().Contain(entry =>
+            entry.AddonName == "_AreaText" &&
+            entry.Handler is AreaToastHandler);
     }
 
     /// <summary>
@@ -177,9 +268,11 @@ public sealed class HostedPreviewPluginSessionTests
         using var fixture = PreviewOwnedHostedSessionFixture.Create(
             config: new global::Echoglossian.Config
             {
+                Translate = true,
                 TranslateYesNoScreen = true,
                 TranslateSelectOk = true,
                 TranslateSelectString = true,
+                TranslateSelectIconString = true,
             });
 
         await using var session = await HostedPreviewPluginSessionFactory.StartAsync(
@@ -198,6 +291,67 @@ public sealed class HostedPreviewPluginSessionTests
         registeredHandlers.Should().Contain(entry =>
             entry.AddonName == "SelectIconString" &&
             entry.Handler is SelectIconStringHandler);
+    }
+
+    /// <summary>
+    /// Verifies that the production slash command disables translation and
+    /// unregisters native addon lifecycle handlers in a hosted session.
+    /// </summary>
+    /// <returns>A task that completes after the command transition is observed.</returns>
+    [Fact]
+    public async Task ProcessCommand_translations_off_disables_and_unregisters_handlers()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create(
+            config: new global::Echoglossian.Config
+            {
+                Translate = true,
+                TranslateJournalAccept = true,
+            });
+
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(
+            fixture.Options);
+
+        GetRegisteredAddonHandlers(session.Plugin).Should().Contain(entry =>
+            entry.AddonName == "JournalAccept" &&
+            entry.Handler is JournalAcceptHandler);
+
+        var commandManager = global::Echoglossian.Echoglossian.CommandManager
+            .Should()
+            .BeOfType<MockCommandManager>()
+            .Subject;
+        commandManager.ProcessCommand("/eglo translations off").Should().BeTrue();
+        global::Echoglossian.Echoglossian.FrameworkInterface
+            .Should()
+            .BeOfType<MockFramework>()
+            .Subject
+            .FireUpdate();
+
+        SpinWait.SpinUntil(
+                () => GetTranslationActivationCoordinator(session.Plugin).State !=
+                      global::Echoglossian.TranslationActivationState.Transitioning,
+                TimeSpan.FromSeconds(5))
+            .Should()
+            .BeTrue();
+        GetActiveConfiguration(session.Plugin).Translate.Should().BeFalse();
+        GetRegisteredAddonHandlers(session.Plugin).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Gets the production activation coordinator from the hosted plugin.
+    /// </summary>
+    /// <param name="plugin">The hosted production plugin.</param>
+    /// <returns>The active translation activation coordinator.</returns>
+    private static global::Echoglossian.TranslationActivationCoordinator
+        GetTranslationActivationCoordinator(global::Echoglossian.Echoglossian plugin)
+    {
+        var coordinatorField = typeof(global::Echoglossian.Echoglossian).GetField(
+            "translationActivationCoordinator",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        coordinatorField.Should().NotBeNull();
+        return coordinatorField!.GetValue(plugin)
+            .Should()
+            .BeAssignableTo<global::Echoglossian.TranslationActivationCoordinator>()
+            .Subject;
     }
 
     private static IReadOnlyList<(string AddonName, IAddonTranslationHandler Handler)>

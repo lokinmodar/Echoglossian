@@ -29,6 +29,186 @@ public class MainCommandCanonicalTextResolverTests : IDisposable
     public MainCommandCanonicalTextResolverTests()
     {
         ReferenceTextCacheRegistry.MainCommandTexts.Clear();
+        ReferenceTextCacheRegistry.MainCommandCategoryTexts.Clear();
+    }
+
+    /// <summary>
+    ///     Ensures live category labels resolve by stable payload-index RowId
+    ///     mapping instead of matching the mutable visible text.
+    /// </summary>
+    [Fact]
+    public void TryResolveTranslatedCategoryIntMap_UsesStableCategoryRowId()
+    {
+        ReferenceTextCacheRegistry.MainCommandCategoryTexts.Update(
+            CreateCanonicalMainCommandCategoryTextRow(
+                categoryId: 1,
+                originalName: "Character",
+                translatedName: "Personagem"));
+
+        var sourceValues = new SortedDictionary<int, string>
+        {
+            [3] = "Live label does not participate in identity",
+            [4] = "Duty",
+        };
+
+        var resolved = MainCommandCanonicalTextResolver
+            .TryResolveTranslatedCategoryIntMap(
+                sourceValues,
+                CreateScope(),
+                TestGameVersion,
+                out var translatedValues);
+
+        Assert.True(resolved);
+        Assert.Equal("Personagem", translatedValues[3]);
+        Assert.Equal("Duty", translatedValues[4]);
+    }
+
+    /// <summary>
+    ///     Ensures native restoration recovers the canonical category source
+    ///     by RowId even when the visible translation changed independently.
+    /// </summary>
+    [Fact]
+    public void TryResolveOriginalCategoryIntMap_RestoresByStableCategoryRowId()
+    {
+        ReferenceTextCacheRegistry.MainCommandCategoryTexts.Update(
+            CreateCanonicalMainCommandCategoryTextRow(
+                categoryId: 7,
+                originalName: "System",
+                translatedName: "Sistema"));
+
+        var sourceValues = new SortedDictionary<int, string>
+        {
+            [9] = "Texto nativo alterado",
+        };
+
+        var resolved = MainCommandCanonicalTextResolver
+            .TryResolveOriginalCategoryIntMap(
+                sourceValues,
+                CreateScope(),
+                TestGameVersion,
+                out var originalValues);
+
+        Assert.True(resolved);
+        Assert.Equal("System", originalValues[9]);
+    }
+
+    /// <summary>
+    ///     Ensures only the seven native category payload positions are
+    ///     classified as canonical sheet-owned content.
+    /// </summary>
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    [InlineData(9, true)]
+    [InlineData(10, false)]
+    public void IsCanonicalCategoryPayload_RequiresKnownPayloadIndex(
+        int payloadIndex,
+        bool expected)
+    {
+        var values = new SortedDictionary<int, string>
+        {
+            [payloadIndex] = "Visible label",
+        };
+
+        Assert.Equal(
+            expected,
+            MainCommandCanonicalTextResolver.IsCanonicalCategoryPayload(
+                values));
+    }
+
+    /// <summary>
+    ///     Ensures category lookup cannot cross source, target, engine, or
+    ///     game-version identity boundaries.
+    /// </summary>
+    [Theory]
+    [InlineData("de", TestTargetLanguage, TestTranslationEngine, TestGameVersion)]
+    [InlineData("en", "ja", TestTranslationEngine, TestGameVersion)]
+    [InlineData("en", TestTargetLanguage, 91043, TestGameVersion)]
+    [InlineData("en", TestTargetLanguage, TestTranslationEngine, "other-version")]
+    public void TryResolveTranslatedCategoryIntMap_RejectsDifferentIdentity(
+        string sourceLanguage,
+        string targetLanguage,
+        int translationEngine,
+        string gameVersion)
+    {
+        ReferenceTextCacheRegistry.MainCommandCategoryTexts.Update(
+            CreateCanonicalMainCommandCategoryTextRow(
+                categoryId: 1,
+                originalName: "Character",
+                translatedName: "Personagem"));
+        var sourceValues = new SortedDictionary<int, string>
+        {
+            [3] = "Character",
+        };
+        var scope = new TranslationReuseScope(
+            sourceLanguage,
+            targetLanguage,
+            translationEngine,
+            true);
+
+        var resolved = MainCommandCanonicalTextResolver
+            .TryResolveTranslatedCategoryIntMap(
+                sourceValues,
+                scope,
+                gameVersion,
+                out var translatedValues);
+
+        Assert.False(resolved);
+        Assert.Equal("Character", translatedValues[3]);
+    }
+
+    /// <summary>
+    ///     Ensures the canonical category pair remains compatible with native,
+    ///     overlay-only, and swap presentation semantics.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        JournalTranslationDisplayMode.NativeUiTranslation,
+        true,
+        false)]
+    [InlineData(
+        JournalTranslationDisplayMode.TooltipTranslation,
+        false,
+        true)]
+    [InlineData(
+        JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips,
+        true,
+        true)]
+    public void CanonicalCategoryPair_PreservesDisplayModeContract(
+        JournalTranslationDisplayMode displayMode,
+        bool writesNativeTranslation,
+        bool usesHoverTooltips)
+    {
+        ReferenceTextCacheRegistry.MainCommandCategoryTexts.Update(
+            CreateCanonicalMainCommandCategoryTextRow(
+                categoryId: 1,
+                originalName: "Character",
+                translatedName: "Personagem"));
+        var sourceValues = new SortedDictionary<int, string>
+        {
+            [3] = "Character",
+        };
+
+        Assert.True(MainCommandCanonicalTextResolver
+            .TryResolveOriginalCategoryIntMap(
+                sourceValues,
+                CreateScope(),
+                TestGameVersion,
+                out var originalValues));
+        Assert.True(MainCommandCanonicalTextResolver
+            .TryResolveTranslatedCategoryIntMap(
+                sourceValues,
+                CreateScope(),
+                TestGameVersion,
+                out var translatedValues));
+        Assert.Equal("Character", originalValues[3]);
+        Assert.Equal("Personagem", translatedValues[3]);
+        Assert.Equal(
+            writesNativeTranslation,
+            TranslationDisplayModeHelper.WritesNativeTranslation(displayMode));
+        Assert.Equal(
+            usesHoverTooltips,
+            TranslationDisplayModeHelper.UsesHoverTooltips(displayMode));
     }
 
     /// <summary>
@@ -196,9 +376,48 @@ public class MainCommandCanonicalTextResolverTests : IDisposable
         row.MainCommandCategoryId = originalPayload.MainCommandCategoryId;
         row.Unknown0 = originalPayload.Unknown0;
         row.SortId = originalPayload.SortId;
+        row.SortOrder = originalPayload.SortOrder;
         row.SourceContentHash = ComputeMainCommandSourceContentHash(
             originalPayload);
         return row;
+    }
+
+    /// <summary>
+    ///     Creates one canonical MainCommandCategory row for the test scope.
+    /// </summary>
+    /// <param name="categoryId">
+    ///     The stable MainCommandCategory row identifier.
+    /// </param>
+    /// <param name="originalName">The canonical source label.</param>
+    /// <param name="translatedName">The translated label.</param>
+    /// <returns>The canonical category row.</returns>
+    private static MainCommandCategoryText CreateCanonicalMainCommandCategoryTextRow(
+        uint categoryId,
+        string originalName,
+        string translatedName)
+    {
+        var originalPayload = new ReferenceTextCanonicalPayload
+        {
+            ReferenceKind = "MainCommandCategorySheet",
+            ReferenceId = categoryId,
+            Name = originalName,
+        };
+        var translatedPayload = new ReferenceTextCanonicalPayload
+        {
+            ReferenceKind = "MainCommandCategorySheet",
+            ReferenceId = categoryId,
+            Name = originalName,
+            TranslatedName = translatedName,
+        };
+
+        return ReferenceTextPersistenceHelper
+            .CreateCanonicalRow<MainCommandCategoryText>(
+                originalLang: "en",
+                translationLang: TestTargetLanguage,
+                translationEngine: TestTranslationEngine,
+                gameVersion: TestGameVersion,
+                originalPayload,
+                translatedPayload);
     }
 
     /// <summary>
@@ -250,5 +469,6 @@ public class MainCommandCanonicalTextResolverTests : IDisposable
     public void Dispose()
     {
         ReferenceTextCacheRegistry.MainCommandTexts.Clear();
+        ReferenceTextCacheRegistry.MainCommandCategoryTexts.Clear();
     }
 }

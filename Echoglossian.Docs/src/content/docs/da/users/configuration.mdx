@@ -3,6 +3,10 @@ title: Konfiguration
 description: Vælg sprog, vælg en motor, og konfigurer plugin'et sikkert.
 ---
 
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+[Se den illustrerede konfigurationsguide (engelsk)](../../../users/configuration/).
+
 ## Kerneindstillinger
 
 Den mindste nyttige konfiguration er:
@@ -11,6 +15,25 @@ Den mindste nyttige konfiguration er:
 - et målsprog
 - en oversættelsesmotor, der understøtter det par
 - en gyldig provider-konfiguration, når motoren kræver legitimationsoplysninger eller et endpoint
+
+## Flytbar knap og ekstra vinduer
+
+Åbn de avancerede indstillinger i `/eglo`, og vælg
+**Show draggable translation toggle** under de generelle indstillinger. Klik for
+at slå oversættelse til eller fra. Træk knappen hen på et nyt sted, og slip den
+for at gemme placeringen.
+
+<ConfigScreenshot page="hud" alt="Generelle indstillinger med den flytbare knap slået til" />
+
+Du kan også bruge `/eglo translations on`, `/eglo translations off` eller
+`/eglo translations toggle`. Vent, til skiftet er færdigt, før du klikker igen.
+
+Hvis der mangler sprogfiler, så tjek listen, læg filerne i den viste mappe, og
+gentag kontrollen. En nulstilling under fejlfinding erstatter dine indstillinger
+og bevarer de gemte oversættelser.
+
+- `/eglotranslatordebugger` · [Fejlfinding og målinger](../translator-debugger/)
+- `/eglodbmanager` · [Databaseeditor](../database-editor/)
 
 ## Motorkonfiguration
 

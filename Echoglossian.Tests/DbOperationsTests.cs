@@ -10,10 +10,12 @@ using Dalamud.Game;
 
 using Xunit;
 using Echoglossian.Cache;
+using Echoglossian.DBHelpers;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.EFCoreSqlite.Models.Journal;
 using Echoglossian.LanguagesHandling;
+using Echoglossian.Persistence;
 using Echoglossian.Translators;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
@@ -63,7 +65,7 @@ public class DbOperationsTests
     ///     provider-alias row exists for the same quest.
     /// </summary>
     [Fact]
-    public void FindQuestPlate_RegionalTargetPrefersHashValidCurrentRow()
+    public async Task FindQuestPlate_RegionalTargetPrefersHashValidCurrentRow()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -95,6 +97,8 @@ public class DbOperationsTests
                     ChosenTransEngine = 0,
                     TranslateAlreadyTranslatedTexts = true,
                 });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             var timestamp = new DateTime(
                 2026,
                 7,
@@ -135,7 +139,7 @@ public class DbOperationsTests
                 SourceContentHash = "known-content-hash",
             };
 
-            var result = plugin.FindQuestPlate(lookup);
+            var result = await plugin.FindQuestPlateAsync(lookup);
 
             Assert.NotNull(result);
             Assert.Equal("pt-BR", result.TranslationLang);
@@ -155,7 +159,7 @@ public class DbOperationsTests
     ///     translated payload instead of an older partial row.
     /// </summary>
     [Fact]
-    public void FindQuestPlate_DuplicateQuestIdRowsPreferMostCompleteCanonicalPayload()
+    public async Task FindQuestPlate_DuplicateQuestIdRowsPreferMostCompleteCanonicalPayload()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -178,6 +182,8 @@ public class DbOperationsTests
                 ChosenTransEngine = 0,
                 TranslateAlreadyTranslatedTexts = true,
             });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             var timestamp = new DateTime(
                 2026,
                 7,
@@ -252,7 +258,7 @@ public class DbOperationsTests
                 SourceContentHash = sourceContentHash,
             };
 
-            var result = plugin.FindQuestPlate(lookup);
+            var result = await plugin.FindQuestPlateAsync(lookup);
 
             Assert.NotNull(result);
             Assert.Equal(
@@ -283,7 +289,7 @@ public class DbOperationsTests
     ///     <c>QuestId</c> instead of creating a duplicate canonical row.
     /// </summary>
     [Fact]
-    public void InsertQuestPlate_QuestIdPromotesLegacyNameRowInsteadOfCreatingDuplicate()
+    public async Task InsertQuestPlate_QuestIdPromotesLegacyNameRowInsteadOfCreatingDuplicate()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -306,6 +312,8 @@ public class DbOperationsTests
                 ChosenTransEngine = 0,
                 TranslateAlreadyTranslatedTexts = true,
             });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             var timestamp = new DateTime(
                 2026,
                 7,
@@ -347,7 +355,7 @@ public class DbOperationsTests
                 "A busca começou.");
             canonicalRow.UpdateFieldsAsText();
 
-            plugin.InsertQuestPlate(canonicalRow);
+            await plugin.PersistInteractiveQuestPlateAsync(canonicalRow);
 
             using var verification = new EchoglossianDbContext(configDir);
             var questRows = verification.QuestPlate.ToList();
@@ -381,7 +389,7 @@ public class DbOperationsTests
     ///     instead of creating a duplicate <c>QuestPlate</c> entry.
     /// </summary>
     [Fact]
-    public void InsertQuestPlate_RegionalTargetAliasPromotesLegacyQuestRow()
+    public async Task InsertQuestPlate_RegionalTargetAliasPromotesLegacyQuestRow()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -404,6 +412,8 @@ public class DbOperationsTests
                 ChosenTransEngine = 0,
                 TranslateAlreadyTranslatedTexts = true,
             });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             var timestamp = new DateTime(
                 2026,
                 7,
@@ -448,9 +458,9 @@ public class DbOperationsTests
                 "Espere no local designado e siga o menino ladrão sem ser visto.");
             canonicalRow.UpdateFieldsAsText();
 
-            var result = plugin.InsertQuestPlate(canonicalRow);
+            var result = await plugin.PersistInteractiveQuestPlateAsync(canonicalRow);
 
-            Assert.Equal("Data merged into QuestPlate table.", result);
+            Assert.Equal("Data persisted in QuestPlate table.", result);
 
             using var verification = new EchoglossianDbContext(configDir);
             var questRows = verification.QuestPlate.ToList();
@@ -510,7 +520,7 @@ public class DbOperationsTests
     ///     safe canonical quest identity yet.
     /// </summary>
     [Fact]
-    public void FindQuestPopupText_AllowsPopupReuseWithoutQuestPlateIdentity()
+    public async Task FindQuestPopupText_AllowsPopupReuseWithoutQuestPlateIdentity()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -534,6 +544,8 @@ public class DbOperationsTests
                     ChosenTransEngine = 0,
                     TranslateAlreadyTranslatedTexts = true,
                 });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             var questPopupType = ResolveQuestPopupTextType();
             var timestamp = new DateTime(
                 2026,
@@ -578,15 +590,7 @@ public class DbOperationsTests
                 "test-version",
                 "popup-hash",
                 timestamp);
-            var findMethod = typeof(PluginEntry).GetMethod(
-                "FindQuestPopupText",
-                BindingFlags.Instance | BindingFlags.Public,
-                binder: null,
-                [questPopupType],
-                modifiers: null);
-
-            Assert.NotNull(findMethod);
-            var result = findMethod!.Invoke(plugin, [lookup]);
+            var result = await plugin.FindQuestPopupTextAsync((QuestPopupText)lookup);
 
             Assert.NotNull(result);
             Assert.Equal(
@@ -611,7 +615,7 @@ public class DbOperationsTests
     ///     select-string table.
     /// </summary>
     [Fact]
-    public void FindSelectionDialogText_ReusesGenericSelectOkRow()
+    public async Task FindSelectionDialogTextAsync_ReusesGenericSelectOkRow()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -665,6 +669,10 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             var lookup = CreateSelectionDialogText(
                 selectionDialogType,
                 "SelectOk",
@@ -676,14 +684,17 @@ public class DbOperationsTests
                 "test-version",
                 timestamp);
             var findMethod = typeof(PluginEntry).GetMethod(
-                "FindSelectionDialogText",
+                "FindSelectionDialogTextAsync",
                 BindingFlags.Instance | BindingFlags.Public,
                 binder: null,
-                [selectionDialogType],
+                [selectionDialogType, typeof(CancellationToken)],
                 modifiers: null);
 
             Assert.NotNull(findMethod);
-            var result = findMethod!.Invoke(plugin, [lookup]);
+            var lookupTask = Assert.IsAssignableFrom<Task>(
+                findMethod!.Invoke(plugin, [lookup, CancellationToken.None]));
+            await lookupTask.ConfigureAwait(false);
+            var result = lookupTask.GetType().GetProperty("Result")?.GetValue(lookupTask);
 
             Assert.NotNull(result);
             Assert.Equal(
@@ -704,7 +715,7 @@ public class DbOperationsTests
     ///     and only loads failure reasons that are meant to persist.
     /// </summary>
     [Fact]
-    public void TranslationFailureCachePreload_LoadsOnlyPersistentFailures()
+    public async Task TranslationFailureCachePreload_LoadsOnlyPersistentFailures()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -745,7 +756,10 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
-            TranslationFailureCacheManager.Preload(configDir);
+            var factory = new EchoglossianDbContextRuntimeFactory(configDir);
+            await using var coordinator = new PersistenceCoordinator(factory);
+            var writer = new TranslationFailurePersistenceWriter(coordinator);
+            await writer.PreloadAsync();
 
             Assert.True(
                 TranslationFailureCacheManager.Contains(
@@ -759,6 +773,7 @@ public class DbOperationsTests
                     "en",
                     "pt-BR",
                     3));
+            writer.DisablePublication();
         }
         finally
         {
@@ -839,16 +854,16 @@ public class DbOperationsTests
     [InlineData("MiniTalk")]
     [InlineData("TextGimmickHint")]
     [InlineData("SelectString")]
-    public void LegacyRetrieval_DifferentStoredSourceLanguage_SkipsWrongRow(
+    public async Task LegacyRetrieval_DifferentStoredSourceLanguage_SkipsWrongRow(
         string retrieval)
     {
-        var result = RunLegacyRetrieval(
+        var result = await RunLegacyRetrievalAsync(
             retrieval,
             translateAlreadyTranslatedTexts: false,
             preferredSourceLanguage: "en",
             preferredEngine: 4,
             eligibleSourceLanguage: "ja",
-            eligibleEngine: 4);
+            eligibleEngine: 4).ConfigureAwait(false);
 
         Assert.Equal("ja", result.SourceLanguage);
         Assert.Equal(4, result.TranslationEngine);
@@ -872,19 +887,268 @@ public class DbOperationsTests
     [InlineData("MiniTalk")]
     [InlineData("TextGimmickHint")]
     [InlineData("SelectString")]
-    public void LegacyRetrieval_RetranslationEnabled_UsesRequestedEffectiveEngine(
+    public async Task LegacyRetrieval_RetranslationEnabled_UsesRequestedEffectiveEngine(
         string retrieval)
     {
-        var result = RunLegacyRetrieval(
+        var result = await RunLegacyRetrievalAsync(
             retrieval,
             translateAlreadyTranslatedTexts: true,
             preferredSourceLanguage: "ja",
             preferredEngine: 4,
             eligibleSourceLanguage: "ja",
-            eligibleEngine: 7);
+            eligibleEngine: 7).ConfigureAwait(false);
 
         Assert.Equal("ja", result.SourceLanguage);
         Assert.Equal(7, result.TranslationEngine);
+    }
+
+    /// <summary>
+    ///     Ensures asynchronous dialogue lookup selects the expected persisted
+    ///     row and publishes it to the callback-safe cache.
+    /// </summary>
+    /// <param name="retrieval">The dialogue retrieval path to invoke.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Theory]
+    [InlineData("Talk")]
+    [InlineData("BattleTalk")]
+    public async Task DialogueLookupAsync_PublishesSelectedRowToCallbackCache(
+        string retrieval)
+    {
+        var result = await this.RunDialogueLookupParityAsync(retrieval);
+
+        Assert.Equal(("Japanese", 7, result.ExpectedUpdatedDate), result.Async);
+        Assert.Equal(result.Async, result.Cached);
+    }
+
+    /// <summary>
+    ///     Ensures asynchronous dialogue lookup observes an already-cancelled
+    ///     token before materializing database candidates.
+    /// </summary>
+    /// <param name="retrieval">The dialogue retrieval path to invoke.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Theory]
+    [InlineData("Talk")]
+    [InlineData("BattleTalk")]
+    public async Task DialogueLookupAsync_AlreadyCancelledToken_Cancels(
+        string retrieval)
+    {
+        await this.AssertDialogueLookupCancellationAsync(retrieval);
+    }
+
+    /// <summary>
+    ///     Runs synchronous and asynchronous dialogue lookups against the same
+    ///     competing persisted candidates.
+    /// </summary>
+    /// <param name="retrieval">The dialogue retrieval path to invoke.</param>
+    /// <returns>The synchronous and asynchronous lookup scopes.</returns>
+    private async Task<(
+        (string? SourceLanguage, int? TranslationEngine, DateTime? UpdatedDate) Async,
+        (string? SourceLanguage, int? TranslationEngine, DateTime? UpdatedDate) Cached,
+        DateTime ExpectedUpdatedDate)> RunDialogueLookupParityAsync(
+        string retrieval)
+    {
+        var configDir = Path.Combine(
+            Path.GetTempPath(),
+            "Echoglossian.Tests",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(configDir);
+        var previousClientState = PluginEntry.ClientStateInterface;
+        var previousConfigDirectory = PluginEntry.ConfigDirectory;
+        var previousLanguages = PluginEntry.LangDict;
+        var plugin = CreateFormattingPlugin(new Config
+        {
+            Lang = 28,
+            ChosenTransEngine = 4,
+            TranslateAlreadyTranslatedTexts = true,
+        });
+        var expectedUpdatedDate = new DateTime(
+            2026,
+            8,
+            6,
+            12,
+            0,
+            0,
+            DateTimeKind.Utc);
+
+        try
+        {
+            PluginEntry.ClientStateInterface =
+                TranslationReuseScopeTests.CreateClientState(
+                    ClientLanguage.Japanese);
+            PluginEntry.ConfigDirectory =
+                configDir + Path.DirectorySeparatorChar;
+            PluginEntry.LangDict = CreateTargetLanguages();
+
+            using (var context = new EchoglossianDbContext(configDir))
+            {
+                context.Database.Migrate();
+                SeedDialogueLookupRows(context, retrieval, expectedUpdatedDate);
+                context.SaveChanges();
+            }
+
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
+            return retrieval switch
+            {
+                "Talk" => (
+                    GetLookupScope(await plugin.FindAndReturnTalkMessageAsync(
+                            CreateTalkMessage("ja", 7, expectedUpdatedDate),
+                            CancellationToken.None)
+                        .ConfigureAwait(false)),
+                    GetLookupScope(plugin.FindAndReturnTalkMessage(
+                        CreateTalkMessage("ja", 7, expectedUpdatedDate))),
+                    expectedUpdatedDate),
+                "BattleTalk" => (
+                    GetLookupScope(await plugin.FindAndReturnBattleTalkMessageAsync(
+                            CreateBattleTalkMessage("ja", 7, expectedUpdatedDate),
+                            CancellationToken.None)
+                        .ConfigureAwait(false)),
+                    GetLookupScope(plugin.FindAndReturnBattleTalkMessage(
+                        CreateBattleTalkMessage("ja", 7, expectedUpdatedDate))),
+                    expectedUpdatedDate),
+                _ => throw new ArgumentOutOfRangeException(
+                    nameof(retrieval),
+                    retrieval,
+                    "Unknown dialogue retrieval."),
+            };
+        }
+        finally
+        {
+            PluginEntry.LangDict = previousLanguages;
+            PluginEntry.ConfigDirectory = previousConfigDirectory;
+            PluginEntry.ClientStateInterface = previousClientState;
+            TryDeleteDirectory(configDir);
+        }
+    }
+
+    /// <summary>
+    ///     Verifies that one dialogue lookup honors a pre-cancelled token.
+    /// </summary>
+    /// <param name="retrieval">The dialogue retrieval path to invoke.</param>
+    /// <returns>A task representing the cancellation assertion.</returns>
+    private async Task AssertDialogueLookupCancellationAsync(string retrieval)
+    {
+        var configDir = Path.Combine(
+            Path.GetTempPath(),
+            "Echoglossian.Tests",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(configDir);
+        var previousClientState = PluginEntry.ClientStateInterface;
+        var previousConfigDirectory = PluginEntry.ConfigDirectory;
+        var previousLanguages = PluginEntry.LangDict;
+
+        try
+        {
+            PluginEntry.ClientStateInterface =
+                TranslationReuseScopeTests.CreateClientState(
+                    ClientLanguage.Japanese);
+            PluginEntry.ConfigDirectory =
+                configDir + Path.DirectorySeparatorChar;
+            PluginEntry.LangDict = CreateTargetLanguages();
+            var plugin = CreateFormattingPlugin(new Config
+            {
+                Lang = 28,
+                ChosenTransEngine = 7,
+                TranslateAlreadyTranslatedTexts = true,
+            });
+            using (var context = new EchoglossianDbContext(configDir))
+            {
+                context.Database.Migrate();
+            }
+
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
+            using var cancellationTokenSource = new CancellationTokenSource();
+            cancellationTokenSource.Cancel();
+            switch (retrieval)
+            {
+                case "Talk":
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                        () => plugin.FindAndReturnTalkMessageAsync(
+                            CreateTalkMessage("ja", 7, DateTime.UtcNow),
+                            cancellationTokenSource.Token)).ConfigureAwait(false);
+                    break;
+                case "BattleTalk":
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                        () => plugin.FindAndReturnBattleTalkMessageAsync(
+                            CreateBattleTalkMessage("ja", 7, DateTime.UtcNow),
+                            cancellationTokenSource.Token)).ConfigureAwait(false);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(
+                        nameof(retrieval),
+                        retrieval,
+                        "Unknown dialogue retrieval.");
+            }
+        }
+        finally
+        {
+            PluginEntry.LangDict = previousLanguages;
+            PluginEntry.ConfigDirectory = previousConfigDirectory;
+            PluginEntry.ClientStateInterface = previousClientState;
+            TryDeleteDirectory(configDir);
+        }
+    }
+
+    /// <summary>
+    ///     Seeds dialogue rows that exercise source, engine, target, and
+    ///     recency selection rules.
+    /// </summary>
+    /// <param name="context">The temporary database context.</param>
+    /// <param name="retrieval">The dialogue retrieval path under test.</param>
+    /// <param name="expectedUpdatedDate">The timestamp of the expected row.</param>
+    private static void SeedDialogueLookupRows(
+        EchoglossianDbContext context,
+        string retrieval,
+        DateTime expectedUpdatedDate)
+    {
+        switch (retrieval)
+        {
+            case "Talk":
+                context.TalkMessage.AddRange(CreateDialogueLookupRows(
+                    CreateTalkMessage,
+                    expectedUpdatedDate));
+                break;
+            case "BattleTalk":
+                context.BattleTalkMessage.AddRange(CreateDialogueLookupRows(
+                    CreateBattleTalkMessage,
+                    expectedUpdatedDate));
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(
+                    nameof(retrieval),
+                    retrieval,
+                    "Unknown dialogue retrieval.");
+        }
+    }
+
+    /// <summary>
+    ///     Creates competing dialogue rows with one newest compatible row.
+    /// </summary>
+    /// <typeparam name="T">The dialogue row type.</typeparam>
+    /// <param name="create">The row factory.</param>
+    /// <param name="expectedUpdatedDate">The timestamp of the expected row.</param>
+    /// <returns>The competing persisted rows.</returns>
+    private static T[] CreateDialogueLookupRows<T>(
+        Func<string, int, DateTime, T> create,
+        DateTime expectedUpdatedDate)
+        where T : class
+    {
+        var wrongTarget = create("Japanese", 7, expectedUpdatedDate.AddMinutes(3));
+        SetObjectProperty(wrongTarget, "TranslationLang", "Portuguese");
+
+        return
+        [
+            create("en", 7, expectedUpdatedDate.AddMinutes(4)),
+            create("Japanese", 4, expectedUpdatedDate.AddMinutes(2)),
+            wrongTarget,
+            create("Japanese", 7, expectedUpdatedDate.AddMinutes(-1)),
+            create("Japanese", 7, expectedUpdatedDate),
+        ];
     }
 
     /// <summary>
@@ -923,6 +1187,16 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
+            var plugin = CreateFormattingPlugin(new Config
+            {
+                Lang = 28,
+                ChosenTransEngine = 14,
+                TranslateAlreadyTranslatedTexts = true,
+            });
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             await PluginEntry.UpsertTalkDataAsync(new TalkMessage(
                 senderName: "Krile",
                 originalTalkMessage: "The plan remains unchanged.",
@@ -953,6 +1227,91 @@ public class DbOperationsTests
         finally
         {
             PluginEntry.ConfigDirectory = previousConfigDirectory;
+            TryDeleteDirectory(configDir);
+        }
+    }
+
+    /// <summary>
+    ///     Ensures a completed Talk translation publishes under the languages
+    ///     captured on its persisted row when configuration changes before save.
+    /// </summary>
+    [Fact]
+    public async Task UpsertTalkDataAsync_TargetChanged_PublishesCapturedRowScope()
+    {
+        var configDir = Path.Combine(
+            Path.GetTempPath(),
+            "Echoglossian.Tests",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(configDir);
+        var previousConfigDirectory = PluginEntry.ConfigDirectory;
+        var previousLanguages = PluginEntry.LangDict;
+        PluginEntry.ConfigDirectory = configDir + Path.DirectorySeparatorChar;
+        PluginEntry.LangDict = new Dictionary<int, LanguageInfo>
+        {
+            [7] = new LanguageInfo(
+                "ja",
+                "Japanese",
+                string.Empty,
+                string.Empty,
+                []),
+            [28] = new LanguageInfo(
+                "pt-BR",
+                "Portuguese",
+                string.Empty,
+                string.Empty,
+                []),
+        };
+
+        try
+        {
+            using (var context = new EchoglossianDbContext(configDir))
+            {
+                context.Database.Migrate();
+            }
+
+            var plugin = CreateFormattingPlugin(new Config
+            {
+                Lang = 7,
+                ChosenTransEngine = 14,
+                TranslateAlreadyTranslatedTexts = true,
+            });
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+            var row = new TalkMessage(
+                senderName: "Krile",
+                originalTalkMessage: "The captured target must win.",
+                originalTalkMessageLang: "en",
+                originalSenderNameLang: "en",
+                translatedSenderName: "Krile",
+                translatedTalkMessage: "O idioma capturado deve prevalecer.",
+                translationLang: "pt-BR",
+                translationEngine: 14,
+                rtlLangTranslationImageData: null,
+                createdDate: DateTime.Now,
+                updatedDate: DateTime.Now);
+
+            await PluginEntry.UpsertTalkDataAsync(row);
+
+            var persistedScope = new TranslationReuseScope(
+                "en",
+                "pt-BR",
+                14,
+                true);
+            var changedConfigScope = persistedScope with
+            {
+                TargetLanguageCode = "ja",
+            };
+            Assert.Equal(
+                row.TranslatedTalkMessage,
+                persistence.Writer.TryFindCached(row, persistedScope)?
+                    .TranslatedTalkMessage);
+            Assert.Null(persistence.Writer.TryFindCached(row, changedConfigScope));
+        }
+        finally
+        {
+            PluginEntry.ConfigDirectory = previousConfigDirectory;
+            PluginEntry.LangDict = previousLanguages;
             TryDeleteDirectory(configDir);
         }
     }
@@ -1040,6 +1399,16 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
+            var plugin = CreateFormattingPlugin(new Config
+            {
+                Lang = 28,
+                ChosenTransEngine = 14,
+                TranslateAlreadyTranslatedTexts = true,
+            });
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             await PluginEntry.UpsertBattleTalkDataAsync(new BattleTalkMessage(
                 senderName: "Alphinaud",
                 originalBattleTalkMessage: "Hold the line!",
@@ -1100,6 +1469,16 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
+            var plugin = CreateFormattingPlugin(new Config
+            {
+                Lang = 28,
+                ChosenTransEngine = 14,
+                TranslateAlreadyTranslatedTexts = true,
+            });
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             await PluginEntry.UpsertTalkDataAsync(
                 CreateTalkMessage("de", 14, DateTime.Now));
             await PluginEntry.UpsertBattleTalkDataAsync(
@@ -1131,7 +1510,7 @@ public class DbOperationsTests
     ///     otherwise identical row from a different source client language.
     /// </summary>
     [Fact]
-    public void ToastAndQuestWrites_DifferentSource_PreserveSeparateRows()
+    public async Task ToastAndQuestWrites_DifferentSource_PreserveSeparateRows()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -1149,6 +1528,8 @@ public class DbOperationsTests
                 ChosenTransEngine = 14,
                 TranslateAlreadyTranslatedTexts = true,
             });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             using (var context = new EchoglossianDbContext(configDir))
             {
                 context.Database.Migrate();
@@ -1160,13 +1541,15 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
-            plugin.LoadAllErrorToasts();
-            plugin.LoadAllOtherToasts();
-            plugin.InsertErrorToastMessageData(
+            await using var persistence = UiSurfacePersistenceTestScope.Create(
+                plugin,
+                configDir);
+            await persistence.PreloadAsync();
+            await plugin.InsertErrorToastMessageData(
                 CreateToastMessage("Error", "de", 14, DateTime.Now));
-            plugin.InsertOtherToastMessageData(
+            await plugin.InsertOtherToastMessageData(
                 CreateToastMessage("NonError", "de", 14, DateTime.Now));
-            plugin.InsertQuestPlate(CreateQuestPlate("de", 14, DateTime.Now));
+            await plugin.PersistInteractiveQuestPlateAsync(CreateQuestPlate("de", 14, DateTime.Now));
 
             using var verification = new EchoglossianDbContext(configDir);
             foreach (var toastType in new[] { "Error", "NonError" })
@@ -1237,11 +1620,15 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             await PluginEntry.UpsertTalkDataAsync(
                 CreateTalkMessage(canonicalSource, 14, DateTime.Now));
             await PluginEntry.UpsertBattleTalkDataAsync(
                 CreateBattleTalkMessage(canonicalSource, 14, DateTime.Now));
-            plugin.InsertQuestPlate(
+            await plugin.PersistInteractiveQuestPlateAsync(
                 CreateQuestPlate(canonicalSource, 14, DateTime.Now));
 
             using var verification = new EchoglossianDbContext(configDir);
@@ -1284,6 +1671,10 @@ public class DbOperationsTests
                 context.Database.Migrate();
             }
 
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
+
             var sources = new[]
             {
                 "chs",
@@ -1301,7 +1692,7 @@ public class DbOperationsTests
                     CreateTalkMessage(source, 14, DateTime.Now));
                 await PluginEntry.UpsertBattleTalkDataAsync(
                     CreateBattleTalkMessage(source, 14, DateTime.Now));
-                plugin.InsertQuestPlate(CreateQuestPlate(source, 14, DateTime.Now));
+                await plugin.PersistInteractiveQuestPlateAsync(CreateQuestPlate(source, 14, DateTime.Now));
             }
 
             using var verification = new EchoglossianDbContext(configDir);
@@ -1333,7 +1724,7 @@ public class DbOperationsTests
     ///     reads are configured to reuse translations from another engine.
     /// </summary>
     [Fact]
-    public void QuestWrites_CompatibleReadPolicyPreservesExactEngineRows()
+    public async Task QuestWrites_CompatibleReadPolicyPreservesExactEngineRows()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -1351,6 +1742,8 @@ public class DbOperationsTests
                 ChosenTransEngine = 0,
                 TranslateAlreadyTranslatedTexts = false,
             });
+            await using var questPersistence = DialoguePersistenceTestScope.Create(
+                plugin, configDir);
             using (var context = new EchoglossianDbContext(configDir))
             {
                 context.Database.Migrate();
@@ -1358,7 +1751,7 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
-            plugin.InsertQuestPlate(CreateQuestPlate("en", 0, DateTime.Now));
+            await plugin.PersistInteractiveQuestPlateAsync(CreateQuestPlate("en", 0, DateTime.Now));
 
             using var verification = new EchoglossianDbContext(configDir);
             Assert.Equal(
@@ -1410,8 +1803,8 @@ public class DbOperationsTests
     ///     The engine on the row eligible for the active scope.
     /// </param>
     /// <returns>The source identity and engine on the selected row.</returns>
-    private static (string? SourceLanguage, int? TranslationEngine)
-        RunLegacyRetrieval(
+    private static async Task<(string? SourceLanguage, int? TranslationEngine)>
+        RunLegacyRetrievalAsync(
             string retrieval,
             bool translateAlreadyTranslatedTexts,
             string preferredSourceLanguage,
@@ -1454,6 +1847,9 @@ public class DbOperationsTests
             PluginEntry.DManager = null!;
             PluginEntry.LangDict = CreateTargetLanguages();
             activeInstanceField.SetValue(null, plugin);
+            await using var persistence = DialoguePersistenceTestScope.Create(
+                plugin,
+                configDir);
 
             using (var context = new EchoglossianDbContext(configDir))
             {
@@ -1475,8 +1871,11 @@ public class DbOperationsTests
                     preferredEngine,
                     newer);
                 context.SaveChanges();
+                ReloadLegacyToastCache(retrieval);
 
-                var rejectedResult = InvokeLegacyRetrieval(plugin, retrieval);
+                var rejectedResult = await InvokeLegacyRetrievalAsync(
+                    plugin,
+                    retrieval).ConfigureAwait(false);
                 Assert.Null(rejectedResult.SourceLanguage);
                 Assert.Null(rejectedResult.TranslationEngine);
 
@@ -1489,11 +1888,14 @@ public class DbOperationsTests
                 context.SaveChanges();
             }
 
-            ReloadLegacyToastCache(plugin, retrieval);
-            return InvokeLegacyRetrieval(plugin, retrieval);
+            ReloadLegacyToastCache(retrieval);
+            persistence.InvalidateQuestLookups();
+            return await InvokeLegacyRetrievalAsync(plugin, retrieval)
+                .ConfigureAwait(false);
         }
         finally
         {
+            ToastMessageCacheManager.Clear();
             activeInstanceField.SetValue(null, previousActiveInstance);
             PluginEntry.DManager = previousDataManager;
             PluginEntry.LangDict = previousLanguages;
@@ -1577,22 +1979,20 @@ public class DbOperationsTests
     /// <summary>
     ///     Reloads a toast cache after the second staged row is persisted.
     /// </summary>
-    /// <param name="plugin">The plugin instance owning the cache.</param>
     /// <param name="retrieval">The legacy retrieval path under test.</param>
     private static void ReloadLegacyToastCache(
-        PluginEntry plugin,
         string retrieval)
     {
-        switch (retrieval)
+        if (retrieval is not ("Toast" or "ToastReturn" or "ErrorToast"))
         {
-            case "Toast":
-            case "ToastReturn":
-                plugin.LoadAllOtherToasts();
-                break;
-            case "ErrorToast":
-                plugin.LoadAllErrorToasts();
-                break;
+            return;
         }
+
+        ToastMessageCacheManager.Clear();
+        using var context = new EchoglossianDbContext(PluginEntry.ConfigDirectory);
+        ToastMessageCacheManager.PublishPreloaded(
+            context.ToastMessage.AsNoTracking().OrderBy(row => row.Id).ToList(),
+            ToastMessageCacheManager.Generation);
     }
 
     /// <summary>
@@ -1601,45 +2001,65 @@ public class DbOperationsTests
     /// <param name="plugin">The configured plugin instance.</param>
     /// <param name="retrieval">The retrieval path to invoke.</param>
     /// <returns>The selected row's source identity and engine.</returns>
-    private static (string? SourceLanguage, int? TranslationEngine)
-        InvokeLegacyRetrieval(PluginEntry plugin, string retrieval)
+    private static async Task<(string? SourceLanguage, int? TranslationEngine)>
+        InvokeLegacyRetrievalAsync(PluginEntry plugin, string retrieval)
     {
-        return retrieval switch
+        switch (retrieval)
         {
-            "Talk" => GetScope(plugin.FindAndReturnTalkMessage(
-                CreateTalkMessage("ja", 7, DateTime.Now))),
-            "Toast" => GetToastScopeAfterFind(
-                plugin,
-                CreateToastMessage("NonError", "ja", 7, DateTime.Now),
-                findError: false),
-            "ToastReturn" => GetScope(plugin.FindAndReturnToastMessage(
-                CreateToastMessage("NonError", "ja", 7, DateTime.Now))),
-            "ErrorToast" => GetToastScopeAfterFind(
-                plugin,
-                CreateToastMessage("Error", "ja", 7, DateTime.Now),
-                findError: true),
-            "BattleTalk" => GetScope(plugin.FindAndReturnBattleTalkMessage(
-                CreateBattleTalkMessage("ja", 7, DateTime.Now))),
-            "QuestPlate" => GetScope(plugin.FindQuestPlate(
-                CreateQuestPlate("ja", 7, DateTime.Now))),
-            "QuestPlateByName" => GetScope(plugin.FindQuestPlateByName(
-                CreateQuestPlate("ja", 7, DateTime.Now))),
-            "TalkSubtitle" => GetScope(
-                plugin.FindAndReturnTalkSubtitleMessage(
-                    CreateTalkSubtitleMessage("ja", 7, DateTime.Now))),
-            "MiniTalk" => GetScope(plugin.FindAndReturnMiniTalkMessage(
-                CreateMiniTalkMessage("ja", 7, DateTime.Now))),
-            "TextGimmickHint" => GetScope(
-                plugin.FindAndReturnTextGimmickHintMessage(
-                    CreateTextGimmickHintMessage("ja", 7, DateTime.Now))),
-            "SelectString" => GetScope(
-                plugin.FindAndReturnCutSceneSelectStringMessage(
-                    CreateSelectString("ja", 7, DateTime.Now))),
-            _ => throw new ArgumentOutOfRangeException(
-                nameof(retrieval),
-                retrieval,
-                "Unknown legacy retrieval."),
-        };
+            case "Talk":
+                return GetScope(await plugin.FindAndReturnTalkMessageAsync(
+                        CreateTalkMessage("ja", 7, DateTime.Now),
+                        CancellationToken.None)
+                    .ConfigureAwait(false));
+            case "Toast":
+                return GetToastScopeAfterFind(
+                    plugin,
+                    CreateToastMessage("NonError", "ja", 7, DateTime.Now),
+                    findError: false);
+            case "ToastReturn":
+                return GetScope(plugin.FindAndReturnToastMessage(
+                    CreateToastMessage("NonError", "ja", 7, DateTime.Now)));
+            case "ErrorToast":
+                return GetToastScopeAfterFind(
+                    plugin,
+                    CreateToastMessage("Error", "ja", 7, DateTime.Now),
+                    findError: true);
+            case "BattleTalk":
+                return GetScope(await plugin.FindAndReturnBattleTalkMessageAsync(
+                        CreateBattleTalkMessage("ja", 7, DateTime.Now),
+                        CancellationToken.None)
+                    .ConfigureAwait(false));
+            case "QuestPlate":
+                return GetScope(await plugin.FindQuestPlateAsync(
+                    CreateQuestPlate("ja", 7, DateTime.Now)));
+            case "QuestPlateByName":
+                return GetScope(await plugin.FindQuestPlateAsync(
+                    CreateQuestPlate("ja", 7, DateTime.Now), byName: true));
+            case "TalkSubtitle":
+                return GetScope(await plugin.FindAndReturnTalkSubtitleMessageAsync(
+                        CreateTalkSubtitleMessage("ja", 7, DateTime.Now),
+                        CancellationToken.None)
+                    .ConfigureAwait(false));
+            case "MiniTalk":
+                return GetScope(await plugin.FindAndReturnMiniTalkMessageAsync(
+                        CreateMiniTalkMessage("ja", 7, DateTime.Now),
+                        CancellationToken.None)
+                    .ConfigureAwait(false));
+            case "TextGimmickHint":
+                return GetScope(await plugin.FindGimmickHintAsync(
+                    CreateTextGimmickHintMessage("ja", 7, DateTime.Now)));
+            case "SelectString":
+                return GetScope(
+                    await plugin.FindAndReturnCutSceneSelectStringMessageAsync(
+                            CreateSelectString("ja", 7, DateTime.Now),
+                            CancellationToken.None)
+                        .ConfigureAwait(false));
+            default:
+                throw new ArgumentOutOfRangeException(
+                    nameof(retrieval),
+                    retrieval,
+                    "Unknown legacy retrieval.");
+        }
     }
 
     /// <summary>
@@ -1673,6 +2093,19 @@ public class DbOperationsTests
     }
 
     /// <summary>
+    ///     Gets the persisted lookup fields from a Talk row.
+    /// </summary>
+    /// <param name="row">The selected row.</param>
+    /// <returns>The row's source identity, engine, and update timestamp.</returns>
+    private static (string?, int?, DateTime?) GetLookupScope(TalkMessage? row)
+    {
+        return (
+            row?.OriginalTalkMessageLang,
+            row?.TranslationEngine,
+            row?.UpdatedDate);
+    }
+
+    /// <summary>
     ///     Gets the stored scope fields from a toast row.
     /// </summary>
     /// <param name="row">The selected row.</param>
@@ -1690,6 +2123,20 @@ public class DbOperationsTests
     private static (string?, int?) GetScope(BattleTalkMessage? row)
     {
         return (row?.OriginalBattleTalkMessageLang, row?.TranslationEngine);
+    }
+
+    /// <summary>
+    ///     Gets the persisted lookup fields from a BattleTalk row.
+    /// </summary>
+    /// <param name="row">The selected row.</param>
+    /// <returns>The row's source identity, engine, and update timestamp.</returns>
+    private static (string?, int?, DateTime?) GetLookupScope(
+        BattleTalkMessage? row)
+    {
+        return (
+            row?.OriginalBattleTalkMessageLang,
+            row?.TranslationEngine,
+            row?.UpdatedDate);
     }
 
     /// <summary>

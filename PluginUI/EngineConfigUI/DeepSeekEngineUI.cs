@@ -5,6 +5,7 @@
 
 using Echoglossian.PluginUI.Components;
 using Echoglossian.PluginUI.Helpers;
+using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.DeepSeek;
 
 namespace Echoglossian.PluginUI.EngineConfigUI;
@@ -51,9 +52,10 @@ public static class DeepSeekEngineUI
                 LiveModelRefreshCoordinator.ForceRefresh(
                     LiveModelRefreshScope,
                     BuildLiveModelRefreshSignature(config),
-                    () => DeepSeekModelManager.RefreshAsync(
+                    cancellationToken => DeepSeekModelManager.RefreshAsync(
                         config.DeepSeekTranslatorApiKey ?? string.Empty,
-                        config.DeepSeekBaseUrl ?? string.Empty));
+                        config.DeepSeekBaseUrl ?? string.Empty,
+                        cancellationToken));
             }
             else if (!config.UseLiveDeepSeekModelList)
             {
@@ -72,9 +74,10 @@ public static class DeepSeekEngineUI
                 LiveModelRefreshCoordinator.ForceRefresh(
                     LiveModelRefreshScope,
                     BuildLiveModelRefreshSignature(config),
-                    () => DeepSeekModelManager.RefreshAsync(
+                    cancellationToken => DeepSeekModelManager.RefreshAsync(
                         config.DeepSeekTranslatorApiKey ?? string.Empty,
-                        config.DeepSeekBaseUrl ?? string.Empty));
+                        config.DeepSeekBaseUrl ?? string.Empty,
+                        cancellationToken));
             }
         }
 
@@ -82,9 +85,10 @@ public static class DeepSeekEngineUI
             LiveModelRefreshScope,
             config.UseLiveDeepSeekModelList,
             BuildLiveModelRefreshSignature(config),
-            () => DeepSeekModelManager.RefreshAsync(
+            cancellationToken => DeepSeekModelManager.RefreshAsync(
                 config.DeepSeekTranslatorApiKey ?? string.Empty,
-                config.DeepSeekBaseUrl ?? string.Empty));
+                config.DeepSeekBaseUrl ?? string.Empty,
+                cancellationToken));
 
         var tooltips = new Dictionary<string, string>
         {
@@ -105,7 +109,36 @@ public static class DeepSeekEngineUI
             tooltips);
         config.DeepSeekModel = model;
 
-        PromptEditorUI.Draw(
+        var scope = LlmCapabilityPolicyService.CreateScope(
+            Echoglossian.TransEngines.DeepSeek,
+            "DeepSeek",
+            config.DeepSeekBaseUrl ?? "https://api.deepseek.com/v1",
+            config.DeepSeekModel ?? "deepseek-chat");
+        var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
+            scope,
+            0.1f,
+            1.0f);
+        var temp = config.DeepSeekTemperature;
+        ImGui.BeginDisabled(!sliderState.IsEnabled);
+        if (ImGui.SliderFloat(
+                Resources.Temperature,
+                ref temp,
+                sliderState.MinValue,
+                sliderState.MaxValue,
+                "%.1f"))
+        {
+            config.DeepSeekTemperature = temp;
+            changed = true;
+        }
+
+        ImGui.EndDisabled();
+        if (!sliderState.IsEnabled &&
+            ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(sliderState.TooltipText);
+        }
+
+        changed |= PromptEditorUI.Draw(
             promptManager,
             Echoglossian.PromptType.DeepSeek,
             PromptTemplateManager.DefaultPrompt,
@@ -114,7 +147,6 @@ public static class DeepSeekEngineUI
         if (changed)
         {
             FieldValidationHelper.MarkAllRequiredFieldsTouched(config);
-            Echoglossian.SaveConfig(config);
         }
 
         return changed;

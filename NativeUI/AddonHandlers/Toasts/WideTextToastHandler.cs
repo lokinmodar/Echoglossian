@@ -38,6 +38,9 @@ internal sealed class WideTextToastHandler : AddonTextToastHandler
   /// <param name="normalizeReplacementText">
   ///     Delegate used to normalize translated text before native replacement.
   /// </param>
+  /// <param name="isToastCachePreloaded">
+  ///     Reports whether committed toast rows are available for DB-first lookup.
+  /// </param>
   public unsafe WideTextToastHandler(
       Config config,
       TranslationService translationService,
@@ -46,7 +49,8 @@ internal sealed class WideTextToastHandler : AddonTextToastHandler
       Action<string, string, string> updateOverlay,
       Action clearOverlay,
       UpdateToastOverlayBoundsDelegate updateOverlayBounds,
-      Func<string, string> normalizeReplacementText)
+      Func<string, string> normalizeReplacementText,
+      Func<bool>? isToastCachePreloaded = null)
       : base(
           config,
           WideTextAddonName,
@@ -62,7 +66,8 @@ internal sealed class WideTextToastHandler : AddonTextToastHandler
           AddonTextNodeResolvers.ResolveWideTextNode,
           normalizeReplacementText,
           cfg => cfg.TranslateWideTextToast,
-          cfg => cfg.WideTextToastTranslationDisplayMode)
+          cfg => cfg.WideTextToastTranslationDisplayMode,
+          isToastCachePreloaded)
   {
   }
 }

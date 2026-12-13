@@ -46,6 +46,24 @@ public class NativeDiacriticsFallbackEligibilityTests
         }
     }
 
+    /// <summary>Checks that saved settings only strip marks in eligible languages.</summary>
+    /// <param name="languageId">The language for the native replacement.</param>
+    /// <param name="text">The incoming translation.</param>
+    /// <param name="expected">The expected native replacement.</param>
+    [Theory]
+    [InlineData(43, "प्रश्न", "प्रश्न")]
+    [InlineData(103, "เก่ง", "เก่ง")]
+    [InlineData(35, "ქართული", "ქართული")]
+    [InlineData(80, "Łódź", "Lodz")]
+    public void ApplyNativeReplacementDiacriticsFallback_UsesTargetLanguageEligibility(
+        int languageId,
+        string text,
+        string expected)
+    {
+        var language = Echoglossian.CreateLanguagesDictionary()[languageId];
+        Assert.Equal(expected, Echoglossian.ApplyNativeReplacementDiacriticsFallback(text, [], language));
+    }
+
     /// <summary>
     ///     Ensures candidate accented languages are not implicitly opted in by
     ///     heuristics before deliberate validation.

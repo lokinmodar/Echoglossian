@@ -104,6 +104,12 @@ public class QuestAddonHandlerLifecycleTests
     [Fact]
     public void JournalHandler_RefreshEvent_ReappliesVisibleListImmediately()
     {
+        var events = new JournalHandler(CreateDependencies()).GetEventHandlers().Keys;
+        Assert.Contains(AddonEvent.PostUpdate, events);
+        Assert.Contains(AddonEvent.PostRequestedUpdate, events);
+        Assert.DoesNotContain(AddonEvent.PreUpdate, events);
+        Assert.DoesNotContain(AddonEvent.PreRequestedUpdate, events);
+
         var refresh = typeof(JournalHandler).GetMethod(
             "OnJournalQuestEvent",
             BindingFlags.Instance | BindingFlags.NonPublic);
@@ -796,7 +802,7 @@ public class QuestAddonHandlerLifecycleTests
                 [new SourceClientLanguage("en", "en"), "Quest title", "42"]);
 
             Assert.Same(knownRow, resolved);
-            Assert.Equal(["id:42", "title:Quest title"], calls);
+            Assert.Equal(["title:Quest title"], calls);
         }
         finally
         {
@@ -1094,19 +1100,19 @@ public class QuestAddonHandlerLifecycleTests
         var fallbackResolver = typeof(ToDoListHandler).GetMethod(
             "TryResolveToDoListFallbackQuestTitle",
             BindingFlags.Instance | BindingFlags.NonPublic);
-        var findByName = typeof(QuestAddonHandlerBase).GetMethod(
-            "FindQuestPlateByName",
+        var findCacheFirst = typeof(QuestAddonHandlerBase).GetMethod(
+            "FindQuestPlateCacheFirst",
             BindingFlags.Instance | BindingFlags.NonPublic);
 
         Assert.NotNull(resolver);
         Assert.NotNull(fallbackResolver);
-        Assert.NotNull(findByName);
+        Assert.NotNull(findCacheFirst);
         Assert.True(
             MethodReferences(resolver!, fallbackResolver!),
             "ToDoList must attempt a persisted quest-title fallback before waiting on live todo progress.");
         Assert.True(
-            MethodReferences(fallbackResolver!, findByName!),
-            "ToDoList persisted quest-title fallback must reuse the shared QuestPlate lookup by name.");
+            MethodReferences(fallbackResolver!, findCacheFirst!),
+            "ToDoList persisted quest-title fallback must reuse the shared cache-first QuestPlate lookup.");
     }
 
     /// <summary>
@@ -1255,27 +1261,44 @@ public class QuestAddonHandlerLifecycleTests
             "ScenarioTree must request the shared accepted-quest prefetch instead of owning a translation queue.");
     }
 
-    /// <summary>
-    ///     Ensures recycled Journal list nodes do not retain the previous
-    ///     row's source or translated title.
-    /// </summary>
-    [Fact]
-    public void JournalListOriginalSnapshot_RejectsTranslatedTextFromARecycledNode()
+    /// <summary>Exercises the snapshot lookup used by Journal refresh before native restoration.</summary>
+    [Theory]
+    [InlineData("Previous quest", true, true, true)]
+    [InlineData("Previous quest", false, true, false)]
+    [InlineData("Quest anterior", true, true, false)]
+    [InlineData("Quest anterior", false, false, false)]
+    [InlineData("Different quest", true, false, false)]
+    public void JournalListLookup_PreservesOnlyTheCurrentRowsOwnedMutation(
+        string liveText, bool ownsMutation, bool expectedMatch, bool shouldReapply)
     {
-        var matcher = typeof(JournalHandler).GetMethod(
-            "MatchesJournalListOriginalSnapshot",
-            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        const string OriginalTitle = "Previous quest";
+        const string TranslatedTitle = "Quest anterior";
+        var nodeKey = new nint(1);
+        var handler = new JournalHandler(CreateDependencies());
+        const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var originals = Assert.IsType<Dictionary<nint, string>>(
+            typeof(JournalHandler).GetField("journalListOriginalTextCache", Flags)?.GetValue(handler));
+        var hover = Assert.IsType<Dictionary<nint, QuestHoverTranslationSnapshot>>(
+            typeof(JournalHandler).GetField("journalListHoverCache", Flags)?.GetValue(handler));
+        var mutations = Assert.IsType<HashSet<nint>>(
+            typeof(JournalHandler).GetField("journalListNativeMutationNodeKeys", Flags)?.GetValue(handler));
+        originals[nodeKey] = OriginalTitle;
+        hover[nodeKey] = new QuestHoverTranslationSnapshot(OriginalTitle, TranslatedTitle);
+        if (ownsMutation)
+        {
+            mutations.Add(nodeKey);
+        }
 
-        Assert.NotNull(matcher);
-        Assert.False((bool)matcher!.Invoke(
-            null,
-            ["Different quest", "Previous quest", "Quest anterior"])!);
-        Assert.True((bool)matcher.Invoke(
-            null,
-            ["Previous quest", "Previous quest", "Quest anterior"])!);
-        Assert.False((bool)matcher.Invoke(
-            null,
-            ["Quest anterior", "Previous quest", "Quest anterior"])!);
+        var lookup = typeof(JournalHandler).GetMethod("TryGetJournalListOriginalTextForLiveText", Flags);
+        Assert.NotNull(lookup);
+        object?[] arguments = [nodeKey, liveText, null, null];
+
+        Assert.Equal(expectedMatch, (bool)lookup.Invoke(handler, arguments)!);
+        Assert.Equal(expectedMatch ? OriginalTitle : string.Empty, arguments[2]);
+        Assert.Equal(shouldReapply ? TranslatedTitle : null, arguments[3]);
+        Assert.Equal(expectedMatch, originals.ContainsKey(nodeKey));
+        Assert.Equal(expectedMatch, hover.ContainsKey(nodeKey));
+        Assert.Equal(expectedMatch && ownsMutation, mutations.Contains(nodeKey));
     }
 
     /// <summary>
@@ -1597,9 +1620,9 @@ public class QuestAddonHandlerLifecycleTests
             FindQuestPlate = findQuestPlate ?? (_ => null),
             FindQuestPlateByName = findQuestPlateByName ?? (_ => null),
             FindQuestPopupText = _ => null,
-            InsertQuestPlate = _ => string.Empty,
+            InsertQuestPlate = _ => Task.FromResult(string.Empty),
             InsertQuestPopupTextAsync = _ => Task.FromResult(string.Empty),
-            UpdateQuestPlate = _ => string.Empty,
+            UpdateQuestPlate = _ => Task.FromResult(string.Empty),
             UpdateQuestPlateGameVersion = (_, _) => { },
             NormalizeText = text => text,
             DisableTranslationAccordingToState = static () => false,

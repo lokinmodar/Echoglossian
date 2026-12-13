@@ -3,6 +3,10 @@ title: Configuración
 description: Elige idiomas, selecciona un motor y configura el plugin de forma segura.
 ---
 
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+[Consulta la guía de configuración ilustrada (en inglés)](../../../users/configuration/).
+
 ## Ajustes básicos
 
 La configuración mínima útil es:
@@ -11,6 +15,26 @@ La configuración mínima útil es:
 - un idioma de destino
 - un motor de traducción que admita ese par
 - una configuración válida del provider cuando el motor requiere credenciales o un endpoint
+
+## Botón flotante y ventanas auxiliares
+
+En `/eglo`, abre la configuración avanzada y activa
+**Show draggable translation toggle** en los ajustes generales. Haz clic para
+cambiar el estado o arrastra para guardar la posición.
+
+<ConfigScreenshot page="hud" alt="Ajustes generales con el botón flotante activado" />
+
+También puedes usar `/eglo translations on`, `/eglo translations off` y
+`/eglo translations toggle`. Espera a que termine la transición antes de
+pulsar otra vez.
+
+Si faltan archivos de idioma, abre la lista, copia los archivos en la carpeta
+indicada y vuelve a comprobarlos. Restablecer la configuración en la pestaña de
+solución de problemas reemplaza tus ajustes y conserva las traducciones
+guardadas.
+
+- `/eglotranslatordebugger` · [Depurador y métricas](../translator-debugger/)
+- `/eglodbmanager` · [Editor de la base de datos](../database-editor/)
 
 ## Configuración del motor
 
