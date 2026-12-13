@@ -21,6 +21,7 @@ internal sealed class QuestToastRuntime
   private readonly Config config;
   private readonly Func<ToastMessage, ToastMessage?> findToastMessage;
   private readonly Func<ToastMessage, Task<string>> insertToastMessageAsync;
+  private readonly Func<bool> isToastCachePreloaded;
   private readonly Func<string, string> normalizeReplacementText;
   private readonly object stateGate = new();
   private readonly TranslationService translationService;
@@ -28,6 +29,8 @@ internal sealed class QuestToastRuntime
 
   private int activeRequestId;
   private string currentOriginalText = string.Empty;
+  private QuestToastPosition currentQuestToastPosition =
+      QuestToastPosition.Centre;
 
   /// <summary>
   ///     Initializes a new instance of the <see cref="QuestToastRuntime" />
@@ -50,6 +53,9 @@ internal sealed class QuestToastRuntime
   /// <param name="normalizeReplacementText">
   ///     Delegate used to normalize translated text before native replacement.
   /// </param>
+  /// <param name="isToastCachePreloaded">
+  ///     Reports whether committed toast rows are available for DB-first lookup.
+  /// </param>
   public QuestToastRuntime(
       Config config,
       TranslationService translationService,
@@ -57,7 +63,8 @@ internal sealed class QuestToastRuntime
       Func<ToastMessage, Task<string>> insertToastMessageAsync,
       Action<string, string, string> updateOverlay,
       Action clearOverlay,
-      Func<string, string> normalizeReplacementText)
+      Func<string, string> normalizeReplacementText,
+      Func<bool>? isToastCachePreloaded = null)
   {
     this.config = config;
     this.translationService = translationService;
@@ -66,6 +73,7 @@ internal sealed class QuestToastRuntime
     this.updateOverlay = updateOverlay;
     this.clearOverlay = clearOverlay;
     this.normalizeReplacementText = normalizeReplacementText;
+    this.isToastCachePreloaded = isToastCachePreloaded ?? (() => true);
   }
 
   /// <summary>
@@ -81,7 +89,9 @@ internal sealed class QuestToastRuntime
       ref QuestToastOptions options,
       ref bool isHandled)
   {
-    if (!this.config.TranslateToast || !this.config.TranslateQuestToast)
+    if (!this.config.Translate ||
+        !this.config.TranslateToast ||
+        !this.config.TranslateQuestToast)
     {
       return;
     }
@@ -98,18 +108,23 @@ internal sealed class QuestToastRuntime
       return;
     }
 
-    // PluginRuntimeLog.Debug(
-    //     $"[QuestToast] trigger=IToastGui.QuestToast captured source='{originalText}' " +
-    //     $"overlay={this.ShouldUseOverlay()} native={this.ShouldApplyNativeText()} " +
-    //     $"swap={this.ShouldSwapTexts()}");
-    var requestId = this.BeginRequest(originalText);
+    var requestId = this.BeginRequest(originalText, options);
+    ToastTranslationDebugLog.Request(
+        this.GetCurrentSurfaceIdentity(),
+        "IToastGui.QuestToast",
+        originalText,
+        this.ShouldUseOverlay(),
+        this.ShouldApplyNativeText(),
+        this.ShouldSwapTexts());
     var lookupToast = this.BuildLookupMessage(originalText, sourceLanguage);
     var storedToast = this.findToastMessage(lookupToast);
     if (storedToast != null &&
         !string.IsNullOrWhiteSpace(storedToast.TranslatedToastMessage))
     {
-      // PluginRuntimeLog.Debug(
-      //     "[QuestToast] trigger=IToastGui.QuestToast cache-hit -> resolved immediately");
+      ToastTranslationDebugLog.Reuse(
+          this.GetCurrentSurfaceIdentity(),
+          "IToastGui.QuestToast",
+          "db");
       this.ApplyResolvedToast(
           ref message,
           originalText,
@@ -118,7 +133,16 @@ internal sealed class QuestToastRuntime
       return;
     }
 
+    if (!this.isToastCachePreloaded())
+    {
+      return;
+    }
+
     this.PublishOverlay(originalText, string.Empty, "IToastGui.QuestToast");
+    ToastTranslationDebugLog.Queued(
+        this.GetCurrentSurfaceIdentity(),
+        "IToastGui.QuestToast",
+        requestId);
 
     Task.Run(() => this.ResolveTranslationAsync(
         originalText,
@@ -152,11 +176,13 @@ internal sealed class QuestToastRuntime
 
     if (!this.ShouldApplyNativeText())
     {
+      ToastTranslationDebugLog.Skip(
+          this.GetCurrentSurfaceIdentity(),
+          "IToastGui.QuestToast",
+          "native-disabled");
       return;
     }
 
-    // PluginRuntimeLog.Debug(
-    //     $"[QuestToast] trigger=IToastGui.QuestToast applying native replacement text='{translatedText}'");
     if (!this.ShouldUseOverlay())
     {
       this.clearOverlay();
@@ -166,6 +192,11 @@ internal sealed class QuestToastRuntime
         ? this.normalizeReplacementText(translatedText)
         : translatedText;
 
+    ToastTranslationDebugLog.Apply(
+        this.GetCurrentSurfaceIdentity(),
+        "IToastGui.QuestToast",
+        "native",
+        replacementText);
     message = replacementText;
   }
 
@@ -188,24 +219,27 @@ internal sealed class QuestToastRuntime
       translatedText = await this.translationService.TranslateAsync(
           originalText,
           sourceLanguage,
-          LangDict[LanguageInt].Code) ?? string.Empty;
+          LangDict[LanguageInt].Code,
+          originContext: this.GetCurrentSurfaceIdentity()) ?? string.Empty;
     }
     catch (Exception ex)
     {
-      // PluginRuntimeLog.Debug(
-      //     $"[QuestToast] trigger=async-resolve exception {ex}");
+      ToastTranslationDebugLog.Failure(
+          this.GetCurrentSurfaceIdentity(),
+          "async-resolve",
+          ex.Message);
       return;
     }
 
     if (string.IsNullOrWhiteSpace(translatedText))
     {
-      // PluginRuntimeLog.Debug(
-      //     $"[QuestToast] trigger=async-resolve empty translation for source='{originalText}'");
+      ToastTranslationDebugLog.Failure(
+          this.GetCurrentSurfaceIdentity(),
+          "async-resolve",
+          "empty-translation");
       return;
     }
 
-    // PluginRuntimeLog.Debug(
-    //     $"[QuestToast] trigger=async-resolve translation ready for source='{originalText}'");
     await this.insertToastMessageAsync(
         new ToastMessage(
             QuestToastType,
@@ -262,14 +296,44 @@ internal sealed class QuestToastRuntime
   /// </summary>
   /// <param name="originalText">The original quest toast text.</param>
   /// <returns>The request identifier associated with the quest toast.</returns>
-  private int BeginRequest(string originalText)
+  private int BeginRequest(
+      string originalText,
+      QuestToastOptions options)
   {
     lock (this.stateGate)
     {
       this.activeRequestId++;
       this.currentOriginalText = originalText;
+      this.currentQuestToastPosition = options.Position;
       return this.activeRequestId;
     }
+  }
+
+  /// <summary>
+  ///     Gets the current quest-toast placement reported by the latest active
+  ///     callback-owned quest toast.
+  /// </summary>
+  /// <returns>The latest quest-toast placement bucket.</returns>
+  internal QuestToastPosition GetCurrentQuestToastPosition()
+  {
+    lock (this.stateGate)
+    {
+      return this.currentQuestToastPosition;
+    }
+  }
+
+  /// <summary>
+  ///     Gets the placement-specific overlay configuration for the latest
+  ///     callback-owned quest toast.
+  /// </summary>
+  /// <returns>The placement-specific overlay configuration.</returns>
+  internal UIOverlays.TranslationOverlay.TranslationWindowConfig
+      GetCurrentOverlayConfig()
+  {
+    return UIOverlays.TranslationOverlay.TranslationWindowConfig
+        .FromConfigForQuestToastPlacement(
+            this.config,
+            this.GetCurrentQuestToastPosition());
   }
 
   /// <summary>
@@ -286,7 +350,8 @@ internal sealed class QuestToastRuntime
   {
     lock (this.stateGate)
     {
-      return requestId == this.activeRequestId &&
+      return this.config.Translate &&
+             requestId == this.activeRequestId &&
              string.Equals(
                  this.currentOriginalText,
                  originalText,
@@ -325,10 +390,11 @@ internal sealed class QuestToastRuntime
   /// </returns>
   private bool ShouldUseOverlay()
   {
-    return this.config.TranslateToast &&
+    return this.config.Translate &&
+           this.config.TranslateToast &&
            this.config.TranslateQuestToast &&
            TranslationDisplayModeHelper.UsesOverlayPresentation(
-               this.config.QuestToastTranslationDisplayMode,
+               this.GetCurrentDisplayMode(),
                this.config.OverlayOnlyLanguage);
   }
 
@@ -342,10 +408,11 @@ internal sealed class QuestToastRuntime
   /// </returns>
   private bool ShouldSwapTexts()
   {
-    return this.config.TranslateToast &&
+    return this.config.Translate &&
+           this.config.TranslateToast &&
            this.config.TranslateQuestToast &&
            TranslationDisplayModeHelper.ShowsOriginalOverlayText(
-               this.config.QuestToastTranslationDisplayMode,
+               this.GetCurrentDisplayMode(),
                this.config.OverlayOnlyLanguage);
   }
 
@@ -359,11 +426,29 @@ internal sealed class QuestToastRuntime
   /// </returns>
   private bool ShouldApplyNativeText()
   {
-    return this.config.TranslateToast &&
+    return this.config.Translate &&
+           this.config.TranslateToast &&
            this.config.TranslateQuestToast &&
            TranslationDisplayModeHelper.WritesNativeTranslation(
-               this.config.QuestToastTranslationDisplayMode,
+               this.GetCurrentDisplayMode(),
                this.config.OverlayOnlyLanguage);
+  }
+
+  /// <summary>
+  ///     Gets the placement-specific display mode for the latest callback-owned
+  ///     quest toast.
+  /// </summary>
+  /// <returns>The placement-specific display mode.</returns>
+  private JournalTranslationDisplayMode GetCurrentDisplayMode()
+  {
+    return this.GetCurrentQuestToastPosition() switch
+    {
+      QuestToastPosition.Left =>
+          this.config.QuestToastLeftTranslationDisplayMode,
+      QuestToastPosition.Right =>
+          this.config.QuestToastRightTranslationDisplayMode,
+      _ => this.config.QuestToastCentreTranslationDisplayMode,
+    };
   }
 
   /// <summary>
@@ -399,8 +484,10 @@ internal sealed class QuestToastRuntime
   {
     if (!this.ShouldUseOverlay())
     {
-      // PluginRuntimeLog.Debug(
-      //     $"[QuestToast] trigger={trigger} overlay disabled -> clear");
+      ToastTranslationDebugLog.Skip(
+          this.GetCurrentSurfaceIdentity(),
+          trigger,
+          "overlay-disabled");
       this.clearOverlay();
       return;
     }
@@ -408,13 +495,29 @@ internal sealed class QuestToastRuntime
     var overlayText = this.SelectOverlayText(originalText, translatedText);
     if (string.IsNullOrWhiteSpace(overlayText))
     {
-      // PluginRuntimeLog.Debug(
-      //     $"[QuestToast] trigger={trigger} overlay text unavailable -> clear");
+      ToastTranslationDebugLog.Skip(
+          this.GetCurrentSurfaceIdentity(),
+          trigger,
+          "overlay-text-unavailable");
       this.clearOverlay();
       return;
     }
 
+    ToastTranslationDebugLog.Apply(
+        this.GetCurrentSurfaceIdentity(),
+        trigger,
+        "overlay",
+        overlayText);
     this.updateOverlay(string.Empty, overlayText, string.Empty);
+  }
+
+  /// <summary>
+  ///     Builds the current quest-toast surface identity including placement.
+  /// </summary>
+  /// <returns>The current surface identity.</returns>
+  private string GetCurrentSurfaceIdentity()
+  {
+    return $"QuestToast/{this.GetCurrentQuestToastPosition()}";
   }
 }
 

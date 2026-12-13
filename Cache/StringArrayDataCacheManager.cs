@@ -3,112 +3,105 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 
 namespace Echoglossian.Cache;
 
 /// <summary>
-///     Manages an in-memory cache of canonical <see cref="StringArrayDatas" />
-///     rows so DB-first string-array runtimes do not need to query SQLite on
-///     every lifecycle event.
+///     Manages the committed in-memory projection of canonical
+///     <see cref="StringArrayDatas" /> rows.
 /// </summary>
 public static class StringArrayDataCacheManager
 {
     private static readonly Dictionary<string, List<StringArrayDatas>> Cache =
         new(StringComparer.Ordinal);
-
+    private static readonly object CacheGate = new();
+    private static bool isPreloaded;
+    private static long generation;
     private static long revision;
 
     /// <summary>
+    ///     Gets a value indicating whether startup preload completed for the
+    ///     current cache generation.
+    /// </summary>
+    public static bool IsPreloaded => Volatile.Read(ref isPreloaded);
+
+    /// <summary>
     ///     Gets the monotonically increasing revision of the canonical cache.
-    ///     Runtime-local lookup snapshots must rebuild when this changes.
     /// </summary>
     public static long Revision => Interlocked.Read(ref revision);
 
-    /// <summary>
-    ///     Loads all canonical <see cref="StringArrayDatas" /> rows into memory.
-    /// </summary>
-    /// <param name="configDir">The plugin configuration directory.</param>
-    public static void Preload(string configDir)
-    {
-        try
-        {
-            using var context = new EchoglossianDbContext(configDir);
-            var allRows = context.StringArrayDatas
-                .AsNoTracking()
-                .Where(row => !string.IsNullOrWhiteSpace(row.Type))
-                .ToList();
+    /// <summary>Gets the active cache generation.</summary>
+    internal static long Generation => Interlocked.Read(ref generation);
 
-            Cache.Clear();
-            Interlocked.Increment(ref revision);
-            foreach (var row in allRows)
+    /// <summary>
+    ///     Publishes startup rows without replacing newer committed values.
+    /// </summary>
+    /// <param name="rows">The committed startup projection.</param>
+    /// <param name="expectedGeneration">The generation captured before the read.</param>
+    internal static void PublishPreloaded(
+        IReadOnlyList<StringArrayDatas> rows,
+        long expectedGeneration)
+    {
+        lock (CacheGate)
+        {
+            if (generation != expectedGeneration)
             {
-                var typeKey = row.Type!;
-                if (!Cache.TryGetValue(typeKey, out var rows))
+                return;
+            }
+
+            foreach (var row in rows)
+            {
+                if (row == null ||
+                    string.IsNullOrWhiteSpace(row.Type) ||
+                    FindExistingUnsafe(row) != null)
                 {
-                    rows = [];
-                    Cache[typeKey] = rows;
+                    continue;
                 }
 
-                rows.Add(row);
+                IndexUnsafe(row);
             }
-        }
-        catch (Exception ex)
-        {
-            PluginRuntimeLog.Error(
-                $"[StringArrayDataCacheManager] Failed to preload cache: {ex}");
+
+            isPreloaded = true;
+            Interlocked.Increment(ref revision);
         }
     }
 
     /// <summary>
-    ///     Updates or inserts one cached canonical row.
+    ///     Publishes one committed row only while its originating cache
+    ///     generation remains active.
     /// </summary>
+    /// <param name="newRecord">The row to cache.</param>
+    /// <param name="expectedGeneration">The generation captured before persistence.</param>
+    internal static void Update(
+        StringArrayDatas newRecord,
+        long expectedGeneration)
+    {
+        lock (CacheGate)
+        {
+            if (generation == expectedGeneration)
+            {
+                UpdateUnsafe(newRecord);
+            }
+        }
+    }
+
+    /// <summary>Updates or inserts one committed canonical row.</summary>
     /// <param name="newRecord">The row to cache.</param>
     public static void Update(StringArrayDatas newRecord)
     {
-        if (newRecord == null || string.IsNullOrWhiteSpace(newRecord.Type))
+        lock (CacheGate)
         {
-            return;
+            UpdateUnsafe(newRecord);
         }
-
-        var typeKey = newRecord.Type;
-        if (!Cache.TryGetValue(typeKey, out var rows))
-        {
-            rows = [];
-            Cache[typeKey] = rows;
-        }
-
-        var existing = rows.FirstOrDefault(row =>
-            row.ContextKey == newRecord.ContextKey &&
-            RuntimeLanguageHelper.LanguagesMatch(
-                row.OriginalLang,
-                newRecord.OriginalLang) &&
-            RuntimeLanguageHelper.LanguagesMatch(
-                row.TranslationLang,
-                newRecord.TranslationLang) &&
-            row.TranslationEngine == newRecord.TranslationEngine &&
-            GameVersionLookupHelper.MatchesStoredVersion(
-                row.GameVersion,
-                newRecord.GameVersion) &&
-            row.SourceContentHash == newRecord.SourceContentHash);
-        if (existing != null)
-        {
-            rows.Remove(existing);
-        }
-
-        rows.Add(newRecord);
-        Interlocked.Increment(ref revision);
     }
 
-    /// <summary>
-    ///     Attempts to resolve one canonical row from the in-memory cache.
-    /// </summary>
+    /// <summary>Attempts to resolve one exact canonical row.</summary>
     /// <param name="type">The logical payload type.</param>
     /// <param name="contextKey">The semantic surface context.</param>
     /// <param name="scope">The required translation reuse scope.</param>
-    /// <param name="gameVersion">The game version.</param>
-    /// <param name="sourceContentHash">The stable source payload hash.</param>
+    /// <param name="gameVersion">The requested game version.</param>
+    /// <param name="sourceContentHash">The stable source hash.</param>
     /// <returns>The matching cached row, or <see langword="null" />.</returns>
     public static StringArrayDatas? TryFindCanonicalMatch(
         string type,
@@ -124,35 +117,35 @@ public static class StringArrayDataCacheManager
             return null;
         }
 
-        if (!Cache.TryGetValue(type, out var rows) || rows.Count == 0)
+        lock (CacheGate)
         {
-            return null;
-        }
+            if (!Cache.TryGetValue(type, out var rows) || rows.Count == 0)
+            {
+                return null;
+            }
 
-        return rows.FirstOrDefault(row =>
-            row.ContextKey == contextKey &&
-            scope.Matches(
-                row.OriginalLang,
-                row.TranslationLang,
-                row.TranslationEngine) &&
-            GameVersionLookupHelper.MatchesStoredVersion(
-                row.GameVersion,
-                gameVersion) &&
-            row.SourceContentHash == sourceContentHash);
+            return rows.FirstOrDefault(row =>
+                row.ContextKey == contextKey &&
+                scope.Matches(
+                    row.OriginalLang,
+                    row.TranslationLang,
+                    row.TranslationEngine) &&
+                GameVersionLookupHelper.MatchesStoredVersion(
+                    row.GameVersion,
+                    gameVersion) &&
+                row.SourceContentHash == sourceContentHash);
+        }
     }
 
     /// <summary>
-    ///     Returns cached candidates for one canonical lookup scope so runtimes
-    ///     can recover original payloads from already-translated live UI.
+    ///     Returns cached candidates for original-payload recovery.
     /// </summary>
     /// <param name="type">The logical payload type.</param>
     /// <param name="contextKey">The semantic surface context.</param>
     /// <param name="scope">The required translation reuse scope.</param>
-    /// <param name="gameVersion">The game version.</param>
+    /// <param name="gameVersion">The requested game version.</param>
     /// <param name="includeHistoricalVersions">
-    ///     When set, returns source-compatible rows from every stored game
-    ///     version so callers can reuse translations only after independently
-    ///     matching unchanged canonical source text.
+    ///     Whether source-compatible historical versions may be returned.
     /// </param>
     /// <returns>The matching cached rows.</returns>
     public static IReadOnlyList<StringArrayDatas> GetCandidates(
@@ -168,35 +161,100 @@ public static class StringArrayDataCacheManager
             return [];
         }
 
-        if (!Cache.TryGetValue(type, out var rows) || rows.Count == 0)
+        lock (CacheGate)
         {
-            return [];
-        }
+            if (!Cache.TryGetValue(type, out var rows) || rows.Count == 0)
+            {
+                return [];
+            }
 
-        return rows
-            .Where(row =>
-                row.ContextKey == contextKey &&
-                scope.Matches(
-                    row.OriginalLang,
-                    row.TranslationLang,
-                    row.TranslationEngine) &&
-                (includeHistoricalVersions ||
-                 GameVersionLookupHelper.MatchesStoredVersion(
-                     row.GameVersion,
-                     gameVersion)))
-            .ToList();
+            return rows
+                .Where(row =>
+                    row.ContextKey == contextKey &&
+                    scope.Matches(
+                        row.OriginalLang,
+                        row.TranslationLang,
+                        row.TranslationEngine) &&
+                    (includeHistoricalVersions ||
+                     GameVersionLookupHelper.MatchesStoredVersion(
+                         row.GameVersion,
+                         gameVersion)))
+                .ToList();
+        }
     }
 
-    /// <summary>
-    ///     Clears the in-memory cache.
-    /// </summary>
+    /// <summary>Clears the current cache generation.</summary>
     public static void Clear()
     {
-        Cache.Clear();
-        Interlocked.Increment(ref revision);
-        PluginRuntimeLog.Debug("[StringArrayDataCacheManager] Cleared StringArrayData cache.");
+        lock (CacheGate)
+        {
+            Cache.Clear();
+            isPreloaded = false;
+            Interlocked.Increment(ref generation);
+            Interlocked.Increment(ref revision);
+        }
+
+        PluginRuntimeLog.Debug(
+            "StringArrayDataCacheManager",
+            "Cleared StringArrayData cache.");
     }
 
+    /// <summary>Updates one row while the caller owns the cache lock.</summary>
+    /// <param name="newRecord">The committed row.</param>
+    private static void UpdateUnsafe(StringArrayDatas newRecord)
+    {
+        if (newRecord == null || string.IsNullOrWhiteSpace(newRecord.Type))
+        {
+            return;
+        }
+
+        var existing = FindExistingUnsafe(newRecord);
+        if (existing != null &&
+            Cache.TryGetValue(existing.Type!, out var existingRows))
+        {
+            existingRows.Remove(existing);
+        }
+
+        IndexUnsafe(newRecord);
+        Interlocked.Increment(ref revision);
+    }
+
+    /// <summary>Indexes one row while the caller owns the cache lock.</summary>
+    /// <param name="row">The row to index.</param>
+    private static void IndexUnsafe(StringArrayDatas row)
+    {
+        if (!Cache.TryGetValue(row.Type!, out var rows))
+        {
+            rows = [];
+            Cache[row.Type!] = rows;
+        }
+
+        rows.Add(row);
+    }
+
+    /// <summary>Finds one row with the same canonical cache identity.</summary>
+    /// <param name="record">The identity to match.</param>
+    /// <returns>The matching row, or <see langword="null" />.</returns>
+    private static StringArrayDatas? FindExistingUnsafe(StringArrayDatas record)
+    {
+        if (string.IsNullOrWhiteSpace(record.Type) ||
+            !Cache.TryGetValue(record.Type, out var rows))
+        {
+            return null;
+        }
+
+        return rows.FirstOrDefault(row =>
+            row.ContextKey == record.ContextKey &&
+            RuntimeLanguageHelper.LanguagesMatch(
+                row.OriginalLang,
+                record.OriginalLang) &&
+            RuntimeLanguageHelper.LanguagesMatch(
+                row.TranslationLang,
+                record.TranslationLang) &&
+            row.TranslationEngine == record.TranslationEngine &&
+            GameVersionLookupHelper.MatchesStoredVersion(
+                row.GameVersion,
+                record.GameVersion) &&
+            row.SourceContentHash == record.SourceContentHash);
+    }
 }
-
-

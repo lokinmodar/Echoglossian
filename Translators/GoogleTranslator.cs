@@ -10,6 +10,7 @@ namespace Echoglossian.Translators;
 /// </summary>
 public class GoogleTranslator : ITranslator
 {
+    internal const string V2NoTranslationMarker = "[eglo:google-v2-no-translation]";
     private readonly IPluginLog pluginLog;
     private readonly Config? config;
 
@@ -101,6 +102,10 @@ public class GoogleTranslator : ITranslator
                 _ => this.TranslateUsingV0(text, sourceLanguage, targetLanguage),
             };
         }
+        catch (GoogleV2NoTranslationException)
+        {
+            throw;
+        }
         catch (Exception e)
         {
             PluginRuntimeLog.Error(this.pluginLog, e.ToString());
@@ -134,6 +139,10 @@ public class GoogleTranslator : ITranslator
                     sourceLanguage,
                     targetLanguage),
             };
+        }
+        catch (GoogleV2NoTranslationException)
+        {
+            throw;
         }
         catch (Exception e)
         {
@@ -266,21 +275,57 @@ public class GoogleTranslator : ITranslator
                 return translatedText;
             }
 
-            PluginRuntimeLog.Error(
+            if (IsV2NoTranslationResponse(json, response.StatusCode))
+            {
+                throw new GoogleV2NoTranslationException();
+            }
+
+            LogRecoverableResponseFailure(
                 this.pluginLog,
-                $"GoogleTranslator returned no translateResponse.translateText for input '{parsedText}'. " +
-                $"Status={(int)response.StatusCode} {response.ReasonPhrase}. " +
-                $"Content preview: {FormatResponsePreview(content)}");
+                parsedText,
+                (int)response.StatusCode,
+                response.ReasonPhrase,
+                content);
             return string.Empty;
         }
         catch (JsonException ex)
         {
-            PluginRuntimeLog.Error(
+            PluginRuntimeLog.Warning(
                 this.pluginLog,
                 $"GoogleTranslator JSON parse error for input '{parsedText}': {ex.Message}. " +
                 $"Content preview: {FormatResponsePreview(content)}");
             return string.Empty;
         }
+    }
+
+    /// <summary>Determines whether a valid V2 payload explicitly has no translation.</summary>
+    internal static bool IsV2NoTranslationResponse(JObject response, HttpStatusCode statusCode)
+    {
+        return statusCode == HttpStatusCode.OK &&
+               response["status"]?.Value<int>() == 404 &&
+               response.SelectToken("translateResponse.translateText") is null;
+    }
+
+    /// <summary>
+    ///     Logs a recoverable Google response-shape failure.
+    /// </summary>
+    /// <param name="pluginLog">The plugin logger.</param>
+    /// <param name="parsedText">The sanitized request text.</param>
+    /// <param name="statusCode">The HTTP status code.</param>
+    /// <param name="reasonPhrase">The HTTP reason phrase.</param>
+    /// <param name="content">The response content.</param>
+    internal static void LogRecoverableResponseFailure(
+        IPluginLog pluginLog,
+        string parsedText,
+        int statusCode,
+        string? reasonPhrase,
+        string content)
+    {
+        PluginRuntimeLog.Warning(
+            pluginLog,
+            $"GoogleTranslator returned no translateResponse.translateText for input '{parsedText}'. " +
+            $"Status={statusCode.ToString(CultureInfo.InvariantCulture)} {reasonPhrase}. " +
+            $"Content preview: {FormatResponsePreview(content)}");
     }
 
     private static string FormatResponsePreview(string content)

@@ -143,10 +143,10 @@
     <value>Whats, Whens and Hows</value>
   </data>
   <data name="ConfigTab1Name" xml:space="preserve">
-    <value>Talk settings</value>
+    <value>Dialogues settings</value>
   </data>
   <data name="ConfigTab2Name" xml:space="preserve">
-    <value>Battle Talk settings</value>
+    <value>Battle Dialogues settings</value>
   </data>
   <data name="ConfigTab3Name" xml:space="preserve">
     <value>Toast settings</value>
@@ -155,7 +155,7 @@
     <value>Journal</value>
   </data>
   <data name="ConfigTab5Name" xml:space="preserve">
-    <value>TalkSubtitle settings</value>
+    <value>Cutscene Subtitles settings</value>
   </data>
   <data name="ConfigTab6Name" xml:space="preserve">
     <value>Other settings</value>
@@ -268,7 +268,7 @@
     <value>Plugin Overlay height multiplier</value>
   </data>
   <data name="OverlayName" xml:space="preserve">
-    <value>Battle talk (Enenies dialogue lines) translation</value>
+    <value>Battle Dialogues (Enenies dialogue lines) translation</value>
     <comment>Translation overlay window name</comment>
   </data>
   <data name="OverlayPositionAdjustmentLabel" xml:space="preserve">
@@ -347,7 +347,7 @@
     <value>Translate in-game Area name Toast Messages</value>
   </data>
   <data name="TransLateBattletalkToggle" xml:space="preserve">
-    <value>Translate battle talk</value>
+    <value>Translate battle Dialogues</value>
   </data>
   <data name="TranslateClassChangeToastToggleText" xml:space="preserve">
     <value>Translate in-game Class/Job change Toast Messages</value>
@@ -455,7 +455,7 @@
     <value>Automatically copy the last translation to the Plugin Clipboard</value>
   </data>
   <data name="ConfigTab9CheckboxClipboardTooltipText" xml:space="preserve">
-    <value>This setting copies the last translation and source text to the clipboard (Works with Talk and BattleTalk)</value>
+    <value>This setting copies the last translation and source text to the clipboard (Works with Dialogues and Battle Dialogues)</value>
   </data>
   <data name="TranslateJournalToggle" xml:space="preserve">
     <value>Translate quest name, description and objectives (WIP)</value>
@@ -479,7 +479,7 @@
     <value>Dialogue LLM override</value>
   </data>
   <data name="DialogueLlmOverrideDescription" xml:space="preserve">
-    <value>Route Talk, BattleTalk, TalkSubtitle, and MiniTalk through a dedicated LLM without changing the primary engine used elsewhere.</value>
+    <value>Route Dialogues, Battle Dialogues, Cutscene Subtitles, and NPCs Dialogues Bubbles through a dedicated LLM without changing the primary engine used elsewhere.</value>
   </data>
   <data name="UseDialogueLlmOverrideLabel" xml:space="preserve">
     <value>Use a dedicated LLM for dialogue-family surfaces</value>
@@ -596,16 +596,16 @@
     <value>Reset configuration to defaults</value>
   </data>
   <data name="TalkTabTitle" xml:space="preserve">
-    <value>Talk</value>
+    <value>Dialogues</value>
   </data>
   <data name="BattleTalkTabTitle" xml:space="preserve">
-    <value>BattleTalk</value>
+    <value>Battle Dialogues</value>
   </data>
   <data name="ToastTabTitle" xml:space="preserve">
     <value>Toast</value>
   </data>
   <data name="SubtitleTabTitle" xml:space="preserve">
-    <value>TalkSubtitle</value>
+    <value>Cutscenes Subtitles</value>
   </data>
   <data name="TranslateToastToggle" xml:space="preserve">
     <value>Translate Toast Messages</value>
@@ -649,11 +649,20 @@
   <data name="Temperature" xml:space="preserve">
     <value>Temperature</value>
   </data>
+  <data name="TemperatureControlDefaultOnlyTooltip" xml:space="preserve">
+    <value>Temperature is unavailable because the selected model requires the provider default-only setting.</value>
+  </data>
+  <data name="TemperatureControlUnknownTooltip" xml:space="preserve">
+    <value>Temperature support for the selected model is unknown, so the setting is disabled and omitted from requests.</value>
+  </data>
+  <data name="TemperatureControlUnsupportedTooltip" xml:space="preserve">
+    <value>Temperature is unavailable for the selected model.</value>
+  </data>
   <data name="NoSettingsForEngine" xml:space="preserve">
     <value>No settings required for this engine</value>
   </data>
   <data name="SettingsForGeminiText" xml:space="preserve">
-    <value>Settings for Gemini:</value>
+    <value>Settings for Google AI Studio / Gemini:</value>
   </data>
   <data name="SettingsForLibreTranslateText" xml:space="preserve">
     <value>Settings for LibreTranslate:</value>
@@ -691,11 +700,65 @@
   <data name="TranslateSelectStringLabel" xml:space="preserve">
     <value>Translate SelectString</value>
   </data>
+  <data name="TranslateSelectIconStringLabel" xml:space="preserve">
+    <value>Translate SelectIconString</value>
+  </data>
   <data name="TranslateSelectOkLabel" xml:space="preserve">
     <value>Translate SelectOk</value>
   </data>
+  <data name="TranslateTooltipAddonLabel" xml:space="preserve">
+    <value>Translate Tooltip Addon</value>
+  </data>
+  <data name="TooltipAddonOverlayAppearanceSectionLabel" xml:space="preserve">
+    <value>Tooltip addon overlay appearance</value>
+  </data>
+  <data name="TooltipAddonOverlayAppearanceDescription" xml:space="preserve">
+    <value>These settings apply only when the Tooltip addon uses its anchored Plugin Overlay.</value>
+  </data>
+  <data name="ActionItemDetailOverlayAppearanceSectionLabel" xml:space="preserve">
+    <value>Action/item detail overlay appearance</value>
+  </data>
+  <data name="ActionItemDetailOverlayAppearanceDescription" xml:space="preserve">
+    <value>These settings apply to the Plugin Overlays shown above ActionDetail and ItemDetail.</value>
+  </data>
+  <data name="TooltipAddonHideNativeTooltipWhenOverlayActiveLabel" xml:space="preserve">
+    <value>Hide native Tooltip while overlay is active</value>
+  </data>
+  <data name="TooltipAddonOverlayFontScaleAdjustmentLabel" xml:space="preserve">
+    <value>Overlay font scale</value>
+  </data>
+  <data name="TooltipAddonOverlayLineHeightScaleLabel" xml:space="preserve">
+    <value>Overlay text line height</value>
+  </data>
+  <data name="TooltipAddonOverlayPaddingLabel" xml:space="preserve">
+    <value>Overlay padding</value>
+  </data>
+  <data name="TooltipAddonOverlayTextColorLabel" xml:space="preserve">
+    <value>Overlay text color</value>
+  </data>
+  <data name="TooltipAddonOverlayBackgroundColorLabel" xml:space="preserve">
+    <value>Overlay background color</value>
+  </data>
+  <data name="TooltipAddonOverlayBackgroundOpacityLabel" xml:space="preserve">
+    <value>Overlay background opacity</value>
+  </data>
+  <data name="TooltipAddonOverlayMaxWidthModeLabel" xml:space="preserve">
+    <value>Overlay maximum width</value>
+  </data>
+  <data name="TooltipAddonOverlayMaxWidthMatchNativeLabel" xml:space="preserve">
+    <value>Match native tooltip</value>
+  </data>
+  <data name="ActionItemDetailOverlayMaxWidthMatchNativeLabel" xml:space="preserve">
+    <value>Match native detail window</value>
+  </data>
+  <data name="TooltipAddonOverlayMaxWidthManualCapLabel" xml:space="preserve">
+    <value>Manual cap</value>
+  </data>
+  <data name="TooltipAddonOverlayManualMaxWidthLabel" xml:space="preserve">
+    <value>Overlay manual maximum width</value>
+  </data>
   <data name="GeminiAPIKey" xml:space="preserve">
-    <value>Gemini API Key</value>
+    <value>Google AI Studio API Key</value>
   </data>
   <data name="SettingsForYandexPublic" xml:space="preserve">
     <value>Settings for Yandex public Translator</value>
@@ -712,6 +775,18 @@
   <data name="QuestWindowsTabTitle" xml:space="preserve">
     <value>Quest windows</value>
   </data>
+  <data name="MapsTabTitle" xml:space="preserve">
+    <value>Maps</value>
+  </data>
+  <data name="MapSettingsDescription" xml:space="preserve">
+    <value>Map-related windows and messages share the same sheet-backed MapText catalog and committed translation cache.</value>
+  </data>
+  <data name="MapAreaAndMiniMapDescription" xml:space="preserve">
+    <value>Controls both the Area Map and Mini Map.</value>
+  </data>
+  <data name="AreaToastRequiresToastTranslation" xml:space="preserve">
+    <value>Area Toast also requires general toast translation to be enabled.</value>
+  </data>
   <data name="TooltipTabTitle" xml:space="preserve">
     <value>Details &amp; hover</value>
   </data>
@@ -720,6 +795,9 @@
   </data>
   <data name="GameWindowsTabTitle" xml:space="preserve">
     <value>Game windows</value>
+  </data>
+  <data name="NamePlateTabTitle" xml:space="preserve">
+    <value>Nameplates</value>
   </data>
   <data name="AreYouSureYouWantToResetAllSettingsToDefault" xml:space="preserve">
     <value>Are you sure you want to reset all settings to default?</value>
@@ -884,7 +962,7 @@
     <value>Native UI translation + original Plugin Tooltips</value>
   </data>
   <data name="JournalQuestDisplayModeLabel" xml:space="preserve">
-    <value>Journal quest display mode</value>
+    <value>Translation Display Mode</value>
   </data>
   <data name="JournalQuestDisplayModeDescription" xml:space="preserve">
     <value>This mode controls Journal, ToDoList, RecommendList, ScenarioTree, AreaMap, JournalAccept, and JournalResult. Journal Plugin Tooltips follow this mode directly; the global Plugin Tooltip toggle only affects other translated UI.</value>
@@ -902,7 +980,7 @@
     <value>Native UI translation + original Plugin Tooltips</value>
   </data>
   <data name="QuestDisplayModeLabel" xml:space="preserve">
-    <value>Quest display mode</value>
+    <value>Translation Display Mode</value>
   </data>
   <data name="QuestDisplayModeDescription" xml:space="preserve">
     <value>This mode controls how this quest window is presented. Native UI writes the translation into the addon, Plugin Tooltip translation only keeps the addon intact, and Native UI translation + original Plugin Tooltips writes the translation natively while showing the original in Plugin Tooltips.</value>
@@ -919,17 +997,26 @@
   <data name="TranslateAreaMapToggle" xml:space="preserve">
     <value>Translate AreaMap</value>
   </data>
+  <data name="TranslateAethernetWindowToggle" xml:space="preserve">
+    <value>Aethernet Window</value>
+  </data>
+  <data name="TranslateTeleportWindowToggle" xml:space="preserve">
+    <value>Teleport Window</value>
+  </data>
   <data name="TranslateScenarioTreeToggle" xml:space="preserve">
     <value>Translate ScenarioTree</value>
   </data>
   <data name="TranslateToDoListToggle" xml:space="preserve">
     <value>Translate ToDoList</value>
   </data>
+  <data name="TranslateToDoToggle" xml:space="preserve">
+    <value>Translate ToDo</value>
+  </data>
   <data name="TranslateTextGimmickHintToggleText" xml:space="preserve">
     <value>Translate Text Gimmick Hint</value>
   </data>
   <data name="OverlayTabMiniTalkText" xml:space="preserve">
-    <value>MiniTalk</value>
+    <value>NPCs Dialogues Bubbles</value>
   </data>
   <data name="OverlayTabCutSceneSelectStringText" xml:space="preserve">
     <value>CutSceneSelectString</value>
@@ -995,7 +1082,31 @@
     <value>Use a Plugin Overlay for this toast type</value>
   </data>
   <data name="TranslateMiniTalkLabel" xml:space="preserve">
-    <value>Translate MiniTalk</value>
+    <value>Translate NPCs Dialogues Bubbles</value>
+  </data>
+  <data name="TranslateNamePlatesLabel" xml:space="preserve">
+    <value>Translate eligible world-object nameplates</value>
+  </data>
+  <data name="NamePlateOverlayHelpText" xml:space="preserve">
+    <value>Translates EventObject, Treasure, GatheringPoint, and Other nameplates. Player, retainer, event NPC, battle NPC, and subkind-6 battle NPC nameplates are skipped.</value>
+  </data>
+  <data name="EnableDistanceAwareOverlaysLabel" xml:space="preserve">
+    <value>Enable distance-aware overlays</value>
+  </data>
+  <data name="DistanceAwareOverlayFullScaleDistanceLabel" xml:space="preserve">
+    <value>Full scale distance</value>
+  </data>
+  <data name="DistanceAwareOverlayFadeStartDistanceLabel" xml:space="preserve">
+    <value>Fade start distance</value>
+  </data>
+  <data name="DistanceAwareOverlayMaxDistanceLabel" xml:space="preserve">
+    <value>Maximum distance</value>
+  </data>
+  <data name="DistanceAwareOverlayMinScaleLabel" xml:space="preserve">
+    <value>Minimum scale</value>
+  </data>
+  <data name="NamePlateNativeReplacementHelpText" xml:space="preserve">
+    <value>Native replacement mode is active for nameplates. Plugin Overlay style controls are not used in this mode.</value>
   </data>
   <data name="CutSceneSelectStringOverlayHelpText" xml:space="preserve">
     <value>The question is used as the window title and the options are rendered one per line.</value>
@@ -1005,6 +1116,27 @@
   </data>
   <data name="ToastOverlayBackgroundOpacityTooltip" xml:space="preserve">
     <value>Controls how opaque the toast Plugin Overlay background should be. Use 0 for a fully transparent background.</value>
+  </data>
+  <data name="ToastOverlaySupportedNormalPlacementDescription" xml:space="preserve">
+    <value>Supported normal toasts currently share one callback-owned runtime. Configure their top and bottom placement buckets here.</value>
+  </data>
+  <data name="ToastOverlaySupportedNormalSharedSettingsMessage" xml:space="preserve">
+    <value>This toast type currently uses the shared top and bottom supported-normal placement settings from the Screen Info page.</value>
+  </data>
+  <data name="ToastOverlayTopPlacementTitle" xml:space="preserve">
+    <value>Top placement</value>
+  </data>
+  <data name="ToastOverlayBottomPlacementTitle" xml:space="preserve">
+    <value>Bottom placement</value>
+  </data>
+  <data name="ToastOverlayLeftPlacementTitle" xml:space="preserve">
+    <value>Left placement</value>
+  </data>
+  <data name="ToastOverlayCentrePlacementTitle" xml:space="preserve">
+    <value>Centre placement</value>
+  </data>
+  <data name="ToastOverlayRightPlacementTitle" xml:space="preserve">
+    <value>Right placement</value>
   </data>
   <data name="OverlayDisplayModeDescription" xml:space="preserve">
     <value>This mode controls how the translated text is presented. Native UI writes directly into the game addon, Plugin Overlay translation only leaves the native addon untouched, and Native UI translation + original Plugin Overlay writes the translation natively while showing the original in the Plugin Overlay.</value>
@@ -1022,10 +1154,13 @@
     <value>Action and item details</value>
   </data>
   <data name="ActionAndItemTooltipsDisplayModeLabel" xml:space="preserve">
-    <value>Detail display mode</value>
+    <value>Translation Display Mode</value>
   </data>
   <data name="ActionAndItemTooltipsDisplayModeDescription" xml:space="preserve">
     <value>This mode controls the ActionDetail and ItemDetail surfaces. Native UI writes the translated detail text into the game addon, Plugin Overlay translation only keeps the native addon intact and uses Plugin Overlays, and Native UI translation + original Plugin Overlay writes the translation natively while showing the original in our Plugin Overlay.</value>
+  </data>
+  <data name="ActionAndItemTooltipsOverlayOnlyDescription" xml:space="preserve">
+    <value>ActionDetail and ItemDetail currently use Plugin Tooltips only. Native UI translation for these surfaces is currently unavailable.</value>
   </data>
   <data name="HoverTooltipAppearanceSectionLabel" xml:space="preserve">
     <value>Hover Plugin Tooltip appearance</value>
@@ -1069,17 +1204,20 @@
   <data name="TranslateAddonContextMenuTitleWindow" xml:space="preserve">
     <value>Translate Addon Context Menu Title</value>
   </data>
+  <data name="TranslateContextMenuWindow" xml:space="preserve">
+    <value>Translate Context Menu</value>
+  </data>
   <data name="OverlayWindowTitleTalkTranslation" xml:space="preserve">
-    <value>Talk translation</value>
+    <value>Dialogues translation</value>
   </data>
   <data name="OverlayWindowTitleBattleTalkTranslation" xml:space="preserve">
-    <value>BattleTalk translation</value>
+    <value>Battle Dialogues translation</value>
   </data>
   <data name="OverlayWindowTitleTalkSubtitleTranslation" xml:space="preserve">
-    <value>Talk Subtitle translation</value>
+    <value>Cutscene Subtitles translation</value>
   </data>
   <data name="OverlayWindowTitleMiniTalkTranslation" xml:space="preserve">
-    <value>MiniTalk translation</value>
+    <value>NPCs Dialogues Bubbles translation</value>
   </data>
   <data name="OverlayWindowTitleCutSceneSelectStringTranslation" xml:space="preserve">
     <value>CutSceneSelectString translation</value>
@@ -1102,6 +1240,9 @@
   <data name="OverlayWindowTitleQuestToastTranslation" xml:space="preserve">
     <value>Quest toast translation</value>
   </data>
+  <data name="OverlayWindowTitleNamePlateTranslation" xml:space="preserve">
+    <value>Nameplate translation</value>
+  </data>
   <data name="OverlayWindowTitleChatBubbleTranslation" xml:space="preserve">
     <value>ChatBubble translation</value>
   </data>
@@ -1110,6 +1251,9 @@
   </data>
   <data name="OverlayWindowTitleItemTooltipTranslation" xml:space="preserve">
     <value>Item tooltip translation</value>
+  </data>
+  <data name="OverlayWindowTitleTooltipAddonTranslation" xml:space="preserve">
+    <value>Tooltip addon translation</value>
   </data>
   <data name="CouldNotFetchOllamaModels" xml:space="preserve">
     <value>Could not fetch models. Is Ollama running locally?</value>
@@ -1136,10 +1280,10 @@
     <value>GPT-3.5</value>
   </data>
   <data name="ModelTierGemini15" xml:space="preserve">
-    <value>Gemini 1.5</value>
+    <value>Gemini 2.5 Flash</value>
   </data>
   <data name="ModelTierGeminiPro" xml:space="preserve">
-    <value>Gemini Pro</value>
+    <value>Gemini 2.5 Pro</value>
   </data>
   <data name="ModelTierChat" xml:space="preserve">
     <value>Chat</value>
@@ -1221,6 +1365,9 @@
   </data>
   <data name="DialogueGlossaryDescription" xml:space="preserve">
     <value>Inject a structured glossary into dialogue-family LLM requests using an operator-managed JSON file.</value>
+  </data>
+  <data name="TranslationSettingsNewRequestsOnlyNotice" xml:space="preserve">
+    <value>Changes here affect new requests only. Existing stored translations stay in the database. Use Translator Debugger &gt; "{0}" if you want to refresh the current visible story text explicitly.</value>
   </data>
   <data name="EnableDialogueGlossaryInjectionLabel" xml:space="preserve">
     <value>Enable dialogue glossary injection</value>
@@ -1493,13 +1640,13 @@
     <value>Last retranslation</value>
   </data>
   <data name="TranslatorDebuggerVisibleStorySurfaceNameTalk" xml:space="preserve">
-    <value>Talk</value>
+    <value>Dialogues</value>
   </data>
   <data name="TranslatorDebuggerVisibleStorySurfaceNameBattleTalk" xml:space="preserve">
-    <value>BattleTalk</value>
+    <value>Battle Dialogues</value>
   </data>
   <data name="TranslatorDebuggerVisibleStorySurfaceNameTalkSubtitle" xml:space="preserve">
-    <value>TalkSubtitle</value>
+    <value>Cutscene Subtitles</value>
   </data>
   <data name="TranslatorDebuggerVisibleStorySurfaceNameCutSceneSelectString" xml:space="preserve">
     <value>CutSceneSelectString</value>
@@ -1544,13 +1691,13 @@
     <value>Visible story-surface retranslation was canceled before completion.</value>
   </data>
   <data name="GeminiModelTooltipPro" xml:space="preserve">
-    <value>🔷 Legacy Gemini Pro model (default)</value>
+    <value>⚪ Lowest-cost Gemini 2.5 Flash-Lite text model.</value>
   </data>
   <data name="GeminiModelTooltip15Pro" xml:space="preserve">
-    <value>🟢 Large context window and high accuracy</value>
+    <value>🟢 Highest-quality Gemini 2.5 Pro text model.</value>
   </data>
   <data name="GeminiModelTooltip15Flash" xml:space="preserve">
-    <value>⚡ Fastest and cheapest Gemini model</value>
+    <value>⚡ Default Gemini 2.5 Flash text model with balanced speed and quality.</value>
   </data>
   <data name="DeepSeekModelTooltipChat" xml:space="preserve">
     <value>💬 Optimized for general chat and speed</value>
@@ -1626,5 +1773,116 @@
   </data>
   <data name="AddonProbeDurationSecondsFormat" xml:space="preserve">
     <value>{0} seconds</value>
+  </data>
+  <data name="TooltipRegisterLoggingHelpMessage" xml:space="preserve">
+    <value>Temporarily logs hover-tooltip registrations and hover hits. Usage: /eglotooltipregisterlogging &lt;surface|all&gt; [duration] or /eglotooltipregisterlogging stop</value>
+  </data>
+  <data name="TooltipRegisterLoggingUsage" xml:space="preserve">
+    <value>Usage: /eglotooltipregisterlogging &lt;surface|all&gt; [duration] or /eglotooltipregisterlogging stop</value>
+  </data>
+  <data name="TooltipRegisterLoggingInvalidDurationFormat" xml:space="preserve">
+    <value>Invalid tooltip logging duration. Use values like 90s or 15m, up to {0} minutes.</value>
+  </data>
+  <data name="TooltipRegisterLoggingNoActiveSession" xml:space="preserve">
+    <value>No active tooltip registration logging session to stop.</value>
+  </data>
+  <data name="TooltipRegisterLoggingStopped" xml:space="preserve">
+    <value>Tooltip registration logging stopped.</value>
+  </data>
+  <data name="TooltipRegisterLoggingStartedFormat" xml:space="preserve">
+    <value>Tooltip registration logging started for surface '{0}' for {1}. Check Echoglossian.log for register and hover-hit diagnostics.</value>
+  </data>
+  <data name="TranslationCommandUsage" xml:space="preserve">
+    <value>Usage: /eglo translations on|off|toggle</value>
+  </data>
+  <data name="TranslationCommandEnabled" xml:space="preserve">
+    <value>Translations enabled.</value>
+  </data>
+  <data name="TranslationCommandDisabled" xml:space="preserve">
+    <value>Translations disabled.</value>
+  </data>
+  <data name="TranslationCommandAlreadyEnabled" xml:space="preserve">
+    <value>Translations are already enabled.</value>
+  </data>
+  <data name="TranslationCommandAlreadyDisabled" xml:space="preserve">
+    <value>Translations are already disabled.</value>
+  </data>
+  <data name="TranslationCommandTransitionInProgress" xml:space="preserve">
+    <value>A translation state change is already in progress.</value>
+  </data>
+  <data name="TranslationCommandBlockedUnsupportedLanguage" xml:space="preserve">
+    <value>Translations cannot be enabled for the selected language.</value>
+  </data>
+  <data name="TranslationCommandBlockedMissingAssets" xml:space="preserve">
+    <value>Translations cannot be enabled until the required font assets are available.</value>
+  </data>
+  <data name="TranslationCommandBlockedEngineConfiguration" xml:space="preserve">
+    <value>Configure the selected translation engine before enabling translations.</value>
+  </data>
+  <data name="TranslationCommandFailed" xml:space="preserve">
+    <value>The translation state change failed. Check Echoglossian.log for details.</value>
+  </data>
+  <data name="ShowTranslationToggleButton" xml:space="preserve">
+    <value>Show draggable translation toggle</value>
+  </data>
+  <data name="ShowTranslationToggleButtonTooltip" xml:space="preserve">
+    <value>Shows a transparent HUD button that can be dragged anywhere inside the active viewport.</value>
+  </data>
+  <data name="TranslationToggleEnabledTooltip" xml:space="preserve">
+    <value>Translations are enabled. Click to disable or drag to move this button.</value>
+  </data>
+  <data name="TranslationToggleDisabledTooltip" xml:space="preserve">
+    <value>Translations are disabled. Click to enable or drag to move this button.</value>
+  </data>
+  <data name="TranslationToggleTransitioningTooltip" xml:space="preserve">
+    <value>Translation state is changing. You can still drag this button.</value>
+  </data>
+  <data name="UseCustomFonts" xml:space="preserve">
+    <value>Use custom fonts</value>
+  </data>
+  <data name="CustomFontsDescription" xml:space="preserve">
+    <value>Choose a font for each game family in the selected language. These choices apply while native translation is active.</value>
+  </data>
+  <data name="CustomFontsNativeLanguageOnly" xml:space="preserve">
+    <value>This language uses overlay presentation.</value>
+  </data>
+  <data name="CustomFontsSystemFonts" xml:space="preserve">
+    <value>System fonts</value>
+  </data>
+  <data name="CustomFontsChooseFile" xml:space="preserve">
+    <value>Choose TTF/OTF file</value>
+  </data>
+  <data name="CustomFontsUseGameFont" xml:space="preserve">
+    <value>Use game font</value>
+  </data>
+  <data name="CustomFontsSearch" xml:space="preserve">
+    <value>Search fonts</value>
+  </data>
+  <data name="CustomFontsNoSystemFonts" xml:space="preserve">
+    <value>Windows fonts are unavailable.</value>
+  </data>
+  <data name="CustomFontsMiedingerNumbers" xml:space="preserve">
+    <value>Miedinger (numbers)</value>
+  </data>
+  <data name="CustomFontsJupiterLarge" xml:space="preserve">
+    <value>Jupiter Large</value>
+  </data>
+  <data name="CustomFontsFailed" xml:space="preserve">
+    <value>The selected font for {0} could not be applied.</value>
+  </data>
+  <data name="CustomFontsInitializationFailed" xml:space="preserve">
+    <value>Could not initialize native font replacement. The game fonts remain in use. If the issue persists, restart the game.</value>
+  </data>
+  <data name="CustomFontsUnavailable" xml:space="preserve">
+    <value>Custom game fonts could not be started.</value>
+  </data>
+  <data name="EnableRecommendedTranslations" xml:space="preserve">
+    <value>Enable recommended translations</value>
+  </data>
+  <data name="AdvancedTranslationSetup" xml:space="preserve">
+    <value>Advanced setup</value>
+  </data>
+  <data name="HideAdvancedTranslationSetup" xml:space="preserve">
+    <value>Hide advanced setup</value>
   </data>
 </root>

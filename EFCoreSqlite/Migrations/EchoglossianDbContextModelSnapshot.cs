@@ -15,7 +15,7 @@ namespace Echoglossian.EFCoreSqlite.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.5");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.10");
 
             modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.ActionTooltip", b =>
                 {
@@ -375,6 +375,55 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                         .HasDatabaseName("IX_companyactiontexts_lookup");
 
                     b.ToTable("companyactiontexts", (string)null);
+                });
+
+            modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.ContextMenuText", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AddonName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GameVersion")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalTextsAsText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("SourceContentHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranslatedTextsAsText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TranslationEngine")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TranslationLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AddonName", "TranslationLang", "TranslationEngine", "GameVersion", "SourceContentHash")
+                        .HasDatabaseName("IX_contextmenutexts_lookup");
+
+                    b.ToTable("contextmenutexts", (string)null);
                 });
 
             modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.CraftActionText", b =>
@@ -853,6 +902,88 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                     b.ToTable("itemtooltips", (string)null);
                 });
 
+            modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.Journal.QuestDialogueMetadata", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AddresseeHint")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AddresseeRoleHint")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ConfidenceTier")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DerivationVersion")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GameVersion")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Provenance")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<uint>("QuestId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ushort>("QuestSequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("QuestSheetId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("QuestTextSheetName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceLanguageCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceRowKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceTextHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceTextPreview")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SpeakerHint")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SpeakerRoleHint")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("QuestId", "QuestSequence", "SourceLanguageCode", "GameVersion", "SourceRowKey", "SourceTextHash", "DerivationVersion")
+                        .IsUnique()
+                        .HasDatabaseName("IX_questdialoguemetadata_lookup");
+
+                    b.ToTable("questdialoguemetadata", (string)null);
+                });
+
             modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate", b =>
                 {
                     b.Property<int>("Id")
@@ -948,6 +1079,189 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                     b.ToTable("questplates", (string)null);
                 });
 
+            modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.Journal.QuestPopupText", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GameVersion")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalBody")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalTitle")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("QuestId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("SourceContentHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SurfaceName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranslatedBody")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranslatedTitle")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TranslationEngine")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TranslationLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SurfaceName", "TranslationLang", "TranslationEngine")
+                        .HasDatabaseName("IX_questpopuptexts_lookup");
+
+                    b.ToTable("questpopuptexts", (string)null);
+                });
+
+            modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityObservation", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("EndpointScope")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Engine")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MessageExcerpt")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ModelId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ObservedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ParameterName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProviderErrorCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProviderScope")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("StatusCode")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("llmmodelcapabilityobservations", (string)null);
+                });
+
+            modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityRule", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AllowedEnumValuesJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Confidence")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EndpointScope")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Engine")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MatchType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MatchValue")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<float?>("MaxValue")
+                        .HasColumnType("REAL");
+
+                    b.Property<float?>("MinValue")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime>("ObservedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("OmitWhenDefaultOnly")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ParameterName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProviderScope")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SupportState")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Engine", "ProviderScope", "EndpointScope", "MatchType", "MatchValue", "ParameterName")
+                        .IsUnique()
+                        .HasDatabaseName("IX_llmmodelcapabilityrules_lookup");
+
+                    b.ToTable("llmmodelcapabilityrules", (string)null);
+                });
+
             modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.LocationName", b =>
                 {
                     b.Property<int>("Id")
@@ -983,6 +1297,64 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("locationnames", (string)null);
+                });
+
+            modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.MainCommandCategoryText", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CanonicalPayloadAsText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GameVersion")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalDescription")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<uint>("ReferenceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("SourceContentHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranslatedDescription")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranslatedName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TranslationEngine")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TranslationLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReferenceId", "TranslationLang", "TranslationEngine", "GameVersion", "SourceContentHash")
+                        .HasDatabaseName("IX_maincommandcategorytexts_lookup");
+
+                    b.ToTable("maincommandcategorytexts", (string)null);
                 });
 
             modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.MainCommandText", b =>
@@ -1029,6 +1401,9 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                     b.Property<uint?>("SortId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("SortOrder")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SourceContentHash")
                         .HasColumnType("TEXT");
 
@@ -1056,6 +1431,76 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                         .HasDatabaseName("IX_maincommandtexts_lookup");
 
                     b.ToTable("maincommandtexts", (string)null);
+                });
+
+            modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.MapText", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CanonicalPayloadAsText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GameVersion")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalDescription")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalNamePrepositional")
+                        .HasColumnType("TEXT");
+
+                    b.Property<uint>("ReferenceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("SourceContentHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SourceKind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TranslatedDescription")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranslatedName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranslatedNamePrepositional")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TranslationEngine")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TranslationLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReferenceId", "SourceKind", "TranslationLang", "TranslationEngine", "GameVersion", "SourceContentHash")
+                        .HasDatabaseName("IX_maptexts_lookup");
+
+                    b.ToTable("maptexts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_maptexts_SourceKind", "\"SourceKind\" IN (1, 2)");
+                        });
                 });
 
             modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.MiniTalkMessage", b =>
@@ -1154,6 +1599,49 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                         .HasDatabaseName("IX_mountactiontexts_lookup");
 
                     b.ToTable("mountactiontexts", (string)null);
+                });
+
+            modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.NamePlateMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("NamePlateKind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("OriginalLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalNamePlateText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("TranslatedNamePlateText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TranslationEngine")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TranslationLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NamePlateKind", "OriginalNamePlateText", "OriginalLang", "TranslationLang", "TranslationEngine")
+                        .HasDatabaseName("IX_nameplatemessages_lookup");
+
+                    b.ToTable("nameplatemessages", (string)null);
                 });
 
             modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.NpcNames", b =>
@@ -1353,6 +1841,55 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                         .HasDatabaseName("IX_selectstrings_lookup");
 
                     b.ToTable("selectstrings", (string)null);
+                });
+
+            modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.SelectionDialogText", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AddonName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GameVersion")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalTextsAsText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("SourceContentHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranslatedTextsAsText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TranslationEngine")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TranslationLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AddonName", "TranslationLang", "TranslationEngine")
+                        .HasDatabaseName("IX_selectiondialogtexts_lookup");
+
+                    b.ToTable("selectiondialogtexts", (string)null);
                 });
 
             modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.StringArrayDatas", b =>
@@ -1563,6 +2100,55 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                     b.ToTable("textgimmickhintmessages", (string)null);
                 });
 
+            modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.ToDoText", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AddonName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GameVersion")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalTextsAsText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("SourceContentHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranslatedTextsAsText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TranslationEngine")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TranslationLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AddonName", "TranslationLang", "TranslationEngine", "GameVersion", "SourceContentHash")
+                        .HasDatabaseName("IX_todotexts_lookup");
+
+                    b.ToTable("todotexts", (string)null);
+                });
+
             modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.ToastMessage", b =>
                 {
                     b.Property<int>("Id")
@@ -1604,6 +2190,55 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                         .HasDatabaseName("IX_toastmessages_lookup");
 
                     b.ToTable("toastmessages", (string)null);
+                });
+
+            modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.TooltipText", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AddonName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GameVersion")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalTextsAsText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("SourceContentHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranslatedTextsAsText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TranslationEngine")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TranslationLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AddonName", "TranslationLang", "TranslationEngine", "GameVersion", "SourceContentHash")
+                        .HasDatabaseName("IX_tooltiptexts_lookup");
+
+                    b.ToTable("tooltiptexts", (string)null);
                 });
 
             modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.Trait", b =>

@@ -91,7 +91,7 @@ public class StringArrayDataPersistenceTests
     ///     are preserved as distinct rows.
     /// </summary>
     [Fact]
-    public void InsertStringArrayData_PreservesDistinctCanonicalContexts()
+    public async Task InsertStringArrayData_PreservesDistinctCanonicalContexts()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -117,8 +117,8 @@ public class StringArrayDataPersistenceTests
                 sourceHash: "hash-b",
                 translatedPayload: "{\"slots\":{\"0\":\"Status\"}}");
 
-            StringArrayDataPersistenceHelper.InsertStringArrayData(configDir, first);
-            StringArrayDataPersistenceHelper.InsertStringArrayData(configDir, second);
+            await StringArrayDataPersistenceHelper.InsertStringArrayDataAsync(configDir, first);
+            await StringArrayDataPersistenceHelper.InsertStringArrayDataAsync(configDir, second);
 
             using var validationContext = new EchoglossianDbContext(configDir);
             var rows = validationContext.StringArrayDatas
@@ -145,7 +145,7 @@ public class StringArrayDataPersistenceTests
     ///     inserting a duplicate.
     /// </summary>
     [Fact]
-    public void InsertStringArrayData_UpdatesExactCanonicalMatch()
+    public async Task InsertStringArrayData_UpdatesExactCanonicalMatch()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -171,8 +171,8 @@ public class StringArrayDataPersistenceTests
                 sourceHash: "hash-root",
                 translatedPayload: "{\"slots\":{\"0\":\"Comando Principal\"}}");
 
-            StringArrayDataPersistenceHelper.InsertStringArrayData(configDir, original);
-            StringArrayDataPersistenceHelper.InsertStringArrayData(configDir, updated);
+            await StringArrayDataPersistenceHelper.InsertStringArrayDataAsync(configDir, original);
+            await StringArrayDataPersistenceHelper.InsertStringArrayDataAsync(configDir, updated);
 
             using var validationContext = new EchoglossianDbContext(configDir);
             var row = Assert.Single(validationContext.StringArrayDatas);
@@ -193,7 +193,7 @@ public class StringArrayDataPersistenceTests
     ///     later supplies a concrete game version for the same payload.
     /// </summary>
     [Fact]
-    public void InsertStringArrayData_ReusesVersionAgnosticCanonicalMatch()
+    public async Task InsertStringArrayData_ReusesVersionAgnosticCanonicalMatch()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -221,8 +221,8 @@ public class StringArrayDataPersistenceTests
                 sourceHash: "hash-root",
                 translatedPayload: "{\"slots\":{\"0\":\"Comando Principal\"}}");
 
-            StringArrayDataPersistenceHelper.InsertStringArrayData(configDir, original);
-            StringArrayDataPersistenceHelper.InsertStringArrayData(configDir, updated);
+            await StringArrayDataPersistenceHelper.InsertStringArrayDataAsync(configDir, original);
+            await StringArrayDataPersistenceHelper.InsertStringArrayDataAsync(configDir, updated);
 
             using var validationContext = new EchoglossianDbContext(configDir);
             var row = Assert.Single(validationContext.StringArrayDatas);
@@ -243,7 +243,7 @@ public class StringArrayDataPersistenceTests
     ///     separated by normalized source language.
     /// </summary>
     [Fact]
-    public void InsertStringArrayData_PreservesDistinctCanonicalSources()
+    public async Task InsertStringArrayData_PreservesDistinctCanonicalSources()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -271,16 +271,16 @@ public class StringArrayDataPersistenceTests
                 "{\"slots\":{\"0\":\"German translation\"}}",
                 originalLang: "de");
 
-            StringArrayDataPersistenceHelper.InsertStringArrayData(configDir, english);
-            StringArrayDataPersistenceHelper.InsertStringArrayData(configDir, german);
+            await StringArrayDataPersistenceHelper.InsertStringArrayDataAsync(configDir, english);
+            await StringArrayDataPersistenceHelper.InsertStringArrayDataAsync(configDir, german);
 
             using var validationContext = new EchoglossianDbContext(configDir);
             Assert.Equal(2, validationContext.StringArrayDatas.Count());
 
-            var englishMatch = StringArrayDataPersistenceHelper.FindStringArrayData(
+            var englishMatch = await StringArrayDataPersistenceHelper.FindStringArrayDataAsync(
                 configDir,
                 english);
-            var germanMatch = StringArrayDataPersistenceHelper.FindStringArrayData(
+            var germanMatch = await StringArrayDataPersistenceHelper.FindStringArrayDataAsync(
                 configDir,
                 german);
             Assert.Equal("en", englishMatch?.OriginalLang);
@@ -297,7 +297,7 @@ public class StringArrayDataPersistenceTests
     ///     source language.
     /// </summary>
     [Fact]
-    public void CanonicalStringArrayData_RejectsMissingSourceLanguage()
+    public async Task CanonicalStringArrayData_RejectsMissingSourceLanguage()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -321,10 +321,10 @@ public class StringArrayDataPersistenceTests
 
             Assert.Equal(
                 "Invalid data.",
-                StringArrayDataPersistenceHelper.InsertStringArrayData(
+                await StringArrayDataPersistenceHelper.InsertStringArrayDataAsync(
                     configDir,
                     row));
-            Assert.Null(StringArrayDataPersistenceHelper.FindStringArrayData(
+            Assert.Null(await StringArrayDataPersistenceHelper.FindStringArrayDataAsync(
                 configDir,
                 row));
 
@@ -342,7 +342,7 @@ public class StringArrayDataPersistenceTests
     ///     engine reuse policy while writes retain exact-engine history.
     /// </summary>
     [Fact]
-    public void CanonicalStringArrayData_AppliesEngineReusePolicy()
+    public async Task CanonicalStringArrayData_AppliesEngineReusePolicy()
     {
         var configDir = Path.Combine(
             Path.GetTempPath(),
@@ -372,20 +372,20 @@ public class StringArrayDataPersistenceTests
             var compatibleScope = new TranslationReuseScope("en", "pt", 0, false);
             var strictScope = new TranslationReuseScope("en", "pt", 0, true);
 
-            StringArrayDataPersistenceHelper.InsertStringArrayData(configDir, stored);
+            await StringArrayDataPersistenceHelper.InsertStringArrayDataAsync(configDir, stored);
 
             Assert.Equal(
                 7,
-                StringArrayDataPersistenceHelper.FindStringArrayData(
+                (await StringArrayDataPersistenceHelper.FindStringArrayDataAsync(
                     configDir,
                     probe,
-                    compatibleScope)?.TranslationEngine);
-            Assert.Null(StringArrayDataPersistenceHelper.FindStringArrayData(
+                    compatibleScope))?.TranslationEngine);
+            Assert.Null(await StringArrayDataPersistenceHelper.FindStringArrayDataAsync(
                 configDir,
                 probe,
                 strictScope));
 
-            StringArrayDataPersistenceHelper.InsertStringArrayData(configDir, probe);
+            await StringArrayDataPersistenceHelper.InsertStringArrayDataAsync(configDir, probe);
 
             using var validationContext = new EchoglossianDbContext(configDir);
             Assert.Equal(2, validationContext.StringArrayDatas.Count());

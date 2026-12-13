@@ -22,12 +22,25 @@
 
 ## Usage
 
-Enable the desired translations and configure the various options through the Configuration Window.
+Open the [configuration guide](https://lokinmodar.github.io/Echoglossian/users/configuration/)
+for step-by-step setup instructions and screenshots of each settings tab.
+
+Select a language in the first configuration tab and click **Enable recommended
+translations**. The preset enables available surfaces and chooses native
+translation where supported, with overlays or tooltips for the other surfaces.
+It uses the language's automatic font fallback and respects enabled custom
+font selections. **Advanced setup** opens the engine, font, activation, and
+general settings. Individual surface controls remain available in the
+translation settings tab.
 
 For an up-to-date inventory of what can be translated, which mode family each
 surface uses, and which surfaces are temporarily hidden or disabled in the
 current release, see
 [docs/translation-surface-support-matrix.md](docs/translation-surface-support-matrix.md).
+Maintainers can refresh the generated catalog documentation with
+`.\scripts\update-translation-surface-docs.ps1`; the runtime ownership and
+handler map is documented in
+[docs/translation-surface-runtime-map.md](docs/translation-surface-runtime-map.md).
 
 For current translation-engine architecture and future LLM-specific
 improvements such as surface-group engine routing and optional dialogue
@@ -70,11 +83,7 @@ Run the local plugin test rails with:
 This keeps plugin validation local-only and does not rely on GitHub Actions.
 The DalaMock runner and startup smoke tests require resolvable local FFXIV
 game data. They check `EXD_DATA_DIR`, then `%AppData%\XIVLauncher\launcherConfigV3.json`,
-then standard Windows install paths for the game's `sqpack` directory. The
-validation script now probes `.Mock` host compatibility first and skips the
-startup smoke rail when the local `Hooks\dev` Dalamud build requires
-`IFramework.CreateDebouncer(...)` but the published `DalaMock.Core` package
-does not advertise that contract yet.
+then standard Windows install paths for the game's `sqpack` directory.
 
 ## DalaMock Runner
 
@@ -84,14 +93,13 @@ Launch the local mock host with:
 dotnet run --project .\Echoglossian.Mock\Echoglossian.Mock.csproj -c Debug
 ```
 
-Probe the current host/runtime compatibility explicitly with:
-
-```powershell
-dotnet run --project .\Echoglossian.Mock\Echoglossian.Mock.csproj -c Debug -- --check-compatibility
-```
-
 `Echoglossian.Mock` is a local DalaMock runner for startup and wiring checks.
 It complements `Echoglossian.Tests`; it does not replace the existing unit-test rail.
+The current hosted-preview compatibility notes and vendored DalaMock delta are
+documented in:
+
+- [docs/dalamock-hosted-preview-boundary.md](docs/dalamock-hosted-preview-boundary.md)
+- [vendor/DalaMock/UPSTREAM.md](vendor/DalaMock/UPSTREAM.md)
 
 ## Official Repo AI Disclosure
 
@@ -122,6 +130,8 @@ assets should be disclosed as well. Repo-local guidance lives in
 - Critical-Impact projects such as InventoryTools, AllaganMarket, CriticalCommonLib, LuminaSupplemental, DalaMock, and AllaganLib for practical Lumina/data-access patterns
 - Era-FFXIV QuestShare.Plugin for quest progression and quest-sheet resolution patterns
 - HaselDebug for addon inspection and probe patterns
+- Exter-N Dynamis for Dalamud reverse-engineering, debugging, and runtime-inspection tooling
+- MidoriKami VanillaPlus for native UI and game-behavior modification references
 - DelvUI and DelvCD for tooltip/hover UX patterns
 - ChatBubbles for bubble-style addon handling references
 

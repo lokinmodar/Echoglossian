@@ -12,11 +12,12 @@ namespace Echoglossian.DBManagerUI.Components
   {
     private readonly Func<IReadOnlyList<IProperty>?> getScalarProps;
     private readonly Func<HashSet<string>?> getPkNames;
-    private readonly Action<object> onSave;
+    private readonly Action<object, IReadOnlyDictionary<string, object?>> onSave;
     private readonly Action<object> onDelete;
 
     private bool isOpen = false;
     private bool pendingOpen = false; // defer OpenPopup to Draw()
+    private bool pendingClose;
     private object? entity;
     private Type? entityType;
     private readonly Dictionary<string, object?> edited = new();
@@ -34,7 +35,7 @@ namespace Echoglossian.DBManagerUI.Components
     public EditModal(
       Func<IReadOnlyList<IProperty>?> getScalarProps,
       Func<HashSet<string>?> getPkNames,
-      Action<object> onSave,
+      Action<object, IReadOnlyDictionary<string, object?>> onSave,
       Action<object> onDelete)
     {
       this.getScalarProps = getScalarProps;
@@ -65,6 +66,7 @@ namespace Echoglossian.DBManagerUI.Components
 
       this.isOpen = true;
       this.pendingOpen = true; // do ImGui.OpenPopup in Draw()
+      this.pendingClose = false;
     }
 
     /// <summary>
@@ -72,6 +74,7 @@ namespace Echoglossian.DBManagerUI.Components
     /// </summary>
     public void Close()
     {
+      this.pendingClose |= this.isOpen && !this.pendingOpen;
       this.isOpen = false;
       this.entity = null;
       this.entityType = null;
@@ -82,8 +85,19 @@ namespace Echoglossian.DBManagerUI.Components
     /// <summary>
     /// Draw the modal if open.
     /// </summary>
-    public void Draw()
+    /// <param name="writePending">Whether a database write is still in flight.</param>
+    public void Draw(bool writePending)
     {
+      if (this.pendingClose)
+      {
+        this.pendingClose = false;
+        using var closing = ImRaii.PopupModal(PopupLabel);
+        if (closing)
+        {
+          ImGui.CloseCurrentPopup();
+        }
+      }
+
       if (!this.isOpen)
       {
         return;
@@ -102,8 +116,10 @@ namespace Echoglossian.DBManagerUI.Components
       ImGui.SetNextWindowSizeConstraints(new Vector2(420, 320), new Vector2(6000, 4000));
 
       bool open = true;
-      if (ImGui.BeginPopupModal(PopupLabel, ref open, ImGuiWindowFlags.None))
+      using var popup = ImRaii.PopupModal(PopupLabel, ref open);
+      if (popup)
       {
+        using var disabled = ImRaii.Disabled(writePending);
         var props = this.getScalarProps();
         var pkNames = this.getPkNames();
 
@@ -127,7 +143,7 @@ namespace Echoglossian.DBManagerUI.Components
 
             bool editable = !isPk && !isDate && !isOriginal && pi.CanWrite;
 
-            ImGui.PushID(name);
+            using var id = ImRaii.PushId(name);
             ImGui.TextUnformatted(name);
             ImGui.SameLine(240);
 
@@ -153,7 +169,6 @@ namespace Echoglossian.DBManagerUI.Components
               this.DrawEditorForValue(pi.PropertyType, name, current);
             }
 
-            ImGui.PopID();
           }
         }
 
@@ -163,8 +178,7 @@ namespace Echoglossian.DBManagerUI.Components
         {
           if (this.entity != null)
           {
-            this.ApplyEdits(this.entity);
-            this.onSave(this.entity);
+            this.onSave(this.entity, this.CaptureEdits(this.entity));
           }
         }
 
@@ -185,8 +199,6 @@ namespace Echoglossian.DBManagerUI.Components
           ImGui.CloseCurrentPopup();
           this.Close();
         }
-
-        ImGui.EndPopup();
       }
 
       if (!open)
@@ -196,15 +208,17 @@ namespace Echoglossian.DBManagerUI.Components
     }
 
     /// <summary>
-    /// Applies edited values (skips PK/date/Original* fields).
+    /// Captures edited values without mutating the row shown in the editor.
     /// </summary>
-    /// <param name="target">Entity instance to update.</param>
-    private void ApplyEdits(object target)
+    /// <param name="target">The original detached row.</param>
+    /// <returns>A snapshot of the scalar changes.</returns>
+    private IReadOnlyDictionary<string, object?> CaptureEdits(object target)
     {
+      var changes = new Dictionary<string, object?>(StringComparer.Ordinal);
       var props = this.getScalarProps();
       if (props == null)
       {
-        return;
+        return changes;
       }
 
       foreach (var prop in props)
@@ -235,7 +249,10 @@ namespace Echoglossian.DBManagerUI.Components
               newVal = this.ChangeTypeFromObject(newVal, pi.PropertyType);
             }
 
-            pi.SetValue(target, newVal);
+            if (!Equals(this.SafeGetValue(target, pi), newVal))
+            {
+              changes[prop.Name] = newVal;
+            }
           }
           catch
           {
@@ -243,6 +260,8 @@ namespace Echoglossian.DBManagerUI.Components
           }
         }
       }
+
+      return changes;
     }
 
     /// <summary>

@@ -1,0 +1,30 @@
+---
+title: Datu-basearen editorea
+description: Bilatu, kopiatu eta zuzendu lokalean gordetako itzulpenak.
+---
+
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+Idatzi `/eglodbmanager` txatean. Taulak kontsultatzeak ez ditu datuak aldatzen.
+
+<ConfigScreenshot page="database-editor" alt="Taulen zerrenda ezkerrean eta erregistroen panela hutsik eskuinean" />
+
+## Bilatu eta kopiatu esaldi bat
+
+Hautatu `TalkMessage` eta alderatu `OriginalTalkMessage`, `SenderName` eta
+`TranslationLang`. Azpitituluetarako, erabili `TalkSubtitleMessage`. Orrialdez
+aldatzean edo orrialdea berriz kargatzean hautapena galtzen da.
+
+Markatu errenkadak eta esportatu hautapena edo uneko orrialdea CSV formatuan.
+Itsatsi arbeleko edukia testu-fitxategi batean eta gorde fitxategia editatu
+aurretik.
+
+## Zuzendu itzulpena
+
+Egin klik bikoitza testuan, aldatu `TranslatedTalkMessage` eta gorde edo utzi
+bertan behera. Gako nagusiak, datak eta `Original` aurrizkia duten eremuak
+irakurtzeko soilik dira. Errenkada bat edo gehiago ezabatzean ez da bigarren
+baieztapenik eskatzen. Editoreak ez du ezabatzea desegiteko aukerarik.
+
+[Itzulpenen araztailea eta neurketak](../translator-debugger/) ·
+`/eglotranslatordebugger`

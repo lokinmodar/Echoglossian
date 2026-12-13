@@ -109,7 +109,7 @@ public sealed class PreviewHostContractTests
 
         while (directory != null)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.slnx")))
             {
                 return directory.FullName;
             }

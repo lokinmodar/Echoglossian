@@ -3,6 +3,9 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using global::Echoglossian.Cache;
+using global::Echoglossian.NativeUI.AddonHandlers.Common;
+
 namespace Echoglossian;
 
 public partial class Echoglossian
@@ -17,6 +20,11 @@ public partial class Echoglossian
     this.registeredAddonHandlers =
         [
         ];
+
+    if (!this.configuration.Translate)
+    {
+      return;
+    }
 
     if (this.configuration.TranslateOperationGuideWindow)
     {
@@ -58,6 +66,25 @@ public partial class Echoglossian
                   this.configuration,
                   this.hoverTooltipManager,
                   TranslationService)));
+      this.registeredAddonHandlers.Add(
+          (AddonName: "SystemMenu",
+              Handler: new SystemMenuHandler(
+                  this.configuration,
+                  this.hoverTooltipManager,
+                  TranslationService)));
+    }
+
+    if (this.configuration.TranslateContextMenu)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: "ContextMenu",
+              Handler: new ContextMenuHandler(
+                  this.configuration,
+                  this.hoverTooltipManager,
+                  TranslationService,
+                  this.FindContextMenuText,
+                  row => this.InsertContextMenuTextData(row),
+                  static () => ContextMenuTextCacheManager.IsPreloaded)));
     }
 
     if (this.configuration.TranslateActionMenuWindow)
@@ -111,7 +138,7 @@ public partial class Echoglossian
               Handler: new TalkHandler(
                   this.configuration,
                   TranslationService,
-                  this.FindAndReturnTalkMessage,
+                  this.FindAndReturnTalkMessageAsync,
                   (talkMessage, cancellationToken) =>
                       InsertTalkData(talkMessage, cancellationToken),
                   (translatedName, translatedText, originalName) =>
@@ -123,7 +150,8 @@ public partial class Echoglossian
                   () => this.ClearOverlay(this.talkOverlay, clearText: true),
                   text => this.RemoveDiacritics(
                       text,
-                      this.SpecialCharsSupportedByGameFont))));
+                      this.SpecialCharsSupportedByGameFont),
+                  this.ResolveDialogueInterlocutorHintsAsync)));
     }
 
     if (this.configuration.TranslateBattleTalk)
@@ -133,7 +161,7 @@ public partial class Echoglossian
               Handler: new BattleTalkHandler(
                   this.configuration,
                   TranslationService,
-                  this.FindAndReturnBattleTalkMessage,
+                  this.FindAndReturnBattleTalkMessageAsync,
                   (battleTalkMessage, cancellationToken) =>
                       InsertBattleTalkDataAsync(
                           battleTalkMessage,
@@ -149,7 +177,8 @@ public partial class Echoglossian
                       clearText: true),
                   text => this.RemoveDiacritics(
                       text,
-                      this.SpecialCharsSupportedByGameFont))));
+                      this.SpecialCharsSupportedByGameFont),
+                  this.ResolveDialogueInterlocutorHintsAsync)));
     }
 
     if (this.configuration.TranslateTalkSubtitle)
@@ -160,6 +189,7 @@ public partial class Echoglossian
                   this.configuration,
                   TranslationService,
                   this.FindAndReturnTalkSubtitleMessage,
+                  this.FindAndReturnTalkSubtitleMessageAsync,
                   (talkSubtitleMessage, cancellationToken) =>
                       InsertTalkSubtitleDataAsync(
                           talkSubtitleMessage,
@@ -186,6 +216,7 @@ public partial class Echoglossian
                   this.configuration,
                   TranslationService,
                   this.FindAndReturnMiniTalkMessage,
+                  this.FindAndReturnMiniTalkMessageAsync,
                   (miniTalkMessage, cancellationToken) =>
                       InsertMiniTalkData(miniTalkMessage, cancellationToken),
                   (bubbleKey, translatedName, translatedText, originalName) =>
@@ -217,8 +248,11 @@ public partial class Echoglossian
                   this.configuration,
                   TranslationService,
                   this.FindAndReturnCutSceneSelectStringMessage,
-                  selectString => Task.Run(
-                      () => InsertCutSceneSelectStringData(selectString)),
+                  this.FindAndReturnCutSceneSelectStringMessageAsync,
+                  (selectString, cancellationToken) =>
+                      InsertCutSceneSelectStringData(
+                          selectString,
+                          cancellationToken),
                   (translatedQuestion, translatedOptions, originalQuestion) =>
                       this.UpdateOverlayContent(
                           this.cutSceneSelectStringOverlay,
@@ -237,6 +271,105 @@ public partial class Echoglossian
       PluginRuntimeLog.Debug("Echoglossian", "CutSceneSelectString handler registered");
     }
 
+    if (this.configuration.TranslateYesNoScreen)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: "SelectYesno",
+              Handler: new SelectYesNoHandler(
+                  this.configuration,
+                  TranslationService,
+                  this.hoverTooltipManager,
+                  this.FindSelectionDialogText,
+                  this.FindSelectionDialogTextAsync,
+                  (selectionDialogText, cancellationToken) =>
+                      this.InsertSelectionDialogTextData(
+                          selectionDialogText,
+                          cancellationToken),
+                  text => this.RemoveDiacritics(
+                      text,
+                      this.SpecialCharsSupportedByGameFont))));
+    }
+
+    if (this.configuration.TranslateSelectOk)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: "SelectOk",
+              Handler: new SelectOkHandler(
+                  this.configuration,
+                  TranslationService,
+                  this.hoverTooltipManager,
+                  this.FindSelectionDialogText,
+                  this.FindSelectionDialogTextAsync,
+                  (selectionDialogText, cancellationToken) =>
+                      this.InsertSelectionDialogTextData(
+                          selectionDialogText,
+                          cancellationToken),
+                  text => this.RemoveDiacritics(
+                      text,
+                      this.SpecialCharsSupportedByGameFont))));
+    }
+
+    if (this.configuration.TranslateSelectString)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: "SelectString",
+              Handler: new SelectStringHandler(
+                  this.configuration,
+                  TranslationService,
+                  this.hoverTooltipManager,
+                  this.FindAndReturnCutSceneSelectStringMessage,
+                  this.FindAndReturnCutSceneSelectStringMessageAsync,
+                  (selectString, cancellationToken) =>
+                      InsertCutSceneSelectStringData(
+                          selectString,
+                          cancellationToken),
+                  this.FindSelectionDialogText,
+                  this.FindSelectionDialogTextAsync,
+                  (selectionDialogText, cancellationToken) =>
+                      this.InsertSelectionDialogTextData(
+                          selectionDialogText,
+                          cancellationToken),
+                  text => this.RemoveDiacritics(
+                      text,
+                      this.SpecialCharsSupportedByGameFont))));
+    }
+
+    if (this.configuration.TranslateSelectIconString)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: "SelectIconString",
+              Handler: new SelectIconStringHandler(
+                  this.configuration,
+                  TranslationService,
+                  this.hoverTooltipManager,
+                  this.FindSelectionDialogText,
+                  this.FindSelectionDialogTextAsync,
+                  (selectionDialogText, cancellationToken) =>
+                      this.InsertSelectionDialogTextData(
+                          selectionDialogText,
+                          cancellationToken),
+                  text => this.RemoveDiacritics(
+                      text,
+                      this.SpecialCharsSupportedByGameFont))));
+    }
+
+    if (this.configuration.TranslateTooltipAddon)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: "Tooltip",
+              Handler: new TooltipHandler(
+                  this.configuration,
+                  this.hoverTooltipManager,
+                  TranslationService,
+                  this.tooltipAddonOverlay,
+                  this.tooltipAddonAnchoredOverlayRuntime,
+                  this.ResolveQuestTooltipTextCacheFirst,
+                  this.FindTooltipText,
+                  this.FindTooltipTextCandidates,
+                  this.InsertTooltipTextData,
+                  this.EnsureTooltipProjection)));
+    }
+
     var questAddonDependencies = this.CreateQuestAddonHandlerDependencies();
 
     var journalHandler = new JournalHandler(questAddonDependencies);
@@ -252,16 +385,78 @@ public partial class Echoglossian
         (AddonName: "JournalDetail",
             Handler: journalDetailHandler));
 
-    // Quest-family stabilization pass:
-    // keep Journal / JournalDetail / ToDoList / ScenarioTree active while each
-    // quest addon is isolated onto the canonical DB-first runtime. The other
-    // quest handlers remain in the repo but are intentionally not registered
-    // for now.
+    if (this.configuration.TranslateJournalAccept)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: "JournalAccept",
+              Handler: new JournalAcceptHandler(questAddonDependencies)));
+    }
+
+    if (this.configuration.TranslateJournalResult)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: "JournalResult",
+              Handler: new JournalResultHandler(questAddonDependencies)));
+    }
+
+    if (this.configuration.TranslateRecommendList)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: "RecommendList",
+              Handler: new RecommendListHandler(questAddonDependencies)));
+    }
+
+    if (this.configuration.TranslateAreaMap)
+    {
+      // MapSurfaceStringArrayHandler owns map-domain labels; the legacy
+      // AreaMapHandler rescans the same dense text-node tree on every PreDraw.
+      this.registeredAddonHandlers.Add(
+          (AddonName: MapSurfaceStringArrayHandler.AreaMapAddonName,
+              Handler: new MapSurfaceStringArrayHandler(
+                  MapSurfaceStringArrayHandler.AreaMapAddonName,
+                  questAddonDependencies)));
+      this.registeredAddonHandlers.Add(
+          (AddonName: MapSurfaceStringArrayHandler.MiniMapAddonName,
+              Handler: new MapSurfaceStringArrayHandler(
+                  MapSurfaceStringArrayHandler.MiniMapAddonName,
+                  questAddonDependencies)));
+    }
+
+    if (this.configuration.TranslateAethernetWindow)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: MapSurfaceStringArrayHandler.TeleportTownAddonName,
+              Handler: new MapSurfaceStringArrayHandler(
+                  MapSurfaceStringArrayHandler.TeleportTownAddonName,
+                  questAddonDependencies)));
+    }
+
+    if (this.configuration.TranslateTeleportWindow)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: MapSurfaceStringArrayHandler.TeleportAddonName,
+              Handler: new MapSurfaceStringArrayHandler(
+                  MapSurfaceStringArrayHandler.TeleportAddonName,
+                  questAddonDependencies)));
+    }
+
     if (this.configuration.TranslateToDoList)
     {
       this.registeredAddonHandlers.Add(
           (AddonName: "_ToDoList",
               Handler: new ToDoListHandler(questAddonDependencies)));
+    }
+
+    if (this.configuration.TranslateToDo)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: "ToDo",
+              Handler: new ToDoHandler(
+                  this.configuration,
+                  TranslationService,
+                  this.FindToDoTextAsync,
+                  this.PersistToDoTextAsync,
+                  this.hoverTooltipManager)));
     }
 
     if (this.configuration.TranslateScenarioTree)
@@ -282,8 +477,7 @@ public partial class Echoglossian
                   this.configuration,
                   TranslationService,
                   this.FindAndReturnToastMessage,
-                  toastMessage => Task.Run(
-                      () => this.InsertToastMessageData(toastMessage)),
+                  toastMessage => this.InsertToastMessageData(toastMessage),
                   (translatedName, translatedText, originalName) =>
                       this.UpdateOverlayContent(
                           this.toastOverlay,
@@ -294,7 +488,8 @@ public partial class Echoglossian
                   this.SyncWideTextToastOverlayBounds,
                   text => this.RemoveDiacritics(
                       text,
-                      this.SpecialCharsSupportedByGameFont))));
+                      this.SpecialCharsSupportedByGameFont),
+                  static () => ToastMessageCacheManager.IsPreloaded)));
     }
 
     if (!NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastPolicy.UseSupportedErrorToastRuntime(
@@ -308,8 +503,7 @@ public partial class Echoglossian
                   this.configuration,
                   TranslationService,
                   this.FindAndReturnToastMessage,
-                  toastMessage => Task.Run(
-                      () => this.InsertToastMessageData(toastMessage)),
+                  toastMessage => this.InsertToastMessageData(toastMessage),
                   (translatedName, translatedText, originalName) =>
                       this.UpdateOverlayContent(
                           this.errorToastOverlay,
@@ -322,7 +516,8 @@ public partial class Echoglossian
                   this.SyncErrorToastOverlayBounds,
                   text => this.RemoveDiacritics(
                       text,
-                      this.SpecialCharsSupportedByGameFont))));
+                      this.SpecialCharsSupportedByGameFont),
+                  static () => ToastMessageCacheManager.IsPreloaded)));
     }
 
     if (!NativeUI.AddonHandlers.Toasts.ToastGuiSupportedToastPolicy.UseSupportedNormalToastRuntime(
@@ -335,9 +530,6 @@ public partial class Echoglossian
               Handler: new AreaToastHandler(
                   this.configuration,
                   TranslationService,
-                  this.FindAndReturnToastMessage,
-                  toastMessage => Task.Run(
-                      () => this.InsertToastMessageData(toastMessage)),
                   (translatedName, translatedText, originalName) =>
                       this.UpdateOverlayContent(
                           this.areaToastOverlay,
@@ -364,8 +556,7 @@ public partial class Echoglossian
                   this.configuration,
                   TranslationService,
                   this.FindAndReturnToastMessage,
-                  toastMessage => Task.Run(
-                      () => this.InsertToastMessageData(toastMessage)),
+                  toastMessage => this.InsertToastMessageData(toastMessage),
                   (translatedName, translatedText, originalName) =>
                       this.UpdateOverlayContent(
                           this.classChangeToastOverlay,
@@ -378,7 +569,8 @@ public partial class Echoglossian
                   this.SyncClassChangeToastOverlayBounds,
                   text => this.RemoveDiacritics(
                       text,
-                      this.SpecialCharsSupportedByGameFont))));
+                      this.SpecialCharsSupportedByGameFont),
+                  static () => ToastMessageCacheManager.IsPreloaded)));
     }
 
     if (this.configuration.TranslateTextGimmickHint)
@@ -388,9 +580,8 @@ public partial class Echoglossian
               Handler: new TextGimmickHintHandler(
                   this.configuration,
                   TranslationService,
-                  this.FindAndReturnTextGimmickHintMessage,
-                  textGimmickHintMessage => InsertTextGimmickHintData(
-                      textGimmickHintMessage),
+                  this.FindGimmickHintAsync,
+                  this.PersistGimmickHintAsync,
                   (translatedName, translatedText, originalName) =>
                       this.UpdateOverlayContent(
                           this.textGimmickHintOverlay,
@@ -482,6 +673,54 @@ public partial class Echoglossian
       //   "_BattleTalk",
       //   lifecycleLogEventsWithoutUpdatesAndDraws);
 
+  }
+
+  /// <summary>
+  ///     Projects resolver output onto the smaller per-request dialogue hint
+  ///     contract without retaining live actor snapshots in translation state.
+  /// </summary>
+  /// <param name="metadata">The resolved quest and live interlocutor metadata.</param>
+  /// <returns>The hints applicable to the current dialogue translation request.</returns>
+  private static DialogueInterlocutorHints CreateDialogueInterlocutorHints(
+      DialogueInterlocutorMetadata? metadata)
+  {
+    return metadata == null
+        ? default
+        : new DialogueInterlocutorHints(
+            metadata.SpeakerRoleHint,
+            metadata.SpeakerGenderHint,
+            metadata.AddresseeHint,
+            metadata.AddresseeRoleHint,
+            metadata.AddresseeGenderHint,
+            metadata.Provenance,
+            metadata.ConfidenceTier);
+  }
+
+  /// <summary>
+  ///     Resolves current dialogue hints through the owned handler operation
+  ///     instead of the native callback that queued it.
+  /// </summary>
+  /// <param name="originalName">The visible dialogue speaker name.</param>
+  /// <param name="originalText">The visible dialogue source text.</param>
+  /// <param name="sourceLanguage">The captured source-language contract.</param>
+  /// <param name="cancellationToken">The handler-owned cancellation token.</param>
+  /// <returns>The resolved hints for the current dialogue request.</returns>
+  private async Task<DialogueInterlocutorHints> ResolveDialogueInterlocutorHintsAsync(
+      string originalName,
+      string originalText,
+      SourceClientLanguage sourceLanguage,
+      CancellationToken cancellationToken)
+  {
+    var resolver = new DialogueInterlocutorMetadataResolver(this);
+    var metadata = await resolver.ResolveAsync(
+        new DialogueInterlocutorMetadataRequest(
+            originalText,
+            originalName,
+            sourceLanguage.PersistenceCode,
+            GetGameVersion() ?? string.Empty,
+            AcceptedQuestDialogueMetadataDerivationVersion),
+        cancellationToken).ConfigureAwait(false);
+    return CreateDialogueInterlocutorHints(metadata);
   }
 }
 

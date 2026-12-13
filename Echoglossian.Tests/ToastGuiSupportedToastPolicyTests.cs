@@ -3,6 +3,8 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Dalamud.Game.Gui.Toast;
+
 using Echoglossian.NativeUI.AddonHandlers.Toasts;
 using Xunit;
 
@@ -41,12 +43,33 @@ public class ToastGuiSupportedToastPolicyTests
     {
         var config = new Config
         {
+            Translate = true,
             TranslateToast = true,
             TranslateWideTextToast = true,
         };
 
         Assert.Equal(
             ToastGuiRouteState.ToastGuiFullRuntime,
+            ToastGuiSupportedToastPolicy.GetSupportedNormalToastRouteState(config));
+    }
+
+    /// <summary>
+    ///     Ensures the sheet-backed Area Toast retains addon-specific ownership
+    ///     because the generic ToastGui callback does not expose its subtype.
+    /// </summary>
+    [Fact]
+    public void GetSupportedNormalToastRouteState_ReturnsLegacyAddonHandlers_WhenAreaToastIsEnabled()
+    {
+        var config = new Config
+        {
+            Translate = true,
+            TranslateToast = true,
+            TranslateWideTextToast = true,
+            TranslateAreaToast = true,
+        };
+
+        Assert.Equal(
+            ToastGuiRouteState.LegacyAddonHandlers,
             ToastGuiSupportedToastPolicy.GetSupportedNormalToastRouteState(config));
     }
 
@@ -60,6 +83,7 @@ public class ToastGuiSupportedToastPolicyTests
     {
         var config = new Config
         {
+            Translate = true,
             TranslateToast = true,
             TranslateWideTextToast = false,
             TranslateAreaToast = false,
@@ -99,6 +123,7 @@ public class ToastGuiSupportedToastPolicyTests
     {
         var config = new Config
         {
+            Translate = true,
             TranslateToast = true,
             TranslateErrorToast = true,
         };
@@ -117,6 +142,7 @@ public class ToastGuiSupportedToastPolicyTests
     {
         var config = new Config
         {
+            Translate = true,
             TranslateToast = true,
             TranslateErrorToast = true,
             UseToastGuiCaptureForSupportedToasts = true,
@@ -137,6 +163,7 @@ public class ToastGuiSupportedToastPolicyTests
     {
         var config = new Config
         {
+            Translate = true,
             TranslateToast = true,
             TranslateWideTextToast = true,
             TranslateErrorToast = true,
@@ -166,5 +193,45 @@ public class ToastGuiSupportedToastPolicyTests
         Assert.Equal(
             JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips,
             ToastGuiSupportedToastPolicy.GetNormalToastDisplayMode(config));
+    }
+
+    /// <summary>
+    ///     Ensures the callback-owned normal-toast runtime resolves the top
+    ///     placement bucket independently from the bottom placement bucket.
+    /// </summary>
+    [Fact]
+    public void GetNormalToastDisplayMode_ReturnsTopPlacementDisplayMode_WhenPositionIsTop()
+    {
+        var config = new Config
+        {
+            TopToastTranslationDisplayMode = JournalTranslationDisplayMode.TooltipTranslation,
+            BottomToastTranslationDisplayMode = JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips,
+        };
+
+        Assert.Equal(
+            JournalTranslationDisplayMode.TooltipTranslation,
+            ToastGuiSupportedToastPolicy.GetNormalToastDisplayMode(
+                config,
+                ToastPosition.Top));
+    }
+
+    /// <summary>
+    ///     Ensures the callback-owned normal-toast runtime resolves the bottom
+    ///     placement bucket independently from the top placement bucket.
+    /// </summary>
+    [Fact]
+    public void GetNormalToastDisplayMode_ReturnsBottomPlacementDisplayMode_WhenPositionIsBottom()
+    {
+        var config = new Config
+        {
+            TopToastTranslationDisplayMode = JournalTranslationDisplayMode.TooltipTranslation,
+            BottomToastTranslationDisplayMode = JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips,
+        };
+
+        Assert.Equal(
+            JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips,
+            ToastGuiSupportedToastPolicy.GetNormalToastDisplayMode(
+                config,
+                ToastPosition.Bottom));
     }
 }

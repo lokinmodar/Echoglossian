@@ -1,5 +1,110 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" id="root">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace"/>
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0"/>
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string"/>
+              <xsd:attribute name="type" type="xsd:string"/>
+              <xsd:attribute name="mimetype" type="xsd:string"/>
+              <xsd:attribute ref="xml:space"/>
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string"/>
+              <xsd:attribute name="name" type="xsd:string"/>
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1"/>
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2"/>
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1"/>
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3"/>
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4"/>
+              <xsd:attribute ref="xml:space"/>
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1"/>
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required"/>
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
   </resheader>
@@ -12,16 +117,104 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AssetsCheckingPopupMsg" xml:space="preserve">
+    <value>Verificando os arquivos do Plugin!</value>
+  </data>
+  <data name="AssetsDownloadComplete" xml:space="preserve">
+    <value>Download de arquivos do plugin completo!</value>
+  </data>
+  <data name="AssetsDownloadError1stPart" xml:space="preserve">
+    <value>Erro ao baixar os arquivos do plugin:</value>
+  </data>
+  <data name="AssetsDownloadError2ndPart" xml:space="preserve">
+    <value>. Por favor, tente novamente mais tarde. Se o problema persistir, entre em contato com o desenvolvedor do plugin.</value>
+  </data>
+  <data name="AssetsPresentPopupMsg" xml:space="preserve">
+    <value>Todos os arquivos do plugin estão presentes!</value>
+  </data>
+  <data name="CloseButtonLabel" xml:space="preserve">
+    <value>Fechar</value>
+  </data>
+  <data name="ConfigTab0Name" xml:space="preserve">
+    <value>O quês, Ondes e Comos</value>
+  </data>
   <data name="ConfigTab1Name" xml:space="preserve">
     <value>Configurações de diálogos</value>
   </data>
+  <data name="ConfigTab2Name" xml:space="preserve">
+    <value>Configurações de diálogos de batalha</value>
+  </data>
+  <data name="ConfigTab3Name" xml:space="preserve">
+    <value>Configurações de mensagens de sistema</value>
+  </data>
+  <data name="ConfigTab4Name" xml:space="preserve">
+    <value>Diário</value>
+  </data>
+  <data name="ConfigTab5Name" xml:space="preserve">
+    <value>Configurações de Legendas de cutscenes</value>
+  </data>
+  <data name="ConfigTab6Name" xml:space="preserve">
+    <value>Outras configurações</value>
+  </data>
+  <data name="ConfigTab7Name" xml:space="preserve">
+    <value>Configurações do mecanismo de tradução</value>
+  </data>
+  <data name="ConfigTabAbout" xml:space="preserve">
+    <value>Sobre o Echoglossian</value>
+  </data>
   <data name="ConfigWindowTitle" xml:space="preserve">
     <value>Configuração do Echoglossian</value>
-    <comment>Config Window title bar</comment>
+  </data>
+  <data name="ConfigVersionUpgradeRecommendedMessage" xml:space="preserve">
+    <value>A sua configuração do Echoglossian salva é de uma versão mais antiga. Nós migramos a configuração, mas é recomendado rever e reconfigurar o plugin.</value>
+  </data>
+  <data name="OpenConfigurationButtonLabel" xml:space="preserve">
+    <value>Abrir a Configuração</value>
+  </data>
+  <data name="TranslationBlockedByEngineConfigurationNotificationText" xml:space="preserve">
+    <value>A tradução está atualmente desativada porque o mecanismo de tradução selecionado ainda precisa ser configurado. Abra a janela de configuração e finalize a configuração do motor.</value>
+  </data>
+  <data name="TranslationBlockedByMissingAssetsNotificationText" xml:space="preserve">
+    <value>A tradução está atualmente desativada porque o idioma selecionado requer fontes extras. Abra a janela de configuração para baixar ou validar os arquivos necessários.</value>
+  </data>
+  <data name="ContribText" xml:space="preserve">
+    <value>Por favor, apoie-nos contribuindo para o desenvolvimento do projeto, enviando problemas ou nos ajudando com um cafezinho :).</value>
+  </data>
+  <data name="DisclaimerText1" xml:space="preserve">
+    <value>Este plugin visa resolver um dos maiores problemas para o público que não fala inglês, alemão, francês ou japonês: Entender os diálogos e outros elementos da Interface do Jogo.</value>
+  </data>
+  <data name="DisclaimerText2" xml:space="preserve">
+    <value>Por enquanto, só fazemos traduções automáticas através da API do Google Translate, mas no futuro pretendemos suportar outros sistemas de tradução por ML. Temos até ideias voltadas para traduções crowdsourced, com curadoria da comunidade.</value>
+  </data>
+  <data name="DisclaimerTitle" xml:space="preserve">
+    <value>Sobre o Echoglossian:</value>
+  </data>
+  <data name="DownloadingAssetsPopupMsg" xml:space="preserve">
+    <value>Baixando arquivos extras do plugin em segundo plano. Por favor, aguarde o download terminar antes de abrir as configurações!</value>
+  </data>
+  <data name="EchoglossianPathModal" xml:space="preserve">
+    <value>Atenção!</value>
+  </data>
+  <data name="EnableTranslation" xml:space="preserve">
+    <value>Ativar tradução em tempo real do texto do jogo</value>
+  </data>
+  <data name="FontColorSelectLabel" xml:space="preserve">
+    <value>Cor da fonte da sobreposição:</value>
   </data>
   <data name="HelpMessage" xml:space="preserve">
     <value>Abre janela de configuração do Echoglossian</value>
-    <comment>Shown in plugin install window</comment>
+  </data>
+  <data name="ImguiAdjustmentsLabel" xml:space="preserve">
+    <value>Ajuste as opções relacionadas à overlay de tradução:</value>
+  </data>
+  <data name="LangIdentError" xml:space="preserve">
+    <value>A linguagem não pôde ser identificada com um grau aceitável de certeza</value>
+  </data>
+  <data name="LanguageNotSupportedText" xml:space="preserve">
+    <value>O idioma selecionado não é suportado pelo backend de tradução disponível atualmente</value>
+  </data>
+  <data name="LanguageOnlySupportedUsingOverlay" xml:space="preserve">
+    <value>O idioma selecionado só é suportado usando overlays devido a limitações da fonte nativa do jogo</value>
   </data>
   <data name="LanguageSelectionTooltip" xml:space="preserve">
     <value>Para qual língua traduzir os diálogos do jogo.</value>
@@ -29,83 +222,104 @@
   <data name="LanguageSelectLabelText" xml:space="preserve">
     <value>Linguagem para traduzir para</value>
   </data>
+  <data name="NEListText" xml:space="preserve">
+    <value>A lista (in)completa de problemas e TODOs está disponível no link abaixo:</value>
+  </data>
   <data name="OverlayAdjustmentOrientations" xml:space="preserve">
-    <value>Ajuste a posição se a Plugin Overlay não estiver centrada em relação à caixa de texto da UI do jogo.</value>
+    <value>Ajuste a posição se a sobreposição não estiver centrada em relação à caixa de conversa da UI do jogo.</value>
+  </data>
+  <data name="OverlayColorSelectName" xml:space="preserve">
+    <value>Seletor de Cor da Overlay</value>
+  </data>
+  <data name="OverlayFontColorOrientations" xml:space="preserve">
+    <value>Clique para escolher a cor da fonte da sobreposição</value>
+  </data>
+  <data name="OverlayFontScaleLabel" xml:space="preserve">
+    <value>Ajuste a escala de fonte da Overlay</value>
+  </data>
+  <data name="OverlayFontSizeLabel" xml:space="preserve">
+    <value>Tamanho da fonte da sobreposição</value>
+  </data>
+  <data name="OverlayFontSizeOrientations" xml:space="preserve">
+    <value>Selecione o tamanho da fonte para a sobreposição de texto de diálogo</value>
+  </data>
+  <data name="OverlayHeightScrollLabel" xml:space="preserve">
+    <value>Multiplicador de altura da overlay de diálogo</value>
+  </data>
+  <data name="OverlayName" xml:space="preserve">
+    <value>Tradução de diálogos de batalha</value>
   </data>
   <data name="OverlayPositionAdjustmentLabel" xml:space="preserve">
     <value>Ajuste de posição</value>
   </data>
   <data name="OverlayToggleLabel" xml:space="preserve">
-    <value>Exibir o texto traduzido em uma Plugin Overlay acima da caixa de texto da UI do jogo em vez de substituir o texto original pela tradução</value>
+    <value>Exibir sobreposição com texto traduzido acima da caixa de diálogo da IU do jogo em vez de substituir seu texto pela tradução</value>
+  </data>
+  <data name="OverlayForceShowTitleToggleLabel" xml:space="preserve">
+    <value>Mostrar uma barra de título na overlay com o nome de quem está falando, quando disponível</value>
+  </data>
+  <data name="OverlayWidthMultiplierOrientations" xml:space="preserve">
+    <value>Ajuste a largura da sobreposição de tradução</value>
   </data>
   <data name="OverlayWidthScrollLabel" xml:space="preserve">
-    <value>Multiplicador de largura da Plugin Overlay</value>
+    <value>Multiplicador de largura da sobreposição de tradução de diálogo</value>
+  </data>
+  <data name="PathInputInstructions" xml:space="preserve">
+    <value>Caminho absoluto para a pasta Echoglossian (dentro da pasta XIVLauncher -&gt; pluginConfigs)</value>
+  </data>
+  <data name="PathTypeInstructions" xml:space="preserve">
+    <value>Digite o caminho e salve para que o plugin possa funcionar corretamente!</value>
   </data>
   <data name="PatronButtonLabel" xml:space="preserve">
     <value>Comprar um café para lokinmodar</value>
   </data>
-  <data name="SaveCloseButtonLabel" xml:space="preserve">
-    <value>Salvar e fechar janela de Configuração</value>
-  </data>
-  <data name="TransLateBattletalkToggle" xml:space="preserve">
-    <value>Traduzir conversas de batalha</value>
-  </data>
-  <data name="TranslateTalkToggleLabel" xml:space="preserve">
-    <value>Traduzir diálogos do jogo</value>
-  </data>
-  <data name="WaitingForTranslation" xml:space="preserve">
-    <value>Aguardando tradução...</value>
-  </data>
-  <data name="OverlayFontSizeLabel" xml:space="preserve">
-    <value>Tamanho da fonte da Plugin Overlay</value>
-  </data>
-  <data name="OverlayFontSizeOrientations" xml:space="preserve">
-    <value>Selecione o tamanho da fonte para o texto da Plugin Overlay</value>
-  </data>
-  <data name="OverlayWidthMultiplierOrientations" xml:space="preserve">
-    <value>Ajuste a largura da Plugin Overlay</value>
-  </data>
-  <data name="SendPixButton" xml:space="preserve">
-    <value>Mande-me um PIX!</value>
-  </data>
-  <data name="WhatToTranslateText" xml:space="preserve">
-    <value>Selecione que tipo de texto deseja que seja traduzido na guia correspondente abaixo!</value>
+  <data name="PixQrWindowLabel" xml:space="preserve">
+    <value>QRCODE PIX</value>
   </data>
   <data name="PixText" xml:space="preserve">
     <value>Escaneie o código QR para me enviar um PIX - válido apenas no Brasil</value>
   </data>
-  <data name="CloseButtonLabel" xml:space="preserve">
-    <value>Fechar</value>
+  <data name="PluginInterfaceLanguage" xml:space="preserve">
+    <value>Escolha o idioma para a janela de configuração do plugin</value>
   </data>
-  <data name="PixQrWindowLabel" xml:space="preserve">
-    <value>QRCODE PIX</value>
+  <data name="PluginInterfaceLanguageSelectorText" xml:space="preserve">
+    <value>Linguagem de janela de config:</value>
   </data>
   <data name="QRCodeInstructionsText" xml:space="preserve">
     <value>Escaneie o código QR para me enviar um PIX - válido apenas no Brasil</value>
   </data>
-  <data name="TranslateToastToggleText" xml:space="preserve">
-    <value>Traduzir mensagens Toast no jogo</value>
+  <data name="ResetConfigsButton" xml:space="preserve">
+    <value>Resetar Configurações</value>
   </data>
-  <data name="LangIdentError" xml:space="preserve">
-    <value>A linguagem não pôde ser identificada com um grau aceitável de certeza</value>
+  <data name="SaveCloseButtonLabel" xml:space="preserve">
+    <value>Salvar e fechar janela de Configuração</value>
   </data>
-  <data name="ConfigTab2Name" xml:space="preserve">
-    <value>Configurações de diálogos de batalha</value>
+  <data name="SendPixButton" xml:space="preserve">
+    <value>Mande-me um PIX!</value>
+  </data>
+  <data name="SettingsForGTransText" xml:space="preserve">
+    <value>Configurações para o Google Translate:</value>
+  </data>
+  <data name="SettingsReset" xml:space="preserve">
+    <value>Configurações do Echoglossian foram redefinidas para o padrão com sucesso!</value>
+  </data>
+  <data name="SwapTranslationTextToggle" xml:space="preserve">
+    <value>Mostrar texto de diálogo original no Overlay e o texto traduzido na caixa de diálogo da IU do jogo</value>
   </data>
   <data name="ToastOverlayWidthMultiplierOrientations" xml:space="preserve">
-    <value>Ajuste a largura da Plugin Overlay de Toasts</value>
+    <value>Ajuste a largura de sobreposição de tradução de Toasts</value>
   </data>
   <data name="ToastOverlayWidthScrollLabel" xml:space="preserve">
-    <value>Multiplicador de largura da Plugin Overlay de Toasts</value>
+    <value>Multiplicador de largura para Toasts</value>
   </data>
-  <data name="FontColorSelectLabel" xml:space="preserve">
-    <value>Cor da fonte da Plugin Overlay:</value>
-  </data>
-  <data name="OverlayFontColorOrientations" xml:space="preserve">
-    <value>Clique para escolher a cor da fonte da Plugin Overlay</value>
+  <data name="TodoUrl" xml:space="preserve">
+    <value>Lista de TODOs no Github</value>
   </data>
   <data name="TranslateAreaToastToggleText" xml:space="preserve">
     <value>Traduzir mensagens de nome de área</value>
+  </data>
+  <data name="TransLateBattletalkToggle" xml:space="preserve">
+    <value>Traduzir conversas de batalha</value>
   </data>
   <data name="TranslateClassChangeToastToggleText" xml:space="preserve">
     <value>Traduzir mensagens de troca de classe/job</value>
@@ -122,93 +336,11 @@
   <data name="TranslateScreenInfoToastToggleText" xml:space="preserve">
     <value>Traduzir no jogo outras mensagens de Toast diversas</value>
   </data>
-  <data name="PluginInterfaceLanguage" xml:space="preserve">
-    <value>Escolha o idioma para a janela de configuração do plugin</value>
+  <data name="TranslateTalkToggleLabel" xml:space="preserve">
+    <value>Traduzir diálogos do jogo</value>
   </data>
-  <data name="PluginInterfaceLanguageSelectorText" xml:space="preserve">
-    <value>Linguagem de janela de config:</value>
-  </data>
-  <data name="SwapTranslationTextToggle" xml:space="preserve">
-    <value>Mostrar o texto original do diálogo na Plugin Overlay e o texto traduzido na caixa de diálogo da UI do jogo</value>
-  </data>
-  <data name="OverlayFontScaleLabel" xml:space="preserve">
-    <value>Ajuste a escala de fonte da Plugin Overlay</value>
-  </data>
-  <data name="EchoglossianPathModal" xml:space="preserve">
-    <value>Atenção!</value>
-  </data>
-  <data name="PathInputInstructions" xml:space="preserve">
-    <value>Caminho absoluto para a pasta Echoglossian (dentro da pasta XIVLauncher -&gt; pluginConfigs)</value>
-  </data>
-  <data name="PathTypeInstructions" xml:space="preserve">
-    <value>Digite o caminho e salve para que o plugin possa funcionar corretamente!</value>
-  </data>
-  <data name="LanguageNotSupportedText" xml:space="preserve">
-    <value>O idioma selecionado não é suportado pelo backend de tradução disponível atualmente</value>
-  </data>
-  <data name="LanguageOnlySupportedUsingOverlay" xml:space="preserve">
-    <value>O idioma selecionado só é suportado usando Plugin Overlays devido a limitações da fonte nativa do jogo</value>
-  </data>
-  <data name="OverlayHeightScrollLabel" xml:space="preserve">
-    <value>Multiplicador de altura da Plugin Overlay</value>
-  </data>
-  <data name="OverlayName" xml:space="preserve">
-    <value>Tradução de diálogos de batalha</value>
-    <comment>Translation overlay window name</comment>
-  </data>
-  <data name="ConfigTab0Name" xml:space="preserve">
-    <value>O quês, Ondes e Comos</value>
-  </data>
-  <data name="ConfigTab3Name" xml:space="preserve">
-    <value>Configurações de mensagens de sistema</value>
-  </data>
-  <data name="ConfigTab4Name" xml:space="preserve">
-    <value>Diário</value>
-  </data>
-  <data name="ConfigTab5Name" xml:space="preserve">
-    <value>Configurações de Legendas de cutscenes</value>
-  </data>
-  <data name="ConfigTab6Name" xml:space="preserve">
-    <value>Outras configurações</value>
-  </data>
-  <data name="ConfigTabAbout" xml:space="preserve">
-    <value>Sobre o Echoglossian</value>
-  </data>
-  <data name="TranslationsEnabled" xml:space="preserve">
-    <value>Traduções estão habilitadas!</value>
-  </data>
-  <data name="ConfigTab7Name" xml:space="preserve">
-    <value>Configurações do mecanismo de tradução</value>
-  </data>
-  <data name="EnableTranslation" xml:space="preserve">
-    <value>Ativar tradução em tempo real do texto do jogo</value>
-  </data>
-  <data name="ImguiAdjustmentsLabel" xml:space="preserve">
-    <value>Ajuste as opções relacionadas à Plugin Overlay:</value>
-  </data>
-  <data name="TranslationEngineSettingsNotRequired" xml:space="preserve">
-    <value>Este mecanismo de tradução não requer configurações especiais.</value>
-  </data>
-  <data name="SettingsForGTransText" xml:space="preserve">
-    <value>Configurações para o Google Translate:</value>
-  </data>
-  <data name="TodoUrl" xml:space="preserve">
-    <value>Lista de TODOs no Github</value>
-  </data>
-  <data name="ContribText" xml:space="preserve">
-    <value>Por favor, apoie-nos contribuindo para o desenvolvimento do projeto, enviando problemas ou nos ajudando com um cafezinho :).</value>
-  </data>
-  <data name="DisclaimerText1" xml:space="preserve">
-    <value>Este plugin visa resolver um dos maiores problemas para o público que não fala inglês, alemão, francês ou japonês: Entender os diálogos e outros elementos da Interface do Jogo.</value>
-  </data>
-  <data name="DisclaimerText2" xml:space="preserve">
-    <value>Por enquanto, só fazemos traduções automáticas através da API do Google Translate, mas no futuro pretendemos suportar outros sistemas de tradução por ML. Temos até ideias voltadas para traduções crowdsourced, com curadoria da comunidade.</value>
-  </data>
-  <data name="DisclaimerTitle" xml:space="preserve">
-    <value>Sobre o Echoglossian:</value>
-  </data>
-  <data name="NEListText" xml:space="preserve">
-    <value>A lista (in)completa de problemas e TODOs está disponível no link abaixo:</value>
+  <data name="TranslateToastToggleText" xml:space="preserve">
+    <value>Traduzir mensagens Toast no jogo</value>
   </data>
   <data name="TranslationDisabled" xml:space="preserve">
     <value>As traduções estão desabilitadas!</value>
@@ -216,35 +348,23 @@
   <data name="TranslationEnabled" xml:space="preserve">
     <value>Traduções estão habilitadas!</value>
   </data>
+  <data name="TranslationEngineSettingsNotRequired" xml:space="preserve">
+    <value>Este mecanismo de tradução não requer configurações especiais.</value>
+  </data>
+  <data name="TranslationsEnabled" xml:space="preserve">
+    <value>Traduções estão habilitadas!</value>
+  </data>
   <data name="UseImGuiForToastsToggle" xml:space="preserve">
-    <value>Usar Plugin Overlay para mostrar traduções de Toasts (WIP)</value>
+    <value>Use sobreposição para mostrar traduções de toasts (WIP)</value>
   </data>
-  <data name="ResetConfigsButton" xml:space="preserve">
-    <value>Resetar Configurações</value>
+  <data name="WaitingForTranslation" xml:space="preserve">
+    <value>Aguardando tradução...</value>
   </data>
-  <data name="SettingsReset" xml:space="preserve">
-    <value>Configurações do Echoglossian foram redefinidas para o padrão com sucesso!</value>
+  <data name="WhatToTranslateText" xml:space="preserve">
+    <value>Selecione que tipo de texto deseja que seja traduzido na guia correspondente abaixo!</value>
   </data>
   <data name="WhichToastsToTranslate" xml:space="preserve">
     <value>Selecione qual tipo de mensagens de toast traduzir</value>
-  </data>
-  <data name="AssetsCheckingPopupMsg" xml:space="preserve">
-    <value>Verificando os arquivos do Plugin!</value>
-  </data>
-  <data name="AssetsDownloadComplete" xml:space="preserve">
-    <value>Download de arquivos do plugin completo!</value>
-  </data>
-  <data name="AssetsDownloadError1stPart" xml:space="preserve">
-    <value>Erro ao baixar os arquivos do plugin:</value>
-  </data>
-  <data name="AssetsDownloadError2ndPart" xml:space="preserve">
-    <value>. Por favor, tente novamente mais tarde. Se o problema persistir, entre em contato com o desenvolvedor do plugin.</value>
-  </data>
-  <data name="AssetsPresentPopupMsg" xml:space="preserve">
-    <value>Todos os arquivos do plugin estão presentes!</value>
-  </data>
-  <data name="DownloadingAssetsPopupMsg" xml:space="preserve">
-    <value>Baixando arquivos extras do plugin em segundo plano. Por favor, aguarde o download terminar antes de abrir as configurações!</value>
   </data>
   <data name="ConfigTab8Name" xml:space="preserve">
     <value>Solução de problemas</value>
@@ -261,6 +381,42 @@
   <data name="CurrentPluginAssetsStatus" xml:space="preserve">
     <value>Os arquivos adicionais do plugin estão baixados?</value>
   </data>
+  <data name="ManageLanguageAssetsButtonText" xml:space="preserve">
+    <value>Gerenciar recursos de idioma necessários</value>
+  </data>
+  <data name="TranslationRequiresDownloadedAssetsText" xml:space="preserve">
+    <value>Este idioma requer download de fontes adicionais antes que a tradução possa ser ativada.</value>
+  </data>
+  <data name="TranslationBlockedByEngineConfigurationText" xml:space="preserve">
+    <value>Configure o motor de tradução selecionado antes de ativar a tradução.</value>
+  </data>
+  <data name="TranslationBlockedByMissingAssetsStatusText" xml:space="preserve">
+    <value>Aguardando download das fontes necessárias</value>
+  </data>
+  <data name="LanguageAssetsPopupBodyFormat" xml:space="preserve">
+    <value>{0} requer um ou mais arquivos de fonte externos antes do Echoglossian poder traduzir de forma segura.</value>
+  </data>
+  <data name="LanguageAssetsPopupAutoDownloadHint" xml:space="preserve">
+    <value>Um download automático em segundo plano foi acionado. Se ele falhar, use os controles abaixo para adicionar os arquivos manualmente e verificar novamente.</value>
+  </data>
+  <data name="LanguageAssetsPopupFolderLabel" xml:space="preserve">
+    <value>Pasta de arquivos:</value>
+  </data>
+  <data name="LanguageAssetsPopupFilesLabel" xml:space="preserve">
+    <value>Arquivos necessários:</value>
+  </data>
+  <data name="OpenAssetsFolderButtonText" xml:space="preserve">
+    <value>Abrir pasta de arquivos</value>
+  </data>
+  <data name="OpenManualDownloadLinksButtonText" xml:space="preserve">
+    <value>Abrir links de download manuais</value>
+  </data>
+  <data name="RecheckAssetsButtonText" xml:space="preserve">
+    <value>Verificar novamente os arquivos</value>
+  </data>
+  <data name="LanguageAssetsTroubleshootingSummaryFormat" xml:space="preserve">
+    <value>O idioma selecionado "{0}" depende de arquivos de fonte baixados. Arquivos baixados manualmente devem ser colocados em: {1}</value>
+  </data>
   <data name="ConfigTab9Name" xml:space="preserve">
     <value>Configurações diversas</value>
   </data>
@@ -276,17 +432,35 @@
   <data name="TranslateJournalToggle" xml:space="preserve">
     <value>Traduzir nome, descrição e objetivos da missão (WIP)</value>
   </data>
+  <data name="TranslateJournalDetailToggle" xml:space="preserve">
+    <value>Traduzir Quest no Diário</value>
+  </data>
   <data name="DeeplTranslatorApiKey" xml:space="preserve">
     <value>Adicione sua chave API DeepL</value>
-  </data>
-  <data name="SettingsForDeepLTransText" xml:space="preserve">
-    <value>Configurações opcionais para DeepL:</value>
   </data>
   <data name="DeepLTranslatorAPIKeyLink" xml:space="preserve">
     <value>Clique aqui para criar uma chave API DeepL</value>
   </data>
+  <data name="SettingsForDeepLTransText" xml:space="preserve">
+    <value>Configurações opcionais para DeepL:</value>
+  </data>
   <data name="TranslationEngineChoose" xml:space="preserve">
     <value>Escolha o mecanismo de tradução</value>
+  </data>
+  <data name="DialogueLlmOverrideSectionLabel" xml:space="preserve">
+    <value>Override de LLM usada para diálogos</value>
+  </data>
+  <data name="UseDialogueLlmOverrideLabel" xml:space="preserve">
+    <value>Use uma LLM dedicada para traduzir a família de Diálogos</value>
+  </data>
+  <data name="DialogueLlmEngineLabel" xml:space="preserve">
+    <value>Motor de Diálogo LLM</value>
+  </data>
+  <data name="DialogueLlmOverrideNeedsConfigurationText" xml:space="preserve">
+    <value>A substituição da LLM de diálogo selecionada ainda não está totalmente configurada. Textos da família de diálogos continuarão usando o motor principal até que a substituição esteja configurada.</value>
+  </data>
+  <data name="DialogueLlmOverrideMatchesPrimaryText" xml:space="preserve">
+    <value>Textos da família de diálogos atualmente reutilizam a mesma configuração de motor selecionada acima.</value>
   </data>
   <data name="DeepLTransAPIKey" xml:space="preserve">
     <value>Usar chave de API (recomendado)</value>
@@ -314,6 +488,21 @@
   </data>
   <data name="ChatGPTTranslationUnavailablePleaseCheckYourAPIKey" xml:space="preserve">
     <value>[Tradução do ChatGPT indisponível. Por favor, verifique sua chave de API.]</value>
+  </data>
+  <data name="OpenAiCompatibleTranslationUnavailablePleaseCheckProviderConfiguration" xml:space="preserve">
+    <value>[Tradução compatível com OpenAI indisponível. Por favor, verifique o endpoint, a chave da API e as configurações do modelo.]</value>
+  </data>
+  <data name="OpenAiCompatibleProviderConfigurationIncompleteTranslationWillNotBeAvailable" xml:space="preserve">
+    <value>A configuração do provedor compatível com OpenAI está incompleta. A tradução não estará disponível até que o endpoint, a chave de API e o modelo estejam preenchidos.</value>
+  </data>
+  <data name="SettingsForClaudeText" xml:space="preserve">
+    <value>Configurações para o Claude</value>
+  </data>
+  <data name="APIKeyIsEmptyOrInvalidClaudeTranslationWillNotBeAvailable" xml:space="preserve">
+    <value>A API Key está vazia ou inválida. A tradução do Claude não estará disponível.</value>
+  </data>
+  <data name="ClaudeTranslationUnavailablePleaseCheckYourAPIKey" xml:space="preserve">
+    <value>[Tradução do Claude indisponível. Por favor, verifique sua chave API.]</value>
   </data>
   <data name="TranslationError" xml:space="preserve">
     <value>Erro de tradução:</value>
@@ -358,7 +547,10 @@
     <value>Salvar</value>
   </data>
   <data name="Preview" xml:space="preserve">
-    <value>Preview</value>
+    <value>Pré-visualizar</value>
+  </data>
+  <data name="PreviewImageryUnavailableText" xml:space="preserve">
+    <value>Imagens de pré-visualização não estão disponíveis no visualizador independente.</value>
   </data>
   <data name="PromptInput" xml:space="preserve">
     <value>Entrada de prompt</value>
@@ -396,11 +588,23 @@
   <data name="MicrosoftTranslatorAPIKey" xml:space="preserve">
     <value>Chave de API do Microsoft Translator</value>
   </data>
+  <data name="ModelEndpoint" xml:space="preserve">
+    <value>Endpoint do Modelo</value>
+  </data>
   <data name="LLMModel" xml:space="preserve">
     <value>Modelo LLM</value>
   </data>
   <data name="Temperature" xml:space="preserve">
     <value>Temperatura</value>
+  </data>
+  <data name="TemperatureControlDefaultOnlyTooltip" xml:space="preserve">
+    <value>A temperatura não está disponível porque o modelo selecionado exige a configuração padrão do provedor.</value>
+  </data>
+  <data name="TemperatureControlUnknownTooltip" xml:space="preserve">
+    <value>O suporte à temperatura do modelo selecionado é desconhecido, portanto a configuração está desativada e será omitida das solicitações.</value>
+  </data>
+  <data name="TemperatureControlUnsupportedTooltip" xml:space="preserve">
+    <value>A temperatura não está disponível para o modelo selecionado.</value>
   </data>
   <data name="NoSettingsForEngine" xml:space="preserve">
     <value>Não são necessárias configurações para este mecanismo</value>
@@ -456,6 +660,18 @@
   <data name="OtherUIElementsTabTitle" xml:space="preserve">
     <value>Outros elementos da interface do usuário</value>
   </data>
+  <data name="MapsTabTitle" xml:space="preserve">
+    <value>Mapas</value>
+  </data>
+  <data name="MapSettingsDescription" xml:space="preserve">
+    <value>Janelas e mensagens relacionadas a mapas compartilham o mesmo catálogo MapText baseado nas sheets e o cache de traduções confirmadas.</value>
+  </data>
+  <data name="MapAreaAndMiniMapDescription" xml:space="preserve">
+    <value>Controla o mapa de área e o minimapa.</value>
+  </data>
+  <data name="AreaToastRequiresToastTranslation" xml:space="preserve">
+    <value>O texto de área também exige que a tradução geral de notificações esteja ativada.</value>
+  </data>
   <data name="AreYouSureYouWantToResetAllSettingsToDefault" xml:space="preserve">
     <value>Tem certeza de que deseja redefinir todas as configurações para o padrão?</value>
   </data>
@@ -470,9 +686,6 @@
   </data>
   <data name="TranslateCharacterWindow" xml:space="preserve">
     <value>Janela Traduzir "Caractere"</value>
-  </data>
-  <data name="APIEndpoint" xml:space="preserve">
-    <value>API Endpoint</value>
   </data>
   <data name="SettingsForLmStudioText" xml:space="preserve">
     <value>Configurações para LMStudio:</value>
@@ -489,14 +702,8 @@
   <data name="DataInsertedUpdatedInStringArrayDatasTable" xml:space="preserve">
     <value>Dados inseridos/atualizados na tabela StringArrayDatas.</value>
   </data>
-  <data name="ErrorSavingData" xml:space="preserve">
-    <value>ErrorSavingData: {0}</value>
-  </data>
   <data name="OpensTheEchoglossianDBEditor" xml:space="preserve">
     <value>Abre o Editor de banco de dados ecoglossiano.</value>
-  </data>
-  <data name="OpensTheTranslatorDebuggerAndMetricsWindow" xml:space="preserve">
-    <value>Abre a janela de Depuração e Métricas do Tradutor.</value>
   </data>
   <data name="CryptoQRCodeInstructionsText" xml:space="preserve">
     <value>Digitalize o QR Code para enviar criptomoeda. Qualquer valor é apreciado :)</value>
@@ -525,17 +732,11 @@
   <data name="Reload" xml:space="preserve">
     <value>Recarregar</value>
   </data>
-  <data name="Prev" xml:space="preserve">
-    <value>Prev</value>
-  </data>
   <data name="Page" xml:space="preserve">
     <value>Página</value>
   </data>
   <data name="Next" xml:space="preserve">
     <value>Próximo</value>
-  </data>
-  <data name="_" xml:space="preserve">
-    <value>|</value>
   </data>
   <data name="PageSize" xml:space="preserve">
     <value>Tamanho da página:</value>
@@ -582,670 +783,61 @@
   <data name="LoadedNRecords" xml:space="preserve">
     <value>Registros {0} carregados</value>
   </data>
-  <data name="ActionAndItemTooltipsSectionLabel" xml:space="preserve">
-    <value>Detalhes da ação e do item</value>
-  </data>
-  <data name="ActionAndItemTooltipsDisplayModeLabel" xml:space="preserve">
-    <value>Modo de exibição de detalhes</value>
-  </data>
-  <data name="ActionAndItemTooltipsDisplayModeDescription" xml:space="preserve">
-    <value>Este modo controla as superfícies ActionDetail e ItemDetail. Native UI grava o texto detalhado traduzido no complemento do jogo, o modo somente Plugin Overlay mantém o complemento nativo intacto e usa Plugin Overlays, e Tradução de Native UI + Plugin Overlay original grava a tradução nativamente enquanto mostra o original na nossa Plugin Overlay.</value>
-  </data>
-  <data name="ActionAndItemTooltipsToggleLabel" xml:space="preserve">
-    <value>Habilitar tradução de detalhes de ação/item</value>
-  </data>
-  <data name="CouldNotFetchOllamaModels" xml:space="preserve">
-    <value>Não foi possível buscar modelos. Ollama está sendo executado localmente?</value>
-  </data>
-  <data name="CutSceneSelectStringOverlayHelpText" xml:space="preserve">
-    <value>A pergunta é usada como título da janela e as opções são renderizadas uma por linha.</value>
-  </data>
-  <data name="GameWindowsTabTitle" xml:space="preserve">
-    <value>Janelas de jogo</value>
-  </data>
-  <data name="HoverTooltipAppearanceDescription" xml:space="preserve">
-    <value>Essas opções se aplicam às Plugin Tooltips de hover usadas pelas superfícies de quest e DB-first.</value>
-  </data>
-  <data name="HoverTooltipAppearanceSectionLabel" xml:space="preserve">
-    <value>Aparência das Plugin Tooltips de hover</value>
-  </data>
-  <data name="HoverTooltipFontScaleLabel" xml:space="preserve">
-    <value>Escala de fonte da Plugin Tooltip</value>
-  </data>
-  <data name="HoverTooltipMaxWidthLabel" xml:space="preserve">
-    <value>Largura máxima da Plugin Tooltip</value>
-  </data>
-  <data name="HoverTooltipBackgroundColorLabel" xml:space="preserve">
-    <value>Cor de fundo da Plugin Tooltip</value>
-  </data>
-  <data name="HoverTooltipBackgroundOpacityLabel" xml:space="preserve">
-    <value>Opacidade do fundo da Plugin Tooltip</value>
-  </data>
-  <data name="HoverTooltipTextColorLabel" xml:space="preserve">
-    <value>Cor do texto da Plugin Tooltip</value>
-  </data>
-  <data name="TexturePresentationLineHeightScaleLabel" xml:space="preserve">
-    <value>Altura de linha do texto por textura</value>
-  </data>
-  <data name="TexturePresentationLineHeightScaleDescription" xml:space="preserve">
-    <value>Aplica-se ao texto complexo renderizado por textura em tooltips e overlays.</value>
-  </data>
-  <data name="JournalQuestDisplayModeDescription" xml:space="preserve">
-    <value>Este modo controla Journal, ToDoList, RecommendList, ScenarioTree, AreaMap, JournalAccept e JournalResult. As Plugin Tooltips do Journal seguem esse modo diretamente; o toggle global de Plugin Tooltip afeta apenas outras UIs traduzidas.</value>
-  </data>
   <data name="JournalQuestDisplayModeLabel" xml:space="preserve">
-    <value>Modo de exibição da missão do diário</value>
-  </data>
-  <data name="NativeReplacementModeIsActiveForThisToastTypeOverlayStyleControlsAreNotUsedInThisMode" xml:space="preserve">
-    <value>O modo de substituição nativa está ativo para este tipo de toast. Os controles de estilo da Plugin Overlay não são usados nesse modo.</value>
-  </data>
-  <data name="OverlayDisplayModeDescription" xml:space="preserve">
-    <value>Este modo controla como o texto traduzido é apresentado. Native UI grava diretamente no complemento do jogo, o modo somente Plugin Overlay deixa o complemento nativo intacto, e Tradução de Native UI + Plugin Overlay original grava a tradução nativamente enquanto mostra o original na Plugin Overlay.</value>
-  </data>
-  <data name="OverlayDisplayModeNativeUiTranslationWithOriginalOverlay" xml:space="preserve">
-    <value>Tradução de Native UI + Plugin Overlay original</value>
-  </data>
-  <data name="OverlayDisplayModeOverlayTranslationOnly" xml:space="preserve">
-    <value>Somente tradução via Plugin Overlay</value>
-  </data>
-  <data name="OverlayForceShowTitleToggleLabel" xml:space="preserve">
-    <value>Mostrar a barra de título da Plugin Overlay com o nome do falante, quando disponível</value>
-  </data>
-  <data name="OverlayOnlyLanguageActiveAllToastTypesWillRenderThroughOverlays" xml:space="preserve">
-    <value>O suporte somente por Plugin Overlays está ativo, então todos os tipos de toast serão renderizados por meio de Plugin Overlays.</value>
-  </data>
-  <data name="OverlayOnlyLanguageModeDescription" xml:space="preserve">
-    <value>O idioma selecionado não suporta a fonte nativa do jogo, então esta superfície fica limitada a Plugin Overlays e Plugin Tooltips.</value>
-  </data>
-  <data name="OverlayTabCutSceneSelectStringText" xml:space="preserve">
-    <value>CutSceneSelectString</value>
-  </data>
-  <data name="OverlayTabMiniTalkText" xml:space="preserve">
-    <value>MiniTalk</value>
-  </data>
-  <data name="QuestDisplayModeDescription" xml:space="preserve">
-    <value>Este modo controla como esta janela de missão é apresentada. Native UI grava a tradução no complemento, o modo somente Plugin Tooltips mantém o complemento intacto, e Tradução de Native UI + Plugin Tooltips originais grava a tradução nativamente enquanto mostra o original nas Plugin Tooltips.</value>
+    <value>Modo de exibição da tradução</value>
   </data>
   <data name="QuestDisplayModeLabel" xml:space="preserve">
-    <value>Modo de exibição de missão</value>
+    <value>Modo de exibição da tradução</value>
   </data>
-  <data name="QuestDisplayModeNativeUiTranslation" xml:space="preserve">
-    <value>Tradução de Native UI</value>
+  <data name="ActionAndItemTooltipsDisplayModeLabel" xml:space="preserve">
+    <value>Modo de exibição da tradução</value>
   </data>
-  <data name="QuestDisplayModeNativeUiTranslationWithOriginalTooltips" xml:space="preserve">
-    <value>Tradução de Native UI + Plugin Tooltips originais</value>
+  <data name="UseCustomFonts" xml:space="preserve">
+    <value>Usar fontes personalizadas</value>
   </data>
-  <data name="QuestDisplayModeTooltipTranslationOnly" xml:space="preserve">
-    <value>Somente tradução via Plugin Tooltips</value>
+  <data name="CustomFontsDescription" xml:space="preserve">
+    <value>Escolha uma fonte para cada família do jogo no idioma selecionado. Essas escolhas se aplicam enquanto a tradução nativa estiver ativa.</value>
   </data>
-  <data name="QuestWindowsTabTitle" xml:space="preserve">
-    <value>Janelas de missão</value>
+  <data name="CustomFontsNativeLanguageOnly" xml:space="preserve">
+    <value>Este idioma usa apresentação em sobreposição.</value>
   </data>
-  <data name="SelectionDialogsTabTitle" xml:space="preserve">
-    <value>Diálogos de seleção</value>
+  <data name="CustomFontsSystemFonts" xml:space="preserve">
+    <value>Fontes do sistema</value>
   </data>
-  <data name="SettingsForClaudeText" xml:space="preserve">
-    <value>Configurações para Claude</value>
+  <data name="CustomFontsChooseFile" xml:space="preserve">
+    <value>Escolher arquivo TTF/OTF</value>
   </data>
-  <data name="ShowQuestProgressNotificationsDescription" xml:space="preserve">
-    <value>Mostra notificações informativas quando a pré-tradução da missão em segundo plano é iniciada ou quando as janelas da missão ainda estão aguardando os dados armazenados da missão. Desativado por padrão para evitar pop-ups barulhentos durante o jogo normal.</value>
+  <data name="CustomFontsUseGameFont" xml:space="preserve">
+    <value>Usar fonte do jogo</value>
   </data>
-  <data name="ShowQuestProgressNotificationsToggle" xml:space="preserve">
-    <value>Mostrar notificações em segundo plano da missão</value>
+  <data name="CustomFontsSearch" xml:space="preserve">
+    <value>Buscar fontes</value>
   </data>
-  <data name="TranslationBlockedByEngineConfigurationText" xml:space="preserve">
-    <value>Configure o mecanismo de tradução selecionado antes de habilitar a tradução.</value>
+  <data name="CustomFontsNoSystemFonts" xml:space="preserve">
+    <value>As fontes do Windows estão indisponíveis.</value>
   </data>
-  <data name="TranslationBlockedByEngineConfigurationNotificationText" xml:space="preserve">
-    <value>A tradução está desativada no momento porque o mecanismo de tradução selecionado ainda precisa ser configurado. Abra a janela de configuração e conclua a configuração do mecanismo.</value>
+  <data name="CustomFontsMiedingerNumbers" xml:space="preserve">
+    <value>Miedinger (números)</value>
   </data>
-  <data name="TranslationBlockedByMissingAssetsNotificationText" xml:space="preserve">
-    <value>A tradução está desativada no momento porque o idioma selecionado exige assets extras de fonte. Abra a janela de configuração para baixar ou validar os arquivos necessários.</value>
+  <data name="CustomFontsJupiterLarge" xml:space="preserve">
+    <value>Jupiter grande</value>
   </data>
-  <data name="ToastModeDescription" xml:space="preserve">
-    <value>Cada tipo de toast pode escolher independentemente entre substituição nativa e renderização em Plugin Overlay.</value>
+  <data name="CustomFontsFailed" xml:space="preserve">
+    <value>Não foi possível aplicar a fonte selecionada para {0}.</value>
   </data>
-  <data name="ToastModeSwapDescription" xml:space="preserve">
-    <value>Quando um tipo de toast usa o modo Plugin Overlay, você também pode trocar os textos para que a Plugin Overlay mantenha a linha original enquanto o toast nativo mostra a tradução.</value>
+  <data name="CustomFontsInitializationFailed" xml:space="preserve">
+    <value>Não foi possível iniciar a substituição de fontes na interface do jogo. As fontes do jogo continuam em uso. Se o problema persistir, reinicie o jogo.</value>
   </data>
-  <data name="ToastOverlayAreaSectionTitle" xml:space="preserve">
-    <value>Brinde de Área</value>
+  <data name="CustomFontsUnavailable" xml:space="preserve">
+    <value>Não foi possível iniciar as fontes personalizadas do jogo.</value>
   </data>
-  <data name="ToastOverlayBackgroundOpacityLabel" xml:space="preserve">
-    <value>Opacidade de fundo</value>
+  <data name="EnableRecommendedTranslations" xml:space="preserve">
+    <value>Ativar traduções recomendadas</value>
   </data>
-  <data name="ToastOverlayBackgroundOpacityTooltip" xml:space="preserve">
-    <value>Controla a opacidade do fundo da Plugin Overlay de toast. Use 0 para um fundo totalmente transparente.</value>
+  <data name="AdvancedTranslationSetup" xml:space="preserve">
+    <value>Configuração avançada</value>
   </data>
-  <data name="ToastOverlayClassJobChangeSectionTitle" xml:space="preserve">
-    <value>Brinde de mudança de classe / emprego</value>
-  </data>
-  <data name="ToastOverlayEnableThisToastTypeLabel" xml:space="preserve">
-    <value>Habilite este tipo de notificação</value>
-  </data>
-  <data name="ToastOverlayErrorSectionTitle" xml:space="preserve">
-    <value>Brinde de erro</value>
-  </data>
-  <data name="ToastOverlayQuestSectionTitle" xml:space="preserve">
-    <value>Brinde de missão</value>
-  </data>
-  <data name="ToastOverlayScreenInfoWideTextSectionTitle" xml:space="preserve">
-    <value>Informações da tela (_WideText)</value>
-  </data>
-  <data name="ToastOverlayTabAreaText" xml:space="preserve">
-    <value>Área</value>
-  </data>
-  <data name="ToastOverlayTabClassJobText" xml:space="preserve">
-    <value>Classe / Trabalho</value>
-  </data>
-  <data name="ToastOverlayTabErrorText" xml:space="preserve">
-    <value>Erro</value>
-  </data>
-  <data name="ToastOverlayTabGeneralText" xml:space="preserve">
-    <value>Em geral</value>
-  </data>
-  <data name="ToastOverlayTabQuestText" xml:space="preserve">
-    <value>Busca</value>
-  </data>
-  <data name="ToastOverlayTabScreenInfoText" xml:space="preserve">
-    <value>Informações da tela</value>
-  </data>
-  <data name="ToastOverlayTabTextGimmickHintText" xml:space="preserve">
-    <value>Text Gimmick Hint</value>
-  </data>
-  <data name="ToastOverlayTextGimmickHintSectionTitle" xml:space="preserve">
-    <value>Text Gimmick Hint</value>
-  </data>
-  <data name="TranslateActionMenuWindow" xml:space="preserve">
-    <value>Janela Traduzir ActionMenu</value>
-  </data>
-  <data name="TranslateAddonContextMenuTitleWindow" xml:space="preserve">
-    <value>Traduzir Addon Context Menu Title</value>
-  </data>
-  <data name="TranslateAreaMapToggle" xml:space="preserve">
-    <value>Traduzir AreaMap</value>
-  </data>
-  <data name="TranslateHudWindows" xml:space="preserve">
-    <value>Traduzir HUD Windows</value>
-  </data>
-  <data name="TranslateJournalAcceptToggle" xml:space="preserve">
-    <value>Traduzir JournalAccept</value>
-  </data>
-  <data name="TranslateJournalDetailToggle" xml:space="preserve">
-    <value>Traduzir JournalDetail</value>
-  </data>
-  <data name="TranslateJournalResultToggle" xml:space="preserve">
-    <value>Traduzir JournalResult</value>
-  </data>
-  <data name="TranslateMainCommandWindow" xml:space="preserve">
-      <value>Traduzir Menu Principal do Jogo</value>
-  </data>
-  <data name="TranslateMiniTalkLabel" xml:space="preserve">
-    <value>Traduzir MiniTalk</value>
-  </data>
-  <data name="TranslateOperationGuideWindow" xml:space="preserve">
-    <value>Traduzir Operation Guide</value>
-  </data>
-  <data name="TranslateRecommendListToggle" xml:space="preserve">
-    <value>Traduzir RecommendList</value>
-  </data>
-  <data name="TranslateScenarioTreeToggle" xml:space="preserve">
-    <value>Traduzir ScenarioTree</value>
-  </data>
-  <data name="TranslateTextGimmickHintToggleText" xml:space="preserve">
-    <value>Traduzir Text Gimmick Hint</value>
-  </data>
-  <data name="TranslateToDoListToggle" xml:space="preserve">
-    <value>Traduzir ToDoList</value>
-  </data>
-  <data name="TalkTabTitle" xml:space="preserve">
-    <value>Falar</value>
-  </data>
-  <data name="BattleTalkTabTitle" xml:space="preserve">
-    <value>BattleTalk</value>
-  </data>
-  <data name="ToastTabTitle" xml:space="preserve">
-    <value>Brinde</value>
-  </data>
-  <data name="SubtitleTabTitle" xml:space="preserve">
-    <value>TalkSubtitle</value>
-  </data>
-  <data name="AWSAccessKey" xml:space="preserve">
-    <value>AWS Chave de acesso</value>
-  </data>
-  <data name="AWSSecretKey" xml:space="preserve">
-    <value>AWS Chave secreta</value>
-  </data>
-  <data name="Endpoint" xml:space="preserve">
-    <value>Ponto final</value>
-  </data>
-  <data name="ModelEndpoint" xml:space="preserve">
-    <value>Model endpoint</value>
-  </data>
-  <data name="LibreTranslateAPIEndpoint" xml:space="preserve">
-    <value>Traduzir gratuitamente API Endpoint</value>
-  </data>
-  <data name="YandexCloudFolderId" xml:space="preserve">
-    <value>Folder ID</value>
-  </data>
-  <data name="NoModelsAvailable" xml:space="preserve">
-    <value>Nenhum modelo disponível.</value>
-  </data>
-  <data name="DefaultTag" xml:space="preserve">
-    <value>[padrão]</value>
-  </data>
-  <data name="ModelIdLabel" xml:space="preserve">
-    <value>ID do modelo: {0}</value>
-  </data>
-  <data name="ModelTierGpt4o" xml:space="preserve">
-    <value>GPT-4o</value>
-  </data>
-  <data name="ModelTierGpt4" xml:space="preserve">
-    <value>GPT-4</value>
-  </data>
-  <data name="ModelTierGpt35" xml:space="preserve">
-    <value>GPT-3.5</value>
-  </data>
-  <data name="ModelTierGemini15" xml:space="preserve">
-    <value>Gemini 1.5</value>
-  </data>
-  <data name="ModelTierGeminiPro" xml:space="preserve">
-    <value>Gemini Pro</value>
-  </data>
-  <data name="ModelTierChat" xml:space="preserve">
-    <value>Bater papo</value>
-  </data>
-  <data name="ModelTierReasoner" xml:space="preserve">
-    <value>Raciocinador</value>
-  </data>
-  <data name="ModelTierOpus" xml:space="preserve">
-    <value>obra</value>
-  </data>
-  <data name="ModelTierSonnet" xml:space="preserve">
-    <value>Soneto</value>
-  </data>
-  <data name="ModelTierHaiku" xml:space="preserve">
-    <value>Haiku</value>
-  </data>
-  <data name="ModelTierO1" xml:space="preserve">
-    <value>O1</value>
-  </data>
-  <data name="ModelTierOther" xml:space="preserve">
-    <value>Outro</value>
-  </data>
-  <data name="RequiredFieldMessageFormat" xml:space="preserve">
-    <value>{0} é obrigatório.</value>
-  </data>
-  <data name="OpenAnthropicApiKeys" xml:space="preserve">
-    <value>Abra Anthropic API Keys</value>
-  </data>
-  <data name="LibreTranslateInstanceLabel" xml:space="preserve">
-    <value>Exemplo</value>
-  </data>
-  <data name="CustomLabel" xml:space="preserve">
-    <value>Personalizado</value>
-  </data>
-  <data name="OptionalApiKeyLabel" xml:space="preserve">
-    <value>API Key (opcional)</value>
-  </data>
-  <data name="OllamaEngineUiFailedToRender" xml:space="preserve">
-    <value>Falha na renderização da IU do mecanismo Ollama.</value>
-  </data>
-  <data name="ChatGptModelTooltipGpt35Turbo" xml:space="preserve">
-    <value>⚡ Rápido e acessível (tokens 4k)</value>
-  </data>
-  <data name="ChatGptModelTooltipGpt35Turbo16k" xml:space="preserve">
-    <value>⚡ Contexto de token de 16k</value>
-  </data>
-  <data name="ChatGptModelTooltipGpt4" xml:space="preserve">
-    <value>🧠 Mais capaz, mas mais lento e caro</value>
-  </data>
-  <data name="ChatGptModelTooltipGpt4Turbo" xml:space="preserve">
-    <value>🟢 Variante GPT-4 mais rápida e barata</value>
-  </data>
-  <data name="ChatGptModelTooltipGpt4o" xml:space="preserve">
-    <value>👁 Modelo multimodal e em tempo real</value>
-  </data>
-  <data name="ChatGptModelTooltipGpt4oMini" xml:space="preserve">
-    <value>⚡ GPT-4o Mini - rápido e compacto</value>
-  </data>
-  <data name="GeminiModelTooltipPro" xml:space="preserve">
-    <value>🔷 Modelo legado Gemini Pro (padrão)</value>
-  </data>
-  <data name="GeminiModelTooltip15Pro" xml:space="preserve">
-    <value>🟢 Grande janela de contexto e alta precisão</value>
-  </data>
-  <data name="GeminiModelTooltip15Flash" xml:space="preserve">
-    <value>⚡ Modelo Gemini mais rápido e barato</value>
-  </data>
-  <data name="DeepSeekModelTooltipChat" xml:space="preserve">
-    <value>💬 Otimizado para bate-papo geral e velocidade</value>
-  </data>
-  <data name="DeepSeekModelTooltipReasoner" xml:space="preserve">
-    <value>🧠 Tarefas de raciocínio e resolução de problemas</value>
-  </data>
-  <data name="ClaudeModelTooltipSonnet4" xml:space="preserve">
-    <value>Qualidade, latência e custo equilibrados para tradução geral.</value>
-  </data>
-  <data name="ClaudeModelTooltipSonnet37" xml:space="preserve">
-    <value>Alias ​​forte de Claude de uso geral com ampla capacidade.</value>
-  </data>
-  <data name="ClaudeModelTooltipHaiku35" xml:space="preserve">
-    <value>Camada Claude mais rápida para menor latência e menor custo.</value>
-  </data>
-  <data name="ClaudeModelTooltipOpus41" xml:space="preserve">
-    <value>Modelo Claude de nível mais alto quando você deseja qualidade máxima.</value>
-  </data>
-  <data name="OpenAiCompatibleTranslationUnavailablePleaseCheckProviderConfiguration" xml:space="preserve">
-    <value>[A tradução OpenAI-compatible está indisponível. Verifique o endpoint, a chave de API e as configurações do modelo.]</value>
-  </data>
-  <data name="OpenAiCompatibleProviderConfigurationIncompleteTranslationWillNotBeAvailable" xml:space="preserve">
-    <value>A configuração do provedor OpenAI-compatible está incompleta. A tradução não ficará disponível até que endpoint, chave de API e modelo sejam preenchidos.</value>
-  </data>
-  <data name="OpenAiProviderVariantLabel" xml:space="preserve">
-    <value>Provedor</value>
-  </data>
-  <data name="OpenAiProviderVariantOfficialOpenAi" xml:space="preserve">
-    <value>Official OpenAI</value>
-  </data>
-  <data name="OpenAiProviderVariantCustomOpenAiCompatible" xml:space="preserve">
-    <value>Custom OpenAI-Compatible</value>
-  </data>
-  <data name="OpenAiCompatibleProviderDescription" xml:space="preserve">
-    <value>Configure um endpoint, uma chave de API e um modelo OpenAI-compatible. A busca de modelos ao vivo é opcional; se o provedor não expuser /models corretamente, use um ID de modelo manual.</value>
-  </data>
-  <data name="OpenAiCompatibleLiveModelFetchFailed" xml:space="preserve">
-    <value>Não foi possível buscar modelos do provedor OpenAI-compatible configurado. Mantenha um ID de modelo manual ou verifique o endpoint e as credenciais.</value>
-  </data>
-  <data name="OpenAiCompatibleManualModelHint" xml:space="preserve">
-    <value>Use o ID exato do modelo exposto pelo seu provedor OpenAI-compatible quando a lista de modelos ao vivo não estiver disponível ou estiver desativada.</value>
-  </data>
-  <data name="DialogueGlossarySectionLabel" xml:space="preserve">
-    <value>Glossário de diálogo</value>
-  </data>
-  <data name="DialogueGlossaryDescription" xml:space="preserve">
-    <value>Injeta um glossário estruturado nas requisições LLM da família de diálogo usando um arquivo JSON gerenciado pelo operador.</value>
-  </data>
-  <data name="EnableDialogueGlossaryInjectionLabel" xml:space="preserve">
-    <value>Ativar injeção de glossário de diálogo</value>
-  </data>
-  <data name="DialogueGlossaryFilePathLabel" xml:space="preserve">
-    <value>Caminho do arquivo do glossário de diálogo</value>
-  </data>
-  <data name="ReloadDialogueGlossaryButtonLabel" xml:space="preserve">
-    <value>Recarregar glossário de diálogo</value>
-  </data>
-  <data name="ClearDialogueGlossaryButtonLabel" xml:space="preserve">
-    <value>Limpar glossário carregado</value>
-  </data>
-  <data name="DialogueGlossaryStatusLoaded" xml:space="preserve">
-    <value>Carregado</value>
-  </data>
-  <data name="DialogueGlossaryStatusFailed" xml:space="preserve">
-    <value>Falhou</value>
-  </data>
-  <data name="DialogueGlossaryStatusIdle" xml:space="preserve">
-    <value>Inativo</value>
-  </data>
-  <data name="DialogueGlossarySnapshotSummary" xml:space="preserve">
-    <value>Status: {0}  |  Entradas: {1}  |  Linhas ignoradas: {2}</value>
-  </data>
-  <data name="DialogueGlossarySnapshotPath" xml:space="preserve">
-    <value>Último caminho: {0}</value>
-  </data>
-  <data name="DialogueGlossarySnapshotUtc" xml:space="preserve">
-    <value>Último carregamento UTC: {0}</value>
-  </data>
-  <data name="DialogueGlossarySnapshotFailure" xml:space="preserve">
-    <value>Última falha ao carregar o glossário: {0}</value>
-  </data>
-  <data name="TranslatorDebuggerWindowTitle" xml:space="preserve">
-    <value>Depurador e Métricas do Tradutor</value>
-  </data>
-  <data name="TranslatorDebuggerWindowDescription" xml:space="preserve">
-    <value>Métricas agregadas de tempo de execução para a atividade do tradutor nesta sessão.</value>
-  </data>
-  <data name="TranslatorDebuggerRetranslateVisibleDialogueAndPersist" xml:space="preserve">
-    <value>Retraduzir diálogo visível e persistir</value>
-  </data>
-  <data name="TranslatorDebuggerClearMetrics" xml:space="preserve">
-    <value>Limpar métricas</value>
-  </data>
-  <data name="TranslatorDebuggerClearDialogueSessions" xml:space="preserve">
-    <value>Limpar sessões de diálogo</value>
-  </data>
-  <data name="TranslatorDebuggerRetranslatingVisibleDialogue" xml:space="preserve">
-    <value>Retraduzindo a linha de diálogo visível no momento...</value>
-  </data>
-  <data name="TranslatorDebuggerNoMetricsRecorded" xml:space="preserve">
-    <value>Ainda não foram registradas métricas do tradutor nesta sessão.</value>
-  </data>
-  <data name="TranslatorDebuggerEngineSummary" xml:space="preserve">
-    <value>Engines: {0}  |  Requisições ao vivo: {1}  |  Com contexto: {2}  |  Falhas: {3}  |  Curto-circuitos: {4}</value>
-  </data>
-  <data name="TranslatorDebuggerStructuredSummary" xml:space="preserve">
-    <value>Tentativas estruturadas: {0}  |  Sucessos estruturados: {1}  |  Assistidas por glossário: {2}</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueSessionsCount" xml:space="preserve">
-    <value>Sessões de diálogo: {0}</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableEngine" xml:space="preserve">
-    <value>Engine</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableProvider" xml:space="preserve">
-    <value>Provedor</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableModel" xml:space="preserve">
-    <value>Modelo</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableLiveRequests" xml:space="preserve">
-    <value>Requisições ao vivo</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableContextAware" xml:space="preserve">
-    <value>Com contexto</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableStructured" xml:space="preserve">
-    <value>Estruturado</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableStructuredOk" xml:space="preserve">
-    <value>Estruturado OK</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableGlossary" xml:space="preserve">
-    <value>Glossário</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableSuccesses" xml:space="preserve">
-    <value>Sucessos</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableFailures" xml:space="preserve">
-    <value>Falhas</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableShortCircuits" xml:space="preserve">
-    <value>Curto-circuitos</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableAverageMs" xml:space="preserve">
-    <value>Média ms</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableMaxMs" xml:space="preserve">
-    <value>Máx. ms</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableLastMs" xml:space="preserve">
-    <value>Último ms</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableLastRequestUtc" xml:space="preserve">
-    <value>Última requisição UTC</value>
-  </data>
-  <data name="TranslatorDebuggerMetricsTableLastFailure" xml:space="preserve">
-    <value>Última falha</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueSessionDescription" xml:space="preserve">
-    <value>Sessões de diálogo somente em tempo de execução atualmente retidas para tradução com contexto.</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueSessionTableNamespace" xml:space="preserve">
-    <value>Namespace</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueSessionTableSessionKey" xml:space="preserve">
-    <value>Chave da sessão</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueSessionTableLastSpeaker" xml:space="preserve">
-    <value>Último falante</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueSessionTableRetainedTurns" xml:space="preserve">
-    <value>Turnos retidos</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueSessionTableLastObservedUtc" xml:space="preserve">
-    <value>Última observação UTC</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueGlossarySummary" xml:space="preserve">
-    <value>Glossário de diálogo ativado: {0}  |  Entradas: {1}  |  Linhas ignoradas: {2}</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueGlossaryPath" xml:space="preserve">
-    <value>Caminho do arquivo configurado: {0}</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueGlossaryLoadStatus" xml:space="preserve">
-    <value>Último carregamento do glossário: {0}  |  Último carregamento UTC: {1}</value>
-  </data>
-  <data name="TranslatorDebuggerReloadDialogueGlossary" xml:space="preserve">
-    <value>Recarregar glossário de diálogo</value>
-  </data>
-  <data name="TranslatorDebuggerClearDialogueGlossary" xml:space="preserve">
-    <value>Limpar glossário carregado</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueGlossaryFailure" xml:space="preserve">
-    <value>Última falha ao carregar o glossário: {0}</value>
-  </data>
-  <data name="DialogueLlmOverrideSectionLabel" xml:space="preserve">
-    <value>Override LLM de diálogo</value>
-  </data>
-  <data name="DialogueLlmOverrideDescription" xml:space="preserve">
-    <value>Roteia Talk, BattleTalk, TalkSubtitle e MiniTalk por um LLM dedicado sem alterar a engine principal usada no restante.</value>
-  </data>
-  <data name="UseDialogueLlmOverrideLabel" xml:space="preserve">
-    <value>Usar um LLM dedicado para superfícies da família de diálogo</value>
-  </data>
-  <data name="DialogueLlmEngineLabel" xml:space="preserve">
-    <value>Engine LLM de diálogo</value>
-  </data>
-  <data name="DialogueLlmOverrideNeedsConfigurationText" xml:space="preserve">
-    <value>O override LLM de diálogo selecionado ainda não está totalmente configurado. As superfícies da família de diálogo continuarão usando a engine principal até que o override esteja pronto.</value>
-  </data>
-  <data name="DialogueLlmOverrideMatchesPrimaryText" xml:space="preserve">
-    <value>As superfícies da família de diálogo estão reutilizando no momento a mesma configuração de engine selecionada acima.</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueOverridePrimaryAndEffective" xml:space="preserve">
-    <value>Mecanismo primário: {0}  |  Mecanismo efetivo de diálogo: {1}</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueOverrideDisabled" xml:space="preserve">
-    <value>O override LLM de diálogo está desativado no momento. As superfícies da família de diálogo usam o mecanismo primário.</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueOverrideMatchesPrimary" xml:space="preserve">
-    <value>O override LLM de diálogo está ativado, mas no momento corresponde à seleção do mecanismo primário.</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueOverrideActive" xml:space="preserve">
-    <value>O override LLM de diálogo está ativo e roteia as superfícies da família de diálogo por {0}.</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueOverrideInactiveFallback" xml:space="preserve">
-    <value>O override LLM de diálogo está ativado, mas não está ativo no momento. As superfícies da família de diálogo continuam usando o mecanismo primário.</value>
-  </data>
-  <data name="TranslatorDebuggerDialogueOverrideNotConfigured" xml:space="preserve">
-    <value>O override LLM de diálogo está ativado, mas {0} ainda não está totalmente configurado. As superfícies da família de diálogo continuam usando o mecanismo primário.</value>
-  </data>
-  <data name="TranslatorDebuggerOpenAiProviderSummary" xml:space="preserve">
-    <value>Provedor da família OpenAI: {0}  |  Variante: {1}  |  Configurado: {2}</value>
-  </data>
-  <data name="TranslatorDebuggerOpenAiEndpoint" xml:space="preserve">
-    <value>Endpoint: {0}</value>
-  </data>
-  <data name="TranslatorDebuggerOpenAiModelSummary" xml:space="preserve">
-    <value>Modelo: {0}  |  Modelos ao vivo: {1}</value>
-  </data>
-  <data name="TranslatorDebuggerOpenAiRefreshSummary" xml:space="preserve">
-    <value>Última atualização de modelos: {0}  |  Provedor: {1}  |  Total de modelos atual: {2}</value>
-  </data>
-  <data name="TranslatorDebuggerOpenAiRefreshUtc" xml:space="preserve">
-    <value>Última atualização UTC: {0}</value>
-  </data>
-  <data name="TranslatorDebuggerOpenAiRefreshEndpoint" xml:space="preserve">
-    <value>Endpoint de atualização: {0}</value>
-  </data>
-  <data name="TranslatorDebuggerOpenAiRefreshFailure" xml:space="preserve">
-    <value>Última falha ao atualizar modelos: {0}</value>
-  </data>
-  <data name="TranslatorDebuggerYes" xml:space="preserve">
-    <value>Sim</value>
-  </data>
-  <data name="TranslatorDebuggerNo" xml:space="preserve">
-    <value>Não</value>
-  </data>
-  <data name="TranslatorDebuggerEnabled" xml:space="preserve">
-    <value>Ativado</value>
-  </data>
-  <data name="TranslatorDebuggerDisabled" xml:space="preserve">
-    <value>Desativado</value>
-  </data>
-  <data name="TranslatorDebuggerSucceeded" xml:space="preserve">
-    <value>Concluída</value>
-  </data>
-  <data name="TranslatorDebuggerFailed" xml:space="preserve">
-    <value>Falhou</value>
-  </data>
-  <data name="TranslatorDebuggerNeverAttempted" xml:space="preserve">
-    <value>Nunca tentada</value>
-  </data>
-  <data name="ToastGuiCaptureForSupportedToastsLabel" xml:space="preserve">
-    <value>Usar captura assistida por ToastGui para toasts normais/de erro suportados (experimental)</value>
-  </data>
-  <data name="ToastGuiCaptureForSupportedToastsDescription" xml:space="preserve">
-    <value>Mantém os limites da overlay e a substituição nativa nos handlers do addon, mas escuta os callbacks do ToastGui para pré-carregar as traduções mais cedo. Quest toasts já usam ToastGui; Text Gimmick Hint continua usando o caminho do addon.</value>
-  </data>
-  <data name="ToastGuiNormalToastRouteStatusLabel" xml:space="preserve">
-    <value>Rota dos toasts normais suportados</value>
-  </data>
-  <data name="ToastGuiErrorToastRouteStatusLabel" xml:space="preserve">
-    <value>Rota dos toasts de erro suportados</value>
-  </data>
-  <data name="ToastGuiQuestToastRouteStatusLabel" xml:space="preserve">
-    <value>Rota dos quest toasts</value>
-  </data>
-  <data name="ToastGuiTextGimmickHintRouteStatusLabel" xml:space="preserve">
-    <value>Rota do Text Gimmick Hint</value>
-  </data>
-  <data name="ToastGuiRouteStateLegacyAddonHandlers" xml:space="preserve">
-    <value>Handlers legados do addon</value>
-  </data>
-  <data name="ToastGuiRouteStateCapturePrefetch" xml:space="preserve">
-    <value>Captura/pré-busca via ToastGui</value>
-  </data>
-  <data name="ToastGuiRouteStateFullRuntime" xml:space="preserve">
-    <value>Runtime completo via ToastGui</value>
-  </data>
-  <data name="ToastGuiRouteStateAddonHandlerOnly" xml:space="preserve">
-    <value>Apenas handler do addon</value>
-  </data>
-  <data name="AddonProbeNoActiveWatch" xml:space="preserve">
-    <value>Não há um watch ativo do addon probe para parar.</value>
-  </data>
-  <data name="AddonProbeStopped" xml:space="preserve">
-    <value>Watch do addon probe parado.</value>
-  </data>
-  <data name="AddonProbeUsage" xml:space="preserve">
-    <value>Uso: /egloaddonprobe &lt;nome do addon&gt; [índice] [duração] ou /egloaddonprobe stop</value>
-  </data>
-  <data name="AddonProbeInvalidDurationFormat" xml:space="preserve">
-    <value>Duração inválida para addon probe. Use valores como 90s ou 15m, até {0} minutos.</value>
-  </data>
-  <data name="AddonProbeStartedFormat" xml:space="preserve">
-    <value>Watch do addon probe iniciado para '{0}'[{1}] por {2}. Verifique o Dalamud log para os dumps de eventos e árvore.</value>
-  </data>
-  <data name="AddonProbeDurationMinuteFormat" xml:space="preserve">
-    <value>{0} minuto</value>
-  </data>
-  <data name="AddonProbeDurationMinutesFormat" xml:space="preserve">
-    <value>{0} minutos</value>
-  </data>
-  <data name="AddonProbeDurationSecondFormat" xml:space="preserve">
-    <value>{0} segundo</value>
-  </data>
-  <data name="AddonProbeDurationSecondsFormat" xml:space="preserve">
-    <value>{0} segundos</value>
+  <data name="HideAdvancedTranslationSetup" xml:space="preserve">
+    <value>Ocultar configuração avançada</value>
   </data>
 </root>

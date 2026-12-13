@@ -4,6 +4,7 @@
 // </copyright>
 
 using Echoglossian.NativeUI.AddonHandlers.Common;
+using Echoglossian.Cache;
 
 using Newtonsoft.Json;
 
@@ -34,15 +35,21 @@ public partial class Echoglossian
   /// <summary>
   ///     Applies pending runtime configuration changes on the framework thread.
   /// </summary>
-  private void ApplyPendingRuntimeConfigurationChanges()
+  /// <param name="refreshPresentation">Whether to refresh presentation even when the engine is unchanged.</param>
+  private void ApplyPendingRuntimeConfigurationChanges(bool refreshPresentation = false)
   {
-    if (!this.runtimeConfigurationReady || !this.runtimeConfigurationDirty)
+    if (!this.runtimeConfigurationReady || (!this.runtimeConfigurationDirty && !refreshPresentation) ||
+        Volatile.Read(ref this.brokerShutdownStarted))
     {
       return;
     }
 
     this.runtimeConfigurationDirty = false;
+    TargetLanguageRuntimeState.Synchronize(
+        this.configuration,
+        this.languagesDictionary);
     this.EnforceTranslationActivationConstraints();
+    this.RefreshNativeFontProfile();
     this.TryShowTranslationActivationBlockedNotification();
     PluginInterface.UiBuilder.DisableCutsceneUiHide =
         this.configuration.ShowInCutscenes;
@@ -63,14 +70,31 @@ public partial class Echoglossian
         this.translationRuntimeSignature,
         StringComparison.Ordinal);
 
-    if (translationChanged)
+    if (translationChanged || refreshPresentation)
     {
+      this.RestoreVisibleAddonPresentationStateBeforeRuntimeReset();
       this.ResetRuntimeTranslationPresentationState();
-      this.RebuildTranslationServiceSafely();
-      this.RebuildQueuedTranslationBroker();
+      if (translationChanged)
+      {
+        this.RebuildTranslationServiceSafely();
+        this.RebuildQueuedTranslationBroker();
+      }
+
       this.RebuildToastGuiRuntimes();
+      this.RebuildNamePlateTranslationRuntime();
       this.translationRuntimeSignature = translationSignature;
       this.addonHandlerRegistrationSignature = null;
+    }
+
+    var namePlatePresentationSignature =
+        this.ComputeNamePlatePresentationSignature();
+    if (!string.Equals(
+            namePlatePresentationSignature,
+            this.namePlatePresentationSignature,
+            StringComparison.Ordinal))
+    {
+      NamePlateGuiInterface.RequestRedraw();
+      this.namePlatePresentationSignature = namePlatePresentationSignature;
     }
 
     var addonHandlerSignature =
@@ -100,6 +124,9 @@ public partial class Echoglossian
           this.configuration.Translate,
           this.configuration.TranslateAlreadyTranslatedTexts,
           this.configuration.AiTranslatorPrompt,
+          this.configuration.UseDialogueLlmOverride,
+          this.configuration.DialogueLlmEngine,
+          this.configuration.DialogueLlmEngineKey,
           this.configuration.GoogleTranslateVersion,
           this.configuration.DeeplTranslatorApiKey,
           this.configuration.DeeplTranslatorUsingApiKey,
@@ -190,6 +217,24 @@ public partial class Echoglossian
   }
 
   /// <summary>
+  ///     Computes a signature for config values that change how NamePlate
+  ///     translations are presented so the runtime can request a redraw only
+  ///     when its native title-field semantics change.
+  /// </summary>
+  /// <returns>A stable serialized signature.</returns>
+  private string ComputeNamePlatePresentationSignature()
+  {
+    return JsonConvert.SerializeObject(
+        new
+        {
+          this.configuration.Translate,
+          this.configuration.TranslateNamePlates,
+          this.configuration.NamePlateTranslationDisplayMode,
+          this.configuration.OverlayOnlyLanguage,
+        });
+  }
+
+  /// <summary>
   ///     Refreshes the shared structured dialogue glossary store from the
   ///     current configuration.
   /// </summary>
@@ -207,8 +252,9 @@ public partial class Echoglossian
       return;
     }
 
-    StructuredDialogueGlossaryStore.Refresh(
-        this.configuration.DialogueGlossaryFilePath);
+    _ = StructuredDialogueGlossaryStore.RefreshAsync(
+        this.configuration.DialogueGlossaryFilePath,
+        CancellationToken.None);
   }
 
   /// <summary>
@@ -218,27 +264,54 @@ public partial class Echoglossian
   /// <returns>A stable serialized signature.</returns>
   private string ComputeAddonHandlerRegistrationSignature()
   {
+    return ComputeAddonHandlerRegistrationSignature(this.configuration);
+  }
+
+  /// <summary>
+  ///     Computes a signature for config values that determine which addon
+  ///     handlers should be registered.
+  /// </summary>
+  /// <param name="configuration">The configuration to evaluate.</param>
+  /// <returns>A stable serialized signature.</returns>
+  internal static string ComputeAddonHandlerRegistrationSignature(
+      Config configuration)
+  {
     return JsonConvert.SerializeObject(
         new
         {
-          this.configuration.TranslateOperationGuideWindow,
-          this.configuration.TranslateHudWindow,
-          this.configuration.TranslateGameMainMenu,
-          this.configuration.TranslateActionMenuWindow,
-          this.configuration.TranslateCharacterWindow,
-          this.configuration.TranslateTalk,
-          this.configuration.TranslateBattleTalk,
-          this.configuration.TranslateTalkSubtitle,
-          this.configuration.TranslateMiniTalk,
-          this.configuration.TranslateCutSceneSelectString,
-          this.configuration.TranslateToDoList,
-          this.configuration.TranslateScenarioTree,
-          this.configuration.TranslateToast,
-          this.configuration.TranslateWideTextToast,
-          this.configuration.TranslateErrorToast,
-          this.configuration.TranslateAreaToast,
-          this.configuration.TranslateClassChangeToast,
-          this.configuration.TranslateTextGimmickHint,
+          configuration.TranslateOperationGuideWindow,
+          configuration.TranslateHudWindow,
+          configuration.TranslateGameMainMenu,
+          configuration.TranslateActionMenuWindow,
+          configuration.TranslateContextMenu,
+          configuration.TranslateCharacterWindow,
+          configuration.TranslateTalk,
+          configuration.TranslateBattleTalk,
+          configuration.TranslateTalkSubtitle,
+          configuration.TranslateMiniTalk,
+          configuration.TranslateJournal,
+          configuration.TranslateJournalDetail,
+          configuration.TranslateJournalAccept,
+          configuration.TranslateJournalResult,
+          configuration.TranslateRecommendList,
+          configuration.TranslateAreaMap,
+          configuration.TranslateAethernetWindow,
+          configuration.TranslateTeleportWindow,
+          configuration.TranslateCutSceneSelectString,
+          configuration.TranslateYesNoScreen,
+          configuration.TranslateSelectOk,
+          configuration.TranslateSelectString,
+          configuration.TranslateSelectIconString,
+          configuration.TranslateToDoList,
+          configuration.TranslateToDo,
+          configuration.TranslateScenarioTree,
+          configuration.TranslateTooltipAddon,
+          configuration.TranslateToast,
+          configuration.TranslateWideTextToast,
+          configuration.TranslateErrorToast,
+          configuration.TranslateAreaToast,
+          configuration.TranslateClassChangeToast,
+          configuration.TranslateTextGimmickHint,
         });
   }
 
@@ -247,11 +320,25 @@ public partial class Echoglossian
   /// </summary>
   private void RebuildQueuedTranslationBroker()
   {
-    this.queuedTranslationBroker.Dispose();
-    this.queuedTranslationBroker = new QueuedTranslationBroker(
-        (TransEngines)this.configuration.ChosenTransEngine,
-        message => PluginRuntimeLog.Warning(message),
-        message => PluginRuntimeLog.Error(message));
+    lock (this.brokerLifecycleGate)
+    {
+      if (this.brokerShutdownStarted)
+      {
+        return;
+      }
+
+      var retired = this.queuedTranslationBroker;
+      retired.StopAccepting();
+      this.queuedTranslationBroker = new QueuedTranslationBroker(
+          (TransEngines)this.configuration.ChosenTransEngine,
+          message => PluginRuntimeLog.Warning(message),
+          message => PluginRuntimeLog.Error(message));
+      this.retiredBrokerDrains.RemoveAll(static drain => drain.IsCompleted);
+      // The broker reports its own cleanup failure. Track settlement so a
+      // concurrent unload cannot finish while this retired broker is active.
+      this.retiredBrokerDrains.Add(Task.Run(async () =>
+          await retired.DisposeAsync().AsTask().ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing)));
+    }
   }
 
   /// <summary>
@@ -272,18 +359,33 @@ public partial class Echoglossian
   }
 
   /// <summary>
+  ///     Restores visible addon-owned presentation state before shared
+  ///     translation caches and runtimes are cleared for a live translation
+  ///     configuration change.
+  /// </summary>
+  private void RestoreVisibleAddonPresentationStateBeforeRuntimeReset()
+  {
+    if (this.translationRefreshRestoreApplied ||
+        this.registeredAddonHandlers == null)
+    {
+      return;
+    }
+
+    RestoreMutatedAddonHandlers(this.registeredAddonHandlers);
+
+    this.translationRefreshRestoreApplied = true;
+  }
+
+  /// <summary>
   ///     Re-registers addon handlers according to the current config.
   /// </summary>
   private void RefreshAddonHandlerRegistrations()
   {
     if (this.registeredAddonHandlers != null)
     {
-      foreach (var (_, handler) in this.registeredAddonHandlers)
+      if (!this.translationRefreshRestoreApplied)
       {
-        if (handler is IPluginUnloadAwareAddonHandler unloadAwareHandler)
-        {
-          unloadAwareHandler.OnPluginUnload();
-        }
+        RestoreMutatedAddonHandlers(this.registeredAddonHandlers);
       }
 
       AddonHandlerRegistrar.UnregisterMany(
@@ -293,6 +395,7 @@ public partial class Echoglossian
 
     this.hoverTooltipManager.Clear();
     this.EgloAddonHandler();
+    this.translationRefreshRestoreApplied = false;
   }
 
   /// <summary>
@@ -302,6 +405,9 @@ public partial class Echoglossian
   /// </summary>
   private void ResetRuntimeTranslationPresentationState()
   {
+    LlmCapabilityCacheManager.Clear();
+    this.capabilityPreloadTask =
+        this.capabilityPersistenceWriter?.PreloadAsync();
     this.hoverTooltipManager.Clear();
     this.rtlTexturePresentationService.Clear();
     this.ClearOverlay(this.talkOverlay, clearText: true);
@@ -329,5 +435,6 @@ public partial class Echoglossian
     this.ClearItemDetailPrefetchState();
     this.ClearTraitDetailPrefetchState();
     this.ClearReferenceTextPrefetchState();
+    this.ClearNamePlatePrefetchState();
   }
 }

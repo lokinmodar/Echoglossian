@@ -4,6 +4,7 @@
 // </copyright>
 
 using Echoglossian.Translators.OpenAI;
+using Echoglossian.Translators.Capabilities;
 
 namespace Echoglossian.Translators.Ollama;
 
@@ -18,18 +19,21 @@ public static class OllamaModelManager
     public static IReadOnlyList<LlmTextModel> CurrentModelList =>
         CurrentModels.Count > 0 ? CurrentModels : FallbackModels;
 
-    public static async Task RefreshAsync(string baseUrl)
+    public static async Task RefreshAsync(
+        string baseUrl,
+        CancellationToken cancellationToken = default)
     {
         try
         {
             using var client = new HttpClient();
             var url = baseUrl.TrimEnd('/') + "/api/tags";
-            var response = await client.GetStringAsync(url);
+            var response = await client.GetStringAsync(url, cancellationToken);
             var root = JObject.Parse(response);
             var tags = root["models"]?.Select(m => m["name"]?.ToString())
                 .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct()
                 .ToList();
 
+            cancellationToken.ThrowIfCancellationRequested();
             CurrentModels.Clear();
             tooltips = new Dictionary<string, string>();
 
@@ -53,6 +57,22 @@ public static class OllamaModelManager
                     tooltips[name!] = $"🦙 Ollama model: {tier}";
                 }
             }
+
+            if (CurrentModels.Count > 0)
+            {
+                await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
+                    Echoglossian.TransEngines.Ollama,
+                    "Ollama",
+                    baseUrl,
+                    CurrentModels.Select(static model => model.Id).ToArray(),
+                    DateTime.UtcNow,
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {

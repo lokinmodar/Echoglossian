@@ -5,8 +5,23 @@
 
 using Echoglossian.Cache;
 using Echoglossian.EFCoreSqlite.Models;
+using Echoglossian.Persistence;
+
+using Dalamud.Game.Gui.NamePlate;
 
 namespace Echoglossian;
+
+/// <summary>
+///     Identifies one exact versioned quest dialogue metadata row.
+/// </summary>
+public readonly record struct QuestDialogueMetadataLookup(
+    uint QuestId,
+    ushort QuestSequence,
+    string SourceLanguageCode,
+    string GameVersion,
+    string SourceRowKey,
+    string SourceTextHash,
+    string DerivationVersion);
 
 /// <summary>
 ///  Defines operations for managing and retrieving translation data
@@ -17,6 +32,8 @@ public partial class Echoglossian
 
   public ToastMessage? FoundToastMessage { get; set; }
 
+  public static NamePlateMessage? FoundNamePlateMessage { get; set; }
+
   public static BattleTalkMessage? FoundBattleTalkMessage { get; set; }
 
   public static TalkSubtitleMessage? FoundTalkSubtitleMessage { get; set; }
@@ -26,6 +43,8 @@ public partial class Echoglossian
   public static TextGimmickHintMessage? FoundTextGimmickHintMessage { get; set; }
 
   public static SelectString? FoundSelectStringMessage { get; set; }
+
+  public static SelectionDialogText? FoundSelectionDialogText { get; set; }
 
   public static GameWindow? FoundGameWindow { get; set; }
 
@@ -69,99 +88,102 @@ public partial class Echoglossian
   }
 
   /// <summary>
-  ///     Creates or uses the database, applying any pending migrations.
-  /// </summary>
-  public void CreateOrUseDb()
-  {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-    PluginRuntimeLog.Debug($"Config dir path: {ConfigDirectory}");
-    try
-    {
-      PluginRuntimeLog.Debug($"Config dir path: {ConfigDirectory}");
-
-      var pendingMigrations = context.Database.GetPendingMigrations().ToList();
-
-      if (pendingMigrations.Count != 0)
-      {
-        PluginRuntimeLog.Debug(
-            $"Pending migrations: {pendingMigrations.Count}");
-        context.Database.Migrate();
-      }
-
-      var appliedMigrations = context.Database.GetAppliedMigrations().ToList();
-      if (appliedMigrations.Count != 0)
-      {
-        PluginRuntimeLog.Debug(
-            $"Last applied migration: {appliedMigrations[^1]}");
-      }
-      else
-      {
-        PluginRuntimeLog.Debug("No applied migrations found.");
-      }
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Error($"Error creating or using Db: {e}");
-    }
-    finally
-    {
-      PluginRuntimeLog.Debug("Db created or used successfully");
-    }
-  }
-  /// <summary>
   ///     Finds and returns a TalkMessage from the database.
   /// </summary>
   /// <param name="talkMessage">TalkMessage to be found on the Database.</param>
   /// <returns>The found <see cref="TalkMessage" />.</returns>
   public TalkMessage? FindAndReturnTalkMessage(TalkMessage talkMessage)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
-    {
-      if (!TranslationReuseScope.TryCreate(
-              this.configuration,
-              talkMessage.TranslationEngine,
-              out var scope))
-      {
-        return null;
-      }
-
-      var existingTalkMessage = context.TalkMessage.AsNoTracking().Where(t =>
-          t.SenderName == talkMessage.SenderName &&
-          t.OriginalTalkMessage == talkMessage.OriginalTalkMessage &&
-          t.TranslationLang == talkMessage.TranslationLang);
-      var candidates = existingTalkMessage.AsEnumerable().Where(t =>
-          scope.Matches(
-              t.OriginalTalkMessageLang,
-              t.TranslationLang,
-              t.TranslationEngine));
-
-      var localFoundTalkMessage = OrderTalkMessageLookupQuery(
-              candidates.AsQueryable())
-          .FirstOrDefault();
-      if (localFoundTalkMessage == null ||
-          localFoundTalkMessage.OriginalTalkMessage !=
-              talkMessage.OriginalTalkMessage)
-      {
-        return null;
-      }
-
-      if (!TranslationPersistenceGuard.IsUsableDialogueTranslation(
-              localFoundTalkMessage.OriginalTalkMessage,
-              localFoundTalkMessage.TranslatedTalkMessage,
-              localFoundTalkMessage.OriginalTalkMessageLang,
-              localFoundTalkMessage.TranslationLang))
-      {
-        return null;
-      }
-
-      return localFoundTalkMessage;
-    }
-    catch (Exception e)
+    if (!TranslationReuseScope.TryCreate(
+            this.configuration,
+            talkMessage.TranslationEngine,
+            out var scope))
     {
       return null;
     }
+
+    return this.dialoguePersistenceWriter?.TryFindCached(talkMessage, scope);
+  }
+
+  /// <summary>
+  ///     Finds metadata that exactly matches one quest dialogue source row and
+  ///     derivation version.
+  /// </summary>
+  /// <param name="lookup">The exact source row lookup values.</param>
+  /// <param name="cancellationToken">The token that cancels the database lookup.</param>
+  /// <returns>A matching metadata row; otherwise, <see langword="null" />.</returns>
+  /// <exception cref="OperationCanceledException">
+  ///     The database lookup is cancelled.
+  /// </exception>
+  public async Task<QuestDialogueMetadata?> FindQuestDialogueMetadataAsync(
+      QuestDialogueMetadataLookup lookup,
+      CancellationToken cancellationToken)
+  {
+    var writer = this.dialoguePersistenceWriter;
+    return writer == null
+        ? null
+        : await writer.FindAsync(lookup, cancellationToken).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Replaces persisted metadata rows with the supplied exact logical rows.
+  /// </summary>
+  /// <param name="rows">The metadata rows to persist.</param>
+  /// <param name="cancellationToken">The token that cancels the database operation.</param>
+  /// <exception cref="OperationCanceledException">
+  ///     The database operation is cancelled.
+  /// </exception>
+  public async Task UpsertQuestDialogueMetadataBatchAsync(
+      IReadOnlyList<QuestDialogueMetadata> rows,
+      CancellationToken cancellationToken)
+  {
+    if (rows.Count == 0)
+    {
+      return;
+    }
+
+    var writer = this.dialoguePersistenceWriter;
+    if (writer == null)
+    {
+      return;
+    }
+
+    var result = await writer.PersistMetadataAsync(rows, cancellationToken)
+        .ConfigureAwait(false);
+    if (result.Status is PersistenceCompletionStatus.Failed or
+        PersistenceCompletionStatus.Rejected)
+    {
+      throw result.Error ?? new InvalidOperationException(
+          "Quest dialogue metadata persistence was not accepted.");
+    }
+  }
+
+  /// <summary>
+  ///     Asynchronously finds and returns a TalkMessage from the database.
+  /// </summary>
+  /// <param name="talkMessage">The TalkMessage to find in the database.</param>
+  /// <param name="cancellationToken">The token that cancels the database lookup.</param>
+  /// <returns>A matching <see cref="TalkMessage" />, or <see langword="null" />.</returns>
+  /// <exception cref="OperationCanceledException">
+  ///     The database lookup is cancelled.
+  /// </exception>
+  public async Task<TalkMessage?> FindAndReturnTalkMessageAsync(
+      TalkMessage talkMessage,
+      CancellationToken cancellationToken)
+  {
+    if (!TranslationReuseScope.TryCreate(
+            this.configuration,
+            talkMessage.TranslationEngine,
+            out var scope) ||
+        this.dialoguePersistenceWriter == null)
+    {
+      return null;
+    }
+
+    return await this.dialoguePersistenceWriter.FindAsync(
+        talkMessage,
+        scope,
+        cancellationToken).ConfigureAwait(false);
   }
 
   /// <summary>
@@ -182,28 +204,9 @@ public partial class Echoglossian
         return false;
       }
 
-      var cache = this.OtherToastsCache;
-      if (cache == null || cache.Count == 0)
-      {
-        this.LoadAllOtherToasts();
-        cache = this.OtherToastsCache;
-
-        if (cache == null || cache.Count == 0)
-        {
-          return false;
-        }
-      }
-
-      var existingToastMessage = cache.Where(t =>
-          t.OriginalToastMessage == toastMessage.OriginalToastMessage &&
-          t.TranslationLang == toastMessage.TranslationLang &&
-          t.ToastType == toastMessage.ToastType).Where(t =>
-          scope.Matches(
-              t.OriginalLang,
-              t.TranslationLang,
-              t.TranslationEngine));
-
-      var localFoundToastMessage = existingToastMessage.FirstOrDefault();
+      var localFoundToastMessage = ToastMessageCacheManager.TryFindMatch(
+          toastMessage,
+          scope);
 
       PluginRuntimeLog.Debug($"localFoundToasMessage: {localFoundToastMessage}");
 
@@ -243,45 +246,50 @@ public partial class Echoglossian
         return null;
       }
 
-      var useErrorCache = string.Equals(
-          toastMessage.ToastType,
-          "Error",
-          StringComparison.OrdinalIgnoreCase);
-      var cache = useErrorCache ? this.ErrorToastsCache : this.OtherToastsCache;
-      if (cache == null || cache.Count == 0)
-      {
-        if (useErrorCache)
-        {
-          this.LoadAllErrorToasts();
-          cache = this.ErrorToastsCache;
-        }
-        else
-        {
-          this.LoadAllOtherToasts();
-          cache = this.OtherToastsCache;
-        }
-
-        if (cache == null || cache.Count == 0)
-        {
-          return null;
-        }
-      }
-
-      var existingToastMessage = cache.Where(t =>
-          t.OriginalToastMessage == toastMessage.OriginalToastMessage &&
-          t.TranslationLang == toastMessage.TranslationLang &&
-          t.ToastType == toastMessage.ToastType &&
-          !string.IsNullOrWhiteSpace(t.TranslatedToastMessage)).Where(t =>
-          scope.Matches(
-              t.OriginalLang,
-              t.TranslationLang,
-              t.TranslationEngine));
-
-      return existingToastMessage.FirstOrDefault();
+      var found = ToastMessageCacheManager.TryFindMatch(toastMessage, scope);
+      return !string.IsNullOrWhiteSpace(found?.TranslatedToastMessage)
+          ? found
+          : null;
     }
     catch (Exception e)
     {
       PluginRuntimeLog.Debug($"FindAndReturnToastMessage exception {e}");
+      return null;
+    }
+  }
+
+  /// <summary>
+  ///     Finds and returns a translated world-object nameplate row using the
+  ///     shared in-memory nameplate cache.
+  /// </summary>
+  /// <param name="namePlateMessage">Formatted nameplate message to find.</param>
+  /// <returns>The matching row, or <see langword="null" />.</returns>
+  public NamePlateMessage? FindAndReturnNamePlateMessage(
+      NamePlateMessage namePlateMessage)
+  {
+    try
+    {
+      if (namePlateMessage.NamePlateKind == null ||
+          string.IsNullOrWhiteSpace(namePlateMessage.OriginalNamePlateText) ||
+          !TranslationReuseScope.TryCreate(
+              this.configuration,
+              namePlateMessage.TranslationEngine,
+              out var scope))
+      {
+        FoundNamePlateMessage = null;
+        return null;
+      }
+
+      FoundNamePlateMessage = NamePlateCacheManager.TryFindMatch(
+          (NamePlateKind)namePlateMessage.NamePlateKind.Value,
+          namePlateMessage.OriginalNamePlateText,
+          scope);
+      return FoundNamePlateMessage;
+    }
+    catch (Exception e)
+    {
+      PluginRuntimeLog.Debug($"FindAndReturnNamePlateMessage exception {e}");
+      FoundNamePlateMessage = null;
       return null;
     }
   }
@@ -304,28 +312,9 @@ public partial class Echoglossian
         return false;
       }
 
-      var cache = this.ErrorToastsCache;
-      if (cache == null || cache.Count == 0)
-      {
-        this.LoadAllErrorToasts();
-        cache = this.ErrorToastsCache;
-
-        if (cache == null || cache.Count == 0)
-        {
-          return false;
-        }
-      }
-
-      var existingToastMessage = cache.Where(t =>
-          t.OriginalToastMessage == toastMessage.OriginalToastMessage &&
-          t.TranslationLang == toastMessage.TranslationLang &&
-          t.ToastType == toastMessage.ToastType).Where(t =>
-          scope.Matches(
-              t.OriginalLang,
-              t.TranslationLang,
-              t.TranslationEngine));
-
-      var localFoundToastMessage = existingToastMessage.FirstOrDefault();
+      var localFoundToastMessage = ToastMessageCacheManager.TryFindMatch(
+          toastMessage,
+          scope);
 
       if (localFoundToastMessage == null ||
           localFoundToastMessage.OriginalToastMessage !=
@@ -353,300 +342,52 @@ public partial class Echoglossian
   public BattleTalkMessage? FindAndReturnBattleTalkMessage(
       BattleTalkMessage battleTalkMessage)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    if (!TranslationReuseScope.TryCreate(
+            this.configuration,
+            battleTalkMessage.TranslationEngine,
+            out var scope))
     {
-      if (!TranslationReuseScope.TryCreate(
-              this.configuration,
-              battleTalkMessage.TranslationEngine,
-              out var scope))
-      {
-        return null;
-      }
-
-      var existingBattleTalkMessage = context.BattleTalkMessage.AsNoTracking().Where(t =>
-          t.SenderName == battleTalkMessage.SenderName &&
-          t.OriginalBattleTalkMessage ==
-          battleTalkMessage.OriginalBattleTalkMessage &&
-          t.TranslationLang == battleTalkMessage.TranslationLang &&
-          t.TranslatedBattleTalkMessage != null &&
-          t.TranslatedBattleTalkMessage != string.Empty);
-      var candidates = existingBattleTalkMessage.AsEnumerable().Where(t =>
-          scope.Matches(
-              t.OriginalBattleTalkMessageLang,
-              t.TranslationLang,
-              t.TranslationEngine));
-
-      var localFoundBattleTalkMessage =
-          OrderBattleTalkMessageLookupQuery(candidates.AsQueryable())
-              .FirstOrDefault();
-      if (localFoundBattleTalkMessage == null ||
-          localFoundBattleTalkMessage.OriginalBattleTalkMessage !=
-              battleTalkMessage.OriginalBattleTalkMessage)
-      {
-        return null;
-      }
-
-      if (!TranslationPersistenceGuard.IsUsableDialogueTranslation(
-              localFoundBattleTalkMessage.OriginalBattleTalkMessage,
-              localFoundBattleTalkMessage.TranslatedBattleTalkMessage,
-              localFoundBattleTalkMessage.OriginalBattleTalkMessageLang,
-              localFoundBattleTalkMessage.TranslationLang))
-      {
-        return null;
-      }
-
-      FoundBattleTalkMessage = localFoundBattleTalkMessage;
-
-      return localFoundBattleTalkMessage;
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Debug($"FindAndReturnBattleTalkMessage exception {e}");
       return null;
     }
+
+    var found = this.dialoguePersistenceWriter?.TryFindCached(
+        battleTalkMessage,
+        scope);
+    FoundBattleTalkMessage = found;
+    return found;
   }
 
   /// <summary>
-  ///     Finds and returns a QuestPlate from the database.
-  ///
-  ///     Lookup is content-aware: GameVersion is not used as a filter so that
-  ///     existing translations survive game patches. When a row is found and its
-  ///     <see cref="QuestPlate.SourceContentHash" /> matches the hash on the
-  ///     incoming plate, the translation is still valid. In that case the caller
-  ///     should call <see cref="UpdateQuestPlateGameVersion" /> to bump the
-  ///     GameVersion field without retranslating. When the hashes differ (content
-  ///     changed in a patch), this method returns null, signalling that
-  ///     retranslation is needed.
-  ///     Rows with no stored hash (legacy rows) are treated as hash-mismatch and
-  ///     will be retranslated once so they gain a hash on the next save.
+  ///     Asynchronously finds and returns a BattleTalkMessage from the
+  ///     database.
   /// </summary>
-  /// <param name="questPlate">Formatted QuestPlate to be found in the database.</param>
+  /// <param name="battleTalkMessage">The BattleTalkMessage to find in the database.</param>
+  /// <param name="cancellationToken">The token that cancels the database lookup.</param>
   /// <returns>
-  ///     The matching plate when translation is still valid, or null when a new
-  ///     translation run is required.
+  ///     A matching <see cref="BattleTalkMessage" />, or <see langword="null" />.
   /// </returns>
-  public QuestPlate? FindQuestPlate(QuestPlate questPlate)
+  /// <exception cref="OperationCanceledException">
+  ///     The database lookup is cancelled.
+  /// </exception>
+  public async Task<BattleTalkMessage?> FindAndReturnBattleTalkMessageAsync(
+      BattleTalkMessage battleTalkMessage,
+      CancellationToken cancellationToken)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-    try
-    {
-      if (!TranslationReuseScope.TryCreate(
-              this.configuration,
-              questPlate.TranslationEngine,
-              out var scope))
-      {
-        return null;
-      }
-
-      questPlate.GameVersion ??= GetGameVersion();
-      QuestLuminaResolver.TryPopulateQuestId(questPlate);
-
-      QuestPlate? localFoundQuestPlate = null;
-      var matchedByQuestId = false;
-
-      // Look up without GameVersion so that cross-patch reuse is possible.
-      if (!string.IsNullOrWhiteSpace(questPlate.QuestId))
-      {
-        var questIdMatch = context.QuestPlate.AsNoTracking().Where(t =>
-            t.QuestId == questPlate.QuestId &&
-            t.TranslationLang == questPlate.TranslationLang);
-
-        localFoundQuestPlate = questIdMatch.AsEnumerable().FirstOrDefault(t =>
-            scope.Matches(
-                t.OriginalLang,
-                t.TranslationLang,
-                t.TranslationEngine));
-        matchedByQuestId = localFoundQuestPlate != null;
-
-        if (localFoundQuestPlate == null)
-        {
-          return null;
-        }
-      }
-
-      if (localFoundQuestPlate == null &&
-          string.IsNullOrWhiteSpace(questPlate.QuestId) &&
-          !string.IsNullOrWhiteSpace(questPlate.OriginalQuestMessage))
-      {
-        var questMessageMatch = context.QuestPlate.AsNoTracking().Where(t =>
-            t.QuestName == questPlate.QuestName &&
-            t.OriginalQuestMessage == questPlate.OriginalQuestMessage &&
-            t.TranslationLang == questPlate.TranslationLang);
-
-        localFoundQuestPlate = questMessageMatch.AsEnumerable().FirstOrDefault(t =>
-            scope.Matches(
-                t.OriginalLang,
-                t.TranslationLang,
-                t.TranslationEngine));
-      }
-
-      if (localFoundQuestPlate == null &&
-          string.IsNullOrWhiteSpace(questPlate.QuestId) &&
-          !string.IsNullOrWhiteSpace(questPlate.QuestName))
-      {
-        var questNameMatch = context.QuestPlate.AsNoTracking().Where(t =>
-            t.QuestName == questPlate.QuestName &&
-            t.TranslationLang == questPlate.TranslationLang);
-
-        localFoundQuestPlate = questNameMatch.AsEnumerable().FirstOrDefault(t =>
-            scope.Matches(
-                t.OriginalLang,
-                t.TranslationLang,
-                t.TranslationEngine));
-      }
-
-      if (localFoundQuestPlate == null ||
-          (!matchedByQuestId &&
-           localFoundQuestPlate.OriginalQuestMessage !=
-           questPlate.OriginalQuestMessage))
-      {
-        return null;
-      }
-
-      // Content-hash check: when the incoming plate carries a hash (meaning the
-      // snapshot was resolved from the live sheet) compare it with what is stored.
-      // A mismatch means quest content changed in a patch → need retranslation.
-      // An empty stored hash means a legacy row → retranslate once to populate it.
-      var incomingHash = questPlate.SourceContentHash;
-      var storedHash = localFoundQuestPlate.SourceContentHash;
-      if (!string.IsNullOrEmpty(incomingHash) &&
-          !string.Equals(incomingHash, storedHash, StringComparison.Ordinal))
-      {
-        // Content changed or missing — signal the caller to retranslate.
-        return null;
-      }
-
-      localFoundQuestPlate.UpdateFieldsFromText();
-      return localFoundQuestPlate;
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Debug($"FindQuestPlate exception: {e}");
-      return null;
-    }
-  }
-
-  /// <summary>
-  ///     Updates only the <see cref="QuestPlate.GameVersion" /> and
-  ///     <see cref="QuestPlate.UpdatedDate" /> of an existing row without touching
-  ///     any translated content. Call this when
-  ///     <see cref="FindQuestPlate" /> returned a non-null plate (content hash
-  ///     matched), meaning the existing translation is still valid but was stored
-  ///     under an older game version.
-  /// </summary>
-  /// <param name="id">Primary key of the row to update.</param>
-  /// <param name="newGameVersion">Current game version string.</param>
-  public void UpdateQuestPlateGameVersion(int id, string? newGameVersion)
-  {
-    if (string.IsNullOrWhiteSpace(newGameVersion))
-    {
-      return;
-    }
-
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-    try
-    {
-      context.QuestPlate
-        .Where(t => t.Id == id)
-        .ExecuteUpdate(setters => setters
-          .SetProperty(t => t.GameVersion, newGameVersion)
-          .SetProperty(t => t.UpdatedDate, DateTime.Now));
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Debug($"UpdateQuestPlateGameVersion exception: {e}");
-    }
-  }
-
-  /// <summary>
-  ///     Finds a QuestPlate by its name and translation language.
-  /// </summary>
-  /// <param name="questPlate">Formatted QuestPlate to be found in the database</param>
-  /// <returns></returns>
-  public QuestPlate? FindQuestPlateByName(QuestPlate questPlate)
-  {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-    try
-    {
-      if (!TranslationReuseScope.TryCreate(
-              this.configuration,
-              questPlate.TranslationEngine,
-              out var scope))
-      {
-        return null;
-      }
-
-      questPlate.GameVersion ??= GetGameVersion();
-      QuestLuminaResolver.TryPopulateQuestId(questPlate);
-
-      // Prefer QuestId lookup (stable primary key) when available so that two
-      // quests sharing a display name are never confused. Fall back to name-only
-      // match for legacy rows that were stored before QuestId was populated.
-      QuestPlate? localFoundQuestPlate = null;
-      var matchedByQuestId = false;
-
-      if (!string.IsNullOrWhiteSpace(questPlate.QuestId))
-      {
-        var questIdMatch = context.QuestPlate.AsNoTracking().Where(t =>
-            t.QuestId == questPlate.QuestId &&
-            t.TranslationLang == questPlate.TranslationLang);
-
-        localFoundQuestPlate = questIdMatch.AsEnumerable().FirstOrDefault(t =>
-            scope.Matches(
-                t.OriginalLang,
-                t.TranslationLang,
-                t.TranslationEngine));
-        matchedByQuestId = localFoundQuestPlate != null;
-
-        if (localFoundQuestPlate == null)
-        {
-          return null;
-        }
-      }
-
-      if (localFoundQuestPlate == null &&
-          string.IsNullOrWhiteSpace(questPlate.QuestId) &&
-          !string.IsNullOrWhiteSpace(questPlate.QuestName))
-      {
-        var questNameMatch = context.QuestPlate.AsNoTracking().Where(t =>
-            t.QuestName == questPlate.QuestName &&
-            t.TranslationLang == questPlate.TranslationLang);
-
-        localFoundQuestPlate = questNameMatch.AsEnumerable().FirstOrDefault(t =>
-            scope.Matches(
-                t.OriginalLang,
-                t.TranslationLang,
-                t.TranslationEngine));
-      }
-
-      if (localFoundQuestPlate == null ||
-          (!matchedByQuestId &&
-           localFoundQuestPlate.QuestName != questPlate.QuestName))
-      {
-        return null;
-      }
-
-      // Content-hash check: same semantics as FindQuestPlate.
-      // When the caller sets SourceContentHash on the incoming plate, a mismatch
-      // means quest content changed → retranslate. Empty incoming hash is a
-      // no-op so callers that don't resolve a snapshot still get the old behavior.
-      var incomingHash = questPlate.SourceContentHash;
-      var storedHash = localFoundQuestPlate.SourceContentHash;
-      if (!string.IsNullOrEmpty(incomingHash) &&
-          !string.Equals(incomingHash, storedHash, StringComparison.Ordinal))
-      {
-        return null;
-      }
-
-      localFoundQuestPlate.UpdateFieldsFromText();
-      return localFoundQuestPlate;
-    }
-    catch (Exception e)
+    if (!TranslationReuseScope.TryCreate(
+            this.configuration,
+            battleTalkMessage.TranslationEngine,
+            out var scope) ||
+        this.dialoguePersistenceWriter == null)
     {
       return null;
     }
+
+    var found = await this.dialoguePersistenceWriter.FindAsync(
+        battleTalkMessage,
+        scope,
+        cancellationToken).ConfigureAwait(false);
+    FoundBattleTalkMessage = found;
+    return found;
   }
 
   /// <summary>
@@ -657,48 +398,40 @@ public partial class Echoglossian
   public TalkSubtitleMessage? FindAndReturnTalkSubtitleMessage(
       TalkSubtitleMessage talkSubtitleMessage)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-    try
+    if (!TranslationReuseScope.TryCreate(
+            this.configuration,
+            talkSubtitleMessage.TranslationEngine,
+            out var scope))
     {
-      if (!TranslationReuseScope.TryCreate(
-              this.configuration,
-              talkSubtitleMessage.TranslationEngine,
-              out var scope))
-      {
-        return null;
-      }
-
-      var existingTalkSubtitleMessage =
-          context.TalkSubtitleMessage.AsNoTracking().Where(t =>
-              t.OriginalTalkSubtitleMessage == talkSubtitleMessage
-                  .OriginalTalkSubtitleMessage && t.TranslationLang ==
-              talkSubtitleMessage.TranslationLang);
-
-      var localFoundTalkSubtitleMessage =
-          existingTalkSubtitleMessage.AsEnumerable().FirstOrDefault(t =>
-              scope.Matches(
-                  t.OriginalTalkSubtitleMessageLang,
-                  t.TranslationLang,
-                  t.TranslationEngine));
-      if (localFoundTalkSubtitleMessage == null ||
-          localFoundTalkSubtitleMessage.OriginalTalkSubtitleMessage !=
-              talkSubtitleMessage.OriginalTalkSubtitleMessage ||
-          !TranslationPersistenceGuard.IsUsableDialogueTranslation(
-              localFoundTalkSubtitleMessage.OriginalTalkSubtitleMessage,
-              localFoundTalkSubtitleMessage.TranslatedTalkSubtitleMessage,
-              localFoundTalkSubtitleMessage.OriginalTalkSubtitleMessageLang,
-              localFoundTalkSubtitleMessage.TranslationLang))
-      {
-        return null;
-      }
-
-      return localFoundTalkSubtitleMessage;
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Debug($"FindAndReturnTalkSubtitleMessage exception {e}");
       return null;
     }
+
+    return this.dialoguePersistenceWriter?.TryFindCached(
+        talkSubtitleMessage,
+        scope);
+  }
+
+  /// <summary>Asynchronously finds and returns a TalkSubtitle row.</summary>
+  /// <param name="talkSubtitleMessage">The requested TalkSubtitle identity.</param>
+  /// <param name="cancellationToken">The operation cancellation token.</param>
+  /// <returns>A matching row, or <see langword="null" />.</returns>
+  public async Task<TalkSubtitleMessage?> FindAndReturnTalkSubtitleMessageAsync(
+      TalkSubtitleMessage talkSubtitleMessage,
+      CancellationToken cancellationToken)
+  {
+    if (!TranslationReuseScope.TryCreate(
+            this.configuration,
+            talkSubtitleMessage.TranslationEngine,
+            out var scope) ||
+        this.dialoguePersistenceWriter == null)
+    {
+      return null;
+    }
+
+    return await this.dialoguePersistenceWriter.FindAsync(
+        talkSubtitleMessage,
+        scope,
+        cancellationToken).ConfigureAwait(false);
   }
 
   /// <summary>
@@ -709,95 +442,44 @@ public partial class Echoglossian
   public MiniTalkMessage? FindAndReturnMiniTalkMessage(
       MiniTalkMessage miniTalkMessage)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-    try
+    if (!TranslationReuseScope.TryCreate(
+            this.configuration,
+            miniTalkMessage.TranslationEngine,
+            out var scope))
     {
-      if (!TranslationReuseScope.TryCreate(
-              this.configuration,
-              miniTalkMessage.TranslationEngine,
-              out var scope))
-      {
-        return null;
-      }
-
-      var existingMiniTalkMessage =
-          context.MiniTalkMessage.AsNoTracking().Where(t =>
-              t.OriginalMiniTalkMessage == miniTalkMessage
-                  .OriginalMiniTalkMessage && t.TranslationLang ==
-              miniTalkMessage.TranslationLang);
-
-      var localFoundMiniTalkMessage =
-          existingMiniTalkMessage.AsEnumerable().FirstOrDefault(t =>
-              scope.Matches(
-                  t.OriginalMiniTalkMessageLang,
-                  t.TranslationLang,
-                  t.TranslationEngine));
-      if (localFoundMiniTalkMessage == null ||
-          localFoundMiniTalkMessage.OriginalMiniTalkMessage !=
-              miniTalkMessage.OriginalMiniTalkMessage ||
-          !TranslationPersistenceGuard.IsUsableDialogueTranslation(
-              localFoundMiniTalkMessage.OriginalMiniTalkMessage,
-              localFoundMiniTalkMessage.TranslatedMiniTalkMessage,
-              localFoundMiniTalkMessage.OriginalMiniTalkMessageLang,
-              localFoundMiniTalkMessage.TranslationLang))
-      {
-        return null;
-      }
-
-      FoundMiniTalkMessage = localFoundMiniTalkMessage;
-      return localFoundMiniTalkMessage;
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Debug($"FindAndReturnMiniTalkMessage exception {e}");
       return null;
     }
+
+    var found = this.dialoguePersistenceWriter?.TryFindCached(
+        miniTalkMessage,
+        scope);
+    FoundMiniTalkMessage = found;
+    return found;
   }
 
-  /// <summary>
-  /// Finds and returns a TextGimmickHintMessage from the database.
-  /// </summary>
-  /// <param name="textGimmickHintMessage">Formatted TextGimmickHintMessage to be found in the database</param>
-  /// <returns></returns>
-  public TextGimmickHintMessage? FindAndReturnTextGimmickHintMessage(
-      TextGimmickHintMessage textGimmickHintMessage)
+  /// <summary>Asynchronously finds and returns a MiniTalk row.</summary>
+  /// <param name="miniTalkMessage">The requested MiniTalk identity.</param>
+  /// <param name="cancellationToken">The operation cancellation token.</param>
+  /// <returns>A matching row, or <see langword="null" />.</returns>
+  public async Task<MiniTalkMessage?> FindAndReturnMiniTalkMessageAsync(
+      MiniTalkMessage miniTalkMessage,
+      CancellationToken cancellationToken)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-    try
+    if (!TranslationReuseScope.TryCreate(
+            this.configuration,
+            miniTalkMessage.TranslationEngine,
+            out var scope) ||
+        this.dialoguePersistenceWriter == null)
     {
-      if (!TranslationReuseScope.TryCreate(
-              this.configuration,
-              textGimmickHintMessage.TranslationEngine,
-              out var scope))
-      {
-        return null;
-      }
-
-      var existingTextGimmickHintMessage =
-          context.TextGimmickHintMessage.AsNoTracking().Where(t =>
-              t.OriginalText == textGimmickHintMessage.OriginalText &&
-              t.TranslationLang == textGimmickHintMessage.TranslationLang);
-
-      var localFoundTextGimmickHintMessage =
-          existingTextGimmickHintMessage.AsEnumerable().FirstOrDefault(t =>
-              scope.Matches(
-                  t.OriginalLang,
-                  t.TranslationLang,
-                  t.TranslationEngine));
-      if (localFoundTextGimmickHintMessage == null ||
-          localFoundTextGimmickHintMessage.OriginalText !=
-          textGimmickHintMessage.OriginalText)
-      {
-        return null;
-      }
-
-      return localFoundTextGimmickHintMessage;
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Debug($"FindAndReturnTextGimmickHintMessage exception {e}");
       return null;
     }
+
+    var found = await this.dialoguePersistenceWriter.FindAsync(
+        miniTalkMessage,
+        scope,
+        cancellationToken).ConfigureAwait(false);
+    FoundMiniTalkMessage = found;
+    return found;
   }
 
   /// <summary>
@@ -808,44 +490,132 @@ public partial class Echoglossian
   public SelectString? FindAndReturnCutSceneSelectStringMessage(
       SelectString selectString)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
+    if (!TranslationReuseScope.TryCreate(
+            this.configuration,
+            selectString.TranslationEngine,
+            out var scope))
+    {
+      return null;
+    }
+
+    var found = this.dialoguePersistenceWriter?.TryFindCached(
+        selectString,
+        scope);
+    FoundSelectStringMessage = found;
+    return found;
+  }
+
+  /// <summary>Asynchronously finds and returns a SelectString row.</summary>
+  /// <param name="selectString">The requested SelectString identity.</param>
+  /// <param name="cancellationToken">The operation cancellation token.</param>
+  /// <returns>A matching row, or <see langword="null" />.</returns>
+  public async Task<SelectString?> FindAndReturnCutSceneSelectStringMessageAsync(
+      SelectString selectString,
+      CancellationToken cancellationToken)
+  {
+    if (!TranslationReuseScope.TryCreate(
+            this.configuration,
+            selectString.TranslationEngine,
+            out var scope) ||
+        this.dialoguePersistenceWriter == null)
+    {
+      return null;
+    }
+
+    var found = await this.dialoguePersistenceWriter.FindAsync(
+        selectString,
+        scope,
+        cancellationToken).ConfigureAwait(false);
+    FoundSelectStringMessage = found;
+    return found;
+  }
+
+  /// <summary>
+  ///     Finds and returns a generic selection-dialog payload from the
+  ///     dedicated selection-dialog table.
+  /// </summary>
+  /// <param name="selectionDialogText">
+  ///     The formatted selection-dialog payload to find.
+  /// </param>
+  /// <returns>
+  ///     The found <see cref="SelectionDialogText" />, or
+  ///     <see langword="null" />.
+  /// </returns>
+  public SelectionDialogText? FindSelectionDialogText(
+      SelectionDialogText selectionDialogText)
+  {
+    if (!TranslationReuseScope.TryCreate(
+            this.configuration,
+            selectionDialogText.TranslationEngine,
+            out var scope) ||
+        string.IsNullOrWhiteSpace(selectionDialogText.AddonName) ||
+        string.IsNullOrWhiteSpace(selectionDialogText.OriginalTextsAsText))
+    {
+      FoundSelectionDialogText = null;
+      return null;
+    }
+
+    FoundSelectionDialogText = this.dialoguePersistenceWriter?.TryFindCached(
+        selectionDialogText,
+        scope);
+    return FoundSelectionDialogText;
+  }
+
+  /// <summary>Asynchronously finds one generic selection-dialog row.</summary>
+  /// <param name="selectionDialogText">The requested selection-dialog identity.</param>
+  /// <param name="cancellationToken">The operation cancellation token.</param>
+  /// <returns>A matching row, or <see langword="null" />.</returns>
+  public async Task<SelectionDialogText?> FindSelectionDialogTextAsync(
+      SelectionDialogText selectionDialogText,
+      CancellationToken cancellationToken)
+  {
+    if (!TranslationReuseScope.TryCreate(
+            this.configuration,
+            selectionDialogText.TranslationEngine,
+            out var scope) ||
+        this.dialoguePersistenceWriter == null)
+    {
+      return null;
+    }
+
+    FoundSelectionDialogText = await this.dialoguePersistenceWriter.FindAsync(
+        selectionDialogText,
+        scope,
+        cancellationToken).ConfigureAwait(false);
+    return FoundSelectionDialogText;
+  }
+
+  /// <summary>
+  ///     Finds a dedicated ContextMenu payload scoped by addon, source hash,
+  ///     game version, target language, and translation engine.
+  /// </summary>
+  /// <param name="contextMenuText">The ContextMenu payload to find.</param>
+  /// <returns>
+  ///     The matching <see cref="ContextMenuText" />, or
+  ///     <see langword="null" />.
+  /// </returns>
+  public ContextMenuText? FindContextMenuText(ContextMenuText contextMenuText)
+  {
     try
     {
-      if (!TranslationReuseScope.TryCreate(
-              this.configuration,
-              selectString.TranslationEngine,
-              out var scope))
+      if (string.IsNullOrWhiteSpace(contextMenuText.AddonName) ||
+          string.IsNullOrWhiteSpace(contextMenuText.OriginalTextsAsText) ||
+          string.IsNullOrWhiteSpace(contextMenuText.GameVersion) ||
+          string.IsNullOrWhiteSpace(contextMenuText.SourceContentHash))
       {
         return null;
       }
 
-      var existingSelectString =
-          context.SelectString.AsNoTracking().Where(t =>
-              t.OriginalSelectString == selectString.OriginalSelectString &&
-              t.OriginalOptionsAsText == selectString.OriginalOptionsAsText &&
-              t.TranslationLang == selectString.TranslationLang);
-
-      var localFoundSelectString =
-          existingSelectString.AsEnumerable().FirstOrDefault(t =>
-              scope.Matches(
-                  t.OriginalSelectStringLang,
-                  t.TranslationLang,
-                  t.TranslationEngine));
-      if (localFoundSelectString == null ||
-          localFoundSelectString.OriginalSelectString !=
-          selectString.OriginalSelectString ||
-          localFoundSelectString.OriginalOptionsAsText !=
-          selectString.OriginalOptionsAsText)
-      {
-        return null;
-      }
-
-      FoundSelectStringMessage = localFoundSelectString;
-      return localFoundSelectString;
+      var scope = new TranslationReuseScope(
+          contextMenuText.OriginalLang!,
+          contextMenuText.TranslationLang!,
+          contextMenuText.TranslationEngine,
+          this.configuration.TranslateAlreadyTranslatedTexts);
+      return ContextMenuTextCacheManager.TryFindMatch(contextMenuText, scope);
     }
     catch (Exception e)
     {
-      PluginRuntimeLog.Debug($"FindAndReturnCutSceneSelectStringMessage exception {e}");
+      PluginRuntimeLog.Debug($"FindContextMenuText exception {e}");
       return null;
     }
   }
@@ -859,46 +629,31 @@ public partial class Echoglossian
       TalkMessage talkMessage,
       CancellationToken cancellationToken = default)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    PluginRuntimeLog.Debug($"TalkMessage to be saved in DB: {talkMessage}");
-
-    try
+    var instance = activeInstance;
+    if (instance?.dialoguePersistenceWriter == null ||
+        !ShouldSaveToDB(talkMessage.TranslatedTalkMessage) ||
+        !TranslationPersistenceGuard.IsUsableDialogueTranslation(
+            talkMessage.OriginalTalkMessage,
+            talkMessage.TranslatedTalkMessage,
+            talkMessage.OriginalTalkMessageLang,
+            talkMessage.TranslationLang) ||
+        !TranslationReuseScope.TryCreateForPersistedRow(
+            instance.configuration,
+            talkMessage.OriginalTalkMessageLang,
+            talkMessage.TranslationLang,
+            talkMessage.TranslationEngine,
+            out var scope))
     {
-      if (!ShouldSaveToDB(talkMessage.TranslatedTalkMessage))
-      {
-        return "No data to save.";
-      }
-
-      if (!TranslationPersistenceGuard.IsUsableDialogueTranslation(
-              talkMessage.OriginalTalkMessage,
-              talkMessage.TranslatedTalkMessage,
-              talkMessage.OriginalTalkMessageLang,
-              talkMessage.TranslationLang))
-      {
-        return "No data to save.";
-      }
-
-      if (ShouldCopyTranslationToClipboard())
-      {
-        ImGui.SetClipboardText(talkMessage.ToString());
-      }
-
-      context.TalkMessage.Add(talkMessage);
-
-      await context.SaveChangesAsync(cancellationToken);
-
-      return "Data inserted to TalkMessages table.";
+      return "No data to save.";
     }
-    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-    {
-      throw;
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Error($"DB Save Failed: {e.Message}\n{e.StackTrace}");
-      return $"ErrorSavingData: {e}";
-    }
+
+    var result = await instance.dialoguePersistenceWriter.PersistAsync(
+        talkMessage,
+        scope,
+        upsert: false,
+        cancellationToken).ConfigureAwait(false);
+    PublishDialogueClipboardAfterCommit(talkMessage, result);
+    return FormatDialoguePersistenceResult(result, "TalkMessages");
   }
 
   /// <summary>
@@ -912,67 +667,31 @@ public partial class Echoglossian
       TalkMessage talkMessage,
       CancellationToken cancellationToken = default)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    var instance = activeInstance;
+    if (instance?.dialoguePersistenceWriter == null ||
+        !ShouldSaveToDB(talkMessage.TranslatedTalkMessage) ||
+        !TranslationPersistenceGuard.IsUsableDialogueTranslation(
+            talkMessage.OriginalTalkMessage,
+            talkMessage.TranslatedTalkMessage,
+            talkMessage.OriginalTalkMessageLang,
+            talkMessage.TranslationLang) ||
+        !TranslationReuseScope.TryCreateForPersistedRow(
+            instance.configuration,
+            talkMessage.OriginalTalkMessageLang,
+            talkMessage.TranslationLang,
+            talkMessage.TranslationEngine,
+            out var scope))
     {
-      if (!ShouldSaveToDB(talkMessage.TranslatedTalkMessage))
-      {
-        return "No data to save.";
-      }
-
-      if (!TranslationPersistenceGuard.IsUsableDialogueTranslation(
-              talkMessage.OriginalTalkMessage,
-              talkMessage.TranslatedTalkMessage,
-              talkMessage.OriginalTalkMessageLang,
-              talkMessage.TranslationLang))
-      {
-        return "No data to save.";
-      }
-
-      if (ShouldCopyTranslationToClipboard())
-      {
-        ImGui.SetClipboardText(talkMessage.ToString());
-      }
-
-      var matchingRows = context.TalkMessage.Where(t =>
-          t.SenderName == talkMessage.SenderName &&
-          t.OriginalTalkMessage == talkMessage.OriginalTalkMessage &&
-          t.TranslationLang == talkMessage.TranslationLang &&
-          t.TranslationEngine == talkMessage.TranslationEngine);
-      var matchingRow = OrderTalkMessageLookupQuery(matchingRows)
-          .AsEnumerable()
-          .FirstOrDefault(t => LegacyWriteSourceLanguagesMatch(
-              t.OriginalTalkMessageLang,
-              talkMessage.OriginalTalkMessageLang));
-      var now = DateTime.Now;
-      if (matchingRow != null)
-      {
-        matchingRow.TranslatedSenderName = talkMessage.TranslatedSenderName;
-        matchingRow.TranslatedTalkMessage = talkMessage.TranslatedTalkMessage;
-        matchingRow.RTLLangTranslationImageData =
-            talkMessage.RTLLangTranslationImageData;
-        matchingRow.UpdatedDate = now;
-        context.TalkMessage.Update(matchingRow);
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return "Data updated in TalkMessages table.";
-      }
-
-      talkMessage.CreatedDate ??= now;
-      talkMessage.UpdatedDate ??= now;
-      context.TalkMessage.Add(talkMessage);
-      await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-      return "Data inserted to TalkMessages table.";
+      return "No data to save.";
     }
-    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-    {
-      throw;
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Error($"DB Upsert Failed: {e.Message}\n{e.StackTrace}");
-      return $"ErrorSavingData: {e}";
-    }
+
+    var result = await instance.dialoguePersistenceWriter.PersistAsync(
+        talkMessage,
+        scope,
+        upsert: true,
+        cancellationToken).ConfigureAwait(false);
+    PublishDialogueClipboardAfterCommit(talkMessage, result);
+    return FormatDialoguePersistenceResult(result, "TalkMessages");
   }
 
   /// <summary>
@@ -980,44 +699,6 @@ public partial class Echoglossian
   /// </summary>
   /// <param name="battleTalkMessage">Formatted BattleTalkMessage to be inserted into the database</param>
   /// <returns></returns>
-  public static string InsertBattleTalkData(
-      BattleTalkMessage battleTalkMessage)
-  {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
-    {
-      if (!ShouldSaveToDB(battleTalkMessage.TranslatedBattleTalkMessage))
-      {
-        return "No data to save.";
-      }
-
-      if (!TranslationPersistenceGuard.IsUsableDialogueTranslation(
-              battleTalkMessage.OriginalBattleTalkMessage,
-              battleTalkMessage.TranslatedBattleTalkMessage,
-              battleTalkMessage.OriginalBattleTalkMessageLang,
-              battleTalkMessage.TranslationLang))
-      {
-        return "No data to save.";
-      }
-
-      context.BattleTalkMessage.Attach(battleTalkMessage);
-
-      if (ShouldCopyTranslationToClipboard())
-      {
-        ImGui.SetClipboardText(battleTalkMessage.ToString());
-      }
-
-      context.SaveChanges();
-
-      return "Data inserted to BattleTalkMessages table.";
-    }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
-  }
-
   /// <summary>
   ///     Inserts or refreshes a BattleTalkMessage record for the same source
   ///     line and engine, preserving other historical rows while making the
@@ -1029,70 +710,31 @@ public partial class Echoglossian
       BattleTalkMessage battleTalkMessage,
       CancellationToken cancellationToken = default)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    var instance = activeInstance;
+    if (instance?.dialoguePersistenceWriter == null ||
+        !ShouldSaveToDB(battleTalkMessage.TranslatedBattleTalkMessage) ||
+        !TranslationPersistenceGuard.IsUsableDialogueTranslation(
+            battleTalkMessage.OriginalBattleTalkMessage,
+            battleTalkMessage.TranslatedBattleTalkMessage,
+            battleTalkMessage.OriginalBattleTalkMessageLang,
+            battleTalkMessage.TranslationLang) ||
+        !TranslationReuseScope.TryCreateForPersistedRow(
+            instance.configuration,
+            battleTalkMessage.OriginalBattleTalkMessageLang,
+            battleTalkMessage.TranslationLang,
+            battleTalkMessage.TranslationEngine,
+            out var scope))
     {
-      if (!ShouldSaveToDB(battleTalkMessage.TranslatedBattleTalkMessage))
-      {
-        return "No data to save.";
-      }
-
-      if (!TranslationPersistenceGuard.IsUsableDialogueTranslation(
-              battleTalkMessage.OriginalBattleTalkMessage,
-              battleTalkMessage.TranslatedBattleTalkMessage,
-              battleTalkMessage.OriginalBattleTalkMessageLang,
-              battleTalkMessage.TranslationLang))
-      {
-        return "No data to save.";
-      }
-
-      if (ShouldCopyTranslationToClipboard())
-      {
-        ImGui.SetClipboardText(battleTalkMessage.ToString());
-      }
-
-      var matchingRows = context.BattleTalkMessage.Where(t =>
-          t.SenderName == battleTalkMessage.SenderName &&
-          t.OriginalBattleTalkMessage ==
-          battleTalkMessage.OriginalBattleTalkMessage &&
-          t.TranslationLang == battleTalkMessage.TranslationLang &&
-          t.TranslationEngine == battleTalkMessage.TranslationEngine);
-      var matchingRow = OrderBattleTalkMessageLookupQuery(matchingRows)
-          .AsEnumerable()
-          .FirstOrDefault(t => LegacyWriteSourceLanguagesMatch(
-              t.OriginalBattleTalkMessageLang,
-              battleTalkMessage.OriginalBattleTalkMessageLang));
-      var now = DateTime.Now;
-      if (matchingRow != null)
-      {
-        matchingRow.TranslatedSenderName =
-            battleTalkMessage.TranslatedSenderName;
-        matchingRow.TranslatedBattleTalkMessage =
-            battleTalkMessage.TranslatedBattleTalkMessage;
-        matchingRow.RTLLangTranslationImageData =
-            battleTalkMessage.RTLLangTranslationImageData;
-        matchingRow.UpdatedDate = now;
-        context.BattleTalkMessage.Update(matchingRow);
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return "Data updated in BattleTalkMessages table.";
-      }
-
-      battleTalkMessage.CreatedDate ??= now;
-      battleTalkMessage.UpdatedDate ??= now;
-      context.BattleTalkMessage.Add(battleTalkMessage);
-      await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-      return "Data inserted to BattleTalkMessages table.";
+      return "No data to save.";
     }
-    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-    {
-      throw;
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Error($"DB Upsert Failed: {e.Message}\n{e.StackTrace}");
-      return $"ErrorSavingData: {e}";
-    }
+
+    var result = await instance.dialoguePersistenceWriter.PersistAsync(
+        battleTalkMessage,
+        scope,
+        upsert: true,
+        cancellationToken).ConfigureAwait(false);
+    PublishDialogueClipboardAfterCommit(battleTalkMessage, result);
+    return FormatDialoguePersistenceResult(result, "BattleTalkMessages");
   }
 
   /// <summary>
@@ -1129,45 +771,6 @@ public partial class Echoglossian
   /// </summary>
   /// <param name="talkSubtitleMessage">Formatted TalkSubtitleMessage to be inserted into the database</param>
   /// <returns></returns>
-  public static string InsertTalkSubtitleData(
-      TalkSubtitleMessage talkSubtitleMessage)
-  {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
-    {
-      if (!ShouldSaveToDB(
-              talkSubtitleMessage.TranslatedTalkSubtitleMessage))
-      {
-        return "No data to save.";
-      }
-
-      if (!TranslationPersistenceGuard.IsUsableDialogueTranslation(
-              talkSubtitleMessage.OriginalTalkSubtitleMessage,
-              talkSubtitleMessage.TranslatedTalkSubtitleMessage,
-              talkSubtitleMessage.OriginalTalkSubtitleMessageLang,
-              talkSubtitleMessage.TranslationLang))
-      {
-        return "No data to save.";
-      }
-
-      context.TalkSubtitleMessage.Attach(talkSubtitleMessage);
-
-      if (ShouldCopyTranslationToClipboard())
-      {
-        ImGui.SetClipboardText(talkSubtitleMessage.ToString());
-      }
-
-      context.SaveChanges();
-
-      return "Data inserted to TalkSubtitleMessages table.";
-    }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
-  }
-
   /// <summary>
   /// Inserts a BattleTalkMessage record asynchronously and observes operation
   /// cancellation before the database commit.
@@ -1179,37 +782,31 @@ public partial class Echoglossian
       BattleTalkMessage battleTalkMessage,
       CancellationToken cancellationToken)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    var instance = activeInstance;
+    if (instance?.dialoguePersistenceWriter == null ||
+        !ShouldSaveToDB(battleTalkMessage.TranslatedBattleTalkMessage) ||
+        !TranslationPersistenceGuard.IsUsableDialogueTranslation(
+            battleTalkMessage.OriginalBattleTalkMessage,
+            battleTalkMessage.TranslatedBattleTalkMessage,
+            battleTalkMessage.OriginalBattleTalkMessageLang,
+            battleTalkMessage.TranslationLang) ||
+        !TranslationReuseScope.TryCreateForPersistedRow(
+            instance.configuration,
+            battleTalkMessage.OriginalBattleTalkMessageLang,
+            battleTalkMessage.TranslationLang,
+            battleTalkMessage.TranslationEngine,
+            out var scope))
     {
-      if (!ShouldSaveToDB(battleTalkMessage.TranslatedBattleTalkMessage) ||
-          !TranslationPersistenceGuard.IsUsableDialogueTranslation(
-              battleTalkMessage.OriginalBattleTalkMessage,
-              battleTalkMessage.TranslatedBattleTalkMessage,
-              battleTalkMessage.OriginalBattleTalkMessageLang,
-              battleTalkMessage.TranslationLang))
-      {
-        return "No data to save.";
-      }
+      return "No data to save.";
+    }
 
-      context.BattleTalkMessage.Attach(battleTalkMessage);
-      if (ShouldCopyTranslationToClipboard())
-      {
-        ImGui.SetClipboardText(battleTalkMessage.ToString());
-      }
-
-      await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-      return "Data inserted to BattleTalkMessages table.";
-    }
-    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-    {
-      throw;
-    }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
+    var result = await instance.dialoguePersistenceWriter.PersistAsync(
+        battleTalkMessage,
+        scope,
+        upsert: false,
+        cancellationToken).ConfigureAwait(false);
+    PublishDialogueClipboardAfterCommit(battleTalkMessage, result);
+    return FormatDialoguePersistenceResult(result, "BattleTalkMessages");
   }
 
   /// <summary>
@@ -1223,38 +820,30 @@ public partial class Echoglossian
       TalkSubtitleMessage talkSubtitleMessage,
       CancellationToken cancellationToken)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    var instance = activeInstance;
+    if (instance?.dialoguePersistenceWriter == null ||
+        !ShouldSaveToDB(talkSubtitleMessage.TranslatedTalkSubtitleMessage) ||
+        !TranslationPersistenceGuard.IsUsableDialogueTranslation(
+            talkSubtitleMessage.OriginalTalkSubtitleMessage,
+            talkSubtitleMessage.TranslatedTalkSubtitleMessage,
+            talkSubtitleMessage.OriginalTalkSubtitleMessageLang,
+            talkSubtitleMessage.TranslationLang) ||
+        !TranslationReuseScope.TryCreateForPersistedRow(
+            instance.configuration,
+            talkSubtitleMessage.OriginalTalkSubtitleMessageLang,
+            talkSubtitleMessage.TranslationLang,
+            talkSubtitleMessage.TranslationEngine,
+            out var scope))
     {
-      if (!ShouldSaveToDB(
-              talkSubtitleMessage.TranslatedTalkSubtitleMessage) ||
-          !TranslationPersistenceGuard.IsUsableDialogueTranslation(
-              talkSubtitleMessage.OriginalTalkSubtitleMessage,
-              talkSubtitleMessage.TranslatedTalkSubtitleMessage,
-              talkSubtitleMessage.OriginalTalkSubtitleMessageLang,
-              talkSubtitleMessage.TranslationLang))
-      {
-        return "No data to save.";
-      }
+      return "No data to save.";
+    }
 
-      context.TalkSubtitleMessage.Attach(talkSubtitleMessage);
-      if (ShouldCopyTranslationToClipboard())
-      {
-        ImGui.SetClipboardText(talkSubtitleMessage.ToString());
-      }
-
-      await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-      return "Data inserted to TalkSubtitleMessages table.";
-    }
-    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-    {
-      throw;
-    }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
+    var result = await instance.dialoguePersistenceWriter.PersistAsync(
+        talkSubtitleMessage,
+        scope,
+        cancellationToken).ConfigureAwait(false);
+    PublishDialogueClipboardAfterCommit(talkSubtitleMessage, result);
+    return FormatDialoguePersistenceResult(result, "TalkSubtitleMessages");
   }
 
   /// <summary>
@@ -1266,77 +855,30 @@ public partial class Echoglossian
       MiniTalkMessage miniTalkMessage,
       CancellationToken cancellationToken = default)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    var instance = activeInstance;
+    if (instance?.dialoguePersistenceWriter == null ||
+        !ShouldSaveToDB(miniTalkMessage.TranslatedMiniTalkMessage) ||
+        !TranslationPersistenceGuard.IsUsableDialogueTranslation(
+            miniTalkMessage.OriginalMiniTalkMessage,
+            miniTalkMessage.TranslatedMiniTalkMessage,
+            miniTalkMessage.OriginalMiniTalkMessageLang,
+            miniTalkMessage.TranslationLang) ||
+        !TranslationReuseScope.TryCreateForPersistedRow(
+            instance.configuration,
+            miniTalkMessage.OriginalMiniTalkMessageLang,
+            miniTalkMessage.TranslationLang,
+            miniTalkMessage.TranslationEngine,
+            out var scope))
     {
-      if (!ShouldSaveToDB(miniTalkMessage.TranslatedMiniTalkMessage))
-      {
-        return "No data to save.";
-      }
-
-      if (!TranslationPersistenceGuard.IsUsableDialogueTranslation(
-              miniTalkMessage.OriginalMiniTalkMessage,
-              miniTalkMessage.TranslatedMiniTalkMessage,
-              miniTalkMessage.OriginalMiniTalkMessageLang,
-              miniTalkMessage.TranslationLang))
-      {
-        return "No data to save.";
-      }
-
-      context.MiniTalkMessage.Add(miniTalkMessage);
-
-      if (ShouldCopyTranslationToClipboard())
-      {
-        ImGui.SetClipboardText(miniTalkMessage.ToString());
-      }
-
-      await context.SaveChangesAsync(cancellationToken);
-
-      return "Data inserted to MiniTalkMessages table.";
+      return "No data to save.";
     }
-    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-    {
-      throw;
-    }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
-  }
 
-  /// <summary>
-  /// Inserts a TextGimmickHintMessage record into the database.
-  /// </summary>
-  /// <param name="textGimmickHintMessage">Formatted TextGimmickHintMessage to be inserted into the database</param>
-  /// <returns></returns>
-  public static async Task<string> InsertTextGimmickHintData(
-      TextGimmickHintMessage textGimmickHintMessage)
-  {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
-    {
-      if (!ShouldSaveToDB(textGimmickHintMessage.TranslatedText))
-      {
-        return "No data to save.";
-      }
-
-      context.TextGimmickHintMessage.Add(textGimmickHintMessage);
-
-      if (ShouldCopyTranslationToClipboard())
-      {
-        ImGui.SetClipboardText(textGimmickHintMessage.ToString());
-      }
-
-      await context.SaveChangesAsync();
-
-      return "Data inserted to TextGimmickHintMessages table.";
-    }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
+    var result = await instance.dialoguePersistenceWriter.PersistAsync(
+        miniTalkMessage,
+        scope,
+        cancellationToken).ConfigureAwait(false);
+    PublishDialogueClipboardAfterCommit(miniTalkMessage, result);
+    return FormatDialoguePersistenceResult(result, "MiniTalkMessages");
   }
 
   /// <summary>
@@ -1345,34 +887,85 @@ public partial class Echoglossian
   /// <param name="selectString">Formatted SelectString to be inserted into the database.</param>
   /// <returns></returns>
   public static async Task<string> InsertCutSceneSelectStringData(
-      SelectString selectString)
+      SelectString selectString,
+      CancellationToken cancellationToken = default)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    var instance = activeInstance;
+    if (instance?.dialoguePersistenceWriter == null ||
+        (!ShouldSaveToDB(selectString.TranslatedSelectString) &&
+         !ShouldSaveToDB(selectString.TranslatedOptionsAsText)) ||
+        !TranslationReuseScope.TryCreateForPersistedRow(
+            instance.configuration,
+            selectString.OriginalSelectStringLang,
+            selectString.TranslationLang,
+            selectString.TranslationEngine,
+            out var scope))
     {
-      if (!ShouldSaveToDB(selectString.TranslatedSelectString) &&
-          !ShouldSaveToDB(selectString.TranslatedOptionsAsText))
-      {
-        return "No data to save.";
-      }
-
-      context.SelectString.Add(selectString);
-
-      if (ShouldCopyTranslationToClipboard())
-      {
-        ImGui.SetClipboardText(selectString.ToString());
-      }
-
-      await context.SaveChangesAsync();
-
-      return "Data inserted to SelectStrings table.";
+      return "No data to save.";
     }
-    catch (Exception e)
+
+    var result = await instance.dialoguePersistenceWriter.PersistAsync(
+        selectString,
+        scope,
+        cancellationToken).ConfigureAwait(false);
+    PublishDialogueClipboardAfterCommit(selectString, result);
+    return FormatDialoguePersistenceResult(result, "SelectStrings");
+  }
+
+  /// <summary>
+  ///     Inserts or refreshes one generic selection-dialog row in the
+  ///     dedicated selection-dialog table.
+  /// </summary>
+  /// <param name="selectionDialogText">
+  ///     The generic selection-dialog row to save.
+  /// </param>
+  /// <param name="cancellationToken">The operation cancellation token.</param>
+  /// <returns>A status message describing the persistence result.</returns>
+  public async Task<string> InsertSelectionDialogTextData(
+      SelectionDialogText selectionDialogText,
+      CancellationToken cancellationToken)
+  {
+    if (this.dialoguePersistenceWriter == null ||
+        !ShouldSaveToDB(selectionDialogText.TranslatedTextsAsText) ||
+        !TranslationReuseScope.TryCreateForPersistedRow(
+            this.configuration,
+            selectionDialogText.OriginalLang,
+            selectionDialogText.TranslationLang,
+            selectionDialogText.TranslationEngine,
+            out var scope))
     {
-      PluginRuntimeLog.Error($"DB Save Failed: {e.Message}\n{e.StackTrace}");
-      return $"ErrorSavingData: {e}";
+      return "No data to save.";
     }
+
+    selectionDialogText.GameVersion ??= GetGameVersion();
+    var result = await this.dialoguePersistenceWriter.PersistAsync(
+        selectionDialogText,
+        scope,
+        cancellationToken).ConfigureAwait(false);
+    PublishDialogueClipboardAfterCommit(selectionDialogText, result);
+    return FormatDialoguePersistenceResult(result, "SelectionDialogTexts");
+  }
+
+  /// <summary>
+  ///     Inserts or updates a dedicated ContextMenu payload without sharing
+  ///     selection-dialog or game-window persistence.
+  /// </summary>
+  /// <param name="contextMenuText">The ContextMenu payload to persist.</param>
+  /// <returns>A status message describing the persistence result.</returns>
+  public async Task<string> InsertContextMenuTextData(
+      ContextMenuText contextMenuText)
+  {
+    if (this.uiSurfacePersistenceWriter == null ||
+        !ShouldSaveToDB(contextMenuText.TranslatedTextsAsText))
+    {
+      return "No data to save.";
+    }
+
+    contextMenuText.GameVersion ??= GetGameVersion();
+    var result = await this.uiSurfacePersistenceWriter
+        .PersistContextMenuAsync(contextMenuText)
+        .ConfigureAwait(false);
+    return FormatUiSurfacePersistenceResult(result, "ContextMenuTexts");
   }
 
   /// <summary>
@@ -1380,55 +973,20 @@ public partial class Echoglossian
   /// </summary>
   /// <param name="toastMessage">Formatted ToastMessage to be inserted into the database</param>
   /// <returns></returns>
-  public string InsertErrorToastMessageData(ToastMessage toastMessage)
+  public async Task<string> InsertErrorToastMessageData(
+      ToastMessage toastMessage,
+      CancellationToken cancellationToken = default)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    if (this.uiSurfacePersistenceWriter == null ||
+        !ShouldSaveToDB(toastMessage.TranslatedToastMessage))
     {
-      bool isInThere;
-      if (this.ErrorToastsCache != null &&
-          this.ErrorToastsCache.Count > 0)
-      {
-
-        PluginRuntimeLog.Debug(
-            $"Total ErrorToasts in cache: {this.ErrorToastsCache.Count}");
-
-        isInThere = this.ErrorToastsCache.Exists(t =>
-            toastMessage.ToastType == t.ToastType &&
-            RuntimeLanguageHelper.LanguagesMatch(
-                toastMessage.OriginalLang,
-                t.OriginalLang) &&
-            toastMessage.TranslationLang == t.TranslationLang &&
-            toastMessage.OriginalToastMessage ==
-            t.OriginalToastMessage && toastMessage.TranslationEngine ==
-            t.TranslationEngine);
-      }
-      else
-      {
-        isInThere = false;
-      }
-
-      if (isInThere)
-      {
-        return "Data already in the Db.";
-      }
-
-      context.ToastMessage.Attach(toastMessage);
-
-      context.SaveChanges();
-
-      if (this.ErrorToastsCache != null)
-      {
-        this.AppendToastToCache(this.ErrorToastsCache, toastMessage);
-      }
-
-      return "Data inserted to ToastMessages table.";
+      return "No data to save.";
     }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
+
+    var result = await this.uiSurfacePersistenceWriter.PersistToastAsync(
+        toastMessage,
+        cancellationToken).ConfigureAwait(false);
+    return FormatUiSurfacePersistenceResult(result, "ToastMessages");
   }
 
   /// <summary>
@@ -1436,225 +994,719 @@ public partial class Echoglossian
   /// </summary>
   /// <param name="toastMessage">Formatted ToastMessage to be inserted into the database</param>
   /// <returns></returns>
-  public string InsertOtherToastMessageData(ToastMessage toastMessage)
+  public async Task<string> InsertOtherToastMessageData(
+      ToastMessage toastMessage,
+      CancellationToken cancellationToken = default)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    if (this.uiSurfacePersistenceWriter == null ||
+        !ShouldSaveToDB(toastMessage.TranslatedToastMessage))
     {
-      bool isInThere;
-      if (this.OtherToastsCache != null &&
-          this.OtherToastsCache.Count > 0)
-      {
-
-        PluginRuntimeLog.Debug(
-            $"Total ErrorToasts in cache: {this.OtherToastsCache.Count}");
-
-        isInThere = this.OtherToastsCache.Exists(t =>
-            toastMessage.ToastType == t.ToastType &&
-            RuntimeLanguageHelper.LanguagesMatch(
-                toastMessage.OriginalLang,
-                t.OriginalLang) &&
-            toastMessage.TranslationLang == t.TranslationLang &&
-            toastMessage.OriginalToastMessage ==
-            t.OriginalToastMessage && toastMessage.TranslationEngine ==
-            t.TranslationEngine);
-      }
-      else
-      {
-        isInThere = false;
-      }
-
-      if (isInThere)
-      {
-        return "Data already in the Db.";
-      }
-
-      context.ToastMessage.Attach(toastMessage);
-
-      context.SaveChanges();
-
-      if (this.OtherToastsCache != null)
-      {
-        this.AppendToastToCache(this.OtherToastsCache, toastMessage);
-      }
-
-      return "Data inserted to ToastMessages table.";
+      return "No data to save.";
     }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
+
+    var result = await this.uiSurfacePersistenceWriter.PersistToastAsync(
+        toastMessage,
+        cancellationToken).ConfigureAwait(false);
+    return FormatUiSurfacePersistenceResult(result, "ToastMessages");
   }
 
   /// <summary>
-  /// Inserts a QuestPlate record into the database.
+  ///     Inserts a world-object nameplate translation record into the database
+  ///     and updates the in-memory nameplate cache.
   /// </summary>
-  /// <param name="questPlate">Formatted QuestPlate to be inserted into the database</param>
-  /// <returns></returns>
-  public string InsertQuestPlate(QuestPlate questPlate)
+  /// <param name="namePlateMessage">Formatted nameplate row to persist.</param>
+  /// <returns>The persistence result message.</returns>
+  public async Task<string> InsertNamePlateMessageData(
+      NamePlateMessage namePlateMessage,
+      CancellationToken cancellationToken = default)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
+    if (this.uiSurfacePersistenceWriter == null ||
+        !ShouldSaveToDB(namePlateMessage.TranslatedNamePlateText))
     {
-      QuestLuminaResolver.TryPopulateQuestId(questPlate);
-
-      var existingQuestPlate = this.TryFindQuestPlateForSave(context, questPlate);
-      if (existingQuestPlate != null)
-      {
-        this.MergeQuestPlateValues(existingQuestPlate, questPlate);
-        existingQuestPlate.UpdatedDate = DateTime.Now;
-        existingQuestPlate.UpdateFieldsAsText();
-
-        if (this.configuration.CopyTranslationToClipboard)
-        {
-          ImGui.SetClipboardText(existingQuestPlate.ToString());
-        }
-
-        context.SaveChanges();
-        return "Data merged into QuestPlate table.";
-      }
-
-      questPlate.UpdateFieldsAsText();
-      context.QuestPlate.Attach(questPlate);
-
-      if (this.configuration.CopyTranslationToClipboard)
-      {
-        ImGui.SetClipboardText(questPlate.ToString());
-      }
-
-      context.SaveChanges();
-
-      return "Data inserted to QuestPlate table.";
+      return "No data to save.";
     }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
+
+    var result = await this.uiSurfacePersistenceWriter.PersistNamePlateAsync(
+        namePlateMessage,
+        cancellationToken).ConfigureAwait(false);
+    return FormatUiSurfacePersistenceResult(result, "NamePlateMessages");
   }
 
   /// <summary>
-  ///  Updates an existing QuestPlate record in the database.
+  ///     Selects the preferred persisted quest plate for runtime reads,
+  ///     favoring canonical rows with a matching hash and the most complete
+  ///     translated payload when duplicates exist.
   /// </summary>
-  /// <param name="questPlate">QuestPlate to be updated</param>
-  /// <returns></returns>
-  public string UpdateQuestPlate(QuestPlate questPlate)
+  /// <param name="candidateQuestPlates">The candidate persisted quest plates.</param>
+  /// <param name="requestedQuestPlate">The requested quest plate.</param>
+  /// <param name="scope">The resolved translation reuse scope.</param>
+  /// <returns>The preferred persisted quest plate, or <see langword="null" />.</returns>
+  internal static QuestPlate? SelectPreferredQuestPlate(
+      IEnumerable<QuestPlate> candidateQuestPlates,
+      QuestPlate requestedQuestPlate,
+      TranslationReuseScope scope)
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
+    QuestPlate? preferredQuestPlate = null;
+    var preferredIdentityScore = int.MinValue;
+    var preferredCompletenessScore = int.MinValue;
+    var preferredUpdatedDate = DateTime.MinValue;
+    var preferredId = int.MinValue;
 
-    try
+    foreach (var candidateQuestPlate in candidateQuestPlates)
     {
-      QuestLuminaResolver.TryPopulateQuestId(questPlate);
-
-      var existingQuestPlate = this.TryFindQuestPlateForSave(context, questPlate);
-      if (existingQuestPlate != null)
+      if (!scope.Matches(
+              candidateQuestPlate.OriginalLang,
+              candidateQuestPlate.TranslationLang,
+              candidateQuestPlate.TranslationEngine) ||
+          !LegacyWriteSourceLanguagesMatch(
+              candidateQuestPlate.OriginalLang,
+              requestedQuestPlate.OriginalLang) ||
+          !IsQuestPlateContentHashCompatible(
+              candidateQuestPlate,
+              requestedQuestPlate))
       {
-        this.MergeQuestPlateValues(existingQuestPlate, questPlate);
-        existingQuestPlate.UpdatedDate = DateTime.Now;
-        existingQuestPlate.UpdateFieldsAsText();
-
-        if (this.configuration.CopyTranslationToClipboard)
-        {
-          ImGui.SetClipboardText(existingQuestPlate.ToString());
-        }
-
-        context.SaveChanges();
-        return "Data updated on QuestPlate table.";
+        continue;
       }
 
-      questPlate.UpdateFieldsAsText();
-      context.QuestPlate.Update(questPlate);
+      candidateQuestPlate.UpdateFieldsFromText();
 
-      if (this.configuration.CopyTranslationToClipboard)
+      var identityScore = ComputeQuestPlateIdentityScore(
+          candidateQuestPlate,
+          requestedQuestPlate);
+      var completenessScore = ComputeQuestPlateCompletenessScore(
+          candidateQuestPlate);
+      var updatedDate = candidateQuestPlate.UpdatedDate ??
+                        candidateQuestPlate.CreatedDate ??
+                        DateTime.MinValue;
+
+      if (preferredQuestPlate != null &&
+          identityScore < preferredIdentityScore)
       {
-        ImGui.SetClipboardText(questPlate.ToString());
+        continue;
       }
 
-      context.SaveChanges();
+      if (preferredQuestPlate != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore < preferredCompletenessScore)
+      {
+        continue;
+      }
 
-      return "Data updated on QuestPlate table.";
+      if (preferredQuestPlate != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore == preferredCompletenessScore &&
+          updatedDate < preferredUpdatedDate)
+      {
+        continue;
+      }
+
+      if (preferredQuestPlate != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore == preferredCompletenessScore &&
+          updatedDate == preferredUpdatedDate &&
+          candidateQuestPlate.Id <= preferredId)
+      {
+        continue;
+      }
+
+      preferredQuestPlate = candidateQuestPlate;
+      preferredIdentityScore = identityScore;
+      preferredCompletenessScore = completenessScore;
+      preferredUpdatedDate = updatedDate;
+      preferredId = candidateQuestPlate.Id;
     }
-    catch (Exception e)
-    {
-      return $"ErrorSavingData: {e}";
-    }
+
+    return preferredQuestPlate;
   }
 
   /// <summary>
-  ///     Finds a quest plate for save/merge operations using QuestId first
-  ///     and falling back to the existing name-based keys.
+  ///     Selects the preferred persisted quest plate for save/merge
+  ///     operations, favoring canonical rows and the most complete payload when
+  ///     duplicate candidates exist.
   /// </summary>
-  /// <param name="context">The active DB context.</param>
-  /// <param name="questPlate">The quest plate being saved.</param>
-  /// <returns>The existing quest plate if one should be merged; otherwise null.</returns>
-  private QuestPlate? TryFindQuestPlateForSave(
-      EchoglossianDbContext context,
-      QuestPlate questPlate)
+  /// <param name="candidateQuestPlates">The candidate persisted quest plates.</param>
+  /// <param name="requestedQuestPlate">The incoming quest plate.</param>
+  /// <returns>The preferred persisted quest plate, or <see langword="null" />.</returns>
+  internal static QuestPlate? SelectPreferredQuestPlateForSave(
+      IEnumerable<QuestPlate> candidateQuestPlates,
+      QuestPlate requestedQuestPlate)
   {
-    questPlate.GameVersion ??= GetGameVersion();
-    var hasGameVersion = !string.IsNullOrWhiteSpace(questPlate.GameVersion);
+    QuestPlate? preferredQuestPlate = null;
+    var preferredIdentityScore = int.MinValue;
+    var preferredCompletenessScore = int.MinValue;
+    var preferredUpdatedDate = DateTime.MinValue;
+    var preferredId = int.MinValue;
 
-    if (!string.IsNullOrWhiteSpace(questPlate.QuestId))
+    foreach (var candidateQuestPlate in candidateQuestPlates)
     {
-      var questIdMatches = context.QuestPlate.Where(t =>
-          t.QuestId == questPlate.QuestId &&
-          t.TranslationLang == questPlate.TranslationLang &&
-          t.TranslationEngine == questPlate.TranslationEngine &&
-          (!hasGameVersion || t.GameVersion == questPlate.GameVersion));
-      var questIdMatch = questIdMatches
-          .AsEnumerable()
-          .FirstOrDefault(t => LegacyWriteSourceLanguagesMatch(
-              t.OriginalLang,
-              questPlate.OriginalLang));
-
-      if (questIdMatch != null)
+      if (!RuntimeLanguageHelper.LanguagesMatch(
+              candidateQuestPlate.TranslationLang,
+              requestedQuestPlate.TranslationLang) ||
+          !LegacyWriteSourceLanguagesMatch(
+              candidateQuestPlate.OriginalLang,
+              requestedQuestPlate.OriginalLang))
       {
-        questIdMatch.UpdateFieldsFromText();
-        return questIdMatch;
+        continue;
       }
 
-      return null;
-    }
+      candidateQuestPlate.UpdateFieldsFromText();
 
-    if (!string.IsNullOrWhiteSpace(questPlate.OriginalQuestMessage))
-    {
-      var questMessageMatches = context.QuestPlate.Where(t =>
-          t.QuestName == questPlate.QuestName &&
-          t.OriginalQuestMessage == questPlate.OriginalQuestMessage &&
-          t.TranslationLang == questPlate.TranslationLang &&
-          t.TranslationEngine == questPlate.TranslationEngine &&
-          (!hasGameVersion || t.GameVersion == questPlate.GameVersion));
-      var questMessageMatch = questMessageMatches
-          .AsEnumerable()
-          .FirstOrDefault(t => LegacyWriteSourceLanguagesMatch(
-              t.OriginalLang,
-              questPlate.OriginalLang));
+      var identityScore = ComputeQuestPlateIdentityScore(
+          candidateQuestPlate,
+          requestedQuestPlate);
+      var completenessScore = ComputeQuestPlateCompletenessScore(
+          candidateQuestPlate);
+      var updatedDate = candidateQuestPlate.UpdatedDate ??
+                        candidateQuestPlate.CreatedDate ??
+                        DateTime.MinValue;
 
-      if (questMessageMatch != null)
+      if (preferredQuestPlate != null &&
+          identityScore < preferredIdentityScore)
       {
-        questMessageMatch.UpdateFieldsFromText();
-        return questMessageMatch;
+        continue;
       }
+
+      if (preferredQuestPlate != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore < preferredCompletenessScore)
+      {
+        continue;
+      }
+
+      if (preferredQuestPlate != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore == preferredCompletenessScore &&
+          updatedDate < preferredUpdatedDate)
+      {
+        continue;
+      }
+
+      if (preferredQuestPlate != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore == preferredCompletenessScore &&
+          updatedDate == preferredUpdatedDate &&
+          candidateQuestPlate.Id <= preferredId)
+      {
+        continue;
+      }
+
+      preferredQuestPlate = candidateQuestPlate;
+      preferredIdentityScore = identityScore;
+      preferredCompletenessScore = completenessScore;
+      preferredUpdatedDate = updatedDate;
+      preferredId = candidateQuestPlate.Id;
     }
 
-    var questNameMatches = context.QuestPlate.Where(t =>
-        t.QuestName == questPlate.QuestName &&
-        t.TranslationLang == questPlate.TranslationLang &&
-        t.TranslationEngine == questPlate.TranslationEngine &&
-        (!hasGameVersion || t.GameVersion == questPlate.GameVersion));
-    var questNameMatch = questNameMatches
-        .AsEnumerable()
-        .FirstOrDefault(t => LegacyWriteSourceLanguagesMatch(
-            t.OriginalLang,
-            questPlate.OriginalLang));
+    return preferredQuestPlate;
+  }
 
-    if (questNameMatch != null)
+  /// <summary>
+  ///     Gets the identity score for one candidate quest plate relative to the
+  ///     requested quest plate.
+  /// </summary>
+  /// <param name="candidateQuestPlate">The candidate persisted quest plate.</param>
+  /// <param name="requestedQuestPlate">The requested quest plate.</param>
+  /// <returns>The identity score. Higher values are preferred.</returns>
+  private static int ComputeQuestPlateIdentityScore(
+      QuestPlate candidateQuestPlate,
+      QuestPlate requestedQuestPlate)
+  {
+    var identityScore = 0;
+
+    if (!string.IsNullOrWhiteSpace(requestedQuestPlate.QuestId) &&
+        string.Equals(
+            candidateQuestPlate.QuestId,
+            requestedQuestPlate.QuestId,
+            StringComparison.Ordinal))
     {
-      questNameMatch.UpdateFieldsFromText();
+      identityScore += 256;
     }
 
-    return questNameMatch;
+    if (!string.IsNullOrWhiteSpace(requestedQuestPlate.SourceContentHash) &&
+        string.Equals(
+            candidateQuestPlate.SourceContentHash,
+            requestedQuestPlate.SourceContentHash,
+            StringComparison.Ordinal))
+    {
+      identityScore += 128;
+    }
+
+    if (!string.IsNullOrWhiteSpace(requestedQuestPlate.QuestTextSheetName) &&
+        string.Equals(
+            candidateQuestPlate.QuestTextSheetName,
+            requestedQuestPlate.QuestTextSheetName,
+            StringComparison.Ordinal))
+    {
+      identityScore += 64;
+    }
+
+    if (!string.IsNullOrWhiteSpace(requestedQuestPlate.GameVersion) &&
+        string.Equals(
+            candidateQuestPlate.GameVersion,
+            requestedQuestPlate.GameVersion,
+            StringComparison.Ordinal))
+    {
+      identityScore += 32;
+    }
+
+    if (!string.IsNullOrWhiteSpace(requestedQuestPlate.OriginalQuestMessage) &&
+        string.Equals(
+            candidateQuestPlate.OriginalQuestMessage,
+            requestedQuestPlate.OriginalQuestMessage,
+            StringComparison.Ordinal))
+    {
+      identityScore += 16;
+    }
+
+    if (!string.IsNullOrWhiteSpace(requestedQuestPlate.QuestName) &&
+        string.Equals(
+            candidateQuestPlate.QuestName,
+            requestedQuestPlate.QuestName,
+            StringComparison.Ordinal))
+    {
+      identityScore += 8;
+    }
+
+    if (!string.IsNullOrWhiteSpace(candidateQuestPlate.QuestId))
+    {
+      identityScore += 4;
+    }
+
+    if (!string.IsNullOrWhiteSpace(candidateQuestPlate.SourceContentHash))
+    {
+      identityScore += 2;
+    }
+
+    if (!string.IsNullOrWhiteSpace(candidateQuestPlate.QuestTextSheetName))
+    {
+      identityScore += 1;
+    }
+
+    return identityScore;
+  }
+
+  /// <summary>
+  ///     Gets the completeness score for one candidate quest plate.
+  /// </summary>
+  /// <param name="candidateQuestPlate">The candidate persisted quest plate.</param>
+  /// <returns>The completeness score. Higher values are preferred.</returns>
+  private static int ComputeQuestPlateCompletenessScore(
+      QuestPlate candidateQuestPlate)
+  {
+    var completenessScore = 0;
+
+    if (!string.IsNullOrWhiteSpace(candidateQuestPlate.TranslatedQuestName))
+    {
+      completenessScore += 64;
+    }
+
+    if (!string.IsNullOrWhiteSpace(candidateQuestPlate.TranslatedQuestMessage))
+    {
+      completenessScore += 64;
+    }
+
+    completenessScore += Math.Min(
+        candidateQuestPlate.TranslatedObjectiveRowsByKey.Count,
+        32) * 4;
+    completenessScore += Math.Min(
+        candidateQuestPlate.TranslatedSummaryRowsByKey.Count,
+        32) * 4;
+    completenessScore += Math.Min(
+        candidateQuestPlate.TranslatedSystemRowsByKey.Count,
+        32) * 4;
+    completenessScore += Math.Min(
+        candidateQuestPlate.CanonicalRows.Count,
+        32) * 2;
+
+    if (!string.IsNullOrWhiteSpace(candidateQuestPlate.QuestTextSheetName))
+    {
+      completenessScore += 8;
+    }
+
+    if (!string.IsNullOrWhiteSpace(candidateQuestPlate.SourceContentHash))
+    {
+      completenessScore += 8;
+    }
+
+    return completenessScore;
+  }
+
+  /// <summary>
+  ///     Selects the preferred dedicated quest-popup row for runtime reads.
+  /// </summary>
+  /// <param name="candidateQuestPopupTexts">The candidate popup rows.</param>
+  /// <param name="requestedQuestPopupText">The requested popup row.</param>
+  /// <param name="scope">The resolved translation reuse scope.</param>
+  /// <returns>The preferred popup row, or <see langword="null" />.</returns>
+  private static QuestPopupText? SelectPreferredQuestPopupText(
+      IEnumerable<QuestPopupText> candidateQuestPopupTexts,
+      QuestPopupText requestedQuestPopupText,
+      TranslationReuseScope scope)
+  {
+    QuestPopupText? preferredQuestPopupText = null;
+    var preferredIdentityScore = int.MinValue;
+    var preferredCompletenessScore = int.MinValue;
+    var preferredUpdatedDate = DateTime.MinValue;
+    var preferredId = int.MinValue;
+
+    foreach (var candidateQuestPopupText in candidateQuestPopupTexts)
+    {
+      if (!scope.Matches(
+              candidateQuestPopupText.OriginalLang,
+              candidateQuestPopupText.TranslationLang,
+              candidateQuestPopupText.TranslationEngine) ||
+          !LegacyWriteSourceLanguagesMatch(
+              candidateQuestPopupText.OriginalLang,
+              requestedQuestPopupText.OriginalLang))
+      {
+        continue;
+      }
+
+      var identityScore = 0;
+      if (!string.IsNullOrWhiteSpace(requestedQuestPopupText.QuestId) &&
+          string.Equals(
+              candidateQuestPopupText.QuestId,
+              requestedQuestPopupText.QuestId,
+              StringComparison.Ordinal))
+      {
+        identityScore += 16;
+      }
+
+      if (!string.IsNullOrWhiteSpace(requestedQuestPopupText.SourceContentHash) &&
+          string.Equals(
+              candidateQuestPopupText.SourceContentHash,
+              requestedQuestPopupText.SourceContentHash,
+              StringComparison.Ordinal))
+      {
+        identityScore += 8;
+      }
+
+      if (!string.IsNullOrWhiteSpace(requestedQuestPopupText.OriginalBody) &&
+          string.Equals(
+              candidateQuestPopupText.OriginalBody,
+              requestedQuestPopupText.OriginalBody,
+              StringComparison.Ordinal))
+      {
+        identityScore += 4;
+      }
+
+      if (!string.IsNullOrWhiteSpace(requestedQuestPopupText.OriginalTitle) &&
+          string.Equals(
+              candidateQuestPopupText.OriginalTitle,
+              requestedQuestPopupText.OriginalTitle,
+              StringComparison.Ordinal))
+      {
+        identityScore += 2;
+      }
+
+      if (!string.IsNullOrWhiteSpace(candidateQuestPopupText.QuestId))
+      {
+        identityScore += 1;
+      }
+
+      var completenessScore = 0;
+      if (!string.IsNullOrWhiteSpace(candidateQuestPopupText.TranslatedTitle))
+      {
+        completenessScore += 8;
+      }
+
+      if (!string.IsNullOrWhiteSpace(candidateQuestPopupText.TranslatedBody))
+      {
+        completenessScore += 8;
+      }
+
+      var updatedDate = candidateQuestPopupText.UpdatedDate ??
+                        candidateQuestPopupText.CreatedDate ??
+                        DateTime.MinValue;
+
+      if (preferredQuestPopupText != null &&
+          identityScore < preferredIdentityScore)
+      {
+        continue;
+      }
+
+      if (preferredQuestPopupText != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore < preferredCompletenessScore)
+      {
+        continue;
+      }
+
+      if (preferredQuestPopupText != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore == preferredCompletenessScore &&
+          updatedDate < preferredUpdatedDate)
+      {
+        continue;
+      }
+
+      if (preferredQuestPopupText != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore == preferredCompletenessScore &&
+          updatedDate == preferredUpdatedDate &&
+          candidateQuestPopupText.Id <= preferredId)
+      {
+        continue;
+      }
+
+      preferredQuestPopupText = candidateQuestPopupText;
+      preferredIdentityScore = identityScore;
+      preferredCompletenessScore = completenessScore;
+      preferredUpdatedDate = updatedDate;
+      preferredId = candidateQuestPopupText.Id;
+    }
+
+    return preferredQuestPopupText;
+  }
+
+  /// <summary>
+  ///     Gets whether one persisted quest plate is compatible with the
+  ///     requested quest plate's content hash semantics.
+  /// </summary>
+  /// <param name="candidateQuestPlate">The candidate persisted quest plate.</param>
+  /// <param name="requestedQuestPlate">The requested quest plate.</param>
+  /// <returns>
+  ///     <see langword="true" /> when the candidate may be reused; otherwise,
+  ///     <see langword="false" />.
+  /// </returns>
+  private static bool IsQuestPlateContentHashCompatible(
+      QuestPlate candidateQuestPlate,
+      QuestPlate requestedQuestPlate)
+  {
+    if (string.IsNullOrWhiteSpace(requestedQuestPlate.SourceContentHash))
+    {
+      return true;
+    }
+
+    return string.Equals(
+        candidateQuestPlate.SourceContentHash,
+        requestedQuestPlate.SourceContentHash,
+        StringComparison.Ordinal);
+  }
+
+  /// <summary>
+  ///     Selects the preferred popup row for save/merge operations.
+  /// </summary>
+  /// <param name="candidateQuestPopupTexts">The candidate popup rows.</param>
+  /// <param name="requestedQuestPopupText">The incoming popup row.</param>
+  /// <returns>The preferred popup row, or <see langword="null" />.</returns>
+  private static QuestPopupText? SelectPreferredQuestPopupTextForSave(
+      IEnumerable<QuestPopupText> candidateQuestPopupTexts,
+      QuestPopupText requestedQuestPopupText)
+  {
+    QuestPopupText? preferredQuestPopupText = null;
+    var preferredIdentityScore = int.MinValue;
+    var preferredCompletenessScore = int.MinValue;
+    var preferredUpdatedDate = DateTime.MinValue;
+    var preferredId = int.MinValue;
+
+    foreach (var candidateQuestPopupText in candidateQuestPopupTexts)
+    {
+      if (!RuntimeLanguageHelper.LanguagesMatch(
+              candidateQuestPopupText.TranslationLang,
+              requestedQuestPopupText.TranslationLang) ||
+          !LegacyWriteSourceLanguagesMatch(
+              candidateQuestPopupText.OriginalLang,
+              requestedQuestPopupText.OriginalLang))
+      {
+        continue;
+      }
+
+      var identityScore = 0;
+      if (!string.IsNullOrWhiteSpace(requestedQuestPopupText.QuestId) &&
+          string.Equals(
+              candidateQuestPopupText.QuestId,
+              requestedQuestPopupText.QuestId,
+              StringComparison.Ordinal))
+      {
+        identityScore += 16;
+      }
+
+      if (!string.IsNullOrWhiteSpace(requestedQuestPopupText.SourceContentHash) &&
+          string.Equals(
+              candidateQuestPopupText.SourceContentHash,
+              requestedQuestPopupText.SourceContentHash,
+              StringComparison.Ordinal))
+      {
+        identityScore += 8;
+      }
+
+      if (!string.IsNullOrWhiteSpace(requestedQuestPopupText.OriginalBody) &&
+          string.Equals(
+              candidateQuestPopupText.OriginalBody,
+              requestedQuestPopupText.OriginalBody,
+              StringComparison.Ordinal))
+      {
+        identityScore += 4;
+      }
+
+      if (!string.IsNullOrWhiteSpace(requestedQuestPopupText.OriginalTitle) &&
+          string.Equals(
+              candidateQuestPopupText.OriginalTitle,
+              requestedQuestPopupText.OriginalTitle,
+              StringComparison.Ordinal))
+      {
+        identityScore += 2;
+      }
+
+      if (!string.IsNullOrWhiteSpace(candidateQuestPopupText.QuestId))
+      {
+        identityScore += 1;
+      }
+
+      var completenessScore = 0;
+      if (!string.IsNullOrWhiteSpace(candidateQuestPopupText.TranslatedTitle))
+      {
+        completenessScore += 8;
+      }
+
+      if (!string.IsNullOrWhiteSpace(candidateQuestPopupText.TranslatedBody))
+      {
+        completenessScore += 8;
+      }
+
+      var updatedDate = candidateQuestPopupText.UpdatedDate ??
+                        candidateQuestPopupText.CreatedDate ??
+                        DateTime.MinValue;
+
+      if (preferredQuestPopupText != null &&
+          identityScore < preferredIdentityScore)
+      {
+        continue;
+      }
+
+      if (preferredQuestPopupText != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore < preferredCompletenessScore)
+      {
+        continue;
+      }
+
+      if (preferredQuestPopupText != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore == preferredCompletenessScore &&
+          updatedDate < preferredUpdatedDate)
+      {
+        continue;
+      }
+
+      if (preferredQuestPopupText != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore == preferredCompletenessScore &&
+          updatedDate == preferredUpdatedDate &&
+          candidateQuestPopupText.Id <= preferredId)
+      {
+        continue;
+      }
+
+      preferredQuestPopupText = candidateQuestPopupText;
+      preferredIdentityScore = identityScore;
+      preferredCompletenessScore = completenessScore;
+      preferredUpdatedDate = updatedDate;
+      preferredId = candidateQuestPopupText.Id;
+    }
+
+    return preferredQuestPopupText;
+  }
+
+  /// <summary>
+  ///     Selects the preferred generic selection-dialog lookup candidate.
+  /// </summary>
+  /// <param name="candidateSelectionDialogTexts">
+  ///     The candidate selection-dialog rows.
+  /// </param>
+  /// <param name="requestedSelectionDialogText">
+  ///     The requested selection-dialog row.
+  /// </param>
+  /// <returns>The preferred row, or <see langword="null" />.</returns>
+  private static SelectionDialogText? SelectPreferredSelectionDialogText(
+      IEnumerable<SelectionDialogText> candidateSelectionDialogTexts,
+      SelectionDialogText requestedSelectionDialogText)
+  {
+    SelectionDialogText? preferredSelectionDialogText = null;
+    var preferredIdentityScore = int.MinValue;
+    var preferredCompletenessScore = int.MinValue;
+    var preferredUpdatedDate = DateTime.MinValue;
+    var preferredId = int.MinValue;
+
+    foreach (var candidateSelectionDialogText in candidateSelectionDialogTexts)
+    {
+      if (!RuntimeLanguageHelper.LanguagesMatch(
+              candidateSelectionDialogText.TranslationLang,
+              requestedSelectionDialogText.TranslationLang) ||
+          !LegacyWriteSourceLanguagesMatch(
+              candidateSelectionDialogText.OriginalLang,
+              requestedSelectionDialogText.OriginalLang))
+      {
+        continue;
+      }
+
+      var identityScore = 0;
+      if (!string.IsNullOrWhiteSpace(requestedSelectionDialogText.SourceContentHash) &&
+          string.Equals(
+              candidateSelectionDialogText.SourceContentHash,
+              requestedSelectionDialogText.SourceContentHash,
+              StringComparison.Ordinal))
+      {
+        identityScore += 8;
+      }
+
+      if (!string.IsNullOrWhiteSpace(requestedSelectionDialogText.GameVersion) &&
+          string.Equals(
+              candidateSelectionDialogText.GameVersion,
+              requestedSelectionDialogText.GameVersion,
+              StringComparison.Ordinal))
+      {
+        identityScore += 4;
+      }
+
+      var completenessScore = 0;
+      if (ShouldSaveToDB(candidateSelectionDialogText.TranslatedTextsAsText))
+      {
+        completenessScore += 4;
+      }
+
+      var updatedDate = candidateSelectionDialogText.UpdatedDate ??
+                        candidateSelectionDialogText.CreatedDate ??
+                        DateTime.MinValue;
+      if (preferredSelectionDialogText != null &&
+          identityScore < preferredIdentityScore)
+      {
+        continue;
+      }
+
+      if (preferredSelectionDialogText != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore < preferredCompletenessScore)
+      {
+        continue;
+      }
+
+      if (preferredSelectionDialogText != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore == preferredCompletenessScore &&
+          updatedDate < preferredUpdatedDate)
+      {
+        continue;
+      }
+
+      if (preferredSelectionDialogText != null &&
+          identityScore == preferredIdentityScore &&
+          completenessScore == preferredCompletenessScore &&
+          updatedDate == preferredUpdatedDate &&
+          candidateSelectionDialogText.Id <= preferredId)
+      {
+        continue;
+      }
+
+      preferredSelectionDialogText = candidateSelectionDialogText;
+      preferredIdentityScore = identityScore;
+      preferredCompletenessScore = completenessScore;
+      preferredUpdatedDate = updatedDate;
+      preferredId = candidateSelectionDialogText.Id;
+    }
+
+    return preferredSelectionDialogText;
   }
 
   /// <summary>
@@ -1664,7 +1716,7 @@ public partial class Echoglossian
   /// <param name="left">The persisted source identity.</param>
   /// <param name="right">The incoming source identity.</param>
   /// <returns>True when both values identify the same write-side source.</returns>
-  private static bool LegacyWriteSourceLanguagesMatch(
+  internal static bool LegacyWriteSourceLanguagesMatch(
       string? left,
       string? right)
   {
@@ -1706,7 +1758,7 @@ public partial class Echoglossian
   /// </summary>
   /// <param name="target">The database record to be enriched.</param>
   /// <param name="source">The newer quest plate values.</param>
-  private void MergeQuestPlateValues(
+  internal static void MergeQuestPlateValues(
         QuestPlate target,
         QuestPlate source)
     {
@@ -1780,79 +1832,152 @@ public partial class Echoglossian
     }
 
   /// <summary>
+  ///     Merges generic selection-dialog values without overwriting populated
+  ///     translated fields with empties.
+  /// </summary>
+  /// <param name="target">The existing selection-dialog row.</param>
+  /// <param name="source">The incoming selection-dialog row.</param>
+  private static void MergeSelectionDialogTextValues(
+      SelectionDialogText target,
+      SelectionDialogText source)
+  {
+    if (target == null || source == null)
+    {
+      return;
+    }
+
+    target.AddonName = string.IsNullOrWhiteSpace(source.AddonName)
+        ? target.AddonName
+        : source.AddonName;
+    target.OriginalTextsAsText =
+        string.IsNullOrWhiteSpace(source.OriginalTextsAsText)
+            ? target.OriginalTextsAsText
+            : source.OriginalTextsAsText;
+    target.OriginalLang = string.IsNullOrWhiteSpace(source.OriginalLang)
+        ? target.OriginalLang
+        : source.OriginalLang;
+    target.TranslatedTextsAsText =
+        string.IsNullOrWhiteSpace(source.TranslatedTextsAsText)
+            ? target.TranslatedTextsAsText
+            : source.TranslatedTextsAsText;
+    target.TranslationLang = string.IsNullOrWhiteSpace(source.TranslationLang)
+        ? target.TranslationLang
+        : source.TranslationLang;
+    target.TranslationEngine = source.TranslationEngine ??
+                               target.TranslationEngine;
+    target.GameVersion = string.IsNullOrWhiteSpace(source.GameVersion)
+        ? target.GameVersion
+        : source.GameVersion;
+    target.SourceContentHash = string.IsNullOrWhiteSpace(source.SourceContentHash)
+        ? target.SourceContentHash
+        : source.SourceContentHash;
+    target.CreatedDate ??= source.CreatedDate;
+    target.UpdatedDate = DateTime.Now;
+  }
+
+  /// <summary>
+  ///     Merges popup-table values without overwriting already populated
+  ///     translated fields with empties.
+  /// </summary>
+  /// <param name="target">The existing popup row.</param>
+  /// <param name="source">The incoming popup row.</param>
+  private static void MergeQuestPopupTextValues(
+      QuestPopupText target,
+      QuestPopupText source)
+  {
+    if (target == null || source == null)
+    {
+      return;
+    }
+
+    target.SurfaceName = string.IsNullOrWhiteSpace(source.SurfaceName)
+        ? target.SurfaceName
+        : source.SurfaceName;
+    target.QuestId = string.IsNullOrWhiteSpace(source.QuestId)
+        ? target.QuestId
+        : source.QuestId;
+    target.OriginalTitle = string.IsNullOrWhiteSpace(source.OriginalTitle)
+        ? target.OriginalTitle
+        : source.OriginalTitle;
+    target.OriginalBody = string.IsNullOrWhiteSpace(source.OriginalBody)
+        ? target.OriginalBody
+        : source.OriginalBody;
+    target.OriginalLang = string.IsNullOrWhiteSpace(source.OriginalLang)
+        ? target.OriginalLang
+        : source.OriginalLang;
+    target.TranslatedTitle = string.IsNullOrWhiteSpace(source.TranslatedTitle)
+        ? target.TranslatedTitle
+        : source.TranslatedTitle;
+    target.TranslatedBody = string.IsNullOrWhiteSpace(source.TranslatedBody)
+        ? target.TranslatedBody
+        : source.TranslatedBody;
+    target.TranslationLang = string.IsNullOrWhiteSpace(source.TranslationLang)
+        ? target.TranslationLang
+        : source.TranslationLang;
+    target.TranslationEngine = source.TranslationEngine ??
+                               target.TranslationEngine;
+    target.GameVersion = string.IsNullOrWhiteSpace(source.GameVersion)
+        ? target.GameVersion
+        : source.GameVersion;
+    target.SourceContentHash = string.IsNullOrWhiteSpace(source.SourceContentHash)
+        ? target.SourceContentHash
+        : source.SourceContentHash;
+    target.CreatedDate ??= source.CreatedDate;
+    target.UpdatedDate = DateTime.Now;
+  }
+
+  /// <summary>
   /// Inserts or updates a GameWindow record in the database, ensuring uniqueness
   /// per AddonName + Lang + Engine + Version + OriginalWindowStrings.
   /// Updates the in-memory cache accordingly.
   /// </summary>
   /// <param name="gameWindow">The GameWindow entity to insert or update.</param>
   /// <returns>Status message indicating result.</returns>
-  public static string InsertGameWindow(GameWindow gameWindow)
+  public static async Task<string> InsertGameWindowAsync(GameWindow gameWindow)
   {
-    return GameWindowPersistenceHelper.InsertGameWindow(
-        ConfigDirectory,
-        gameWindow,
-        GameWindowCacheManager.Update);
+    return await PersistGameWindowAsync(gameWindow).ConfigureAwait(false)
+        ? "Record persisted."
+        : "Persistence failed.";
   }
 
   /// <summary>
-  /// Loads all error toast messages from the database.
+  ///     Requests the asynchronous committed toast, nameplate, and context-menu
+  ///     startup projection.
   /// </summary>
-  public void LoadAllErrorToasts()
+  /// <returns>A task completed after all UI-surface caches are preloaded.</returns>
+  public Task LoadAllErrorToasts()
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
-    {
-      this.ErrorToastsCache = context.ToastMessage
-          .AsNoTracking()
-          .Where(t => t.ToastType == "Error")
-          .ToList();
-    }
-    catch (Exception e)
-    {
-      this.ErrorToastsCache = new List<ToastMessage>();
-      PluginRuntimeLog.Debug("Could not find any Error Toasts in Database", e.Message);
-    }
+    return this.uiSurfacePersistenceWriter?.PreloadAsync() ?? Task.CompletedTask;
   }
 
   /// <summary>
-  /// Loads all other toast messages from the database.
+  ///     Requests the asynchronous committed toast, nameplate, and context-menu
+  ///     startup projection.
   /// </summary>
-  public void LoadAllOtherToasts()
+  /// <returns>A task completed after all UI-surface caches are preloaded.</returns>
+  public Task LoadAllOtherToasts()
   {
-    using var context = new EchoglossianDbContext(ConfigDirectory);
-
-    try
-    {
-      this.OtherToastsCache = context.ToastMessage
-          .AsNoTracking()
-          .Where(t => t.ToastType == "NonError")
-          .ToList();
-    }
-    catch (Exception e)
-    {
-      this.OtherToastsCache = new List<ToastMessage>();
-      PluginRuntimeLog.Debug("Could not find any Other Toasts in Database", e.Message);
-    }
+    return this.uiSurfacePersistenceWriter?.PreloadAsync() ?? Task.CompletedTask;
   }
 
-  private void AppendToastToCache(
-      List<ToastMessage> cache,
-      ToastMessage toastMessage)
+  /// <summary>Formats one coordinated UI-surface persistence result.</summary>
+  /// <param name="result">The terminal coordinator result.</param>
+  /// <param name="tableName">The historical table name.</param>
+  /// <returns>A compatibility status message.</returns>
+  private static string FormatUiSurfacePersistenceResult(
+      PersistenceWriteResult result,
+      string tableName)
   {
-    if (cache.Exists(t =>
-            t.ToastType == toastMessage.ToastType &&
-            RuntimeLanguageHelper.LanguagesMatch(
-                t.OriginalLang,
-                toastMessage.OriginalLang) &&
-            t.TranslationLang == toastMessage.TranslationLang &&
-            t.OriginalToastMessage == toastMessage.OriginalToastMessage &&
-            t.TranslationEngine == toastMessage.TranslationEngine))
+    return result.Status switch
     {
-      return;
-    }
-
-    cache.Add(toastMessage);
+      PersistenceCompletionStatus.Succeeded =>
+          $"Data persisted in {tableName} table.",
+      PersistenceCompletionStatus.Unchanged => "Data already in the Db.",
+      PersistenceCompletionStatus.Cancelled => "Persistence cancelled.",
+      PersistenceCompletionStatus.Rejected => "Persistence rejected.",
+      PersistenceCompletionStatus.Failed => $"ErrorSavingData: {result.Error}",
+      _ => "Persistence rejected.",
+    };
   }
 
   /// <summary>
@@ -1865,66 +1990,4 @@ public partial class Echoglossian
       return TranslationResultGuard.IsPersistableTranslation(text);
     }
 
-  /// <summary>
-  ///     Finds an entity in the database matching the given filter.
-  /// </summary>
-  /// <typeparam name="T">Type of entity.</typeparam>
-  /// <param name="predicate">Predicate to match.</param>
-  /// <returns>Matching entity or null.</returns>
-  public static T? FindEntity<T>(Func<T, bool> predicate)
-      where T : class, IGenericEntity
-  {
-    using var context = new EchoglossianDbContext(
-        PluginInterface.GetPluginConfigDirectory() +
-        Path.DirectorySeparatorChar);
-    PluginRuntimeLog.Debug(
-        $"FindEntity<{typeof(T).Name}> called with predicate: {predicate}");
-    try
-    {
-      return context.Set<T>().AsNoTracking().AsEnumerable().FirstOrDefault(predicate);
-    }
-    catch (Exception ex)
-    {
-      PluginRuntimeLog.Error(
-          $"FindEntity<{typeof(T).Name}> failed: {ex.Message}");
-      return null;
-    }
-  }
-
-  /// <summary>
-  ///     Inserts an entity into the database.
-  /// </summary>
-  /// <typeparam name="T">Entity type.</typeparam>
-  /// <param name="entity">Entity to insert.</param>
-  /// <returns>Result message.</returns>
-  public static async Task<string> InsertEntity<T>(T entity)
-     where T : class
-  {
-    if (entity is GameWindow gameWindow)
-    {
-      return InsertGameWindow(gameWindow) ?? "Plugin not available";
-    }
-
-    using var context = new EchoglossianDbContext(
-        PluginInterface.GetPluginConfigDirectory() +
-        Path.DirectorySeparatorChar);
-
-    PluginRuntimeLog.Debug($"InsertEntity<{typeof(T).Name}> called with entity: {entity}");
-
-    try
-    {
-      context.Set<T>().Add(entity);
-      await context.SaveChangesAsync();
-      return "Entity inserted.";
-    }
-    catch (Exception ex)
-    {
-      PluginRuntimeLog.Error($"InsertEntity<{typeof(T).Name}> failed: {ex.Message}");
-      return $"Insert failed: {ex.Message}";
-    }
-  }
-
 }
-
-
-

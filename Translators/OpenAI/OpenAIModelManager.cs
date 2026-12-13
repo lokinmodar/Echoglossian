@@ -3,6 +3,8 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.Translators.Capabilities;
+
 namespace Echoglossian.Translators.OpenAI;
 
 public static class OpenAIModelManager
@@ -103,12 +105,15 @@ public static class OpenAIModelManager
     }
   }
 
-  public static async Task<bool> RefreshAsync(string apiKey)
+  public static async Task<bool> RefreshAsync(
+      string apiKey,
+      CancellationToken cancellationToken = default)
   {
     return await RefreshAsync(
         apiKey,
         DefaultOpenAiModelsBaseUrl,
-        OfficialProviderStateKey);
+        OfficialProviderStateKey,
+        cancellationToken);
   }
 
   /// <summary>
@@ -118,10 +123,12 @@ public static class OpenAIModelManager
   /// <param name="apiKey">The API key used by the provider.</param>
   /// <param name="baseUrl">The provider base URL.</param>
   /// <param name="providerName">The displayable provider label.</param>
+  /// <param name="cancellationToken">The token that cancels live discovery.</param>
   public static async Task<bool> RefreshAsync(
       string apiKey,
       string baseUrl,
-      string providerName)
+      string providerName,
+      CancellationToken cancellationToken = default)
   {
     var observedAtUtc = DateTime.UtcNow;
     var providerStateKey = ResolveProviderStateKey(providerName);
@@ -160,7 +167,7 @@ public static class OpenAIModelManager
       request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
       request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-      using var response = await HttpClient.SendAsync(request);
+      using var response = await HttpClient.SendAsync(request, cancellationToken);
       if (!response.IsSuccessStatusCode)
       {
         ResetToDefault(providerStateKey);
@@ -174,7 +181,7 @@ public static class OpenAIModelManager
         return false;
       }
 
-      string json = await response.Content.ReadAsStringAsync();
+      string json = await response.Content.ReadAsStringAsync(cancellationToken);
       var root = JObject.Parse(json);
       var data = root["data"] as JArray;
       if (data == null)
@@ -232,12 +239,15 @@ public static class OpenAIModelManager
 
       if (models.Count > 0)
       {
-        ApplyRefreshSuccess(
-            providerStateKey,
-            observedAtUtc,
-            providerName,
-            normalizedBaseUrl,
-            models);
+        cancellationToken.ThrowIfCancellationRequested();
+        await ApplyRefreshSuccessAsync(
+                providerStateKey,
+                observedAtUtc,
+                providerName,
+                normalizedBaseUrl,
+                models,
+                cancellationToken)
+            .ConfigureAwait(false);
         return true;
       }
 
@@ -249,6 +259,11 @@ public static class OpenAIModelManager
           normalizedBaseUrl,
           false,
           "Provider returned no supported text models.");
+    }
+    catch (OperationCanceledException)
+      when (cancellationToken.IsCancellationRequested)
+    {
+      throw;
     }
     catch (Exception ex)
     {
@@ -317,12 +332,15 @@ public static class OpenAIModelManager
   /// <param name="providerName">The provider label.</param>
   /// <param name="baseUrl">The normalized base URL.</param>
   /// <param name="models">The supported model list.</param>
-  internal static void ApplyRefreshSuccess(
+  /// <param name="cancellationToken">The token that cancels capability persistence.</param>
+  /// <returns>A task completed after capability persistence reaches a terminal state.</returns>
+  internal static async Task ApplyRefreshSuccessAsync(
       string providerStateKey,
       DateTime observedAtUtc,
       string providerName,
       string baseUrl,
-      IReadOnlyList<LlmTextModel> models)
+      IReadOnlyList<LlmTextModel> models,
+      CancellationToken cancellationToken = default)
   {
     lock (SyncLock)
     {
@@ -338,6 +356,15 @@ public static class OpenAIModelManager
           : baseUrl.TrimEnd('/');
       state.LastRefreshFailureDetail = null;
     }
+
+    await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
+            Echoglossian.TransEngines.ChatGPT,
+            providerName,
+            baseUrl,
+            models.Select(static model => model.Id).ToArray(),
+            observedAtUtc,
+            cancellationToken)
+        .ConfigureAwait(false);
   }
 
   /// <summary>

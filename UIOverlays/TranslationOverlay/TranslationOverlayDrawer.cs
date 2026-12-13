@@ -3,6 +3,7 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.UIOverlays.TextPresentation;
 using Echoglossian.UIOverlays.TranslationOverlay;
 
 namespace Echoglossian
@@ -21,11 +22,19 @@ namespace Echoglossian
     /// <param name="translatedName">Translated speaker or title.</param>
     /// <param name="translatedText">Translated content.</param>
     /// <param name="originalName">Original speaker or title.</param>
+    /// <param name="displaysOriginalSwapText">
+    /// Whether the current text is original content displayed in swap mode.
+    /// </param>
+    /// <param name="richOriginalTextPresentation">
+    /// The optional copied original SeString payload for swap presentation.
+    /// </param>
     private void UpdateOverlayContent(
         TranslationOverlay overlay,
         string translatedName,
         string translatedText,
-        string originalName = "")
+        string originalName = "",
+        bool displaysOriginalSwapText = false,
+        RichOriginalTextPresentation? richOriginalTextPresentation = null)
     {
       if (overlay == null || overlay.IsDisposed)
       {
@@ -38,47 +47,47 @@ namespace Echoglossian
               translatedText)
           : Resources.WaitingForTranslation;
 
-      if (!this.TryEnterOverlaySemaphore(overlay.NameSemaphore))
+      var nextOriginalName = originalName ?? string.Empty;
+      var nextCurrentName = translatedName ?? string.Empty;
+      if (!string.Equals(
+              overlay.OriginalName,
+              nextOriginalName,
+              StringComparison.Ordinal) ||
+          !string.Equals(
+              overlay.CurrentName,
+              nextCurrentName,
+              StringComparison.Ordinal))
+      {
+        overlay.OriginalName = nextOriginalName;
+        overlay.CurrentName = nextCurrentName;
+        Interlocked.Increment(ref overlay.CurrentNameId);
+      }
+
+      if (overlay.IsDisposed)
       {
         return;
       }
 
-      try
+      var textChanged = overlay.TryUpdateCurrentText(normalizedText);
+      var presentationChanged =
+          overlay.DisplaysOriginalSwapText != displaysOriginalSwapText ||
+          !ReferenceEquals(
+              overlay.RichOriginalTextPresentation,
+              displaysOriginalSwapText
+                  ? richOriginalTextPresentation
+                  : null);
+      var displayChanged = overlay.Display != hasValidText;
+      if (presentationChanged)
       {
-        if (overlay.IsDisposed)
-        {
-          return;
-        }
-
-        overlay.OriginalName = originalName ?? string.Empty;
-        overlay.CurrentName = translatedName ?? string.Empty;
-        overlay.CurrentNameId++;
-      }
-      finally
-      {
-        this.TryReleaseOverlaySemaphore(overlay.NameSemaphore);
-      }
-
-      if (!this.TryEnterOverlaySemaphore(overlay.Semaphore))
-      {
-        return;
+        overlay.UpdateContentPresentation(
+            displaysOriginalSwapText,
+            richOriginalTextPresentation);
       }
 
-      try
+      overlay.Display = hasValidText;
+      if (textChanged || presentationChanged || displayChanged)
       {
-        if (overlay.IsDisposed)
-        {
-          return;
-        }
-
-        overlay.CurrentText =
-            normalizedText;
-        overlay.Display = hasValidText;
-        overlay.CurrentTextId++;
-      }
-      finally
-      {
-        this.TryReleaseOverlaySemaphore(overlay.Semaphore);
+        Interlocked.Increment(ref overlay.CurrentTextId);
       }
     }
 
@@ -111,71 +120,18 @@ namespace Echoglossian
         TranslationOverlay overlay,
         bool clearText = false)
     {
-      if (overlay == null ||
-          overlay.IsDisposed ||
-          !this.TryEnterOverlaySemaphore(overlay.Semaphore))
+      if (overlay == null || overlay.IsDisposed)
       {
         return;
       }
 
-      try
-      {
-        if (overlay.IsDisposed)
-        {
-          return;
-        }
+      overlay.Display = false;
+      overlay.ClearRuntimePresentation();
 
-        overlay.Display = false;
-
-        if (clearText)
-        {
-          overlay.CurrentText = string.Empty;
-        }
-      }
-      finally
+      if (clearText)
       {
-        this.TryReleaseOverlaySemaphore(overlay.Semaphore);
-      }
-    }
-
-    /// <summary>
-    /// Attempts to enter an overlay semaphore without throwing when the overlay
-    /// has already been disposed during plugin unload.
-    /// </summary>
-    /// <param name="semaphore">The overlay semaphore.</param>
-    /// <returns>
-    /// <see langword="true" /> when the semaphore was entered successfully;
-    /// otherwise, <see langword="false" />.
-    /// </returns>
-    private bool TryEnterOverlaySemaphore(SemaphoreSlim semaphore)
-    {
-      try
-      {
-        semaphore.Wait();
-        return true;
-      }
-      catch (ObjectDisposedException)
-      {
-        return false;
-      }
-    }
-
-    /// <summary>
-    /// Releases an overlay semaphore without throwing when it has already been
-    /// disposed during plugin unload.
-    /// </summary>
-    /// <param name="semaphore">The overlay semaphore.</param>
-    private void TryReleaseOverlaySemaphore(SemaphoreSlim semaphore)
-    {
-      try
-      {
-        semaphore.Release();
-      }
-      catch (ObjectDisposedException)
-      {
-      }
-      catch (SemaphoreFullException)
-      {
+        overlay.CurrentText = string.Empty;
+        overlay.ClearContentPresentation();
       }
     }
 
@@ -507,10 +463,10 @@ namespace Echoglossian
         return false;
       }
 
-      var addonPtr = GameGuiInterface.GetAddonByName(addonName, index);
-      if (addonPtr.Address != IntPtr.Zero)
+      var resolvedAddon = GameGuiInterface.GetAddonByName<AtkUnitBase>(addonName, index);
+      if (resolvedAddon != null)
       {
-        addon = (AtkUnitBase*)addonPtr.Address;
+        addon = resolvedAddon;
         resolvedIndex = index;
         return true;
       }
@@ -582,18 +538,23 @@ namespace Echoglossian
     /// </returns>
     private bool TrySyncQuestToastOverlayToViewport()
     {
-      this.questToastOverlay.Semaphore.Wait();
-      var shouldDisplay = this.questToastOverlay.Display;
-      this.questToastOverlay.Semaphore.Release();
-
-      if (!shouldDisplay)
+      if (!this.questToastOverlay.TryReadDisplay(out var shouldDisplay) ||
+          !shouldDisplay)
       {
         return false;
       }
 
       var viewport = ImGui.GetMainViewport();
+      var questToastPosition = this.questToastRuntime.GetCurrentQuestToastPosition();
+      var positionX = questToastPosition switch
+      {
+        QuestToastPosition.Left => viewport.Pos.X + (viewport.Size.X * 0.28f),
+        QuestToastPosition.Right => viewport.Pos.X + (viewport.Size.X * 0.72f),
+        _ => viewport.Pos.X + (viewport.Size.X * 0.5f),
+      };
+
       this.questToastOverlay.Position = new Vector2(
-          viewport.Pos.X + (viewport.Size.X * 0.5f),
+          positionX,
           viewport.Pos.Y + (viewport.Size.Y * 0.14f));
       this.questToastOverlay.Dimensions = new Vector2(
           viewport.Size.X * 0.35f,
@@ -624,7 +585,9 @@ namespace Echoglossian
               viewport.Size,
               overlay.Position,
               overlay.Dimensions,
-              IsPreview: false),
+              IsPreview: false,
+              ScaleMultiplier: overlay.RenderScale,
+              AlphaMultiplier: overlay.RenderAlpha),
           customTitle);
     }
   }

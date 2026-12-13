@@ -3,7 +3,9 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Dalamud.Interface.ImGuiSeStringRenderer;
 using Echoglossian.PluginUI.Runtime;
+using Echoglossian.UIOverlays.TextPresentation;
 
 namespace Echoglossian.UIOverlays.TranslationOverlay;
 
@@ -62,20 +64,13 @@ internal sealed class TranslationOverlayRenderer : IDisposable
             return NotDrawn();
         }
 
-        string overlayText;
-        bool shouldDraw;
-        overlay.Semaphore.Wait();
-        try
-        {
-            overlayText = TranslationOverlayTextNormalizationHelper.NormalizeForDisplay(
-                overlay.CurrentText);
-            shouldDraw = !string.IsNullOrEmpty(overlayText) &&
+        var renderContent = overlay.CaptureRenderContentSnapshot();
+        var overlayText = renderContent.NormalizedText;
+        var shouldDraw = !string.IsNullOrEmpty(overlayText) &&
                          overlayText != Resources.WaitingForTranslation;
-        }
-        finally
-        {
-            overlay.Semaphore.Release();
-        }
+        var displaysOriginalSwapText = renderContent.DisplaysOriginalSwapText;
+        var richOriginalTextPresentation =
+            renderContent.RichOriginalTextPresentation;
         if (!shouldDraw)
         {
             return NotDrawn();
@@ -88,11 +83,23 @@ internal sealed class TranslationOverlayRenderer : IDisposable
                 : overlay.OriginalName
             : customTitle;
         var shouldUseGeneralFont = this.ShouldUseGeneralOverlayFont(config);
-        var effectiveFontScale = GetEffectiveOverlayFontScale(config.FontScale);
+        var runtimeScaleMultiplier = Math.Clamp(request.ScaleMultiplier, 0.25f, 3f);
+        var runtimeAlphaMultiplier = Math.Clamp(request.AlphaMultiplier, 0f, 1f);
+        var effectiveFontScale = GetEffectiveOverlayFontScale(
+            config.FontScale * runtimeScaleMultiplier);
         var shouldCenterOverlayText = ShouldCenterOverlayText(config.SurfaceId);
+        var presentationLanguageId = this.configuration.Lang;
+        var presentationLanguageCode =
+            RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(this.configuration.Lang);
         var shouldRightAlignOverlayText =
-            LanguagePresentationPolicy.ShouldRightAlign(this.configuration.Lang);
+            !shouldCenterOverlayText &&
+            LanguagePresentationPolicy.ShouldRightAlign(presentationLanguageId);
         var horizontalPadding = ImGui.GetStyle().WindowPadding.X * 2f;
+        var textureMaxWidthOverride = this.ResolveTextureMaxWidthOverride(
+            request,
+            config);
+        var textureLineHeightScaleOverride =
+            this.ResolveTextureLineHeightScaleOverride(request, config);
         var preliminaryLayout = TranslationOverlayLayoutCalculator.Calculate(
             new TranslationOverlayLayoutRequest(
                 request.ViewportPosition,
@@ -106,8 +113,8 @@ internal sealed class TranslationOverlayRenderer : IDisposable
                 config));
         var textRequest = new TextLayoutRequest(
             overlayText,
-            this.configuration.Lang,
-            SelectedLanguage.Code,
+            presentationLanguageId,
+            presentationLanguageCode,
             this.ResolveMeasurementWrapWidth(
                 request,
                 config,
@@ -118,19 +125,39 @@ internal sealed class TranslationOverlayRenderer : IDisposable
             new Vector4(config.TextColor.X, config.TextColor.Y, config.TextColor.Z, 1f),
             Vector4.Zero,
             config.SurfaceId,
-            shouldCenterOverlayText);
+            shouldCenterOverlayText,
+            MaxWidthOverride: textureMaxWidthOverride,
+            LineHeightScaleOverride: textureLineHeightScaleOverride);
         var backendKind = TextPresentationResolver.ResolveBackendKind(textRequest);
+        var shouldRenderRichOriginalText = ShouldRenderRichOriginalText(
+            backendKind,
+            displaysOriginalSwapText && shouldUseGeneralFont,
+            shouldCenterOverlayText || shouldRightAlignOverlayText,
+            richOriginalTextPresentation);
         string[] overlayTextLines = [];
         RenderedTextBlock? bodyBlock = null;
         RenderedTextBlock? titleBlock = null;
         Vector2 measuredTextSize;
         Vector2 measuredTitleSize = Vector2.Zero;
+        TextureRenderAttemptOutcome bodyTextureOutcome =
+            TextureRenderAttemptOutcome.Rendered;
 
         if (backendKind == TextPresentationBackendKind.RtlTexture)
         {
-            bodyBlock = this.rtlTexturePresentationService.TryRender(textRequest);
+            bodyBlock = this.rtlTexturePresentationService.TryRenderDetailed(
+                textRequest,
+                out bodyTextureOutcome);
             if (bodyBlock == null)
             {
+#if DEBUG
+                OverlayTextureRenderDiagnostics.LogTextureUnavailable(
+                    this.configuration,
+                    config.SurfaceId,
+                    request,
+                    textRequest,
+                    bodyTextureOutcome,
+                    this.rtlTexturePresentationService.GetDebugStats());
+#endif
                 return NotDrawn(backendKind);
             }
 
@@ -148,7 +175,7 @@ internal sealed class TranslationOverlayRenderer : IDisposable
         }
         else
         {
-            overlayTextLines = SplitOverlayTextLines(overlayText);
+            overlayTextLines = renderContent.Lines;
             measuredTextSize = this.MeasureOverlayTextSize(
                 overlayText,
                 overlayTextLines,
@@ -192,6 +219,7 @@ internal sealed class TranslationOverlayRenderer : IDisposable
         }
 
         var pushedStyleColor = false;
+        var pushedStyleAlpha = false;
         var beganWindow = false;
         IDisposable? fontScope = null;
         try
@@ -200,6 +228,8 @@ internal sealed class TranslationOverlayRenderer : IDisposable
                 ImGuiCol.Text,
                 new Vector4(config.TextColor.X, config.TextColor.Y, config.TextColor.Z, 1f));
             pushedStyleColor = true;
+            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, runtimeAlphaMultiplier);
+            pushedStyleAlpha = true;
             if (backendKind == TextPresentationBackendKind.PlainImGui)
             {
                 fontScope = this.fontRuntime.Push(
@@ -245,18 +275,22 @@ internal sealed class TranslationOverlayRenderer : IDisposable
             }
 
             var renderedPosition = ImGui.GetWindowPos();
-            overlay.Semaphore.Wait();
-            try
+            if (useInlineRtlTitle && titleBlock != null)
             {
-                if (useInlineRtlTitle && titleBlock != null)
-                {
-                    DrawRenderedTextBlock(titleBlock, centerAligned: false);
-                    ImGui.Separator();
-                }
+                DrawRenderedTextBlock(titleBlock, centerAligned: false);
+                ImGui.Separator();
+            }
 
-                if (backendKind == TextPresentationBackendKind.RtlTexture)
+            if (backendKind == TextPresentationBackendKind.RtlTexture)
+            {
+                DrawRenderedTextBlock(bodyBlock!, shouldCenterOverlayText);
+            }
+            else
+            {
+                if (shouldRenderRichOriginalText &&
+                    DrawRichOverlayText(richOriginalTextPresentation!))
                 {
-                    DrawRenderedTextBlock(bodyBlock!, shouldCenterOverlayText);
+                    // The shared SeString renderer advances the ImGui layout.
                 }
                 else
                 {
@@ -275,12 +309,21 @@ internal sealed class TranslationOverlayRenderer : IDisposable
                     }
                 }
             }
-            finally
-            {
-                overlay.Semaphore.Release();
-            }
 
             overlay.ImGuiSize = ImGui.GetWindowSize();
+#if DEBUG
+            if (backendKind == TextPresentationBackendKind.RtlTexture)
+            {
+                OverlayTextureRenderDiagnostics.LogTextureDrawn(
+                    this.configuration,
+                    config.SurfaceId,
+                    request,
+                    textRequest,
+                    renderedPosition,
+                    overlay.ImGuiSize,
+                    measuredTextSize);
+            }
+#endif
             return new TranslationOverlayRenderResult(
                 true,
                 renderedPosition,
@@ -304,9 +347,19 @@ internal sealed class TranslationOverlayRenderer : IDisposable
                 }
                 finally
                 {
-                    if (pushedStyleColor)
+                    try
                     {
-                        ImGui.PopStyleColor();
+                        if (pushedStyleAlpha)
+                        {
+                            ImGui.PopStyleVar();
+                        }
+                    }
+                    finally
+                    {
+                        if (pushedStyleColor)
+                        {
+                            ImGui.PopStyleColor();
+                        }
                     }
                 }
             }
@@ -332,6 +385,32 @@ internal sealed class TranslationOverlayRenderer : IDisposable
                forceShowTitle &&
                hasTitleBlock &&
                !string.IsNullOrWhiteSpace(resolvedTitle);
+    }
+
+    /// <summary>
+    /// Gets whether an overlay can render its copied original SeString payload
+    /// without changing the existing RTL or aligned-layout behavior.
+    /// </summary>
+    /// <param name="backendKind">The resolved text presentation backend.</param>
+    /// <param name="displaysOriginalSwapText">
+    /// Whether the overlay currently displays original swap content.
+    /// </param>
+    /// <param name="hasSpecialAlignment">
+    /// Whether the plain overlay path requires centered or right-aligned text.
+    /// </param>
+    /// <param name="presentation">The optional owned original-text payload.</param>
+    /// <returns><see langword="true" /> when rich ImGui drawing is safe.</returns>
+    internal static bool ShouldRenderRichOriginalText(
+        TextPresentationBackendKind backendKind,
+        bool displaysOriginalSwapText,
+        bool hasSpecialAlignment,
+        RichOriginalTextPresentation? presentation)
+    {
+        return !hasSpecialAlignment &&
+               RichOriginalTextPresentationPolicy.CanUseFormattedSeString(
+                   backendKind,
+                   displaysOriginalSwapText,
+                   presentation);
     }
 
     /// <summary>
@@ -389,16 +468,28 @@ internal sealed class TranslationOverlayRenderer : IDisposable
     {
         using var fontScope = this.fontRuntime.Push(
             shouldUseGeneralFont ? UiFontKind.General : UiFontKind.Language);
-        var measured = lines.Length == 0
-            ? ImGui.CalcTextSize(text)
-            : new Vector2(
-                lines.Max(line => string.IsNullOrEmpty(line)
-                    ? 0f
-                    : ImGui.CalcTextSize(line).X),
-                lines.Sum(line => string.IsNullOrEmpty(line)
-                    ? ImGui.GetStyle().ItemSpacing.Y
-                    : ImGui.CalcTextSize(line).Y));
-        return measured * fontScale;
+        if (lines.Length == 0)
+        {
+            return ImGui.CalcTextSize(text) * fontScale;
+        }
+
+        var maximumWidth = 0f;
+        var totalHeight = 0f;
+        var emptyLineAdvance = ImGui.GetStyle().ItemSpacing.Y;
+        foreach (var line in lines)
+        {
+            if (string.IsNullOrEmpty(line))
+            {
+                totalHeight += emptyLineAdvance;
+                continue;
+            }
+
+            var lineSize = ImGui.CalcTextSize(line);
+            maximumWidth = Math.Max(maximumWidth, lineSize.X);
+            totalHeight += lineSize.Y;
+        }
+
+        return new Vector2(maximumWidth, totalHeight) * fontScale;
     }
 
     /// <summary>
@@ -440,6 +531,97 @@ internal sealed class TranslationOverlayRenderer : IDisposable
     }
 
     /// <summary>
+    /// Resolves any surface-specific texture width override required by the
+    /// current overlay request.
+    /// </summary>
+    /// <param name="request">The active render request.</param>
+    /// <param name="config">The surface configuration.</param>
+    /// <returns>The resolved raster width override, if any.</returns>
+    private float? ResolveTextureMaxWidthOverride(
+        TranslationOverlayRenderRequest request,
+        TranslationWindowConfig config)
+    {
+        if (request.TextureMaxWidthOverride.HasValue &&
+            request.TextureMaxWidthOverride.Value > 0f)
+        {
+            return request.TextureMaxWidthOverride.Value;
+        }
+
+        if (config.SurfaceId == TranslationOverlaySurfaceId.TooltipAddon)
+        {
+            var padding =
+                Math.Max(0f, this.configuration.TooltipAddonOverlayPadding) * 2f;
+            var nativeWidth = Math.Max(64f, request.AddonSize.X - padding);
+            if (this.configuration.TooltipAddonOverlayMaxWidthMode ==
+                TooltipAddonOverlayMaxWidthMode.ManualCap)
+            {
+                var manualWidth = Math.Max(
+                    64f,
+                    this.configuration.TooltipAddonOverlayManualMaxWidth - padding);
+                return Math.Min(nativeWidth, manualWidth);
+            }
+
+            return nativeWidth;
+        }
+
+        if (config.SurfaceId is not TranslationOverlaySurfaceId.ActionDetail
+            and not TranslationOverlaySurfaceId.ItemDetail)
+        {
+            return null;
+        }
+
+        var detailPadding =
+            Math.Max(0f, this.configuration.ActionItemDetailOverlayPadding) * 2f;
+        var detailNativeWidth = Math.Max(64f, request.AddonSize.X - detailPadding);
+        if (this.configuration.ActionItemDetailOverlayMaxWidthMode ==
+            TooltipAddonOverlayMaxWidthMode.ManualCap)
+        {
+            var manualWidth = Math.Max(
+                64f,
+                this.configuration.ActionItemDetailOverlayManualMaxWidth - detailPadding);
+            return Math.Min(detailNativeWidth, manualWidth);
+        }
+
+        return detailNativeWidth;
+    }
+
+    /// <summary>
+    /// Resolves any surface-specific raster line-height override required by
+    /// the current overlay request.
+    /// </summary>
+    /// <param name="request">The active render request.</param>
+    /// <param name="config">The surface configuration.</param>
+    /// <returns>The resolved line-height override, if any.</returns>
+    private float? ResolveTextureLineHeightScaleOverride(
+        TranslationOverlayRenderRequest request,
+        TranslationWindowConfig config)
+    {
+        if (request.TextureLineHeightScaleOverride.HasValue)
+        {
+            return request.TextureLineHeightScaleOverride.Value;
+        }
+
+        if (config.SurfaceId == TranslationOverlaySurfaceId.TooltipAddon)
+        {
+            return Math.Clamp(
+                this.configuration.TooltipAddonOverlayLineHeightScale,
+                0.8f,
+                1.2f);
+        }
+
+        if (config.SurfaceId is not TranslationOverlaySurfaceId.ActionDetail
+            and not TranslationOverlaySurfaceId.ItemDetail)
+        {
+            return null;
+        }
+
+        return Math.Clamp(
+            this.configuration.ActionItemDetailOverlayLineHeightScale,
+            0.8f,
+            1.2f);
+    }
+
+    /// <summary>
     /// Determines whether the surface displays original text in swap mode.
     /// </summary>
     /// <param name="config">The overlay configuration being drawn.</param>
@@ -453,6 +635,9 @@ internal sealed class TranslationOverlayRenderer : IDisposable
             TranslationOverlaySurfaceId.TalkSubtitle => this.configuration.TalkSubtitleTranslationDisplayMode,
             TranslationOverlaySurfaceId.MiniTalk => this.configuration.MiniTalkTranslationDisplayMode,
             TranslationOverlaySurfaceId.CutSceneSelectString => this.configuration.CutSceneSelectStringTranslationDisplayMode,
+            TranslationOverlaySurfaceId.SelectYesNo => this.configuration.SelectYesNoTranslationDisplayMode,
+            TranslationOverlaySurfaceId.SelectOk => this.configuration.SelectOkTranslationDisplayMode,
+            TranslationOverlaySurfaceId.SelectString => this.configuration.SelectStringTranslationDisplayMode,
             TranslationOverlaySurfaceId.TextGimmickHint => this.configuration.TextGimmickHintTranslationDisplayMode,
             TranslationOverlaySurfaceId.WideTextToast => ToastGuiSupportedToastPolicy.UseSupportedNormalToastRuntime(this.configuration)
                 ? ToastGuiSupportedToastPolicy.GetNormalToastDisplayMode(this.configuration)
@@ -461,25 +646,12 @@ internal sealed class TranslationOverlayRenderer : IDisposable
             TranslationOverlaySurfaceId.AreaToast => this.configuration.AreaToastTranslationDisplayMode,
             TranslationOverlaySurfaceId.ClassChangeToast => this.configuration.ClassChangeToastTranslationDisplayMode,
             TranslationOverlaySurfaceId.QuestToast => this.configuration.QuestToastTranslationDisplayMode,
+            TranslationOverlaySurfaceId.NamePlate => this.configuration.NamePlateTranslationDisplayMode,
             _ => JournalTranslationDisplayMode.TooltipTranslation,
         };
         return TranslationDisplayModeHelper.ShowsOriginalOverlayText(
             displayMode,
             this.configuration.OverlayOnlyLanguage);
-    }
-
-    /// <summary>
-    /// Splits overlay text while retaining empty lines as spacing markers.
-    /// </summary>
-    /// <param name="text">The text to split.</param>
-    /// <returns>The individual text lines.</returns>
-    private static string[] SplitOverlayTextLines(string text)
-    {
-        return string.IsNullOrEmpty(text)
-            ? []
-            : TranslationOverlayTextNormalizationHelper
-                .NormalizeForDisplay(text)
-                .Split('\n');
     }
 
     /// <summary>
@@ -494,26 +666,154 @@ internal sealed class TranslationOverlayRenderer : IDisposable
         bool rightAligned)
     {
         var availableWidth = ImGui.GetContentRegionAvail().X;
-        var lineWidth = ImGui.CalcTextSize(line).X;
-        if ((!centerAligned && !rightAligned) || availableWidth <= 0f ||
-            lineWidth >= availableWidth)
+        if ((!centerAligned && !rightAligned) || availableWidth <= 0f)
         {
             ImGui.TextWrapped(line);
             return;
         }
 
-        var offset = rightAligned
-            ? Math.Max(0f, availableWidth - lineWidth)
-            : Math.Max(0f, (availableWidth - lineWidth) * 0.5f);
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
-        ImGui.TextUnformatted(line);
+        foreach (var visualLine in SplitOverlayLineForAlignment(
+                     line,
+                     availableWidth,
+                     text => ImGui.CalcTextSize(text).X))
+        {
+            var lineWidth = ImGui.CalcTextSize(visualLine).X;
+            var offset = CalculateHorizontalTextOffset(
+                availableWidth,
+                lineWidth,
+                centerAligned,
+                rightAligned);
+            if (offset > 0f)
+            {
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
+            }
+
+            ImGui.TextUnformatted(visualLine);
+        }
+    }
+
+    /// <summary>
+    /// Draws one copied original SeString through Dalamud's ImGui renderer.
+    /// </summary>
+    /// <param name="presentation">The owned original-text payload to draw.</param>
+    /// <returns><see langword="true" /> when the rich payload was drawn.</returns>
+    private static bool DrawRichOverlayText(
+        RichOriginalTextPresentation presentation)
+    {
+        if (!presentation.TryGetSeStringPayload(out var payload))
+        {
+            return false;
+        }
+
+        try
+        {
+            var drawParams = new SeStringDrawParams
+            {
+                Font = ImGui.GetFont(),
+                ScreenOffset = ImGui.GetCursorScreenPos(),
+                FontSize = ImGui.GetFontSize(),
+                WrapWidth = Math.Max(1f, ImGui.GetContentRegionAvail().X),
+            };
+            ImGuiHelpers.SeStringWrapped(payload.Span, drawParams);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Splits one logical overlay line into visual lines that can be aligned
+    /// individually without hyphenating words.
+    /// </summary>
+    /// <param name="line">The logical source line.</param>
+    /// <param name="availableWidth">The available content width.</param>
+    /// <param name="measureTextWidth">The active-font text measurement delegate.</param>
+    /// <returns>The visual lines to draw.</returns>
+    internal static IReadOnlyList<string> SplitOverlayLineForAlignment(
+        string line,
+        float availableWidth,
+        Func<string, float> measureTextWidth)
+    {
+        if (string.IsNullOrWhiteSpace(line) ||
+            availableWidth <= 0f ||
+            measureTextWidth(line) <= availableWidth)
+        {
+            return [line];
+        }
+
+        var words = line.Split(
+            ' ',
+            StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length <= 1)
+        {
+            return [line];
+        }
+
+        var visualLines = new List<string>();
+        var currentLine = string.Empty;
+        foreach (var word in words)
+        {
+            if (string.IsNullOrEmpty(currentLine))
+            {
+                currentLine = word;
+                continue;
+            }
+
+            var candidateLine = $"{currentLine} {word}";
+            if (measureTextWidth(candidateLine) <= availableWidth)
+            {
+                currentLine = candidateLine;
+                continue;
+            }
+
+            visualLines.Add(currentLine);
+            currentLine = word;
+        }
+
+        if (!string.IsNullOrEmpty(currentLine))
+        {
+            visualLines.Add(currentLine);
+        }
+
+        return visualLines.Count > 0 ? visualLines : [line];
+    }
+
+    /// <summary>
+    /// Calculates the horizontal text offset for the requested alignment.
+    /// </summary>
+    /// <param name="availableWidth">The available content width.</param>
+    /// <param name="contentWidth">The measured content width.</param>
+    /// <param name="centerAligned">Whether the surface explicitly centers text.</param>
+    /// <param name="rightAligned">Whether the language presentation requests right alignment.</param>
+    /// <returns>The horizontal offset to apply before drawing the content.</returns>
+    internal static float CalculateHorizontalTextOffset(
+        float availableWidth,
+        float contentWidth,
+        bool centerAligned,
+        bool rightAligned)
+    {
+        if (availableWidth <= 0f || contentWidth >= availableWidth)
+        {
+            return 0f;
+        }
+
+        if (centerAligned)
+        {
+            return Math.Max(0f, (availableWidth - contentWidth) * 0.5f);
+        }
+
+        return rightAligned
+            ? Math.Max(0f, availableWidth - contentWidth)
+            : 0f;
     }
 
     /// <summary>
     /// Draws a texture-backed text block with its requested horizontal alignment.
     /// </summary>
     /// <param name="block">The texture-backed text block to draw.</param>
-    /// <param name="centerAligned">Whether to center a non-RTL block.</param>
+    /// <param name="centerAligned">Whether to center the block.</param>
     private static void DrawRenderedTextBlock(
         RenderedTextBlock block,
         bool centerAligned)
@@ -526,11 +826,11 @@ internal sealed class TranslationOverlayRenderer : IDisposable
         var availableWidth = ImGui.GetContentRegionAvail().X;
         if (availableWidth > 0f && block.MeasuredSize.X < availableWidth)
         {
-            var offset = block.RightAligned
-                ? Math.Max(0f, availableWidth - block.MeasuredSize.X)
-                : centerAligned
-                    ? Math.Max(0f, (availableWidth - block.MeasuredSize.X) * 0.5f)
-                    : 0f;
+            var offset = CalculateHorizontalTextOffset(
+                availableWidth,
+                block.MeasuredSize.X,
+                centerAligned,
+                block.RightAligned);
             if (offset > 0f)
             {
                 ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
@@ -545,7 +845,7 @@ internal sealed class TranslationOverlayRenderer : IDisposable
     /// </summary>
     /// <param name="surfaceId">The overlay surface identifier.</param>
     /// <returns><see langword="true" /> when text is centered.</returns>
-    private static bool ShouldCenterOverlayText(TranslationOverlaySurfaceId surfaceId)
+    internal static bool ShouldCenterOverlayText(TranslationOverlaySurfaceId surfaceId)
     {
         return surfaceId == TranslationOverlaySurfaceId.TalkSubtitle ||
                surfaceId is TranslationOverlaySurfaceId.TextGimmickHint
@@ -553,7 +853,8 @@ internal sealed class TranslationOverlayRenderer : IDisposable
                    or TranslationOverlaySurfaceId.ErrorToast
                    or TranslationOverlaySurfaceId.AreaToast
                    or TranslationOverlaySurfaceId.ClassChangeToast
-                   or TranslationOverlaySurfaceId.QuestToast;
+                   or TranslationOverlaySurfaceId.QuestToast
+                   or TranslationOverlaySurfaceId.NamePlate;
     }
 
     /// <summary>

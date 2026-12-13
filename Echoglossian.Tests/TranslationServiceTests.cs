@@ -3,11 +3,19 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Dalamud.Game;
+using Dalamud.Game.Text.Sanitizer;
+using Dalamud.Plugin.Services;
+
 using Echoglossian.Translators;
+using Echoglossian.LanguagesHandling;
+using System.Globalization;
 
 using Xunit;
 
 using Echoglossian.Properties;
+using Serilog;
+using Serilog.Events;
 
 namespace Echoglossian.Tests;
 
@@ -16,6 +24,168 @@ namespace Echoglossian.Tests;
 /// </summary>
 public class TranslationServiceTests
 {
+    /// <summary>
+    ///     Ensures translation-service request diagnostics include the
+    ///     surface or element context as a square-bracketed prefix.
+    /// </summary>
+    [Fact]
+    public void Translate_DebugLog_IncludesOriginContextAsSurfaceScope()
+    {
+        var pluginLog = new CapturingPluginLog();
+        var service = new TranslationService(
+            new Config
+            {
+                ChosenTransEngine = (int)Echoglossian.TransEngines.All,
+            },
+            pluginLog,
+            new Sanitizer(ClientLanguage.English));
+
+        _ = service.Translate(
+            "Steel Fangs",
+            new SourceClientLanguage("en", "en"),
+            "pt-BR",
+            originContext: "ActionTooltip/Name");
+
+        Assert.Contains(
+            pluginLog.DebugMessages,
+            message =>
+                message.StartsWith(
+                    "[ActionTooltip/Name] TranslationService: Translate called",
+                    StringComparison.Ordinal) &&
+                message.Contains("text: Steel Fangs", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Ensures async translation-service request diagnostics include the
+    ///     surface or element context as a square-bracketed prefix.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Fact]
+    public async Task TranslateAsync_DebugLog_IncludesOriginContextAsSurfaceScope()
+    {
+        var pluginLog = new CapturingPluginLog();
+        var service = new TranslationService(
+            new Config
+            {
+                ChosenTransEngine = (int)Echoglossian.TransEngines.All,
+            },
+            pluginLog,
+            new Sanitizer(ClientLanguage.English));
+
+        _ = await service.TranslateAsync(
+            "Quest accepted.",
+            new SourceClientLanguage("en", "en"),
+            "pt-BR",
+            originContext: "QuestToast/Centre");
+
+        Assert.Contains(
+            pluginLog.DebugMessages,
+            message =>
+                message.StartsWith(
+                    "[QuestToast/Centre] TranslationService: TranslateAsync called",
+                    StringComparison.Ordinal) &&
+                message.Contains("text: Quest accepted.", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Ensures captured translator-resolution requests still include a
+    ///     square-bracketed surface indicator when no explicit origin context is
+    ///     supplied by the caller.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Fact]
+    public async Task TranslateAsync_CapturedTranslatorResolutionWithoutOriginContext_UsesSurfaceGroupScope()
+    {
+        var pluginLog = new CapturingPluginLog();
+        var service = new TranslationService(
+            new Config
+            {
+                ChosenTransEngine = (int)Echoglossian.TransEngines.All,
+            },
+            pluginLog,
+            new Sanitizer(ClientLanguage.English));
+        var translatorResolution = service.CaptureTranslatorResolution(
+            (int)Echoglossian.TransEngines.All,
+            TranslationSurfaceGroup.Dialogue);
+
+        _ = await service.TranslateAsync(
+            "Talk line.",
+            new SourceClientLanguage("en", "en"),
+            "pt-BR",
+            TranslationSurfaceGroup.Dialogue,
+            translatorResolution);
+
+        Assert.Contains(
+            pluginLog.DebugMessages,
+            message =>
+                message.StartsWith(
+                    "[Dialogue] TranslationService: TranslateAsync called",
+                    StringComparison.Ordinal) &&
+                message.Contains("text: Talk line.", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Ensures non-request translation-service diagnostics also include a
+    ///     square-bracketed surface indicator.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Fact]
+    public async Task TranslateAsync_MissingLanguageAssetsBypass_UsesSurfaceScope()
+    {
+        var previousSelectedLanguage = Echoglossian.SelectedLanguage;
+        var previousAssetFiles = AssetsManager.AssetFiles;
+        var previousAssetsPath = AssetsManager.AssetsPath;
+        var tempDirectory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            Echoglossian.SelectedLanguage = new LanguageInfo(
+                "ja",
+                "Japanese",
+                "NotoSansCJKjp-Regular.otf",
+                string.Empty,
+                []);
+            AssetsManager.AssetFiles =
+            [
+                "NotoSansCJKjp-Regular.otf",
+            ];
+            AssetsManager.AssetsPath = tempDirectory.FullName;
+
+            var pluginLog = new CapturingPluginLog();
+            var service = new TranslationService(
+                new Config
+                {
+                    ChosenTransEngine = (int)Echoglossian.TransEngines.All,
+                },
+                pluginLog,
+                new Sanitizer(ClientLanguage.English));
+            var translatorResolution = service.CaptureTranslatorResolution(
+                (int)Echoglossian.TransEngines.All,
+                TranslationSurfaceGroup.Dialogue);
+
+            _ = await service.TranslateAsync(
+                "Missing assets line.",
+                new SourceClientLanguage("en", "en"),
+                "ja",
+                TranslationSurfaceGroup.Dialogue,
+                translatorResolution);
+
+            Assert.Contains(
+                pluginLog.DebugMessages,
+                message =>
+                    message.StartsWith(
+                        "[Dialogue] TranslationService: bypassing translation",
+                        StringComparison.Ordinal));
+        }
+        finally
+        {
+            Echoglossian.SelectedLanguage = previousSelectedLanguage;
+            AssetsManager.AssetFiles = previousAssetFiles;
+            AssetsManager.AssetsPath = previousAssetsPath;
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
     /// <summary>
     ///     Ensures distinct simplified and traditional Chinese client sources
     ///     retain separate failure identities while sharing the provider code.
@@ -332,6 +502,72 @@ public class TranslationServiceTests
     }
 
     /// <summary>
+    ///     Ensures cancellation stops waiting for an in-flight translator result.
+    /// </summary>
+    /// <returns>A task representing the test.</returns>
+    [Fact]
+    public Task TranslateAsync_CancellationToken_CancelsBeforeProviderResult()
+    {
+        var translator = new PendingAsyncTranslator();
+        var service = new TranslationService(
+            text => text,
+            translator);
+        using var cancellationTokenSource = new CancellationTokenSource();
+
+        var translationTask = service.TranslateAsync(
+            "hello",
+            "en",
+            "pt",
+            cancellationTokenSource.Token);
+        cancellationTokenSource.Cancel();
+
+        return this.AssertCanceledTranslationAsync(translationTask, translator);
+    }
+
+    /// <summary>
+    /// Ensures an already-cancelled request never starts provider translation
+    /// work.
+    /// </summary>
+    [Fact]
+    public async Task TranslateAsync_PreCancelledToken_DoesNotInvokeProvider()
+    {
+        var translator = new RecordingTranslator
+        {
+            AsyncResult = "provider-result",
+        };
+        var service = new TranslationService(text => text, translator);
+        using var cancellationTokenSource = new CancellationTokenSource();
+        cancellationTokenSource.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            service.TranslateAsync(
+                "hello",
+                "en",
+                "pt",
+                cancellationTokenSource.Token));
+
+        Assert.Equal(0, translator.AsyncCalls);
+    }
+
+    /// <summary>
+    ///     Verifies that cancellation completes before a pending provider result.
+    /// </summary>
+    /// <param name="translationTask">The in-flight translation task.</param>
+    /// <param name="translator">The pending translator that supplies the later result.</param>
+    /// <returns>A task representing the assertion.</returns>
+    private async Task AssertCanceledTranslationAsync(
+        Task<string> translationTask,
+        PendingAsyncTranslator translator)
+    {
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => translationTask).ConfigureAwait(false);
+
+        translator.Complete("provider-result");
+
+        Assert.True(translationTask.IsCanceled);
+    }
+
+    /// <summary>
     ///     Ensures the service skips exact requests already known to fail for
     ///     the same source and target language pair plus engine.
     /// </summary>
@@ -532,7 +768,7 @@ public class TranslationServiceTests
     /// </summary>
     /// <returns>A task representing the test.</returns>
     [Fact]
-    public async Task TranslateAsync_WithDialogueContext_UsesContextAwareTranslator()
+    public async Task TranslateAsync_WithFirstTurnDialogueContext_UsesContextAwareTranslator()
     {
         var translator = new ContextAwareRecordingTranslator
         {
@@ -546,12 +782,7 @@ public class TranslationServiceTests
             "Talk",
             "Krile|engine:8|target:pt-BR",
             "Krile",
-            [
-                new DialogueTranslationTurn(
-                    "Krile",
-                    "Pray return.",
-                    new DateTime(2026, 05, 12, 15, 20, 0, DateTimeKind.Utc)),
-            ]);
+            []);
 
         var result = await service.TranslateAsync(
             "We must press on.",
@@ -692,23 +923,97 @@ public class TranslationServiceTests
     }
 
     /// <summary>
-    ///     Ensures empty runtime-only dialogue context does not switch the
-    ///     translation service into the context-aware path.
+    ///     Ensures anonymous first-turn dialogue context still routes through
+    ///     the dialogue-aware translator contract.
     /// </summary>
     [Fact]
-    public void WillUseDialogueContext_RequiresPriorTurns()
+    public async Task TranslateAsync_WithAnonymousFirstTurnDialogueContext_UsesContextAwareTranslator()
     {
-        var translator = new ContextAwareRecordingTranslator();
+        var translator = new ContextAwareRecordingTranslator
+        {
+            AsyncResult = "translated-with-context",
+        };
         var service = new TranslationService(
             text => text,
             translator);
         var dialogueContext = new DialogueTranslationContext(
             "Talk",
             "Krile|engine:8|target:pt-BR",
-            "Krile",
+            string.Empty,
             []);
 
-        Assert.False(service.WillUseDialogueContext(dialogueContext));
+        var result = await service.TranslateAsync(
+            "We must press on.",
+            "English",
+            "pt-BR",
+            dialogueContext);
+
+        Assert.Equal("translated-with-context", result);
+        Assert.Equal(1, translator.ContextAwareAsyncCalls);
+        Assert.Equal(0, translator.AsyncCalls);
+        Assert.True(service.WillUseDialogueContext(dialogueContext));
+    }
+
+    /// <summary>
+    ///     Ensures dialogue-aware requests emit a non-sensitive context summary
+    ///     that exposes presence/absence of hints without logging names.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Fact]
+    public async Task TranslateAsync_DialogueContextRequest_LogsNonSensitiveContextSummary()
+    {
+        var pluginLog = new CapturingPluginLog();
+        var translator = new ContextAwareRecordingTranslator
+        {
+            AsyncResult = "dialogue-result",
+        };
+        var service = new TranslationService(
+            static text => text,
+            translator,
+            translationEngine: (int)Echoglossian.TransEngines.Gemini,
+            debugLog: message => pluginLog.Debug(message));
+        var dialogueContext = new DialogueTranslationContext(
+            "Talk",
+            "quest-1",
+            "Minfilia",
+            [
+                new DialogueTranslationTurn(
+                    "Thancred",
+                    "We move now.",
+                    DateTime.UtcNow),
+            ],
+            SpeakerRoleHint: "npc",
+            SpeakerGenderHint: "female",
+            AddresseeHint: "Alphinaud",
+            AddresseeRoleHint: "npc",
+            AddresseeGenderHint: "male",
+            MetadataProvenance: "QuestSheetDerivedExact",
+            MetadataConfidenceTier: 2);
+
+        _ = await service.TranslateAsync(
+            "Current line",
+            new SourceClientLanguage("en", "en"),
+            "it",
+            dialogueContext,
+            TranslationSurfaceGroup.Dialogue,
+            originContext: "Talk/Text");
+
+        string message = Assert.Single(
+            pluginLog.DebugMessages,
+            line => line.StartsWith(
+                "[Talk/Text] TranslationService: dialogue context summary",
+                StringComparison.Ordinal));
+        Assert.Contains("dialogueContext=supplied", message, StringComparison.Ordinal);
+        Assert.Contains("metadata=populated", message, StringComparison.Ordinal);
+        Assert.Contains("speaker=true", message, StringComparison.Ordinal);
+        Assert.Contains("speakerGender=true", message, StringComparison.Ordinal);
+        Assert.Contains("addressee=true", message, StringComparison.Ordinal);
+        Assert.Contains("addresseeGender=true", message, StringComparison.Ordinal);
+        Assert.Contains("metadataProvenance=QuestSheetDerivedExact", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Minfilia", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Thancred", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Alphinaud", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("We move now.", message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -816,6 +1121,52 @@ public class TranslationServiceTests
     }
 
     /// <summary>
+    ///     Ensures a Google V2 no-translation result falls back, persists its
+    ///     negative identity, and short-circuits the next matching request.
+    /// </summary>
+    [Fact]
+    public void Translate_GoogleV2NoTranslation_FallsBackAndCachesFailure()
+    {
+        var translator = new GoogleV2NoTranslationTranslator();
+        var knownFailure = false;
+        string? recordedReason = null;
+        var service = new TranslationService(
+            static text => text,
+            translator,
+            translationEngine: (int)Echoglossian.TransEngines.Google,
+            isKnownFailedTranslation: (_, _, _, _) => knownFailure,
+            recordFailedTranslation: (_, _, _, _, reason, _) =>
+            {
+                recordedReason = reason;
+                knownFailure = true;
+            });
+
+        Assert.Equal("Actions", service.Translate("Actions", "en", "pt-BR"));
+        Assert.Equal("Actions", service.Translate("Actions", "en", "pt-BR"));
+        Assert.Equal("google-v2-no-translation", recordedReason);
+        Assert.Equal(1, translator.SyncCalls);
+    }
+
+    /// <summary>
+    ///     Ensures the async service boundary never returns the legacy Google
+    ///     V2 marker as visible translated text.
+    /// </summary>
+    [Fact]
+    public async Task TranslateAsync_GoogleV2NoTranslation_FallsBack()
+    {
+        var translator = new GoogleV2NoTranslationTranslator();
+        var service = new TranslationService(
+            static text => text,
+            translator,
+            translationEngine: (int)Echoglossian.TransEngines.Google);
+
+        var result = await service.TranslateAsync("Actions", "en", "pt-BR");
+
+        Assert.Equal("Actions", result);
+        Assert.Equal(1, translator.AsyncCalls);
+    }
+
+    /// <summary>
     ///     Minimal fake translator for pipeline tests.
     /// </summary>
     private class RecordingTranslator : ITranslator
@@ -884,6 +1235,59 @@ public class TranslationServiceTests
         }
     }
 
+    private sealed class GoogleV2NoTranslationTranslator : ITranslator
+    {
+        /// <summary>Gets the number of synchronous provider calls.</summary>
+        internal int SyncCalls { get; private set; }
+
+        /// <summary>Gets the number of asynchronous provider calls.</summary>
+        internal int AsyncCalls { get; private set; }
+
+        /// <inheritdoc />
+        public string? Translate(string text, string sourceLanguage, string targetLanguage)
+        {
+            this.SyncCalls++;
+            throw new GoogleV2NoTranslationException();
+        }
+
+        /// <inheritdoc />
+        public Task<string?> TranslateAsync(string text, string sourceLanguage, string targetLanguage)
+        {
+            this.AsyncCalls++;
+            return Task.FromException<string?>(new GoogleV2NoTranslationException());
+        }
+    }
+
+    /// <summary>
+    ///     Fake translator that leaves asynchronous requests pending until the
+    ///     test explicitly completes them.
+    /// </summary>
+    private sealed class PendingAsyncTranslator : ITranslator
+    {
+        private readonly TaskCompletionSource<string?> completionSource = new();
+
+        /// <summary>
+        ///     Completes the pending provider request.
+        /// </summary>
+        /// <param name="result">The provider result.</param>
+        public void Complete(string? result)
+        {
+            this.completionSource.SetResult(result);
+        }
+
+        /// <inheritdoc/>
+        public string? Translate(string text, string sourceLanguage, string targetLanguage)
+        {
+            throw new InvalidOperationException("Synchronous translation must not be used.");
+        }
+
+        /// <inheritdoc/>
+        public Task<string?> TranslateAsync(string text, string sourceLanguage, string targetLanguage)
+        {
+            return this.completionSource.Task;
+        }
+    }
+
     /// <summary>
     ///     Minimal fake translator that also records runtime-only short-lived
     ///     dialogue context dispatch.
@@ -919,6 +1323,116 @@ public class TranslationServiceTests
             this.LastDialogueContext = dialogueContext;
             this.contextAwareSourceLanguages.Add(sourceLanguage);
             return Task.FromResult(this.AsyncResult);
+        }
+    }
+
+    /// <summary>
+    ///     Captures debug messages written through the Dalamud plugin logger.
+    /// </summary>
+    private sealed class CapturingPluginLog : IPluginLog
+    {
+        private readonly List<string> debugMessages = [];
+
+        /// <summary>
+        ///     Gets captured debug messages.
+        /// </summary>
+        public IReadOnlyList<string> DebugMessages => this.debugMessages;
+
+        /// <summary>
+        ///     Gets the inert Serilog logger required by the interface.
+        /// </summary>
+        public ILogger Logger { get; } = new LoggerConfiguration().CreateLogger();
+
+        /// <summary>
+        ///     Gets or sets the minimum log level accepted by this logger.
+        /// </summary>
+        public LogEventLevel MinimumLogLevel { get; set; } = LogEventLevel.Verbose;
+
+        /// <inheritdoc/>
+        public void Fatal(string messageTemplate, params object[] values)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Fatal(Exception? exception, string messageTemplate, params object[] values)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Error(string messageTemplate, params object[] values)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Error(Exception? exception, string messageTemplate, params object[] values)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Warning(string messageTemplate, params object[] values)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Warning(Exception? exception, string messageTemplate, params object[] values)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Information(string messageTemplate, params object[] values)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Information(Exception? exception, string messageTemplate, params object[] values)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Info(string messageTemplate, params object[] values)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Info(Exception? exception, string messageTemplate, params object[] values)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Debug(string messageTemplate, params object[] values)
+        {
+            this.debugMessages.Add(
+                values.Length == 0
+                    ? messageTemplate
+                    : string.Format(
+                        CultureInfo.InvariantCulture,
+                        messageTemplate,
+                        values));
+        }
+
+        /// <inheritdoc/>
+        public void Debug(Exception? exception, string messageTemplate, params object[] values)
+        {
+            this.Debug(messageTemplate, values);
+        }
+
+        /// <inheritdoc/>
+        public void Verbose(string messageTemplate, params object[] values)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Verbose(Exception? exception, string messageTemplate, params object[] values)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Write(LogEventLevel level, Exception? exception, string messageTemplate, params object[] values)
+        {
+            if (level == LogEventLevel.Debug)
+            {
+                this.Debug(messageTemplate, values);
+            }
         }
     }
 }

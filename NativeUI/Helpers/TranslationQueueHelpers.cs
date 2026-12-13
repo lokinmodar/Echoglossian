@@ -19,6 +19,12 @@ public partial class Echoglossian
       string key,
       out string translatedText)
   {
+    if (!this.configuration.Translate)
+    {
+      translatedText = string.Empty;
+      return false;
+    }
+
     return this.queuedTranslationBroker.TryGetCached(key, out translatedText);
   }
 
@@ -35,10 +41,45 @@ public partial class Echoglossian
       Func<Task<string>> resolver,
       Action<string>? onResolved = null)
   {
+    if (!this.configuration.Translate)
+    {
+      return false;
+    }
+
     return this.queuedTranslationBroker.Queue(
         key,
         resolver,
         onResolved);
+  }
+
+  /// <summary>
+  ///     Enqueues a translation request on the shared broker without blocking
+  ///     the addon lifecycle callback and associates one optional surface
+  ///     identity with broker diagnostics.
+  /// </summary>
+  /// <param name="key">Stable translation key.</param>
+  /// <param name="resolver">Function that returns the translated text.</param>
+  /// <param name="onResolved">Optional callback invoked after the text is cached.</param>
+  /// <param name="surfaceIdentity">
+  ///     Optional surface identifier used in broker diagnostics.
+  /// </param>
+  /// <returns>True if the request was queued, false if one is already in flight.</returns>
+  private bool QueueTranslation(
+      string key,
+      Func<Task<string>> resolver,
+      Action<string>? onResolved,
+      string? surfaceIdentity)
+  {
+    if (!this.configuration.Translate)
+    {
+      return false;
+    }
+
+    return this.queuedTranslationBroker.Queue(
+        key,
+        resolver,
+        onResolved,
+        surfaceIdentity);
   }
 
   /// <summary>
@@ -58,6 +99,31 @@ public partial class Echoglossian
         key,
         () => Task.Run(resolver),
         onResolved);
+  }
+
+  /// <summary>
+  ///     Enqueues a synchronous translation request on the shared broker
+  ///     without blocking the broker pump thread and associates one optional
+  ///     surface identity with broker diagnostics.
+  /// </summary>
+  /// <param name="key">Stable translation key.</param>
+  /// <param name="resolver">Function that returns the translated text.</param>
+  /// <param name="onResolved">Optional callback invoked after the text is cached.</param>
+  /// <param name="surfaceIdentity">
+  ///     Optional surface identifier used in broker diagnostics.
+  /// </param>
+  /// <returns>True if the request was queued, false if one is already in flight.</returns>
+  private bool QueueTranslation(
+      string key,
+      Func<string> resolver,
+      Action<string>? onResolved,
+      string? surfaceIdentity)
+  {
+    return this.QueueTranslation(
+        key,
+        () => Task.Run(resolver),
+        onResolved,
+        surfaceIdentity);
   }
 
   /// <summary>
@@ -153,8 +219,17 @@ public partial class Echoglossian
   {
     return this.QueueTranslation(
         key,
-        () => SerializeTranslationBatch(
-            sourceTexts.Select(text => this.Translate(text, sourceLanguage)).ToArray()),
+        async () =>
+        {
+          var translatedTexts = new List<string>(sourceTexts.Count);
+          foreach (var text in sourceTexts)
+          {
+            translatedTexts.Add(
+                await this.TranslateAsync(text, sourceLanguage).ConfigureAwait(false));
+          }
+
+          return SerializeTranslationBatch(translatedTexts.ToArray());
+        },
         translatedPayload =>
         {
           if (!TryDeserializeTranslationBatch(
@@ -174,13 +249,15 @@ public partial class Echoglossian
   /// </summary>
   /// <param name="toastMessage">The translated toast row to persist.</param>
   /// <returns>The persistence result message.</returns>
-  private string InsertToastMessageData(ToastMessage toastMessage)
+  private Task<string> InsertToastMessageData(
+      ToastMessage toastMessage,
+      CancellationToken cancellationToken = default)
   {
     return string.Equals(
             toastMessage.ToastType,
             "Error",
             StringComparison.OrdinalIgnoreCase)
-        ? this.InsertErrorToastMessageData(toastMessage)
-        : this.InsertOtherToastMessageData(toastMessage);
+        ? this.InsertErrorToastMessageData(toastMessage, cancellationToken)
+        : this.InsertOtherToastMessageData(toastMessage, cancellationToken);
   }
 }

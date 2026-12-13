@@ -11,19 +11,14 @@ namespace Echoglossian.NativeUI.AddonHandlers.Toasts;
 internal sealed class AreaToastHandler : AddonTextToastHandler
 {
   private const string AreaToastAddonName = "_AreaText";
-  private const string AreaToastType = "NonError";
 
   /// <summary>
   ///     Initializes a new instance of the <see cref="AreaToastHandler" />
   ///     class.
   /// </summary>
   /// <param name="config">The active plugin configuration.</param>
-  /// <param name="translationService">The translation service used by the plugin.</param>
-  /// <param name="findToastMessage">
-  ///     Delegate used to look up previously translated area toast messages.
-  /// </param>
-  /// <param name="insertToastMessageAsync">
-  ///     Delegate used to persist translated area toast messages.
+  /// <param name="translationService">
+  ///     The shared translation service used only for effective cache identity.
   /// </param>
   /// <param name="updateOverlay">
   ///     Delegate used to publish translated content to the area toast overlay.
@@ -41,8 +36,32 @@ internal sealed class AreaToastHandler : AddonTextToastHandler
   public unsafe AreaToastHandler(
       Config config,
       TranslationService translationService,
-      Func<ToastMessage, ToastMessage?> findToastMessage,
-      Func<ToastMessage, Task<string>> insertToastMessageAsync,
+      Action<string, string, string> updateOverlay,
+      Action clearOverlay,
+      UpdateToastOverlayBoundsDelegate updateOverlayBounds,
+      Func<string, string> normalizeReplacementText)
+      : this(
+          config,
+          new MapTextCurrentContextResolver(config, translationService),
+          updateOverlay,
+          clearOverlay,
+          updateOverlayBounds,
+          normalizeReplacementText)
+  {
+  }
+
+  /// <summary>
+  ///     Initializes the handler with its current-context MapText resolver.
+  /// </summary>
+  /// <param name="config">The active plugin configuration.</param>
+  /// <param name="resolver">The shared-map-cache presentation resolver.</param>
+  /// <param name="updateOverlay">The area-toast overlay publisher.</param>
+  /// <param name="clearOverlay">The area-toast overlay clearer.</param>
+  /// <param name="updateOverlayBounds">The native addon bounds synchronizer.</param>
+  /// <param name="normalizeReplacementText">The native replacement normalizer.</param>
+  private unsafe AreaToastHandler(
+      Config config,
+      MapTextCurrentContextResolver resolver,
       Action<string, string, string> updateOverlay,
       Action clearOverlay,
       UpdateToastOverlayBoundsDelegate updateOverlayBounds,
@@ -50,15 +69,12 @@ internal sealed class AreaToastHandler : AddonTextToastHandler
       : base(
           config,
           AreaToastAddonName,
-          AreaToastType,
-          translationService,
-          findToastMessage,
-          insertToastMessageAsync,
           updateOverlay,
           clearOverlay,
           updateOverlayBounds,
           AddonTextNodeResolvers.ResolveAreaTextNode,
           normalizeReplacementText,
+          resolver.TryResolve,
           cfg => cfg.TranslateAreaToast,
           cfg => cfg.AreaToastTranslationDisplayMode)
   {

@@ -92,11 +92,10 @@ addon-specific runtime ownership.
 
 ## Persistence Semantics
 
-From a DB point of view, Echoglossian already treats the supported normal toast
+From a DB point of view, Echoglossian treats the dynamic supported normal toast
 family as one logical group:
 
 - `_WideText`
-- `_AreaText`
 - `_TextClassChange`
 
 are stored in `ToastMessage` with:
@@ -108,6 +107,10 @@ are stored in `ToastMessage` with:
 - `ToastType = "Error"`
 
 `QuestToast` also persists through `ToastMessage`.
+
+`_AreaText` is sheet-backed instead. It resolves current-map `PlaceName`
+translations from the committed `MapText` cache and never reads or writes
+`ToastMessage` during addon callbacks.
 
 `_TextGimmickHint` remains separate in:
 
@@ -128,8 +131,8 @@ Two hidden or semi-hidden toast-callback switches now exist:
 
 | Surface | Toggle state | Capture owner | Translation owner | Overlay owner | Native write owner | Persistence table | ToastGui role |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `_WideText` / `_AreaText` / `_TextClassChange` | hidden full route off | addon handler | addon handler | addon handler | addon handler | `ToastMessage` | none or optional prefetch |
-| `_WideText` / `_AreaText` / `_TextClassChange` | hidden full route on | `ToastGuiSupportedToastRuntime` | `ToastGuiSupportedToastRuntime` | `ToastGuiSupportedToastRuntime` | `ToastGuiSupportedToastRuntime` | `ToastMessage` | full route |
+| `_WideText` / `_TextClassChange` | Area Toast disabled | route selected by normal-toast policy | route selected by normal-toast policy | route selected by normal-toast policy | route selected by normal-toast policy | `ToastMessage` | full route or inactive |
+| `_AreaText` | Area Toast enabled | `AreaToastHandler` | map prefetch runtime | `AreaToastHandler` | `AreaToastHandler` | `MapText` | excluded because callback subtype is unavailable |
 | `_TextError` | hidden full route off | addon handler | addon handler | addon handler | addon handler | `ToastMessage` | none or optional prefetch |
 | `_TextError` | hidden full route on | `ToastGuiSupportedToastRuntime` | `ToastGuiSupportedToastRuntime` | `ToastGuiSupportedToastRuntime` | `ToastGuiSupportedToastRuntime` | `ToastMessage` | full route |
 | quest toast | always | `QuestToastRuntime` | `QuestToastRuntime` | `QuestToastRuntime` | `QuestToastRuntime` | `ToastMessage` | full route |
@@ -187,7 +190,7 @@ Current legacy shape:
 
 1. `PreUpdate` resolves the live `AtkTextNode`.
 2. The handler reads the visible source text.
-3. It looks up a `ToastMessage` row or queues translation.
+3. Dynamic toast handlers look up a `ToastMessage` row or queue translation.
 4. Overlay bounds are synchronized from the live addon.
 5. Overlay publication is handler-owned.
 6. In native mode, the handler mutates the live node late and reflows the
@@ -195,6 +198,11 @@ Current legacy shape:
 
 This path still exists and remains the default when the hidden full
 `ToastGui` route is off.
+
+`AreaToastHandler` uses the same presentation machinery but replaces step 3
+with a cache-only `MapTextCurrentContextResolver`. It scopes visible location
+names by current map and territory, clears stale presentation state on a miss,
+and leaves the native node unchanged until a committed pair exists.
 
 ## Quest Toast Runtime
 
@@ -264,8 +272,10 @@ Shape:
 4. Cache misses queue translation asynchronously into `ToastMessage`.
 5. Overlay publication is runtime-owned for supported toasts.
 6. Native replacement is runtime-owned for supported toasts.
-7. Legacy addon handlers for `_WideText`, `_AreaText`, `_TextClassChange`,
-   and `_TextError` do not register while the hidden route is active.
+7. Legacy addon handlers for `_WideText`, `_TextClassChange`, and `_TextError`
+   do not register while their full callback route is active.
+8. Enabling `_AreaText` forces addon-specific normal-toast ownership because
+   `IToastGui.Toast` cannot identify the Area Toast subtype.
 
 Important current design choice:
 
@@ -323,9 +333,10 @@ That is already how the callback-owned quest-toast runtime behaves.
 
 ### 2. Family-level config reuse
 
-Under the hidden full route, supported normal toasts intentionally stop using
-their legacy per-addon activation/behavior split. The family currently reuses
-the wide-text toast display mode as its canonical mode.
+When Area Toast is disabled, the supported normal callback route may reuse the
+wide-text toast display mode as its canonical family mode. Enabling Area Toast
+returns normal toasts to addon-specific ownership so `_AreaText` can retain its
+own native, overlay, and swap configuration while consuming `MapText`.
 
 ### 3. `TextGimmickHint`
 

@@ -3,10 +3,9 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.Mock.Hosting;
 using System;
-using DalaMock.Core.Configuration;
-using DalaMock.Core.Mocks;
-using DalaMock.Core.Plugin;
+using System.IO;
 using System.Threading.Tasks;
 
 namespace Echoglossian.Mock;
@@ -19,47 +18,20 @@ internal static class Program
     /// <summary>
     /// Starts the mock plugin host and runs its UI loop.
     /// </summary>
-    /// <param name="args">Optional command-line arguments.</param>
-    /// <returns>The process exit code.</returns>
-    private static async Task<int> Main(string[] args)
+    private static async Task Main()
     {
-        if (args.Length == 1 && string.Equals(args[0], "--check-compatibility", StringComparison.Ordinal))
-        {
-            return DalaMockHostCompatibilityGuard.WriteCommandLineStatus(Console.Out);
-        }
+        var stateRoot = new DirectoryInfo(Path.Combine(AppContext.BaseDirectory, ".dalamock"));
+        var pluginSavePath = stateRoot.CreateSubdirectory("plugin-save");
+        var configPath = new FileInfo(Path.Combine(stateRoot.FullName, "Echoglossian.json"));
 
-        DalaMockHostCompatibilityGuard.ThrowIfIncompatible();
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(
+            new HostedPreviewPluginOptions(
+                stateRoot,
+                pluginSavePath,
+                configPath,
+                DatabasePath: null,
+                CreateWindow: true));
 
-        var mockContainer = new MockContainer(
-            new MockDalamudConfiguration
-            {
-                CreateWindow = true,
-            },
-            builder => { },
-            [],
-            false);
-        try
-        {
-            var pluginLoader = mockContainer.GetPluginLoader();
-            var mockPlugin = pluginLoader.AddPlugin(typeof(global::Echoglossian.Echoglossian));
-
-            await pluginLoader.StartPlugin(mockPlugin);
-
-            mockContainer.GetMockUi().Run();
-        }
-        finally
-        {
-            switch (mockContainer)
-            {
-                case IAsyncDisposable asyncDisposable:
-                    await asyncDisposable.DisposeAsync();
-                    break;
-                case IDisposable disposable:
-                    disposable.Dispose();
-                    break;
-            }
-        }
-
-        return 0;
+        session.Container.GetMockUi().Run();
     }
 }

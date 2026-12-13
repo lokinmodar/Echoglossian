@@ -5,6 +5,8 @@
 
 using Echoglossian.Cache;
 using Echoglossian.DBHelpers;
+using Echoglossian.Translators.Capabilities;
+using Echoglossian.Translators.Helpers;
 using Echoglossian.Translators.OpenAI;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -23,6 +25,7 @@ public class TranslationService
   private readonly ConcurrentDictionary<int, ITranslator> translatorsByEngine = new();
   private readonly Action<string>? debugLog;
   private readonly Func<string, string, string, int, bool>? isKnownFailedTranslation;
+  private readonly Func<string, string, string, int, bool>? isKnownPersistentFailedTranslation;
   private readonly Action<string, string, string, int, string, string?>? recordFailedTranslation;
   private readonly Action<int, TranslationRequestMetricOutcome, TimeSpan, string?, bool>? recordTranslationMetric;
   private readonly Action<string, string, string, int, string, TimeSpan>? recordTransientFailedTranslation;
@@ -33,6 +36,7 @@ public class TranslationService
   private readonly Func<string, SourceClientLanguage?> sourceLanguageResolver;
   private readonly int translationEngineId = -1;
   private readonly Func<TranslationSurfaceGroup, TranslatorResolution> translatorResolver;
+  private readonly bool waitForRuntimePersistencePreload;
 
   /// <summary>
   ///     Initializes a new instance of the <see cref="TranslationService" /> class.
@@ -51,21 +55,19 @@ public class TranslationService
     this.debugLog = message => PluginRuntimeLog.Debug(pluginLog, message);
     this.sanitizeText = sanitizer.Sanitize;
     this.sourceLanguageResolver = ResolveCurrentSourceLanguage;
+    this.waitForRuntimePersistencePreload = true;
     var chosenEngine = (Echoglossian.TransEngines)config.ChosenTransEngine;
     this.translationEngineId = (int)chosenEngine;
-    this.isKnownFailedTranslation =
-        TranslationFailureCacheManager.Contains;
+    this.isKnownFailedTranslation = (sourceText, sourceLanguage, targetLanguage, engine) =>
+        TranslationFailureCacheManager.Contains(sourceText, sourceLanguage, targetLanguage, engine,
+            row => IsFailureApplicableToGoogleVariant(row, config));
+    this.isKnownPersistentFailedTranslation = (sourceText, sourceLanguage, targetLanguage, engine) =>
+        TranslationFailureCacheManager.ContainsPersistent(sourceText, sourceLanguage, targetLanguage, engine,
+            row => IsFailureApplicableToGoogleVariant(row, config));
     this.recordFailedTranslation =
         (sourceText, sourceLanguage, targetLanguage, translationEngine, failureReason, originContext) =>
-            TranslationFailurePersistenceHelper.RecordFailure(
-                ConfigDirectory,
-                sourceText,
-                sourceLanguage,
-                targetLanguage,
-                translationEngine,
-                failureReason,
-                originContext,
-                TranslationFailureCacheManager.Update);
+            TranslationFailurePersistenceRuntime.RecordFailure(sourceText, sourceLanguage, targetLanguage,
+                translationEngine, failureReason, originContext);
     this.recordTransientFailedTranslation =
         (sourceText, sourceLanguage, targetLanguage, translationEngine, failureReason, ttl) =>
             TranslationFailureCacheManager.RememberTransientFailure(
@@ -123,18 +125,24 @@ public class TranslationService
       Action<string, string, string, int, string, TimeSpan>? recordTransientFailedTranslation = null,
       Action<int, TranslationFailureClassification>? reportTranslationFailure = null,
       Func<TranslationSurfaceGroup, TranslatorResolution>? translatorResolver = null,
-      Func<string, SourceClientLanguage?>? sourceLanguageResolver = null)
+      Func<string, SourceClientLanguage?>? sourceLanguageResolver = null,
+      Action<string>? debugLog = null)
   {
-    this.debugLog = null;
+    this.debugLog = debugLog;
     this.sanitizeText = sanitizeText;
     this.translationEngineId = translationEngine;
     this.isKnownFailedTranslation = isKnownFailedTranslation;
+    // Test callers that inject the broad runtime cache must still let broker
+    // retries bypass transient entries. The production constructor supplies
+    // its persistent lookup explicitly above.
+    this.isKnownPersistentFailedTranslation = null;
     this.recordFailedTranslation = recordFailedTranslation;
     this.recordTranslationMetric = recordTranslationMetric;
     this.recordTransientFailedTranslation = recordTransientFailedTranslation;
     this.reportTranslationFailure = reportTranslationFailure;
     this.sourceLanguageResolver = sourceLanguageResolver ??
                                   ResolveExplicitSourceLanguage;
+    this.waitForRuntimePersistencePreload = false;
     this.translatorResolver = translatorResolver ??
                               (_ => new TranslatorResolution(
                                   this.translationEngineId,
@@ -233,6 +241,161 @@ public class TranslationService
   }
 
   /// <summary>
+  ///     Translates a complete named field set through one engine-appropriate
+  ///     request when the response preserves its field transport.
+  /// </summary>
+  /// <param name="fields">The named fields to translate.</param>
+  /// <param name="sourceLanguage">The operation-captured source contract.</param>
+  /// <param name="targetLanguage">The target translation language.</param>
+  /// <param name="originContext">The optional explicit origin context.</param>
+  /// <param name="cancellationToken">The cancellation token for the operation.</param>
+  /// <returns>The complete translated field result.</returns>
+  public async Task<TranslationFieldBatchResult> TranslateFieldsAsync(
+      IReadOnlyList<TranslationField> fields,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      string? originContext = null,
+      CancellationToken cancellationToken = default)
+  {
+    return await this.TranslateFieldsAsync(fields, sourceLanguage, targetLanguage,
+        this.ResolveTranslator(TranslationSurfaceGroup.Default), originContext, cancellationToken).ConfigureAwait(false);
+  }
+
+  /// <summary>Translates fields using the operation-captured engine resolution.</summary>
+  /// <param name="fields">The named fields to translate.</param>
+  /// <param name="sourceLanguage">The captured source contract.</param>
+  /// <param name="targetLanguage">The captured target language.</param>
+  /// <param name="translatorResolution">The captured translator and engine identity.</param>
+  /// <param name="originContext">The diagnostic origin.</param>
+  /// <param name="cancellationToken">The operation cancellation token.</param>
+  /// <returns>The complete translated field result.</returns>
+  internal async Task<TranslationFieldBatchResult> TranslateFieldsAsync(
+      IReadOnlyList<TranslationField> fields,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      TranslatorResolution translatorResolution,
+      string? originContext = null,
+      CancellationToken cancellationToken = default)
+  {
+    ArgumentNullException.ThrowIfNull(fields);
+    ArgumentException.ThrowIfNullOrWhiteSpace(targetLanguage);
+    var requestedFields = fields.ToArray();
+    var names = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var field in requestedFields)
+    {
+      field.Validate();
+      if (!names.Add(field.Name))
+      {
+        throw new ArgumentException(
+            "Translation field names must be unique.",
+            nameof(fields));
+      }
+    }
+
+    cancellationToken.ThrowIfCancellationRequested();
+    await this.WaitForRuntimePersistencePreloadAsync(cancellationToken)
+        .ConfigureAwait(false);
+    if (requestedFields.Length == 0)
+    {
+      return new TranslationFieldBatchResult([], false);
+    }
+
+    if (!this.TryPrepareFieldBatch(
+            requestedFields,
+            sourceLanguage,
+            targetLanguage,
+            originContext,
+            translatorResolution,
+            out var preparedFields))
+    {
+      return await this.TranslateFieldsIndividuallyAsync(
+          requestedFields,
+          sourceLanguage,
+          targetLanguage,
+          originContext,
+          cancellationToken,
+          translatorResolution).ConfigureAwait(false);
+    }
+
+    if (requestedFields.Length == 1)
+    {
+      return await this.TranslateFieldsIndividuallyAsync(
+          requestedFields,
+          sourceLanguage,
+          targetLanguage,
+          originContext,
+          cancellationToken,
+          translatorResolution,
+          usedIndividualFallback: false).ConfigureAwait(false);
+    }
+
+    var usePipeTransport = UsesPipeFieldTransport(
+        translatorResolution.TranslationEngineId);
+    var providerPayload = usePipeTransport
+        ? TranslationFieldPipeCodec.Encode(preparedFields)
+        : TranslationFieldEnvelopeCodec.Encode(preparedFields);
+    string? translatedBatch = null;
+    var stopwatch = Stopwatch.StartNew();
+    try
+    {
+      translatedBatch = await translatorResolution.Translator.TranslateAsync(
+          providerPayload,
+          sourceLanguage.ProviderCode,
+          targetLanguage).WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+    {
+      throw;
+    }
+    catch (Exception)
+    {
+      // A malformed batch response and a transport error both safely use the
+      // established per-field acceptance and failure handling below.
+    }
+
+    IReadOnlyList<TranslationField> translatedFields;
+    var decoded = usePipeTransport
+        ? TranslationFieldPipeCodec.TryDecode(
+            translatedBatch,
+            preparedFields,
+            out translatedFields)
+        : TranslationFieldEnvelopeCodec.TryDecode(
+            translatedBatch,
+            preparedFields,
+            out translatedFields);
+    if (decoded &&
+        translatedFields.All(static field =>
+            TranslationResultGuard.IsPersistableTranslation(field.Text)))
+    {
+      stopwatch.Stop();
+      this.RecordTranslationMetric(
+          new TranslationAcceptanceResult(string.Empty, true, null),
+          stopwatch.Elapsed,
+          false,
+          translatorResolution.TranslationEngineId);
+      return new TranslationFieldBatchResult(translatedFields, false);
+    }
+
+    stopwatch.Stop();
+    this.RecordTranslationMetric(
+        new TranslationAcceptanceResult(
+            string.Empty,
+            false,
+            "invalid-field-batch-result"),
+        stopwatch.Elapsed,
+        false,
+        translatorResolution.TranslationEngineId);
+
+    return await this.TranslateFieldsIndividuallyAsync(
+        requestedFields,
+        sourceLanguage,
+        targetLanguage,
+        originContext,
+        cancellationToken,
+        translatorResolution).ConfigureAwait(false);
+  }
+
+  /// <summary>
   ///     Executes one synchronous translation with a resolved source contract.
   /// </summary>
   /// <param name="text">Text to translate.</param>
@@ -254,8 +417,17 @@ public class TranslationService
       string callerMemberName,
       string callerFilePath)
   {
-    this.debugLog?.Invoke(
-        $"TranslationService: Translate called with text: {text}, sourceLanguage: {sourceLanguage}, targetLanguage: {targetLanguage}, surfaceGroup: {surfaceGroup}");
+    var resolvedOriginContext = ResolveOriginContext(
+        originContext,
+        callerMemberName,
+        callerFilePath);
+    this.LogTranslationRequest(
+        "Translate",
+        text,
+        sourceLanguage,
+        targetLanguage,
+        surfaceGroup,
+        resolvedOriginContext);
 
     var (sanitizedText, shouldTranslate) = this.CheckTextToTranslate(text);
     if (!shouldTranslate)
@@ -273,7 +445,14 @@ public class TranslationService
       return sanitizedText;
     }
 
-    if (this.ShouldBypassTranslationDueToMissingLanguageAssets())
+    if (this.ShouldBypassTranslationDueToMissingLanguageAssets(
+            surfaceGroup,
+            resolvedOriginContext))
+    {
+      return sanitizedText;
+    }
+
+    if (!this.AreRuntimePersistencePreloadsReady())
     {
       return sanitizedText;
     }
@@ -292,10 +471,6 @@ public class TranslationService
             resolvedSourceLanguage.PersistenceCode);
     var normalizedTargetLanguage =
         RuntimeLanguageHelper.NormalizeLanguage(targetLanguage);
-    var resolvedOriginContext = ResolveOriginContext(
-        originContext,
-        callerMemberName,
-        callerFilePath);
     var translatorResolution = this.ResolveTranslator(surfaceGroup);
     if (this.IsKnownFailedTranslation(
             parsedText,
@@ -313,10 +488,18 @@ public class TranslationService
     }
 
     var stopwatch = Stopwatch.StartNew();
-    var finalDialogueText = translatorResolution.Translator.Translate(
-        parsedText,
-        resolvedSourceLanguage.ProviderCode,
-        targetLanguage);
+    string? finalDialogueText;
+    try
+    {
+      finalDialogueText = translatorResolution.Translator.Translate(
+          parsedText,
+          resolvedSourceLanguage.ProviderCode,
+          targetLanguage);
+    }
+    catch (GoogleV2NoTranslationException)
+    {
+      finalDialogueText = GoogleTranslator.V2NoTranslationMarker;
+    }
     var acceptanceResult = this.AcceptTranslatedResultOrFallback(
         finalDialogueText,
         parsedText,
@@ -367,6 +550,39 @@ public class TranslationService
         targetLanguage,
         null,
         TranslationSurfaceGroup.Default,
+        CancellationToken.None,
+        originContext,
+        callerMemberName,
+        callerFilePath).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Translates text asynchronously while observing cancellation.
+  /// </summary>
+  /// <param name="text">Text to translate.</param>
+  /// <param name="sourceLanguage">Source text language.</param>
+  /// <param name="targetLanguage">Target translation language.</param>
+  /// <param name="cancellationToken">Token that cancels waiting for the provider result.</param>
+  /// <param name="originContext">Optional explicit origin context for diagnostics and persistence.</param>
+  /// <param name="callerMemberName">The caller member name when no explicit origin context is provided.</param>
+  /// <param name="callerFilePath">The caller file path when no explicit origin context is provided.</param>
+  /// <returns>A task containing the translated or sanitized source text.</returns>
+  public async Task<string> TranslateAsync(
+      string text,
+      string sourceLanguage,
+      string targetLanguage,
+      CancellationToken cancellationToken,
+      string? originContext = null,
+      [CallerMemberName] string callerMemberName = "",
+      [CallerFilePath] string callerFilePath = "")
+  {
+    return await this.TranslateAsync(
+        text,
+        sourceLanguage,
+        targetLanguage,
+        null,
+        TranslationSurfaceGroup.Default,
+        cancellationToken,
         originContext,
         callerMemberName,
         callerFilePath).ConfigureAwait(false);
@@ -400,7 +616,42 @@ public class TranslationService
         sourceLanguage,
         originContext,
         callerMemberName,
-        callerFilePath).ConfigureAwait(false);
+        callerFilePath,
+        CancellationToken.None).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Translates text asynchronously using a captured source contract while
+  ///     observing cancellation.
+  /// </summary>
+  /// <param name="text">Text to translate.</param>
+  /// <param name="sourceLanguage">The captured source-language contract.</param>
+  /// <param name="targetLanguage">Target translation language.</param>
+  /// <param name="cancellationToken">Token that cancels waiting for the provider result.</param>
+  /// <param name="originContext">Optional explicit origin context.</param>
+  /// <param name="callerMemberName">The caller member name.</param>
+  /// <param name="callerFilePath">The caller file path.</param>
+  /// <returns>A task containing the translated or sanitized source text.</returns>
+  public async Task<string> TranslateAsync(
+      string text,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      CancellationToken cancellationToken,
+      string? originContext = null,
+      [CallerMemberName] string callerMemberName = "",
+      [CallerFilePath] string callerFilePath = "")
+  {
+    return await this.TranslateAsyncCore(
+        text,
+        sourceLanguage.ProviderCode,
+        targetLanguage,
+        null,
+        TranslationSurfaceGroup.Default,
+        sourceLanguage,
+        originContext,
+        callerMemberName,
+        callerFilePath,
+        cancellationToken).ConfigureAwait(false);
   }
 
   /// <summary>
@@ -433,6 +684,41 @@ public class TranslationService
         targetLanguage,
         null,
         surfaceGroup,
+        CancellationToken.None,
+        originContext,
+        callerMemberName,
+        callerFilePath).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Translates text asynchronously for a surface group while observing cancellation.
+  /// </summary>
+  /// <param name="text">Text to translate.</param>
+  /// <param name="sourceLanguage">Source text language.</param>
+  /// <param name="targetLanguage">Target translation language.</param>
+  /// <param name="surfaceGroup">The coarse translation surface group.</param>
+  /// <param name="cancellationToken">Token that cancels waiting for the provider result.</param>
+  /// <param name="originContext">Optional explicit origin context for diagnostics and persistence.</param>
+  /// <param name="callerMemberName">The caller member name when no explicit origin context is provided.</param>
+  /// <param name="callerFilePath">The caller file path when no explicit origin context is provided.</param>
+  /// <returns>A task containing the translated or sanitized source text.</returns>
+  public async Task<string> TranslateAsync(
+      string text,
+      string sourceLanguage,
+      string targetLanguage,
+      TranslationSurfaceGroup surfaceGroup,
+      CancellationToken cancellationToken,
+      string? originContext = null,
+      [CallerMemberName] string callerMemberName = "",
+      [CallerFilePath] string callerFilePath = "")
+  {
+    return await this.TranslateAsync(
+        text,
+        sourceLanguage,
+        targetLanguage,
+        null,
+        surfaceGroup,
+        cancellationToken,
         originContext,
         callerMemberName,
         callerFilePath).ConfigureAwait(false);
@@ -468,7 +754,44 @@ public class TranslationService
         sourceLanguage,
         originContext,
         callerMemberName,
-        callerFilePath).ConfigureAwait(false);
+        callerFilePath,
+        CancellationToken.None).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Translates text asynchronously for a surface group using a captured
+  ///     source contract while observing cancellation.
+  /// </summary>
+  /// <param name="text">Text to translate.</param>
+  /// <param name="sourceLanguage">The captured source-language contract.</param>
+  /// <param name="targetLanguage">Target translation language.</param>
+  /// <param name="surfaceGroup">The coarse translation surface group.</param>
+  /// <param name="cancellationToken">Token that cancels waiting for the provider result.</param>
+  /// <param name="originContext">Optional explicit origin context.</param>
+  /// <param name="callerMemberName">The caller member name.</param>
+  /// <param name="callerFilePath">The caller file path.</param>
+  /// <returns>A task containing the translated or sanitized source text.</returns>
+  public async Task<string> TranslateAsync(
+      string text,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      TranslationSurfaceGroup surfaceGroup,
+      CancellationToken cancellationToken,
+      string? originContext = null,
+      [CallerMemberName] string callerMemberName = "",
+      [CallerFilePath] string callerFilePath = "")
+  {
+    return await this.TranslateAsyncCore(
+        text,
+        sourceLanguage.ProviderCode,
+        targetLanguage,
+        null,
+        surfaceGroup,
+        sourceLanguage,
+        originContext,
+        callerMemberName,
+        callerFilePath,
+        cancellationToken).ConfigureAwait(false);
   }
 
   /// <summary>
@@ -482,13 +805,15 @@ public class TranslationService
   /// <param name="translatorResolution">
   /// The engine and translator instance captured for the operation.
   /// </param>
+  /// <param name="originContext">Optional explicit origin context.</param>
   /// <returns>A task containing the translated or sanitized source text.</returns>
   internal async Task<string> TranslateAsync(
       string text,
       SourceClientLanguage sourceLanguage,
       string targetLanguage,
       TranslationSurfaceGroup surfaceGroup,
-      TranslatorResolution translatorResolution)
+      TranslatorResolution translatorResolution,
+      string? originContext = null)
   {
     return await this.TranslateAsyncCore(
         text,
@@ -497,9 +822,44 @@ public class TranslationService
         null,
         surfaceGroup,
         sourceLanguage,
-        originContext: null,
+        originContext,
         callerMemberName: string.Empty,
         callerFilePath: string.Empty,
+        CancellationToken.None,
+        translatorResolution).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Translates text using a captured translator resolution while observing cancellation.
+  /// </summary>
+  /// <param name="text">Text to translate.</param>
+  /// <param name="sourceLanguage">The captured source-language contract.</param>
+  /// <param name="targetLanguage">Target translation language.</param>
+  /// <param name="surfaceGroup">The coarse translation surface group.</param>
+  /// <param name="translatorResolution">The engine and translator instance captured for the operation.</param>
+  /// <param name="cancellationToken">Token that cancels waiting for the provider result.</param>
+  /// <param name="originContext">Optional explicit origin context.</param>
+  /// <returns>A task containing the translated or sanitized source text.</returns>
+  internal async Task<string> TranslateAsync(
+      string text,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      TranslationSurfaceGroup surfaceGroup,
+      TranslatorResolution translatorResolution,
+      CancellationToken cancellationToken,
+      string? originContext = null)
+  {
+    return await this.TranslateAsyncCore(
+        text,
+        sourceLanguage.ProviderCode,
+        targetLanguage,
+        null,
+        surfaceGroup,
+        sourceLanguage,
+        originContext,
+        callerMemberName: string.Empty,
+        callerFilePath: string.Empty,
+        cancellationToken,
         translatorResolution).ConfigureAwait(false);
   }
 
@@ -533,6 +893,41 @@ public class TranslationService
         targetLanguage,
         dialogueContext,
         TranslationSurfaceGroup.Default,
+        CancellationToken.None,
+        originContext,
+        callerMemberName,
+        callerFilePath).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Translates text asynchronously with dialogue context while observing cancellation.
+  /// </summary>
+  /// <param name="text">Text to translate.</param>
+  /// <param name="sourceLanguage">Source text language.</param>
+  /// <param name="targetLanguage">Target translation language.</param>
+  /// <param name="dialogueContext">Optional runtime-only short-lived dialogue context.</param>
+  /// <param name="cancellationToken">Token that cancels waiting for the provider result.</param>
+  /// <param name="originContext">Optional explicit origin context for diagnostics and persistence.</param>
+  /// <param name="callerMemberName">The caller member name when no explicit origin context is provided.</param>
+  /// <param name="callerFilePath">The caller file path when no explicit origin context is provided.</param>
+  /// <returns>A task containing the translated or sanitized source text.</returns>
+  public async Task<string> TranslateAsync(
+      string text,
+      string sourceLanguage,
+      string targetLanguage,
+      DialogueTranslationContext? dialogueContext,
+      CancellationToken cancellationToken,
+      string? originContext = null,
+      [CallerMemberName] string callerMemberName = "",
+      [CallerFilePath] string callerFilePath = "")
+  {
+    return await this.TranslateAsync(
+        text,
+        sourceLanguage,
+        targetLanguage,
+        dialogueContext,
+        TranslationSurfaceGroup.Default,
+        cancellationToken,
         originContext,
         callerMemberName,
         callerFilePath).ConfigureAwait(false);
@@ -568,7 +963,44 @@ public class TranslationService
         sourceLanguage,
         originContext,
         callerMemberName,
-        callerFilePath).ConfigureAwait(false);
+        callerFilePath,
+        CancellationToken.None).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Translates text asynchronously with dialogue context and a captured
+  ///     source contract while observing cancellation.
+  /// </summary>
+  /// <param name="text">Text to translate.</param>
+  /// <param name="sourceLanguage">The captured source-language contract.</param>
+  /// <param name="targetLanguage">Target translation language.</param>
+  /// <param name="dialogueContext">Optional runtime-only dialogue context.</param>
+  /// <param name="cancellationToken">Token that cancels waiting for the provider result.</param>
+  /// <param name="originContext">Optional explicit origin context.</param>
+  /// <param name="callerMemberName">The caller member name.</param>
+  /// <param name="callerFilePath">The caller file path.</param>
+  /// <returns>A task containing the translated or sanitized source text.</returns>
+  public async Task<string> TranslateAsync(
+      string text,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      DialogueTranslationContext? dialogueContext,
+      CancellationToken cancellationToken,
+      string? originContext = null,
+      [CallerMemberName] string callerMemberName = "",
+      [CallerFilePath] string callerFilePath = "")
+  {
+    return await this.TranslateAsyncCore(
+        text,
+        sourceLanguage.ProviderCode,
+        targetLanguage,
+        dialogueContext,
+        TranslationSurfaceGroup.Default,
+        sourceLanguage,
+        originContext,
+        callerMemberName,
+        callerFilePath,
+        cancellationToken).ConfigureAwait(false);
   }
 
   /// <summary>
@@ -583,6 +1015,7 @@ public class TranslationService
   /// <param name="translatorResolution">
   /// The engine and translator instance captured for the operation.
   /// </param>
+  /// <param name="originContext">Optional explicit origin context.</param>
   /// <returns>A task containing the translated or sanitized source text.</returns>
   internal async Task<string> TranslateAsync(
       string text,
@@ -590,7 +1023,8 @@ public class TranslationService
       string targetLanguage,
       DialogueTranslationContext? dialogueContext,
       TranslationSurfaceGroup surfaceGroup,
-      TranslatorResolution translatorResolution)
+      TranslatorResolution translatorResolution,
+      string? originContext = null)
   {
     return await this.TranslateAsyncCore(
         text,
@@ -599,9 +1033,47 @@ public class TranslationService
         dialogueContext,
         surfaceGroup,
         sourceLanguage,
-        originContext: null,
+        originContext,
         callerMemberName: string.Empty,
         callerFilePath: string.Empty,
+        CancellationToken.None,
+        translatorResolution).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Translates dialogue text using a captured translator resolution while
+  ///     observing cancellation.
+  /// </summary>
+  /// <param name="text">Text to translate.</param>
+  /// <param name="sourceLanguage">The captured source-language contract.</param>
+  /// <param name="targetLanguage">Target translation language.</param>
+  /// <param name="dialogueContext">Optional runtime-only dialogue context.</param>
+  /// <param name="surfaceGroup">The coarse translation surface group.</param>
+  /// <param name="translatorResolution">The engine and translator instance captured for the operation.</param>
+  /// <param name="cancellationToken">Token that cancels waiting for the provider result.</param>
+  /// <param name="originContext">Optional explicit origin context.</param>
+  /// <returns>A task containing the translated or sanitized source text.</returns>
+  internal async Task<string> TranslateAsync(
+      string text,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      DialogueTranslationContext? dialogueContext,
+      TranslationSurfaceGroup surfaceGroup,
+      TranslatorResolution translatorResolution,
+      CancellationToken cancellationToken,
+      string? originContext = null)
+  {
+    return await this.TranslateAsyncCore(
+        text,
+        sourceLanguage.ProviderCode,
+        targetLanguage,
+        dialogueContext,
+        surfaceGroup,
+        sourceLanguage,
+        originContext,
+        callerMemberName: string.Empty,
+        callerFilePath: string.Empty,
+        cancellationToken,
         translatorResolution).ConfigureAwait(false);
   }
 
@@ -641,7 +1113,46 @@ public class TranslationService
         capturedSourceLanguage: null,
         originContext,
         callerMemberName,
-        callerFilePath).ConfigureAwait(false);
+        callerFilePath,
+        CancellationToken.None).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Translates text asynchronously with dialogue context and surface
+  ///     routing while observing cancellation.
+  /// </summary>
+  /// <param name="text">Text to translate.</param>
+  /// <param name="sourceLanguage">Source text language.</param>
+  /// <param name="targetLanguage">Target translation language.</param>
+  /// <param name="dialogueContext">Optional runtime-only short-lived dialogue context.</param>
+  /// <param name="surfaceGroup">The coarse translation surface group.</param>
+  /// <param name="cancellationToken">Token that cancels waiting for the provider result.</param>
+  /// <param name="originContext">Optional explicit origin context for diagnostics and persistence.</param>
+  /// <param name="callerMemberName">The caller member name when no explicit origin context is provided.</param>
+  /// <param name="callerFilePath">The caller file path when no explicit origin context is provided.</param>
+  /// <returns>A task containing the translated or sanitized source text.</returns>
+  public async Task<string> TranslateAsync(
+      string text,
+      string sourceLanguage,
+      string targetLanguage,
+      DialogueTranslationContext? dialogueContext,
+      TranslationSurfaceGroup surfaceGroup,
+      CancellationToken cancellationToken,
+      string? originContext = null,
+      [CallerMemberName] string callerMemberName = "",
+      [CallerFilePath] string callerFilePath = "")
+  {
+    return await this.TranslateAsyncCore(
+        text,
+        sourceLanguage,
+        targetLanguage,
+        dialogueContext,
+        surfaceGroup,
+        capturedSourceLanguage: null,
+        originContext,
+        callerMemberName,
+        callerFilePath,
+        cancellationToken).ConfigureAwait(false);
   }
 
   /// <summary>
@@ -676,7 +1187,197 @@ public class TranslationService
         sourceLanguage,
         originContext,
         callerMemberName,
-        callerFilePath).ConfigureAwait(false);
+        callerFilePath,
+        CancellationToken.None).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Translates text asynchronously with dialogue context, surface routing,
+  ///     and a captured source contract while observing cancellation.
+  /// </summary>
+  /// <param name="text">Text to translate.</param>
+  /// <param name="sourceLanguage">The captured source-language contract.</param>
+  /// <param name="targetLanguage">Target translation language.</param>
+  /// <param name="dialogueContext">Optional runtime-only dialogue context.</param>
+  /// <param name="surfaceGroup">The coarse translation surface group.</param>
+  /// <param name="cancellationToken">Token that cancels waiting for the provider result.</param>
+  /// <param name="originContext">Optional explicit origin context.</param>
+  /// <param name="callerMemberName">The caller member name.</param>
+  /// <param name="callerFilePath">The caller file path.</param>
+  /// <returns>A task containing the translated or sanitized source text.</returns>
+  public async Task<string> TranslateAsync(
+      string text,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      DialogueTranslationContext? dialogueContext,
+      TranslationSurfaceGroup surfaceGroup,
+      CancellationToken cancellationToken,
+      string? originContext = null,
+      [CallerMemberName] string callerMemberName = "",
+      [CallerFilePath] string callerFilePath = "")
+  {
+    return await this.TranslateAsyncCore(
+        text,
+        sourceLanguage.ProviderCode,
+        targetLanguage,
+        dialogueContext,
+        surfaceGroup,
+        sourceLanguage,
+        originContext,
+        callerMemberName,
+        callerFilePath,
+        cancellationToken).ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Translates every field individually using a captured translator
+  ///     resolution after batch validation fails.
+  /// </summary>
+  /// <param name="fields">The fields to translate individually.</param>
+  /// <param name="sourceLanguage">The captured source-language contract.</param>
+  /// <param name="targetLanguage">The requested target language.</param>
+  /// <param name="originContext">The optional parent origin context.</param>
+  /// <param name="cancellationToken">The cancellation token for the operation.</param>
+  /// <param name="translatorResolution">The translator resolution captured for the batch.</param>
+  /// <returns>The complete individual-fallback result.</returns>
+  private async Task<TranslationFieldBatchResult> TranslateFieldsIndividuallyAsync(
+      IReadOnlyList<TranslationField> fields,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      string? originContext,
+      CancellationToken cancellationToken,
+      TranslatorResolution translatorResolution,
+      bool usedIndividualFallback = true)
+  {
+    var translatedFields = new List<TranslationField>(fields.Count);
+    foreach (var field in fields)
+    {
+      var fieldOriginContext = string.IsNullOrWhiteSpace(originContext)
+          ? null
+          : string.Concat(originContext, "/", field.Name);
+      var acceptance = await this.TranslateAsyncAcceptedCore(
+          field.Text,
+          sourceLanguage.ProviderCode,
+          targetLanguage,
+          dialogueContext: null,
+          TranslationSurfaceGroup.Default,
+          sourceLanguage,
+          fieldOriginContext,
+          callerMemberName: nameof(this.TranslateFieldsAsync),
+          callerFilePath: string.Empty,
+          cancellationToken,
+          translatorResolution).ConfigureAwait(false);
+      if (!acceptance.Succeeded &&
+          !string.Equals(
+              acceptance.FailureReason,
+              "google-v2-no-translation",
+              StringComparison.Ordinal))
+      {
+        throw new TranslationFieldRejectedException(
+            field.Name,
+            acceptance.FailureReason!);
+      }
+
+      translatedFields.Add(new TranslationField(field.Name, acceptance.Text));
+    }
+
+    return new TranslationFieldBatchResult(translatedFields, usedIndividualFallback);
+  }
+
+  /// <summary>
+  ///     Determines whether one engine should use the established pipe-based
+  ///     direct machine-translation field transport.
+  /// </summary>
+  /// <param name="translationEngineId">The captured translation engine.</param>
+  /// <returns>
+  ///     <see langword="true" /> for direct translation engines; otherwise,
+  ///     <see langword="false" /> so LLM and unknown engines retain the
+  ///     structured envelope.
+  /// </returns>
+  private static bool UsesPipeFieldTransport(int translationEngineId)
+  {
+    var engine = (Echoglossian.TransEngines)translationEngineId;
+    return Enum.IsDefined(engine) &&
+           engine != Echoglossian.TransEngines.All &&
+           !LlmSurfaceGroupRoutingPolicy.IsLlmEngine(engine);
+  }
+
+  /// <summary>
+  ///     Applies the standard translation-service admission guards before one
+  ///     field batch reaches a provider.
+  /// </summary>
+  /// <param name="fields">The requested fields.</param>
+  /// <param name="sourceLanguage">The captured source-language contract.</param>
+  /// <param name="targetLanguage">The requested target language.</param>
+  /// <param name="originContext">The optional parent origin context.</param>
+  /// <param name="translatorResolution">The captured translator resolution.</param>
+  /// <param name="preparedFields">The sanitized provider field request.</param>
+  /// <returns>
+  ///     <see langword="true" /> when batch admission is safe; otherwise,
+  ///     <see langword="false" />.
+  /// </returns>
+  private bool TryPrepareFieldBatch(
+      IReadOnlyList<TranslationField> fields,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      string? originContext,
+      TranslatorResolution translatorResolution,
+      out IReadOnlyList<TranslationField> preparedFields)
+  {
+    var prepared = new List<TranslationField>(fields.Count);
+    foreach (var field in fields)
+    {
+      var (sanitizedText, shouldTranslate) = this.CheckTextToTranslate(
+          field.Text);
+      if (!shouldTranslate ||
+          sanitizedText.StartsWith("...", StringComparison.Ordinal))
+      {
+        preparedFields = [];
+        return false;
+      }
+
+      prepared.Add(new TranslationField(field.Name, sanitizedText));
+    }
+
+    if (!this.TryResolveRequestSourceLanguage(
+            sourceLanguage.ProviderCode,
+            sourceLanguage,
+            out var resolvedSourceLanguage) ||
+        string.IsNullOrWhiteSpace(
+            RuntimeLanguageHelper.NormalizeLanguage(targetLanguage)))
+    {
+      preparedFields = [];
+      return false;
+    }
+
+    var resolvedOriginContext = ResolveOriginContext(
+        originContext,
+        nameof(this.TranslateFieldsAsync),
+        string.Empty);
+    if (this.ShouldBypassTranslationDueToMissingLanguageAssets(
+            TranslationSurfaceGroup.Default,
+            resolvedOriginContext))
+    {
+      preparedFields = [];
+      return false;
+    }
+
+    var normalizedSourceLanguage = RuntimeLanguageHelper.NormalizeLanguage(
+        resolvedSourceLanguage.PersistenceCode);
+    var normalizedTargetLanguage = RuntimeLanguageHelper.NormalizeLanguage(
+        targetLanguage);
+    if (prepared.Any(field => this.IsKnownFailedTranslation(
+            field.Text,
+            normalizedSourceLanguage,
+            normalizedTargetLanguage,
+            translatorResolution.TranslationEngineId)))
+    {
+      preparedFields = [];
+      return false;
+    }
+
+    preparedFields = prepared;
+    return true;
   }
 
   /// <summary>
@@ -692,6 +1393,8 @@ public class TranslationService
   /// <param name="originContext">The optional origin context.</param>
   /// <param name="callerMemberName">The caller member name.</param>
   /// <param name="callerFilePath">The caller file path.</param>
+  /// <param name="cancellationToken">The cancellation token for the operation.</param>
+  /// <param name="translatorResolution">The optional previously resolved translator.</param>
   /// <returns>A task containing the translated or sanitized source text.</returns>
   private async Task<string> TranslateAsyncCore(
       string text,
@@ -703,12 +1406,59 @@ public class TranslationService
       string? originContext,
       string callerMemberName,
       string callerFilePath,
+      CancellationToken cancellationToken,
       TranslatorResolution? translatorResolution = null)
   {
+    var result = await this.TranslateAsyncAcceptedCore(
+        text, sourceLanguage, targetLanguage, dialogueContext, surfaceGroup,
+        capturedSourceLanguage, originContext, callerMemberName, callerFilePath,
+        cancellationToken, translatorResolution).ConfigureAwait(false);
+    return result.Text;
+  }
+
+  /// <summary>Runs the normal async translation path while preserving its acceptance outcome for structured callers.</summary>
+  /// <param name="text">The requested source text.</param>
+  /// <param name="sourceLanguage">The requested provider source code.</param>
+  /// <param name="targetLanguage">The requested target code.</param>
+  /// <param name="dialogueContext">The optional dialogue context.</param>
+  /// <param name="surfaceGroup">The translation surface.</param>
+  /// <param name="capturedSourceLanguage">The captured persistence source contract.</param>
+  /// <param name="originContext">The optional origin context.</param>
+  /// <param name="callerMemberName">The caller member name.</param>
+  /// <param name="callerFilePath">The caller file path.</param>
+  /// <param name="cancellationToken">The operation cancellation token.</param>
+  /// <param name="translatorResolution">The optional captured engine and translator.</param>
+  /// <returns>The final text together with explicit acceptance and failure information.</returns>
+  private async Task<TranslationAcceptanceResult> TranslateAsyncAcceptedCore(
+      string text,
+      string sourceLanguage,
+      string targetLanguage,
+      DialogueTranslationContext? dialogueContext,
+      TranslationSurfaceGroup surfaceGroup,
+      SourceClientLanguage? capturedSourceLanguage,
+      string? originContext,
+      string callerMemberName,
+      string callerFilePath,
+      CancellationToken cancellationToken,
+      TranslatorResolution? translatorResolution = null)
+  {
+    cancellationToken.ThrowIfCancellationRequested();
+    var resolvedOriginContext = ResolveOriginContext(
+        originContext,
+        callerMemberName,
+        callerFilePath);
+    this.LogTranslationRequest(
+        "TranslateAsync",
+        text,
+        sourceLanguage,
+        targetLanguage,
+        surfaceGroup,
+        resolvedOriginContext);
+
     var (sanitizedText, shouldTranslate) = this.CheckTextToTranslate(text);
     if (!shouldTranslate)
     {
-      return sanitizedText;
+      return new TranslationAcceptanceResult(sanitizedText, true, null);
     }
 
     if (!this.TryResolveRequestSourceLanguage(
@@ -718,14 +1468,18 @@ public class TranslationService
         string.IsNullOrWhiteSpace(
             RuntimeLanguageHelper.NormalizeLanguage(targetLanguage)))
     {
-      return sanitizedText;
+      return new TranslationAcceptanceResult(sanitizedText, false, "invalid-language");
     }
 
-    if (this.ShouldBypassTranslationDueToMissingLanguageAssets())
+    if (this.ShouldBypassTranslationDueToMissingLanguageAssets(
+            surfaceGroup,
+            resolvedOriginContext))
     {
-      return sanitizedText;
+      return new TranslationAcceptanceResult(sanitizedText, false, "missing-language-assets");
     }
 
+    await this.WaitForRuntimePersistencePreloadAsync(cancellationToken)
+        .ConfigureAwait(false);
     var startingEllipsis = string.Empty;
 
     var parsedText = sanitizedText;
@@ -740,10 +1494,6 @@ public class TranslationService
             resolvedSourceLanguage.PersistenceCode);
     var normalizedTargetLanguage =
         RuntimeLanguageHelper.NormalizeLanguage(targetLanguage);
-    var resolvedOriginContext = ResolveOriginContext(
-        originContext,
-        callerMemberName,
-        callerFilePath);
     var resolvedTranslatorResolution = translatorResolution ??
                                        this.ResolveTranslator(surfaceGroup);
     if (this.IsKnownFailedTranslation(
@@ -758,32 +1508,57 @@ public class TranslationService
           TimeSpan.Zero,
           "known-failure-cache",
           false);
-      return sanitizedText;
+      return new TranslationAcceptanceResult(sanitizedText, false, "known-failure-cache");
     }
 
     var useDialogueContext = this.WillUseDialogueContext(
         dialogueContext,
         resolvedTranslatorResolution);
+    this.LogDialogueContextSummary(
+        useDialogueContext,
+        dialogueContext,
+        resolvedTranslatorResolution.TranslationEngineId,
+        surfaceGroup,
+        resolvedOriginContext);
+    var glossaryProtection = this.ProtectDialogueGlossaryTerms(
+        parsedText,
+        resolvedSourceLanguage.ProviderCode,
+        targetLanguage,
+        useDialogueContext);
+    var providerInputText = glossaryProtection.Occurrences.Count > 0
+        ? glossaryProtection.ProtectedText
+        : parsedText;
+    cancellationToken.ThrowIfCancellationRequested();
     var stopwatch = Stopwatch.StartNew();
-    var finalDialogueText = useDialogueContext &&
-                            resolvedTranslatorResolution.Translator is IDialogueContextAwareTranslator contextAwareTranslator
-        ? await contextAwareTranslator.TranslateAsync(
-            parsedText,
-            resolvedSourceLanguage.ProviderCode,
-            targetLanguage,
-            dialogueContext!.Value).ConfigureAwait(false)
-        : await resolvedTranslatorResolution.Translator.TranslateAsync(
-            parsedText,
-            resolvedSourceLanguage.ProviderCode,
-            targetLanguage).ConfigureAwait(false);
-    var acceptanceResult = this.AcceptTranslatedResultOrFallback(
+    string? finalDialogueText;
+    try
+    {
+      finalDialogueText = useDialogueContext &&
+                              resolvedTranslatorResolution.Translator is IDialogueContextAwareTranslator contextAwareTranslator
+          ? await contextAwareTranslator.TranslateAsync(
+              providerInputText,
+              resolvedSourceLanguage.ProviderCode,
+              targetLanguage,
+              dialogueContext!.Value).WaitAsync(cancellationToken).ConfigureAwait(false)
+          : await resolvedTranslatorResolution.Translator.TranslateAsync(
+              providerInputText,
+              resolvedSourceLanguage.ProviderCode,
+              targetLanguage).WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+    catch (GoogleV2NoTranslationException)
+    {
+      finalDialogueText = GoogleTranslator.V2NoTranslationMarker;
+    }
+    var acceptanceResult = this.AcceptDialogueGlossaryResultOrFallback(
         finalDialogueText,
+        glossaryProtection,
         parsedText,
         sanitizedText,
         normalizedSourceLanguage,
         normalizedTargetLanguage,
         resolvedOriginContext,
-        resolvedTranslatorResolution.TranslationEngineId);
+        resolvedTranslatorResolution.TranslationEngineId,
+        surfaceGroup);
     stopwatch.Stop();
     this.RecordTranslationMetric(
         acceptanceResult,
@@ -792,10 +1567,13 @@ public class TranslationService
         resolvedTranslatorResolution.TranslationEngineId);
     finalDialogueText = acceptanceResult.Text;
 
-    return string.IsNullOrEmpty(startingEllipsis) ||
-           string.Equals(finalDialogueText, sanitizedText, StringComparison.Ordinal)
-        ? finalDialogueText
-        : startingEllipsis + finalDialogueText;
+    return acceptanceResult with
+    {
+      Text = string.IsNullOrEmpty(startingEllipsis) ||
+             string.Equals(finalDialogueText, sanitizedText, StringComparison.Ordinal)
+          ? finalDialogueText
+          : startingEllipsis + finalDialogueText,
+    };
   }
 
   /// <summary>
@@ -889,7 +1667,7 @@ public class TranslationService
   /// <param name="dialogueContext">The optional dialogue context.</param>
   /// <returns>
   ///     <see langword="true" /> when the active translator supports dialogue
-  ///     context and at least one prior turn is available; otherwise,
+  ///     context; otherwise,
   ///     <see langword="false" />.
   /// </returns>
   internal bool WillUseDialogueContext(
@@ -911,7 +1689,7 @@ public class TranslationService
   /// </param>
   /// <returns>
   ///     <see langword="true" /> when the captured translator supports
-  ///     dialogue context and at least one prior turn is available; otherwise,
+  ///     dialogue context; otherwise,
   ///     <see langword="false" />.
   /// </returns>
   internal bool WillUseDialogueContext(
@@ -919,7 +1697,6 @@ public class TranslationService
       TranslatorResolution translatorResolution)
   {
     return dialogueContext.HasValue &&
-           dialogueContext.Value.PriorTurns.Count > 0 &&
            translatorResolution.Translator is IDialogueContextAwareTranslator;
   }
 
@@ -975,11 +1752,15 @@ public class TranslationService
   /// downloaded font assets and should therefore bypass translation work until
   /// those assets are available.
   /// </summary>
+  /// <param name="surfaceGroup">The coarse translation surface group.</param>
+  /// <param name="originContext">The resolved surface or caller context.</param>
   /// <returns>
   /// <c>true</c> when translation should be bypassed because required language
   /// assets are missing; otherwise, <c>false</c>.
   /// </returns>
-  private bool ShouldBypassTranslationDueToMissingLanguageAssets()
+  private bool ShouldBypassTranslationDueToMissingLanguageAssets(
+      TranslationSurfaceGroup surfaceGroup,
+      string? originContext)
   {
     if (!AssetsManager.HasMissingRequiredAssets(SelectedLanguage))
     {
@@ -987,8 +1768,187 @@ public class TranslationService
     }
 
     this.debugLog?.Invoke(
-        "TranslationService: bypassing translation because the selected language requires missing downloaded font assets.");
+        $"[{GetSurfaceScope(surfaceGroup, originContext)}] TranslationService: bypassing translation because the selected language requires missing downloaded font assets.");
     return true;
+  }
+
+  /// <summary>
+  ///     Writes a translation request diagnostic with the best known surface
+  ///     or element identity rendered as a square-bracketed scope.
+  /// </summary>
+  /// <param name="operation">The translation-service operation name.</param>
+  /// <param name="text">The source text requested for translation.</param>
+  /// <param name="sourceLanguage">The requested provider source code.</param>
+  /// <param name="targetLanguage">The requested target language code.</param>
+  /// <param name="surfaceGroup">The coarse translation surface group.</param>
+  /// <param name="originContext">The resolved surface or caller context.</param>
+  private void LogTranslationRequest(
+      string operation,
+      string text,
+      string sourceLanguage,
+      string targetLanguage,
+      TranslationSurfaceGroup surfaceGroup,
+      string? originContext)
+  {
+    if (this.debugLog == null)
+    {
+      return;
+    }
+
+    var message =
+        $"TranslationService: {operation} called with text: {text}, sourceLanguage: {sourceLanguage}, targetLanguage: {targetLanguage}, surfaceGroup: {surfaceGroup}";
+    var surfaceScope = GetSurfaceScope(surfaceGroup, originContext);
+    this.debugLog($"[{surfaceScope}] {message}");
+  }
+
+  /// <summary>
+  ///     Accepts one dialogue translation result after restoring any protected
+  ///     glossary markers; otherwise records a transient glossary failure and
+  ///     falls back to the sanitized source text.
+  /// </summary>
+  /// <param name="translatedText">The translated text candidate.</param>
+  /// <param name="glossaryProtection">The protected glossary request state.</param>
+  /// <param name="parsedText">The parsed source text sent to the translator.</param>
+  /// <param name="sanitizedText">The sanitized source text shown on fallback.</param>
+  /// <param name="normalizedSourceLanguage">The normalized source language code.</param>
+  /// <param name="normalizedTargetLanguage">The normalized target language code.</param>
+  /// <param name="resolvedOriginContext">The resolved origin context for diagnostics.</param>
+  /// <param name="translationEngineId">The effective translation engine identifier.</param>
+  /// <param name="surfaceGroup">The translation surface group.</param>
+  /// <returns>The accepted translation result or the sanitized fallback.</returns>
+  private TranslationAcceptanceResult AcceptDialogueGlossaryResultOrFallback(
+      string? translatedText,
+      DialogueGlossaryTermProtector.ProtectionResult glossaryProtection,
+      string parsedText,
+      string sanitizedText,
+      string normalizedSourceLanguage,
+      string normalizedTargetLanguage,
+      string? resolvedOriginContext,
+      int translationEngineId,
+      TranslationSurfaceGroup surfaceGroup)
+  {
+    if (glossaryProtection.Occurrences.Count == 0 ||
+        string.IsNullOrWhiteSpace(translatedText))
+    {
+      return this.AcceptTranslatedResultOrFallback(
+          translatedText,
+          parsedText,
+          sanitizedText,
+          normalizedSourceLanguage,
+          normalizedTargetLanguage,
+          resolvedOriginContext,
+          translationEngineId);
+    }
+
+    var restoreResult = DialogueGlossaryTermProtector.TryRestore(
+        translatedText,
+        glossaryProtection);
+    if (restoreResult.Succeeded)
+    {
+      return this.AcceptTranslatedResultOrFallback(
+          restoreResult.RestoredText,
+          parsedText,
+          sanitizedText,
+          normalizedSourceLanguage,
+          normalizedTargetLanguage,
+          resolvedOriginContext,
+          translationEngineId);
+    }
+
+    this.debugLog?.Invoke(
+        $"[{GetSurfaceScope(surfaceGroup, resolvedOriginContext)}] TranslationService: dialogue glossary restore failed - reason={restoreResult.FailureReason}");
+    if (!string.IsNullOrWhiteSpace(restoreResult.FailureReason))
+    {
+      this.RecordTransientFailedTranslation(
+          parsedText,
+          normalizedSourceLanguage,
+          normalizedTargetLanguage,
+          restoreResult.FailureReason,
+          translationEngineId);
+    }
+
+    return new TranslationAcceptanceResult(
+        sanitizedText,
+        false,
+        restoreResult.FailureReason);
+  }
+
+  /// <summary>
+  ///     Writes a non-sensitive dialogue-context summary when the current
+  ///     request will actually use the captured dialogue contract.
+  /// </summary>
+  /// <param name="useDialogueContext">Whether the translator will consume the dialogue context.</param>
+  /// <param name="dialogueContext">The optional captured dialogue context.</param>
+  /// <param name="translationEngineId">The effective translation engine id.</param>
+  /// <param name="surfaceGroup">The coarse translation surface group.</param>
+  /// <param name="originContext">The resolved origin context.</param>
+  private void LogDialogueContextSummary(
+      bool useDialogueContext,
+      DialogueTranslationContext? dialogueContext,
+      int translationEngineId,
+      TranslationSurfaceGroup surfaceGroup,
+      string? originContext)
+  {
+    if (this.debugLog == null ||
+        !useDialogueContext ||
+        !dialogueContext.HasValue)
+    {
+      return;
+    }
+
+    var surfaceScope = GetSurfaceScope(surfaceGroup, originContext);
+    var summary = DialogueContextPromptHelper.SummarizeDialogueContextForDiagnostics(
+        dialogueContext.Value);
+    this.debugLog(
+        $"[{surfaceScope}] TranslationService: dialogue context summary - engineId={translationEngineId}, {summary}");
+  }
+
+  /// <summary>
+  ///     Resolves the square-bracketed diagnostic scope for one translation
+  ///     request.
+  /// </summary>
+  /// <param name="surfaceGroup">The coarse translation surface group.</param>
+  /// <param name="originContext">The resolved surface or caller context.</param>
+  /// <returns>The best available diagnostic scope.</returns>
+  private static string GetSurfaceScope(
+      TranslationSurfaceGroup surfaceGroup,
+      string? originContext)
+  {
+    return string.IsNullOrWhiteSpace(originContext)
+        ? surfaceGroup.ToString()
+        : originContext;
+  }
+
+  /// <summary>
+  ///     Protects exact glossary terms for dialogue-family LLM requests while
+  ///     leaving non-dialogue and glossary-free requests untouched.
+  /// </summary>
+  /// <param name="parsedText">The parsed visible source text.</param>
+  /// <param name="sourceLanguage">The provider source language code.</param>
+  /// <param name="targetLanguage">The requested target language code.</param>
+  /// <param name="useDialogueContext">Whether the active request uses dialogue context.</param>
+  /// <returns>The protected glossary state for the request.</returns>
+  private DialogueGlossaryTermProtector.ProtectionResult ProtectDialogueGlossaryTerms(
+      string parsedText,
+      string sourceLanguage,
+      string targetLanguage,
+      bool useDialogueContext)
+  {
+    if (!useDialogueContext)
+    {
+      return new DialogueGlossaryTermProtector.ProtectionResult(
+          parsedText,
+          parsedText,
+          string.Empty,
+          []);
+    }
+
+    var glossaryEntries = StructuredDialogueGlossaryStore.GetEntries(
+        sourceLanguage,
+        targetLanguage);
+    return DialogueGlossaryTermProtector.Protect(
+        parsedText,
+        glossaryEntries);
   }
 
   /// <summary>
@@ -1191,8 +2151,26 @@ public class TranslationService
       int translationEngineId)
   {
     if (translationEngineId < 0 ||
-        this.isKnownFailedTranslation == null ||
         string.IsNullOrWhiteSpace(sourceText))
+    {
+      return false;
+    }
+
+    if (TranslationBrokerRateLimitRetryContext.IsActive)
+    {
+      if (this.isKnownPersistentFailedTranslation is not null)
+      {
+        return this.isKnownPersistentFailedTranslation(sourceText, sourceLanguage, targetLanguage, translationEngineId);
+      }
+
+      return TranslationFailureCacheManager.ContainsPersistent(
+          sourceText,
+          sourceLanguage,
+          targetLanguage,
+          translationEngineId);
+    }
+
+    if (this.isKnownFailedTranslation == null)
     {
       return false;
     }
@@ -1202,6 +2180,14 @@ public class TranslationService
         sourceLanguage,
         targetLanguage,
         translationEngineId);
+  }
+
+  /// <summary>Filters version-specific negative records for the active Google implementation.</summary>
+  private static bool IsFailureApplicableToGoogleVariant(TranslationFailure row, Config config)
+  {
+    return !string.Equals(row.FailureReason, "google-v2-no-translation", StringComparison.Ordinal) ||
+           row.TranslationEngine != (int)Echoglossian.TransEngines.Google ||
+           config.GoogleTranslateVersion == 2;
   }
 
   /// <summary>
@@ -1477,6 +2463,43 @@ public class TranslationService
           $"Failed to initialize translator for engine {engine}: {ex}");
       return new UnavailableTranslator();
     }
+  }
+
+  /// <summary>
+  ///     Waits for the DB-first runtime projections that govern provider
+  ///     eligibility and known persistent failures.
+  /// </summary>
+  /// <param name="cancellationToken">The token that cancels the wait.</param>
+  /// <returns>A task completed when both committed projections are available.</returns>
+  private async Task WaitForRuntimePersistencePreloadAsync(
+      CancellationToken cancellationToken)
+  {
+    if (!this.waitForRuntimePersistencePreload)
+    {
+      return;
+    }
+
+    await Task.WhenAll(
+            TranslationFailurePersistenceRuntime.WaitUntilPreloadedAsync(
+                cancellationToken),
+            LlmCapabilityPersistenceRuntime.WaitUntilPreloadedAsync(
+                cancellationToken))
+        .ConfigureAwait(false);
+  }
+
+  /// <summary>
+  ///     Determines whether the synchronous compatibility path may use the
+  ///     DB-first runtime projections without blocking its caller.
+  /// </summary>
+  /// <returns>
+  ///     <see langword="true" /> when no plugin runtime is registered or both
+  ///     committed projections are ready; otherwise <see langword="false" />.
+  /// </returns>
+  private bool AreRuntimePersistencePreloadsReady()
+  {
+    return !this.waitForRuntimePersistencePreload ||
+           (TranslationFailurePersistenceRuntime.IsPreloadReady &&
+            LlmCapabilityPersistenceRuntime.IsPreloadReady);
   }
 
   /// <summary>

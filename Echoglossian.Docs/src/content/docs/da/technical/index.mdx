@@ -3,16 +3,14 @@ title: Tekniske docs
 description: Arkitektur, pipeline, persistens, diagnostik og vejledning til bidrag.
 ---
 
-import { Card, CardGrid } from '@astrojs/starlight/components';
-
 Brug denne sektion, hvis du har brug for offentlig, bidragsydervendt dokumentation om den aktuelle plugin-runtime og dokumentationssitet.
 
-<CardGrid stagger>
-  <Card title="Arkitekturoverblik" href="./architecture/" />
-  <Card title="Capture-, oversættelses- og præsentationspipeline" href="./pipeline/" />
-  <Card title="Oversætterarkitektur" href="./translator-architecture/" />
-  <Card title="Native UI og overlays" href="./native-ui-and-overlays/" />
-  <Card title="Cache og persistens" href="./cache-and-persistence/" />
-  <Card title="Diagnostik" href="./diagnostics/" />
-  <Card title="Build, test og bidrag" href="./development/" />
-</CardGrid>
+<ul class="chapter-list" role="list">
+  <li><a href="./architecture/">Arkitekturoverblik</a></li>
+  <li><a href="./pipeline/">Capture-, oversættelses- og præsentationspipeline</a></li>
+  <li><a href="./translator-architecture/">Oversætterarkitektur</a></li>
+  <li><a href="./native-ui-and-overlays/">Native UI og overlays</a></li>
+  <li><a href="./cache-and-persistence/">Cache og persistens</a></li>
+  <li><a href="./diagnostics/">Diagnostik</a></li>
+  <li><a href="./development/">Build, test og bidrag</a></li>
+</ul>

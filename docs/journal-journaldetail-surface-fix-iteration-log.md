@@ -68,4 +68,3 @@ This log tracks regressions and fixes for the `Journal` and `JournalDetail` ques
 - `JournalDetail` (`NativeUiTranslation`):
   - Confirm native content shows translated text.
   - Confirm no hover translation tooltip for this mode.
-

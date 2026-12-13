@@ -14,10 +14,16 @@ namespace Echoglossian.PluginUI;
 /// </summary>
 public sealed class PluginConfigWindowRenderer
 {
+    private readonly NativeFontSettings nativeFontSettings = new();
+    private bool showAdvancedTranslationSetup;
+
     /// <summary>
     /// Gets the bounds captured during the most recent successful draw.
     /// </summary>
     internal RectangleF? LastWindowBounds { get; private set; }
+
+    /// <summary>Gets the page to select when capturing this renderer in the previewer.</summary>
+    internal (int Tab, int Surface, int Toast, bool Advanced)? CapturePage { get; init; }
 
     /// <summary>
     /// Draws the configuration window and saves any changes through the active
@@ -31,9 +37,9 @@ public sealed class PluginConfigWindowRenderer
         var changed = false;
         var languages = context.Languages as Dictionary<int, LanguageInfo> ??
                         new Dictionary<int, LanguageInfo>(context.Languages);
-        Echoglossian.LangDict = languages;
-        Echoglossian.LanguageInt = context.Configuration.Lang;
-        Echoglossian.SelectedLanguage = languages[context.Configuration.Lang];
+        TargetLanguageRuntimeState.Synchronize(
+            context.Configuration,
+            languages);
         LanguageDropdownHelper.Initialize(languages);
 
         ImGui.SetNextWindowSizeConstraints(
@@ -43,48 +49,58 @@ public sealed class PluginConfigWindowRenderer
             $"{Resources.ConfigWindowTitle} - Plugin Version: {context.PluginVersion}",
             ref isOpen);
 
-        this.DrawTranslationStatusHeader(context.Configuration);
+        this.DrawTranslationStatusHeader(context);
         ImGui.Spacing();
-        ImGui.BeginGroup();
-
-        if (ImGui.BeginTabBar(
-                "TabBar",
-                ImGuiTabBarFlags.NoCloseWithMiddleMouseButton))
+        using (ImRaii.Group())
         {
-            if (ImGui.BeginTabItem(Resources.ConfigTab7Name))
+            using var tabBar = ImRaii.TabBar(
+                "TabBar",
+                ImGuiTabBarFlags.NoCloseWithMiddleMouseButton);
+            if (tabBar)
             {
-                changed |= this.DrawTranslationSetupTab(context, languages);
-                ImGui.EndTabItem();
-            }
+                using (var tab = ImRaii.TabItem(Resources.ConfigTab7Name, this.CaptureTabFlags(0)))
+                {
+                    if (tab)
+                    {
+                        changed |= this.DrawTranslationSetupTab(context, languages);
+                    }
+                }
 
-            if (ImGui.BeginTabItem(Resources.ConfigTab0Name))
-            {
-                changed |= OverlayTab.Draw(context.Configuration);
-                ImGui.EndTabItem();
-            }
+                using (var tab = ImRaii.TabItem(Resources.ConfigTab0Name, this.CaptureTabFlags(1)))
+                {
+                    if (tab)
+                    {
+                        changed |= OverlayTab.Draw(
+                            context.Configuration,
+                            this.CapturePage?.Surface,
+                            this.CapturePage?.Toast);
+                    }
+                }
 
-            if (ImGui.BeginTabItem(Resources.ConfigTab8Name))
-            {
-                changed |= TroubleshootingTab.Draw(
-                    context.Configuration,
-                    context.RuntimeActionsAvailable);
-                ImGui.EndTabItem();
-            }
+                using (var tab = ImRaii.TabItem(Resources.ConfigTab8Name, this.CaptureTabFlags(2)))
+                {
+                    if (tab)
+                    {
+                        changed |= TroubleshootingTab.Draw(
+                            context.Configuration,
+                            context.RuntimeActionsAvailable);
+                    }
+                }
 
-            if (ImGui.BeginTabItem(Resources.ConfigTabAbout))
-            {
-                changed |= AboutTab.Draw(
-                    context.Configuration,
-                    context.LogoTextureHandle,
-                    context.ImagesAvailable);
-                ImGui.EndTabItem();
+                using (var tab = ImRaii.TabItem(Resources.ConfigTabAbout, this.CaptureTabFlags(3)))
+                {
+                    if (tab)
+                    {
+                        changed |= AboutTab.Draw(
+                            context.Configuration,
+                            context.LogoTextureHandle,
+                            context.ImagesAvailable);
+                    }
+                }
             }
-
-            ImGui.EndTabBar();
         }
 
-        ImGui.EndGroup();
-
+        changed |= this.nativeFontSettings.DrawDialogs();
         PluginConfigWindowFooter.DrawFooter(
             ref isOpen,
             ref changed,
@@ -117,9 +133,19 @@ public sealed class PluginConfigWindowRenderer
     /// <summary>
     /// Draws the compact translation status line outside the tab content.
     /// </summary>
-    /// <param name="config">The configuration being edited.</param>
-    private void DrawTranslationStatusHeader(Config config)
+    /// <param name="context">The configuration-window context.</param>
+    private void DrawTranslationStatusHeader(PluginConfigWindowContext context)
     {
+        var config = context.Configuration;
+        if (context.TranslationActivationCoordinator?.State ==
+            TranslationActivationState.Transitioning)
+        {
+            ImGui.TextColored(
+                new Vector4(1f, 0.65f, 0f, 1f),
+                Resources.TranslationToggleTransitioningTooltip);
+            return;
+        }
+
         var blockReason = TranslationActivationGuard.GetBlockReason(
             config,
             Echoglossian.SelectedLanguage);
@@ -188,6 +214,36 @@ public sealed class PluginConfigWindowRenderer
         changed |= this.DrawTranslationLanguageSelectionSection(
             context,
             languages);
+        ImGui.Spacing();
+        var blockReason = TranslationActivationGuard.GetBlockReason(
+            context.Configuration,
+            Echoglossian.SelectedLanguage);
+        changed |= this.DrawRecommendedTranslationButton(context, blockReason);
+
+        var showAdvanced = this.CapturePage?.Advanced ?? this.showAdvancedTranslationSetup;
+        ImGui.SameLine();
+        if (ImGui.Button(showAdvanced
+            ? Resources.HideAdvancedTranslationSetup
+            : Resources.AdvancedTranslationSetup))
+        {
+            this.showAdvancedTranslationSetup = !showAdvanced;
+            showAdvanced = this.CapturePage?.Advanced ?? this.showAdvancedTranslationSetup;
+        }
+
+        if (!showAdvanced)
+        {
+            if (blockReason == TranslationActivationGuard.BlockReason.MissingRequiredAssets)
+            {
+                changed |= PluginAssetRequirementUiHelper.DrawInlineWarning(
+                    context.Configuration,
+                    context.RuntimeActionsAvailable);
+            }
+
+            return changed;
+        }
+
+        this.DrawTranslationSetupSectionBreak();
+        changed |= this.nativeFontSettings.Draw(context.Configuration);
         this.DrawTranslationSetupSectionBreak();
 
         this.DrawTranslationSetupSectionHeader(
@@ -202,14 +258,51 @@ public sealed class PluginConfigWindowRenderer
         this.DrawTranslationSetupSectionBreak();
         this.DrawTranslationSetupSectionHeader(Resources.EnableTranslation);
         changed |= this.DrawTranslationActivationSection(
-            context.Configuration,
-            context.RuntimeActionsAvailable);
+            context);
 
         this.DrawTranslationSetupSectionBreak();
         this.DrawTranslationSetupSectionHeader(Resources.ConfigTabGeneralName);
         changed |= GeneralTab.Draw(context.Configuration);
 
         return changed;
+    }
+
+    /// <summary>Returns the tab selection flag for a preview capture.</summary>
+    /// <param name="tab">The position of the tab in the tab bar.</param>
+    /// <returns>The flag to pass to the tab item.</returns>
+    private ImGuiTabItemFlags CaptureTabFlags(int tab)
+    {
+        return this.CapturePage?.Tab == tab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+    }
+
+    /// <summary>Draws the one-click setup action using the existing activation guard.</summary>
+    /// <param name="context">The configuration-window context.</param>
+    /// <param name="blockReason">The current activation prerequisite, if any.</param>
+    /// <returns>Whether the hosted configuration changed synchronously.</returns>
+    private bool DrawRecommendedTranslationButton(
+        PluginConfigWindowContext context,
+        TranslationActivationGuard.BlockReason blockReason)
+    {
+        var coordinator = context.TranslationActivationCoordinator;
+        ImGui.BeginDisabled(blockReason != TranslationActivationGuard.BlockReason.None ||
+                            coordinator?.State == TranslationActivationState.Transitioning);
+        var clicked = ImGui.Button(Resources.EnableRecommendedTranslations);
+        ImGui.EndDisabled();
+
+        if (!clicked)
+        {
+            return false;
+        }
+
+        if (coordinator is not null)
+        {
+            _ = coordinator.RequestAsync(TranslationActivationRequest.EnableRecommended);
+            return false;
+        }
+
+        var config = context.Configuration;
+        var changed = RecommendedTranslationSetup.Apply(config);
+        return this.AssignIfChanged(ref config.Translate, true) || changed;
     }
 
     /// <summary>
@@ -248,23 +341,25 @@ public sealed class PluginConfigWindowRenderer
 
         using (context.PushGeneralFont())
         {
-            Echoglossian.LangToRemoveDiacritics = config.Lang is 24 or 25 or 44 or 60
-                or 61 or 80 or 83 or 87 or 91 or 104 or 105 or 109 or 110;
+            Echoglossian.LangToRemoveDiacritics =
+                Echoglossian.SelectedLanguage
+                    .SupportsNativeReplacementDiacriticsFallback;
 
             if (LanguageDropdownHelper.DrawLanguageDropdown(
                     ref config.Lang,
                     Resources.LanguageSelectLabelText))
             {
-                Echoglossian.LanguageInt = config.Lang;
-                Echoglossian.SpecialFontFileName = languages[config.Lang].FontName;
-                Echoglossian.SelectedLanguage = languages[config.Lang];
-                LanguagePresentationPolicy.ApplyLanguageFlags(config);
+                var selectedLanguage = TargetLanguageRuntimeState.Synchronize(
+                    config,
+                    languages);
+                Echoglossian.LangToRemoveDiacritics =
+                    selectedLanguage.SupportsNativeReplacementDiacriticsFallback;
 
                 if (TranslationEngineSelectionMigrationHelper
                     .NormalizeAndSyncSelection(
                         config,
                         config.Version,
-                        languages[config.Lang].SupportedEngines))
+                        selectedLanguage.SupportedEngines))
                 {
                     context.RebuildTranslationService();
                     changed = true;
@@ -273,7 +368,7 @@ public sealed class PluginConfigWindowRenderer
                 changed = true;
                 context.ApplyLanguageRuntimeChanges(
                     config,
-                    Echoglossian.SelectedLanguage);
+                    selectedLanguage);
             }
         }
 
@@ -301,13 +396,12 @@ public sealed class PluginConfigWindowRenderer
     /// Draws translation activation and blocks it while dependencies are not
     /// ready.
     /// </summary>
-    /// <param name="config">The configuration being edited.</param>
-    /// <param name="runtimeActionsAvailable">Whether asset management actions are available.</param>
+    /// <param name="context">The configuration-window context.</param>
     /// <returns><see langword="true" /> when the configuration changed.</returns>
     private bool DrawTranslationActivationSection(
-        Config config,
-        bool runtimeActionsAvailable)
+        PluginConfigWindowContext context)
     {
+        var config = context.Configuration;
         var changed = false;
 
         var blockReason = TranslationActivationGuard.GetBlockReason(
@@ -324,24 +418,52 @@ public sealed class PluginConfigWindowRenderer
 
         if (translationShouldBeBlocked)
         {
-            changed |= this.AssignIfChanged(ref config.Translate, false);
+            if (config.Translate &&
+                context.TranslationActivationCoordinator is not null)
+            {
+                _ = context.TranslationActivationCoordinator.RequestAsync(
+                    TranslationActivationRequest.Disable);
+            }
+            else
+            {
+                changed |= this.AssignIfChanged(ref config.Translate, false);
+            }
         }
 
         if (!config.UnsupportedLanguage)
         {
+            var activationTransitioning =
+                context.TranslationActivationCoordinator?.State ==
+                TranslationActivationState.Transitioning;
             if (translationBlockedByMissingAssets ||
-                translationBlockedByEngineConfiguration)
+                translationBlockedByEngineConfiguration ||
+                activationTransitioning)
             {
                 ImGui.BeginDisabled();
             }
 
-            if (ImGui.Checkbox(Resources.EnableTranslation, ref config.Translate))
+            var requestedTranslationState = config.Translate;
+            if (ImGui.Checkbox(
+                    Resources.EnableTranslation,
+                    ref requestedTranslationState))
             {
-                changed = true;
+                if (context.TranslationActivationCoordinator is not null)
+                {
+                    _ = context.TranslationActivationCoordinator.RequestAsync(
+                        requestedTranslationState
+                            ? TranslationActivationRequest.Enable
+                            : TranslationActivationRequest.Disable);
+                }
+                else
+                {
+                    config.Translate = requestedTranslationState;
+                    changed = true;
+                }
             }
 
             if (translationBlockedByMissingAssets ||
-                translationBlockedByEngineConfiguration)
+                translationBlockedByEngineConfiguration ||
+                activationTransitioning)
             {
                 ImGui.EndDisabled();
             }
@@ -365,7 +487,7 @@ public sealed class PluginConfigWindowRenderer
                 Resources.TranslationBlockedByMissingAssetsStatusText);
             changed |= PluginAssetRequirementUiHelper.DrawInlineWarning(
                 config,
-                runtimeActionsAvailable);
+                context.RuntimeActionsAvailable);
         }
         else if (translationBlockedByEngineConfiguration)
         {

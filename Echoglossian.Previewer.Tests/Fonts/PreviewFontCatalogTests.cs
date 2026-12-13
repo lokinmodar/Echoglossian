@@ -243,17 +243,38 @@ public sealed class PreviewFontCatalogTests
     /// <summary>
     /// Ensures preview startup applies the same engine support and language presentation flags as the plugin.
     /// </summary>
-    [Fact]
-    public void InitializePreviewLanguageRuntime_AppliesSupportAndPresentationFlags()
+    /// <param name="languageId">The target language to initialize.</param>
+    /// <param name="requiresOverlay">Whether the presentation policy requires an overlay.</param>
+    [Theory]
+    [InlineData(2, true)] // Arabic
+    [InlineData(21, false)] // Simplified Chinese
+    public void InitializePreviewLanguageRuntime_AppliesSupportAndPresentationFlags(
+        int languageId,
+        bool requiresOverlay)
     {
-        var configuration = new Config { Lang = 21 };
+        var previousLanguageInt = global::Echoglossian.Echoglossian.LanguageInt;
+        var previousSelectedLanguage = global::Echoglossian.Echoglossian.SelectedLanguage;
+        var previousLanguages = global::Echoglossian.Echoglossian.LangDict;
+        var configuration = new Config { Lang = languageId };
 
-        var (languages, selectedLanguage) = Program.InitializePreviewLanguageRuntime(configuration);
+        try
+        {
+            var (languages, selectedLanguage) = Program.InitializePreviewLanguageRuntime(configuration);
 
-        Assert.Same(languages[21], selectedLanguage);
-        Assert.Contains(2, selectedLanguage.SupportedEngines!);
-        Assert.True(configuration.OverlayOnlyLanguage);
-        Assert.False(configuration.UnsupportedLanguage);
+            Assert.Same(languages[languageId], selectedLanguage);
+            Assert.Same(languages, global::Echoglossian.Echoglossian.LangDict);
+            Assert.Equal(languageId, global::Echoglossian.Echoglossian.LanguageInt);
+            Assert.Same(selectedLanguage, global::Echoglossian.Echoglossian.SelectedLanguage);
+            Assert.Contains(2, selectedLanguage.SupportedEngines!);
+            Assert.Equal(requiresOverlay, configuration.OverlayOnlyLanguage);
+            Assert.False(configuration.UnsupportedLanguage);
+        }
+        finally
+        {
+            global::Echoglossian.Echoglossian.LanguageInt = previousLanguageInt;
+            global::Echoglossian.Echoglossian.SelectedLanguage = previousSelectedLanguage;
+            global::Echoglossian.Echoglossian.LangDict = previousLanguages;
+        }
     }
 
     /// <summary>
@@ -266,7 +287,7 @@ public sealed class PreviewFontCatalogTests
 
         while (directory is not null)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.slnx")))
             {
                 return directory.FullName;
             }

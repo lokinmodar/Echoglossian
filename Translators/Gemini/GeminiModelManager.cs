@@ -4,6 +4,7 @@
 // </copyright>
 
 using Echoglossian.Translators.OpenAI;
+using Echoglossian.Translators.Capabilities;
 
 namespace Echoglossian.Translators.Gemini;
 
@@ -23,7 +24,9 @@ public static class GeminiModelManager
         }
     }
 
-    public static async Task RefreshAsync(string apiKey)
+    public static async Task RefreshAsync(
+        string apiKey,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
         {
@@ -38,13 +41,13 @@ public static class GeminiModelManager
             request.Headers.Accept.Add(
                 new MediaTypeWithQualityHeaderValue("application/json"));
 
-            var response = await HttpClient.SendAsync(request);
+            var response = await HttpClient.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 return;
             }
 
-            var json = await response.Content.ReadAsStringAsync();
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
             var root = JObject.Parse(json);
             var modelsToken = root["models"];
 
@@ -75,14 +78,19 @@ public static class GeminiModelManager
 
                 var displayName = id switch
                 {
-                    "gemini-pro" => "🔷 Gemini Pro",
-                    "gemini-1.5-pro" => "🟢 Gemini 1.5 Pro",
-                    "gemini-1.5-flash" => "⚡ Gemini 1.5 Flash",
+                    "gemini-2.5-flash" => "⚡ Gemini 2.5 Flash",
+                    "gemini-2.5-flash-lite" => "⚪ Gemini 2.5 Flash-Lite",
+                    "gemini-2.5-pro" => "🟢 Gemini 2.5 Pro",
                     _ => $"🧩 {id}",
                 };
 
-                var isMini = id.Contains("flash");
-                var isTurbo = id.Contains("flash") || id.Contains("pro");
+                var isMini = id.Contains("flash", StringComparison.OrdinalIgnoreCase);
+                var isTurbo = id.Contains("flash", StringComparison.OrdinalIgnoreCase) ||
+                              id.Contains("pro", StringComparison.OrdinalIgnoreCase);
+                var isDefault = string.Equals(
+                    id,
+                    "gemini-2.5-flash",
+                    StringComparison.OrdinalIgnoreCase);
                 var supportsText = true;
                 var supportsVision = false;
 
@@ -94,17 +102,34 @@ public static class GeminiModelManager
                         supportsVision,
                         isTurbo,
                         isMini,
-                        false,
+                        isDefault,
                         "Gemini"));
             }
 
             lock (SyncLock)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (models.Count > 0)
                 {
                     CurrentModelList = models;
                 }
             }
+
+            if (models.Count > 0)
+            {
+                await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
+                    Echoglossian.TransEngines.Gemini,
+                    "Gemini",
+                    "https://generativelanguage.googleapis.com",
+                    models.Select(static model => model.Id).ToArray(),
+                    DateTime.UtcNow,
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch
         {

@@ -19,7 +19,7 @@ namespace Echoglossian.NativeUI.AddonHandlers.Common;
 ///     Provides a DB-first runtime for addon-local surfaces backed by
 ///     <see cref="GameWindow" /> rows.
 /// </summary>
-public abstract unsafe class DbFirstGameWindowAddonHandler
+public abstract unsafe partial class DbFirstGameWindowAddonHandler
     : IAddonTranslationHandler, IPluginUnloadAwareAddonHandler
 {
     private static readonly Regex NumericLikePattern = new(
@@ -62,6 +62,7 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
     private DateTime appliedStatePreDrawRefreshUntilUtc = DateTime.MinValue;
 
     private readonly DbFirstSourceRetryGate retryGate = new();
+    private readonly Guid supplementalPersistenceOwner = Guid.NewGuid();
     private int refreshRequested;
 
     /// <summary>
@@ -126,6 +127,17 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
             ? this.config.ChosenTransEngine
             : this.translationService.GetEffectiveTranslationEngineId(
                 TranslationSurfaceGroup.Default);
+    }
+
+    /// <summary>
+    ///     Gets the currently applied runtime state for the visible addon.
+    /// </summary>
+    private protected DbFirstGameWindowRuntimeState? CurrentRuntimeState
+    {
+        get
+        {
+            return this.runtimeState;
+        }
     }
 
     /// <summary>
@@ -347,6 +359,21 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
     }
 
     /// <summary>
+    ///     Gets whether one live payload should resolve through the handler's
+    ///     canonical supplemental source before consulting GameWindow rows.
+    /// </summary>
+    /// <param name="payload">The captured live payload.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the supplemental source owns this
+    ///     payload identity; otherwise <see langword="false" />.
+    /// </returns>
+    private protected virtual bool ShouldPreferSupplementalPayload(
+        DbFirstGameWindowPayload payload)
+    {
+        return false;
+    }
+
+    /// <summary>
     ///     Determines whether one newly resolved payload pair should be
     ///     persisted as a fresh <see cref="GameWindow" /> row when no exact
     ///     persisted row already exists.
@@ -387,6 +414,27 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
         return this.ShouldPersistNewGameWindowPayload(
             originalPayload,
             translatedPayload);
+    }
+
+    /// <summary>
+    ///     Tries to persist one resolved payload pair through an addon-local
+    ///     dedicated store instead of the shared <see cref="GameWindow" />
+    ///     table.
+    /// </summary>
+    /// <param name="scope">The immutable operation scope used for persistence.</param>
+    /// <param name="originalPayload">The original-facing payload.</param>
+    /// <param name="translatedPayload">The resolved translated payload.</param>
+    /// <param name="publishIfCurrent">The atomic operation-owned cache publication guard.</param>
+    /// <returns>
+    ///     The observed persistence result, or <see langword="null" /> when this handler has no dedicated store.
+    /// </returns>
+    private protected virtual Task<bool>? PersistDedicatedPayloadAsync(
+        TranslationReuseScope scope,
+        DbFirstGameWindowPayload originalPayload,
+        DbFirstGameWindowPayload translatedPayload,
+        Func<Action, bool> publishIfCurrent)
+    {
+        return null;
     }
 
     /// <summary>
@@ -564,6 +612,22 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
     ///     <see langword="false" />.
     /// </returns>
     protected virtual bool ShouldRestoreStaleTranslatedTextNodesOnPayloadChange()
+    {
+        return false;
+    }
+
+    /// <summary>
+    ///     Releases addon-owned layout on a payload transition and restores it
+    ///     only when stale translated text was still present.
+    /// </summary>
+    /// <param name="addon">The live addon.</param>
+    /// <param name="restoredStaleText">
+    ///     Whether stale translated text was restored for the previous payload.
+    /// </param>
+    /// <returns>Whether owned layout changed and requires a fresh capture.</returns>
+    private protected virtual bool AfterRestoreStaleTranslatedTextNodes(
+        AtkUnitBase* addon,
+        bool restoredStaleText)
     {
         return false;
     }
@@ -768,6 +832,21 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
     }
 
     /// <summary>
+    ///     Determines whether addon-specific hover targets are required even
+    ///     when the configured mode normally uses native text only.
+    /// </summary>
+    /// <param name="displayMode">The active display mode.</param>
+    /// <returns>
+    ///     <see langword="true" /> when custom fallback hover targets should be
+    ///     registered; otherwise <see langword="false" />.
+    /// </returns>
+    private protected virtual bool RequiresCustomHoverTooltipFallback(
+        JournalTranslationDisplayMode displayMode)
+    {
+        return false;
+    }
+
+    /// <summary>
     ///     Handles setup/refresh/update events.
     /// </summary>
     /// <param name="evt">The lifecycle event.</param>
@@ -836,6 +915,10 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
             this.config.OverlayOnlyLanguage);
         var usesHoverTooltips =
             TranslationDisplayModeHelper.UsesHoverTooltips(displayMode);
+        var requiresCustomHoverTooltipFallback =
+            this.RequiresCustomHoverTooltipFallback(displayMode);
+        var requiresHoverTooltipLifetimeRefresh =
+            usesHoverTooltips || requiresCustomHoverTooltipFallback;
         var shouldContinueAppliedStateRefresh =
             this.ShouldContinueAppliedStateRefreshOnPreDraw();
         var refreshRequested = Interlocked.Exchange(
@@ -905,15 +988,27 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
                 hasRuntimeState: this.runtimeState != null,
                 usesHoverTooltips: usesHoverTooltips,
                 hasLastResolvedState: this.lastResolvedState != null,
-                hasVisibleAddon: !usesHoverTooltips ||
+                requiresHoverTooltipLifetimeRefresh:
+                requiresHoverTooltipLifetimeRefresh,
+                hasVisibleAddon: !requiresHoverTooltipLifetimeRefresh ||
                     this.TryGetVisibleAddon(out _)))
         {
             if (this.runtimeState != null)
             {
-                if (usesHoverTooltips)
+                if (requiresHoverTooltipLifetimeRefresh)
                 {
-                    this.hoverTooltipManager.TouchByPrefix(
-                        this.hoverTooltipKeyPrefix);
+                    if (this.TryGetVisibleAddon(out var hoverVisibleAddon))
+                    {
+                        this.RefreshAppliedHoverTooltips(
+                            hoverVisibleAddon,
+                            this.runtimeState,
+                            displayMode);
+                    }
+                    else
+                    {
+                        this.hoverTooltipManager.TouchByPrefix(
+                            this.hoverTooltipKeyPrefix);
+                    }
                 }
 
                 return;
@@ -1012,6 +1107,30 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
     }
 
     /// <summary>
+    ///     Refreshes addon-owned hover presentation for one already-applied
+    ///     runtime state without performing a new DB-first resolve pass.
+    /// </summary>
+    /// <param name="addon">The currently visible addon.</param>
+    /// <param name="runtimeState">The already-applied runtime payload.</param>
+    /// <param name="displayMode">The active display mode.</param>
+    private void RefreshAppliedHoverTooltips(
+        AtkUnitBase* addon,
+        DbFirstGameWindowRuntimeState runtimeState,
+        JournalTranslationDisplayMode displayMode)
+    {
+        if (this.TryRegisterCustomHoverTooltips(
+                addon,
+                runtimeState.OriginalPayload,
+                runtimeState.TranslatedPayload,
+                displayMode))
+        {
+            return;
+        }
+
+        this.hoverTooltipManager.TouchByPrefix(this.hoverTooltipKeyPrefix);
+    }
+
+    /// <summary>
     ///     Requests one fresh pre-draw resolve pass for this handler on the
     ///     next eligible lifecycle update.
     /// </summary>
@@ -1062,6 +1181,16 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
             this.RestoreOriginalPayloadIfNeeded();
         }
 
+        if ((this.stringArrayDataType == null &&
+             !GameWindowCacheManager.IsPreloaded) ||
+            (this.stringArrayDataType != null &&
+             !StringArrayDataCacheManager.IsPreloaded))
+        {
+            // Original recovery must see the committed startup projection before admitting translations.
+            this.retryGate.TrySetRetry(sourceOperation, DateTime.UtcNow + RetryInterval);
+            return;
+        }
+
         var livePayload = this.CaptureLivePayload(addon);
         if (livePayload.IsEmpty)
         {
@@ -1069,12 +1198,7 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
             return;
         }
 
-        if (this.useTextNodes &&
-            this.runtimeState != null &&
-            this.ShouldRestoreStaleTranslatedTextNodesOnPayloadChange() &&
-            !livePayload.MatchesTranslated(this.runtimeState.TranslatedPayload) &&
-            !livePayload.MatchesOriginal(this.runtimeState.OriginalPayload) &&
-            this.TryRestoreStaleTranslatedTextNodes(addon, livePayload))
+        if (this.TryCleanupStaleTextNodePayload(addon, livePayload))
         {
             livePayload = this.CaptureLivePayload(addon);
             if (livePayload.IsEmpty)
@@ -1191,7 +1315,10 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
         var payloadKey = this.BuildPayloadKey(operationScope, originalJson);
 
         var translatedPayload = DbFirstGameWindowPayload.Empty;
+        var prefersSupplementalPayload =
+            this.ShouldPreferSupplementalPayload(originalPayload);
         var hasExactTranslatedPayload =
+            !prefersSupplementalPayload &&
             this.TryFindGameWindow(
                 operationSourceLanguage,
                 originalPayload,
@@ -1215,7 +1342,8 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
 
         if (!hasExactTranslatedPayload)
         {
-            if (this.ShouldReuseCompatiblePayloads() &&
+            if (!prefersSupplementalPayload &&
+                this.ShouldReuseCompatiblePayloads() &&
                 this.TryResolveCompatibleGameWindowPayload(
                     operationSourceLanguage,
                     originalPayload,
@@ -1274,19 +1402,10 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
                     goto QueueNewTranslation;
                 }
 
-                if (this.ShouldPersistNewGameWindowPayload(
-                        operationSourceLanguage,
-                        originalPayload,
-                        supplementalTranslatedPayload))
-                {
-                    this.PersistResolvedGameWindowPayload(
-                        operationScope,
-                        originalPayload,
-                        supplementalTranslatedPayload,
-                        this.GetPersistedGameWindowClassJobId(
-                            originalPayload,
-                            supplementalTranslatedPayload));
-                }
+                var shouldPersistSupplementalPayload = this.ShouldPersistNewGameWindowPayload(
+                    operationSourceLanguage,
+                    originalPayload,
+                    supplementalTranslatedPayload);
 
                 this.ApplyPayload(
                     addon,
@@ -1295,6 +1414,20 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
                     supplementalTranslatedPayload,
                     payloadKey,
                     displayMode);
+                if (shouldPersistSupplementalPayload)
+                {
+                    _ = this.PersistSupplementalGameWindowPayloadAsync(
+                        operationScope,
+                        sourceOperation,
+                        originalPayload,
+                        supplementalTranslatedPayload,
+                        payloadKey,
+                        this.GetPersistedGameWindowClassJobId(
+                            originalPayload,
+                            supplementalTranslatedPayload));
+                    return;
+                }
+
                 ClearFailedPayloadRetry(payloadKey);
                 this.retryGate.TryClearRetry(sourceOperation);
                 return;
@@ -1616,6 +1749,15 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
 
         if (this.runtimeState == null)
         {
+            if (this.ShouldPreferSupplementalPayload(livePayload) &&
+                this.TryResolveSupplementalOriginalPayload(
+                    sourceLanguage,
+                    livePayload,
+                    out var preferredSupplementalOriginalPayload))
+            {
+                return preferredSupplementalOriginalPayload;
+            }
+
             if (this.TryRecoverOriginalPayloadFromPersistedRows(
                     sourceLanguage,
                     livePayload,
@@ -1643,6 +1785,15 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
         }
 
         this.runtimeState = null;
+        if (this.ShouldPreferSupplementalPayload(livePayload) &&
+            this.TryResolveSupplementalOriginalPayload(
+                sourceLanguage,
+                livePayload,
+                out var preferredFinalSupplementalOriginalPayload))
+        {
+            return preferredFinalSupplementalOriginalPayload;
+        }
+
         if (this.TryRecoverOriginalPayloadFromPersistedRows(
                 sourceLanguage,
                 livePayload,
@@ -1728,7 +1879,7 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
 
     /// <summary>
     ///     Tries to find a matching canonical <c>StringArrayDatas</c> row in
-    ///     cache or DB and resolve its translated payload.
+    ///     the committed cache and resolve its translated payload.
     /// </summary>
     /// <param name="sourceLanguage">The operation-captured source identity.</param>
     /// <param name="originalPayload">The canonical original payload.</param>
@@ -1752,33 +1903,6 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
         if (!MatchesPersistedSourceIdentity(row?.OriginalLang, sourceLanguage))
         {
             row = null;
-        }
-
-        if (row == null)
-        {
-            var probe = StringArrayDataPersistenceHelper.CreateCanonicalRow(
-                originalPayload.Type,
-                sourceLanguage.PersistenceCode,
-                scope.TargetLanguageCode,
-                scope.TranslationEngine.GetValueOrDefault(),
-                gameVersion,
-                originalPayload);
-
-            row = StringArrayDataPersistenceHelper.FindStringArrayData(
-                ConfigDirectory,
-                probe,
-                scope);
-            if (row != null &&
-                MatchesPersistedSourceIdentity(
-                    row.OriginalLang,
-                    sourceLanguage))
-            {
-                StringArrayDataCacheManager.Update(row);
-            }
-            else
-            {
-                row = null;
-            }
         }
 
         if (row == null ||
@@ -1922,7 +2046,8 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
     /// <param name="sourceLanguage">The operation-captured source identity.</param>
     /// <param name="originalPayload">The original payload.</param>
     /// <param name="translatedPayload">The translated payload.</param>
-    private protected void PersistResolvedGameWindowPayload(
+    /// <returns>The observed persistence outcome.</returns>
+    private protected Task<bool> PersistResolvedGameWindowPayload(
         SourceClientLanguage sourceLanguage,
         DbFirstGameWindowPayload originalPayload,
         DbFirstGameWindowPayload translatedPayload)
@@ -1930,7 +2055,7 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
         var classJobId = this.GetPersistedGameWindowClassJobId(
             originalPayload,
             translatedPayload);
-        this.PersistResolvedGameWindowPayload(
+        return this.PersistResolvedGameWindowPayload(
             this.CreateReuseScope(sourceLanguage),
             originalPayload,
             translatedPayload,
@@ -1938,9 +2063,10 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
     }
 
     /// <summary>
-    ///     Persists one resolved original/translated payload pair as a
-    ///     canonical <see cref="GameWindow" /> row using an explicit
-    ///     class/job discriminator captured by the caller.
+    ///     Persists one resolved original/translated payload pair through an
+    ///     addon-local dedicated store or the canonical
+    ///     <see cref="GameWindow" /> row path using an explicit class/job
+    ///     discriminator captured by the caller.
     /// </summary>
     /// <param name="scope">The immutable operation scope used for persistence.</param>
     /// <param name="originalPayload">The original payload.</param>
@@ -1948,15 +2074,52 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
     /// <param name="classJobId">
     ///     The class/job identifier to persist with the row.
     /// </param>
-    internal void PersistResolvedGameWindowPayload(
+    /// <returns>The observed persistence outcome.</returns>
+    internal Task<bool> PersistResolvedGameWindowPayload(
         TranslationReuseScope scope,
         DbFirstGameWindowPayload originalPayload,
         DbFirstGameWindowPayload translatedPayload,
         uint? classJobId)
     {
+        var dedicated = this.PersistDedicatedPayloadAsync(
+                scope,
+                originalPayload,
+                translatedPayload,
+                static publish =>
+                {
+                    publish();
+                    return true;
+                });
+
+        return dedicated ?? this.PersistResolvedGenericGameWindowPayload(
+            scope,
+            originalPayload,
+            translatedPayload,
+            classJobId);
+    }
+
+    /// <summary>
+    ///     Persists one resolved original/translated payload pair as a
+    ///     canonical <see cref="GameWindow" /> row.
+    /// </summary>
+    /// <param name="scope">The immutable operation scope used for persistence.</param>
+    /// <param name="originalPayload">The original payload.</param>
+    /// <param name="translatedPayload">The translated payload.</param>
+    /// <param name="classJobId">
+    ///     The class/job identifier to persist with the row.
+    /// </param>
+    /// <param name="admitIfCurrent">The atomic operation ownership guard for write admission.</param>
+    /// <returns>The persistence completion status.</returns>
+    private Task<bool> PersistResolvedGenericGameWindowPayload(
+        TranslationReuseScope scope,
+        DbFirstGameWindowPayload originalPayload,
+        DbFirstGameWindowPayload translatedPayload,
+        uint? classJobId,
+        Func<Action, bool>? admitIfCurrent = null)
+    {
         if (!scope.TranslationEngine.HasValue)
         {
-            return;
+            return Task.FromResult(false);
         }
 
         var preparedPayload = this.PreparePersistedGameWindowPayload(
@@ -1968,7 +2131,7 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
             preparedPayload.OriginalPayload.StructurallyEquals(
                 preparedPayload.TranslatedPayload))
         {
-            return;
+            return Task.FromResult(false);
         }
 
         var gameVersion = GetGameVersion() ?? string.Empty;
@@ -1980,10 +2143,7 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
             gameVersion,
             classJobId);
 
-        _ = GameWindowPersistenceHelper.InsertGameWindow(
-            ConfigDirectory,
-            row,
-            GameWindowCacheManager.Update);
+        return Echoglossian.PersistGameWindowAsync(row, admitIfCurrent);
     }
 
     /// <summary>
@@ -2023,95 +2183,6 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
             createdDate: null,
             updatedDate: null,
             classJobId: classJobId);
-    }
-
-    /// <summary>
-    ///     Persists a resolved payload only while the captured operation still
-    ///     owns the active complete reuse scope.
-    /// </summary>
-    /// <param name="scope">The immutable operation scope.</param>
-    /// <param name="sourceOperation">The operation token captured before work began.</param>
-    /// <param name="originalPayload">The original payload.</param>
-    /// <param name="translatedPayload">The translated payload.</param>
-    /// <param name="classJobId">The captured class/job discriminator.</param>
-    /// <returns>True when the operation persisted its row.</returns>
-    private protected bool PersistResolvedGameWindowPayload(
-        TranslationReuseScope scope,
-        DbFirstSourceOperation sourceOperation,
-        DbFirstGameWindowPayload originalPayload,
-        DbFirstGameWindowPayload translatedPayload,
-        uint? classJobId)
-    {
-        return this.retryGate.TryRunIfCurrent(
-            sourceOperation,
-            () => this.PersistResolvedGameWindowPayload(
-                scope,
-                originalPayload,
-                translatedPayload,
-                classJobId));
-    }
-
-    /// <summary>
-    ///     Translates and persists one non-structured
-    ///     <see cref="GameWindow" /> payload.
-    /// </summary>
-    /// <param name="sourceLanguage">The operation-captured source identity.</param>
-    /// <param name="originalPayload">The original payload to translate.</param>
-    /// <returns>
-    ///     A task whose result is <see langword="true" /> when translation
-    ///     completed successfully; otherwise <see langword="false" />.
-    /// </returns>
-    private protected virtual Task<bool>
-        TranslateAndPersistGameWindowPayloadAsync(
-            TranslationReuseScope scope,
-            DbFirstSourceOperation sourceOperation,
-            SourceClientLanguage sourceLanguage,
-            DbFirstGameWindowPayload originalPayload)
-    {
-        if (!scope.TranslationEngine.HasValue)
-        {
-            return Task.FromResult(false);
-        }
-
-        var translatorResolution = this.translationService
-            .CaptureTranslatorResolution(
-                scope.TranslationEngine.Value,
-                TranslationSurfaceGroup.Default);
-        return GenericAddonHandlerHelper
-            .TranslatePayloadAsync(
-                originalPayload.AtkValues,
-                originalPayload.StringArrayValues,
-                originalPayload.TextNodes,
-                originalPayload.AtkValues,
-                originalPayload.StringArrayValues,
-                originalPayload.TextNodes,
-                sourceLanguage,
-                scope.TargetLanguageCode,
-                this.translationService,
-                translatorResolution)
-            .ContinueWith(
-                task =>
-                {
-                    if (task.Status != TaskStatus.RanToCompletion ||
-                        !task.Result.HasValue)
-                    {
-                        return false;
-                    }
-
-                    var translatedPayload = new DbFirstGameWindowPayload(
-                        task.Result.Value.AtkValues,
-                        task.Result.Value.StringArrayValues,
-                        task.Result.Value.TextNodes);
-                    return this.PersistResolvedGameWindowPayload(
-                        scope,
-                        sourceOperation,
-                        originalPayload,
-                        translatedPayload,
-                        this.GetPersistedGameWindowClassJobId(
-                            originalPayload,
-                            translatedPayload));
-                },
-                TaskScheduler.Default);
     }
 
     /// <summary>
@@ -2225,42 +2296,6 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
         }
 
         gameWindow = null;
-
-        if (GameWindowCacheManager.IsPreloaded)
-        {
-            return false;
-        }
-
-        if (classJobId.HasValue)
-        {
-            gameWindow = Echoglossian.FindEntity<GameWindow>(window =>
-                DbFirstGameWindowFallbackPolicy.Matches(
-                    window,
-                    this.addonName,
-                    scope,
-                    gameVersion,
-                    classJobId,
-                    originalJson));
-            if (gameWindow != null)
-            {
-                GameWindowCacheManager.Update(gameWindow);
-                return true;
-            }
-        }
-
-        gameWindow = Echoglossian.FindEntity<GameWindow>(window =>
-            DbFirstGameWindowFallbackPolicy.Matches(
-                window,
-                this.addonName,
-                scope,
-                gameVersion,
-                classJobId: null,
-                originalJson));
-        if (gameWindow != null)
-        {
-            GameWindowCacheManager.Update(gameWindow);
-            return true;
-        }
 
         return false;
     }
@@ -2381,144 +2416,6 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
         resolvedOriginalPayload = compatibleCandidate.OriginalPayload;
         resolvedTranslatedPayload = compatibleCandidate.TranslatedPayload;
         return true;
-    }
-
-    /// <summary>
-    ///     Translates and persists one structured payload while keeping the
-    ///     provider and persistence source identities separate.
-    /// </summary>
-    /// <param name="sourceLanguage">The operation-captured source identity.</param>
-    /// <param name="originalPayload">The canonical original payload.</param>
-    /// <returns>The persisted row, or no value when translation is incomplete.</returns>
-    private Task<StringArrayDatas?> TranslateAndPersistStructuredPayloadAsync(
-        TranslationReuseScope scope,
-        DbFirstSourceOperation sourceOperation,
-        SourceClientLanguage sourceLanguage,
-        StringArrayStructuredPayload originalPayload)
-    {
-        if (!scope.TranslationEngine.HasValue)
-        {
-            return Task.FromResult<StringArrayDatas?>(null);
-        }
-
-        var translatorResolution = this.translationService
-            .CaptureTranslatorResolution(
-                scope.TranslationEngine.Value,
-                TranslationSurfaceGroup.Default);
-        return DbFirstStructuredStringArrayHelper
-            .TranslatePayloadAsync(
-                originalPayload,
-                this.translationService,
-                sourceLanguage,
-                scope.TargetLanguageCode,
-                translatorResolution)
-            .ContinueWith(
-                task =>
-                {
-                    if (task.Status != TaskStatus.RanToCompletion ||
-                        !DbFirstStructuredStringArrayHelper
-                            .TryProjectTranslatedPayload(
-                                originalPayload,
-                                task.Result,
-                                out _))
-                    {
-                        return null;
-                    }
-
-                    var row = StringArrayDataPersistenceHelper
-                        .CreateCanonicalRow(
-                            originalPayload.Type,
-                            scope.SourceLanguageCode,
-                            scope.TargetLanguageCode,
-                            scope.TranslationEngine.GetValueOrDefault(),
-                            GetGameVersion(),
-                            originalPayload,
-                            task.Result);
-                    return this.retryGate.TryRunIfCurrent(
-                        sourceOperation,
-                        () =>
-                        {
-                            _ = StringArrayDataPersistenceHelper
-                                .InsertStringArrayData(
-                                    ConfigDirectory,
-                                    row);
-                        })
-                        ? row
-                        : null;
-                },
-                TaskScheduler.Default);
-    }
-
-    /// <summary>
-    ///     Queues background translation and DB save when needed.
-    /// </summary>
-    /// <param name="sourceLanguage">The operation-captured source identity.</param>
-    /// <param name="payload">The original payload.</param>
-    /// <param name="payloadKey">The stable payload key.</param>
-    /// <param name="sourceOperation">The source-owned operation token.</param>
-    private void QueueTranslationIfNeeded(
-        SourceClientLanguage sourceLanguage,
-        TranslationReuseScope scope,
-        DbFirstGameWindowPayload payload,
-        string payloadKey,
-        DbFirstSourceOperation sourceOperation,
-        StringArrayStructuredPayload? originalStructuredPayload = null)
-    {
-        if (!InFlightPayloads.TryAdd(payloadKey, 0))
-        {
-            return;
-        }
-
-        Task translationTask;
-        if (originalStructuredPayload != null)
-        {
-            translationTask = this.TranslateAndPersistStructuredPayloadAsync(
-                    scope,
-                    sourceOperation,
-                    sourceLanguage,
-                    originalStructuredPayload)
-                .ContinueWith(
-                    task =>
-                    {
-                        if (task.Status == TaskStatus.RanToCompletion &&
-                            task.Result != null)
-                        {
-                            StringArrayDataCacheManager.Update(task.Result);
-                            ClearFailedPayloadRetry(payloadKey);
-                            this.RequestRefresh(sourceOperation);
-                            return;
-                        }
-
-                        MarkFailedPayloadRetry(payloadKey);
-                    },
-                    TaskScheduler.Default);
-        }
-        else
-        {
-            translationTask = this.TranslateAndPersistGameWindowPayloadAsync(
-                    scope,
-                    sourceOperation,
-                    sourceLanguage,
-                    payload)
-                .ContinueWith(
-                    task =>
-                    {
-                        if (task.Status == TaskStatus.RanToCompletion &&
-                            task.Result)
-                        {
-                            ClearFailedPayloadRetry(payloadKey);
-                            this.RequestRefresh(sourceOperation);
-                            return;
-                        }
-
-                        MarkFailedPayloadRetry(payloadKey);
-                    },
-                    TaskScheduler.Default);
-        }
-
-        _ = translationTask.ContinueWith(
-            completedTask => InFlightPayloads.TryRemove(payloadKey, out _),
-            TaskScheduler.Default);
     }
 
     /// <summary>
@@ -2706,7 +2603,8 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
             }
         }
 
-        if (TranslationDisplayModeHelper.UsesHoverTooltips(displayMode))
+        if (TranslationDisplayModeHelper.UsesHoverTooltips(displayMode) ||
+            this.RequiresCustomHoverTooltipFallback(displayMode))
         {
             this.RegisterHoverTooltips(
                 addon,
@@ -3169,6 +3067,30 @@ public abstract unsafe class DbFirstGameWindowAddonHandler
 
             textNode->SetText(translatedText);
         }
+    }
+
+    /// <summary>
+    ///     Cleans up text and owned layout before a reused addon captures its next payload.
+    /// </summary>
+    /// <param name="addon">The reused live addon.</param>
+    /// <param name="livePayload">The newly captured payload.</param>
+    /// <returns>Whether cleanup changed owned state and requires recapture.</returns>
+    internal bool TryCleanupStaleTextNodePayload(AtkUnitBase* addon, DbFirstGameWindowPayload livePayload)
+    {
+        if (!this.useTextNodes ||
+            this.runtimeState == null ||
+            !this.ShouldRestoreStaleTranslatedTextNodesOnPayloadChange() ||
+            livePayload.MatchesTranslated(this.runtimeState.TranslatedPayload) ||
+            livePayload.MatchesOriginal(this.runtimeState.OriginalPayload))
+        {
+            return false;
+        }
+
+        var restoredText = this.TryRestoreStaleTranslatedTextNodes(addon, livePayload);
+        var restoredLayout = this.AfterRestoreStaleTranslatedTextNodes(
+            addon,
+            restoredText);
+        return restoredText || restoredLayout;
     }
 
     /// <summary>
@@ -3964,10 +3886,12 @@ internal sealed class DbFirstSourceRetryGate
     /// </summary>
     /// <param name="operation">The captured source operation.</param>
     /// <param name="mutation">The completion mutation to run.</param>
+    /// <param name="clearRetry">Whether this completion may clear the retry deadline.</param>
     /// <returns>True when the completion was accepted.</returns>
     public bool TryRunIfCurrent(
         DbFirstSourceOperation operation,
-        Action mutation)
+        Action mutation,
+        bool clearRetry = true)
     {
         ArgumentNullException.ThrowIfNull(mutation);
 
@@ -3978,7 +3902,11 @@ internal sealed class DbFirstSourceRetryGate
                 return false;
             }
 
-            this.nextRetryUtc = DateTime.MinValue;
+            if (clearRetry)
+            {
+                this.nextRetryUtc = DateTime.MinValue;
+            }
+
             mutation();
             return true;
         }
@@ -4084,7 +4012,7 @@ internal sealed class SourcePublicationLifecycle
         Action invalidate)
     {
         var observedState = Volatile.Read(ref this.currentState);
-        if (observedState?.Scope == scope)
+        if (observedState is not null && observedState.Scope == scope)
         {
             return observedState.CreateOperation();
         }
@@ -4092,7 +4020,7 @@ internal sealed class SourcePublicationLifecycle
         lock (this.gate)
         {
             var currentState = this.currentState;
-            if (currentState?.Scope == scope)
+            if (currentState is not null && currentState.Scope == scope)
             {
                 return currentState.CreateOperation();
             }

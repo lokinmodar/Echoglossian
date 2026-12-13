@@ -24,6 +24,17 @@ public class ConfigDefaultsTests
     }
 
     /// <summary>
+    ///     Ensures the draggable global translation toggle remains opt-in.
+    /// </summary>
+    [Fact]
+    public void ShowTranslationToggleButton_DefaultsToFalse()
+    {
+        var config = new Config();
+
+        Assert.False(config.ShowTranslationToggleButton);
+    }
+
+    /// <summary>
     ///     Ensures the full ToastGui runtime path for supported toasts stays
     ///     opt-in by default.
     /// </summary>
@@ -33,6 +44,22 @@ public class ConfigDefaultsTests
         var config = new Config();
 
         Assert.False(config.UseToastGuiRuntimeForSupportedToasts);
+    }
+
+    /// <summary>
+    ///     Ensures the DB-first ActionDetail / ItemDetail runtime is active by
+    ///     default while using the safe hover path until native payload writes
+    ///     are explicitly selected.
+    /// </summary>
+    [Fact]
+    public void TranslateTooltips_DefaultsToTrue()
+    {
+        var config = new Config();
+
+        Assert.True(config.TranslateTooltips);
+        Assert.Equal(
+            JournalTranslationDisplayMode.TooltipTranslation,
+            config.TooltipTranslationDisplayMode);
     }
 
     /// <summary>
@@ -47,6 +74,38 @@ public class ConfigDefaultsTests
 
         Assert.NotNull(field);
         Assert.Equal(0.85f, Assert.IsType<float>(field!.GetValue(config)));
+    }
+
+    /// <summary>
+    ///     Ensures the Tooltip addon anchored overlay defaults to a smaller
+    ///     text scale than generic hover tooltips so the overlay better
+    ///     matches the native tooltip text size.
+    /// </summary>
+    [Fact]
+    public void TooltipAddonOverlayFontScaleAdjustment_DefaultsToSixtyFivePercent()
+    {
+        var config = new Config();
+        var field = typeof(Config).GetField(
+            nameof(Config.TooltipAddonOverlayFontScaleAdjustment));
+
+        Assert.NotNull(field);
+        Assert.Equal(0.65f, Assert.IsType<float>(field!.GetValue(config)));
+    }
+
+    /// <summary>
+    ///     Ensures ActionDetail and ItemDetail overlays default to the same
+    ///     smaller scale as the Tooltip addon overlay bucket so detail text
+    ///     stays visually aligned with the native surfaces they anchor to.
+    /// </summary>
+    [Fact]
+    public void ActionItemDetailOverlayFontScaleAdjustment_DefaultsToSixtyFivePercent()
+    {
+        var config = new Config();
+        var field = typeof(Config).GetField(
+            nameof(Config.ActionItemDetailOverlayFontScaleAdjustment));
+
+        Assert.NotNull(field);
+        Assert.Equal(0.65f, Assert.IsType<float>(field!.GetValue(config)));
     }
 
     /// <summary>
@@ -77,5 +136,26 @@ public class ConfigDefaultsTests
 
         Assert.NotNull(field);
         Assert.Equal(0.9f, Assert.IsType<float>(field!.GetValue(config)));
+    }
+
+    /// <summary>
+    ///     Ensures every LLM engine keeps the shared fallback temperature used
+    ///     by the capability-gated configuration controls.
+    /// </summary>
+    [Theory]
+    [InlineData(nameof(Config.ChatGptTemperature))]
+    [InlineData(nameof(Config.ClaudeTemperature))]
+    [InlineData(nameof(Config.DeepSeekTemperature))]
+    [InlineData(nameof(Config.GeminiTemperature))]
+    [InlineData(nameof(Config.LmStudioTemperature))]
+    [InlineData(nameof(Config.OllamaTemperature))]
+    [InlineData(nameof(Config.OpenRouterTemperature))]
+    public void LlmTemperatureDefaults_DefaultToPointOne(string propertyName)
+    {
+        var config = new Config();
+        var field = typeof(Config).GetField(propertyName);
+
+        Assert.NotNull(field);
+        Assert.Equal(0.1f, Assert.IsType<float>(field!.GetValue(config)));
     }
 }

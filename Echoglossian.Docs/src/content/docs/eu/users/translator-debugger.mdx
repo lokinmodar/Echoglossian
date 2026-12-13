@@ -1,0 +1,29 @@
+---
+title: Itzulpenen araztailea eta neurketak
+description: Ikusi zein motorrek itzuli duen esaldia eta zenbat denbora behar izan duen.
+---
+
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+Utzi elkarrizketa irekita eta idatzi `/eglotranslatordebugger` txatean.
+Konparatu motor nagusia eta elkarrizketetan erabilitako motorra.
+
+<ConfigScreenshot page="translator-debugger" alt="Araztailea lehen elkarrizketaren aurretik, Google hautatuta bi kasuetan" />
+
+## Egiaztatu azken esaldia
+
+**Latest Visible Story Surface** atalean, alderatu jatorrizko testua eta
+itzulpena, eta egiaztatu emaitzaren jatorria. Daturik ez badago, aktibatu
+elkarrizketen itzulpena eta hitz egin NPC batekin. **View In DB Manager**
+botoiak dagokion taula irekitzen du, errenkadarik hautatu gabe.
+
+Testua ikusgai dagoen bitartean, **Retranslate Visible Story Text And Persist**
+botoiak beste eskaera bat bidaltzen du eta, ahal denean, emaitza gordetzen du.
+Eskaerak kuota kontsumi dezake. Aldi baterako testuinguruan oinarritutako
+itzulpena saioan bakarrik gera daiteke.
+
+Sakatu **Clear Metrics** proba errepikatu aurretik. Begiratu erroreak eta
+erantzun-denborak milisegundotan. **Clear Dialogue Sessions** botoiak azken
+elkarrizketen testuingurua ezabatzen du, gordetako itzulpenak ukitu gabe.
+
+[Datu-basearen editorea](../database-editor/) · `/eglodbmanager`

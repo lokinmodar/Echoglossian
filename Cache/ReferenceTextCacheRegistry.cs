@@ -6,6 +6,8 @@
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 
+using DetailKind = Dalamud.Game.Gui.DetailKind;
+
 namespace Echoglossian.Cache;
 
 /// <summary>
@@ -113,6 +115,19 @@ public static class ReferenceTextCacheRegistry
         new("MainCommandCacheManager");
 
     /// <summary>
+    ///     Gets the specific MainCommandCategory sheet cache.
+    /// </summary>
+    public static ReferenceTextCacheStore<MainCommandCategoryText>
+        MainCommandCategoryTexts { get; } =
+            new("MainCommandCategoryCacheManager");
+
+    /// <summary>
+    ///     Gets the canonical map-domain sheet-text cache.
+    /// </summary>
+    public static ReferenceTextCacheStore<MapText> MapTexts { get; } =
+        new("MapTextCacheManager");
+
+    /// <summary>
     ///     Gets the specific EurekaMagiaAction cache.
     /// </summary>
     public static ReferenceTextCacheStore<EurekaMagiaActionText> EurekaMagiaActionTexts { get; } =
@@ -127,51 +142,29 @@ public static class ReferenceTextCacheRegistry
     /// <summary>
     ///     Preloads every specific reference-text cache from SQLite.
     /// </summary>
-    /// <param name="configDir">The plugin configuration directory.</param>
-    public static void PreloadAll(string configDir)
+    /// <param name="context">The startup-owned database context.</param>
+    /// <param name="cancellationToken">Cancels startup reads.</param>
+    /// <returns>A task completed after the caches have been preloaded.</returns>
+    internal static async Task PreloadAllAsync(
+        EchoglossianDbContext context,
+        CancellationToken cancellationToken)
     {
-        GeneralActionTexts.Preload(
-            configDir,
-            static context => context.GeneralActionTexts);
-        BuddyActionTexts.Preload(
-            configDir,
-            static context => context.BuddyActionTexts);
-        CompanyActionTexts.Preload(
-            configDir,
-            static context => context.CompanyActionTexts);
-        CraftActionTexts.Preload(
-            configDir,
-            static context => context.CraftActionTexts);
-        PetActionTexts.Preload(
-            configDir,
-            static context => context.PetActionTexts);
-        EventActionTexts.Preload(
-            configDir,
-            static context => context.EventActionTexts);
-        EventItemTexts.Preload(
-            configDir,
-            static context => context.EventItemTexts);
-        BgcArmyActionTexts.Preload(
-            configDir,
-            static context => context.BgcArmyActionTexts);
-        AozActionTexts.Preload(
-            configDir,
-            static context => context.AozActionTexts);
-        PvPActionTexts.Preload(
-            configDir,
-            static context => context.PvPActionTexts);
-        MountActionTexts.Preload(
-            configDir,
-            static context => context.MountActionTexts);
-        MainCommandTexts.Preload(
-            configDir,
-            static context => context.MainCommandTexts);
-        EurekaMagiaActionTexts.Preload(
-            configDir,
-            static context => context.EurekaMagiaActionTexts);
-        DeepDungeonItemTexts.Preload(
-            configDir,
-            static context => context.DeepDungeonItemTexts);
+        await GeneralActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await BuddyActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await CompanyActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await CraftActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await PetActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await EventActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await EventItemTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await BgcArmyActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await AozActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await PvPActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await MountActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await MainCommandTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await MainCommandCategoryTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await MapTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await EurekaMagiaActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await DeepDungeonItemTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -191,6 +184,9 @@ public static class ReferenceTextCacheRegistry
         PvPActionTexts.Clear();
         MountActionTexts.Clear();
         MainCommandTexts.Clear();
+        MainCommandCategoryTexts.Clear();
+        MapTexts.Clear();
+        MapSheetCatalogRegistry.Clear();
         EurekaMagiaActionTexts.Clear();
         DeepDungeonItemTexts.Clear();
     }
@@ -477,7 +473,175 @@ public static class ReferenceTextCacheRegistry
 
     /// <summary>
     ///     Tries to resolve one translated action-adjacent reference payload by
-    ///     stable identity.
+    ///     stable identity within the requested sheet family.
+    /// </summary>
+    /// <param name="actionKind">The hovered action family.</param>
+    /// <param name="referenceId">The sheet-row identifier.</param>
+    /// <param name="scope">The required translation reuse scope.</param>
+    /// <param name="gameVersion">The current game version.</param>
+    /// <param name="payload">The translated payload, if any.</param>
+    /// <returns>
+    ///     <see langword="true" /> when one translated payload was found;
+    ///     otherwise <see langword="false" />.
+    /// </returns>
+    public static bool TryFindTranslatedActionIdentityPayload(
+        DetailKind actionKind,
+        uint referenceId,
+        TranslationReuseScope scope,
+        string? gameVersion,
+        out ReferenceTextCanonicalPayload payload)
+    {
+        payload = new ReferenceTextCanonicalPayload();
+
+        return actionKind switch
+        {
+            DetailKind.GeneralAction => TryFindTranslatedIdentityPayload(
+                GeneralActionTexts,
+                referenceId,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.BuddyAction or DetailKind.Companion or DetailKind.BuddyOrder =>
+                TryFindTranslatedIdentityPayload(
+                    BuddyActionTexts,
+                    referenceId,
+                    scope,
+                    gameVersion,
+                    out payload),
+            DetailKind.CompanyAction => TryFindTranslatedIdentityPayload(
+                CompanyActionTexts,
+                referenceId,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.CraftingAction => TryFindTranslatedIdentityPayload(
+                CraftActionTexts,
+                referenceId,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.PetOrder => TryFindTranslatedIdentityPayload(
+                PetActionTexts,
+                referenceId,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.Mount => TryFindTranslatedIdentityPayload(
+                MountActionTexts,
+                referenceId,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.BgcArmyAction => TryFindTranslatedIdentityPayload(
+                BgcArmyActionTexts,
+                referenceId,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.EurekaMagiaAction => TryFindTranslatedIdentityPayload(
+                EurekaMagiaActionTexts,
+                referenceId,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.MainCommand or DetailKind.ExtraCommand =>
+                TryFindTranslatedIdentityPayload(
+                    MainCommandTexts,
+                    referenceId,
+                    scope,
+                    gameVersion,
+                    out payload),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    ///     Tries to resolve one translated action-adjacent reference payload
+    ///     whose canonical source content exactly matches the active tooltip.
+    /// </summary>
+    /// <param name="actionKind">The hovered action family.</param>
+    /// <param name="originalPayload">The active canonical reference payload.</param>
+    /// <param name="scope">The required translation reuse scope.</param>
+    /// <param name="gameVersion">The current game version.</param>
+    /// <param name="payload">The translated payload, if any.</param>
+    /// <returns>
+    ///     <see langword="true" /> when an exact canonical payload was found;
+    ///     otherwise <see langword="false" />.
+    /// </returns>
+    public static bool TryFindTranslatedActionCanonicalPayload(
+        DetailKind actionKind,
+        ReferenceTextCanonicalPayload originalPayload,
+        TranslationReuseScope scope,
+        string? gameVersion,
+        out ReferenceTextCanonicalPayload payload)
+    {
+        payload = new ReferenceTextCanonicalPayload();
+
+        return actionKind switch
+        {
+            DetailKind.GeneralAction => TryFindTranslatedCanonicalPayload(
+                GeneralActionTexts,
+                originalPayload,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.BuddyAction or DetailKind.Companion or DetailKind.BuddyOrder =>
+                TryFindTranslatedCanonicalPayload(
+                    BuddyActionTexts,
+                    originalPayload,
+                    scope,
+                    gameVersion,
+                    out payload),
+            DetailKind.CompanyAction => TryFindTranslatedCanonicalPayload(
+                CompanyActionTexts,
+                originalPayload,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.CraftingAction => TryFindTranslatedCanonicalPayload(
+                CraftActionTexts,
+                originalPayload,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.PetOrder => TryFindTranslatedCanonicalPayload(
+                PetActionTexts,
+                originalPayload,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.Mount => TryFindTranslatedCanonicalPayload(
+                MountActionTexts,
+                originalPayload,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.BgcArmyAction => TryFindTranslatedCanonicalPayload(
+                BgcArmyActionTexts,
+                originalPayload,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.EurekaMagiaAction => TryFindTranslatedCanonicalPayload(
+                EurekaMagiaActionTexts,
+                originalPayload,
+                scope,
+                gameVersion,
+                out payload),
+            DetailKind.MainCommand or DetailKind.ExtraCommand =>
+                TryFindTranslatedCanonicalPayload(
+                    MainCommandTexts,
+                    originalPayload,
+                    scope,
+                    gameVersion,
+                    out payload),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    ///     Tries to resolve one translated action-adjacent reference payload by
+    ///     stable identity across all action-adjacent families.
     /// </summary>
     /// <param name="referenceId">The sheet-row identifier.</param>
     /// <param name="scope">The required translation reuse scope.</param>
@@ -600,6 +764,40 @@ public static class ReferenceTextCacheRegistry
                    referenceId,
                    scope,
                    gameVersion,
+               out payload);
+    }
+
+    /// <summary>
+    ///     Tries to resolve one translated item-adjacent reference payload
+    ///     whose canonical source content exactly matches the active tooltip.
+    /// </summary>
+    /// <param name="originalPayload">The active canonical reference payload.</param>
+    /// <param name="scope">The required translation reuse scope.</param>
+    /// <param name="gameVersion">The current game version.</param>
+    /// <param name="payload">The translated payload, if any.</param>
+    /// <returns>
+    ///     <see langword="true" /> when an exact canonical payload was found;
+    ///     otherwise <see langword="false" />.
+    /// </returns>
+    public static bool TryFindTranslatedItemCanonicalPayload(
+        ReferenceTextCanonicalPayload originalPayload,
+        TranslationReuseScope scope,
+        string? gameVersion,
+        out ReferenceTextCanonicalPayload payload)
+    {
+        payload = new ReferenceTextCanonicalPayload();
+
+        return TryFindTranslatedCanonicalPayload(
+                   EventItemTexts,
+                   originalPayload,
+                   scope,
+                   gameVersion,
+                   out payload) ||
+               TryFindTranslatedCanonicalPayload(
+                   DeepDungeonItemTexts,
+                   originalPayload,
+                   scope,
+                   gameVersion,
                    out payload);
     }
 
@@ -638,8 +836,105 @@ public static class ReferenceTextCacheRegistry
 
         var resolvedPayload = ReferenceTextCanonicalPayload.Deserialize(
             row.CanonicalPayloadAsText);
-        if (resolvedPayload == null ||
-            string.IsNullOrWhiteSpace(resolvedPayload.TranslatedName) ||
+        if (resolvedPayload == null)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(row.OriginalName))
+        {
+            resolvedPayload.Name = row.OriginalName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(row.OriginalDescription))
+        {
+            resolvedPayload.Description = row.OriginalDescription;
+        }
+
+        if (!string.IsNullOrWhiteSpace(row.TranslatedName))
+        {
+            resolvedPayload.TranslatedName = row.TranslatedName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(row.TranslatedDescription))
+        {
+            resolvedPayload.TranslatedDescription = row.TranslatedDescription;
+        }
+
+        if (string.IsNullOrWhiteSpace(resolvedPayload.TranslatedName) ||
+            (!string.IsNullOrWhiteSpace(resolvedPayload.Description) &&
+             string.IsNullOrWhiteSpace(
+                 resolvedPayload.TranslatedDescription)))
+        {
+            return false;
+        }
+
+        payload = resolvedPayload;
+        return true;
+    }
+
+    /// <summary>
+    ///     Tries to resolve one translated payload by exact canonical source
+    ///     content from a specific reference-text cache.
+    /// </summary>
+    /// <typeparam name="TRow">The specific persisted row type.</typeparam>
+    /// <param name="cacheStore">The cache store to query.</param>
+    /// <param name="originalPayload">The active canonical source payload.</param>
+    /// <param name="scope">The required translation reuse scope.</param>
+    /// <param name="gameVersion">The current game version.</param>
+    /// <param name="payload">The translated payload, if any.</param>
+    /// <returns>
+    ///     <see langword="true" /> when a complete exact canonical payload was
+    ///     found; otherwise <see langword="false" />.
+    /// </returns>
+    private static bool TryFindTranslatedCanonicalPayload<TRow>(
+        ReferenceTextCacheStore<TRow> cacheStore,
+        ReferenceTextCanonicalPayload originalPayload,
+        TranslationReuseScope scope,
+        string? gameVersion,
+        out ReferenceTextCanonicalPayload payload)
+        where TRow : ReferenceTextRowBase
+    {
+        payload = new ReferenceTextCanonicalPayload();
+
+        var row = cacheStore.TryFindCanonicalMatch(
+            originalPayload.ReferenceId,
+            scope,
+            gameVersion,
+            originalPayload.ComputeSourceContentHash());
+        if (row == null)
+        {
+            return false;
+        }
+
+        var resolvedPayload = ReferenceTextCanonicalPayload.Deserialize(
+            row.CanonicalPayloadAsText);
+        if (resolvedPayload == null)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(row.OriginalName))
+        {
+            resolvedPayload.Name = row.OriginalName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(row.OriginalDescription))
+        {
+            resolvedPayload.Description = row.OriginalDescription;
+        }
+
+        if (!string.IsNullOrWhiteSpace(row.TranslatedName))
+        {
+            resolvedPayload.TranslatedName = row.TranslatedName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(row.TranslatedDescription))
+        {
+            resolvedPayload.TranslatedDescription = row.TranslatedDescription;
+        }
+
+        if (string.IsNullOrWhiteSpace(resolvedPayload.TranslatedName) ||
             (!string.IsNullOrWhiteSpace(resolvedPayload.Description) &&
              string.IsNullOrWhiteSpace(
                  resolvedPayload.TranslatedDescription)))

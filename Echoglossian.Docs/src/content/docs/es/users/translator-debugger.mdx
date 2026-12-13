@@ -1,0 +1,29 @@
+---
+title: Depurador y métricas
+description: Comprueba qué motor tradujo una frase y por qué tardó en responder.
+---
+
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+Deja el diálogo abierto y escribe `/eglotranslatordebugger` en el chat. Compara
+el motor principal con el que se usó para los diálogos.
+
+<ConfigScreenshot page="translator-debugger" alt="Depurador al inicio de la sesión, con Google como motor principal y de diálogo" />
+
+## Comprueba la última frase
+
+En **Latest Visible Story Surface**, compara el original con la traducción y
+revisa el origen del texto. Si no hay datos, habla con un PNJ con la traducción
+de diálogos activada. **View In DB Manager** abre la tabla correspondiente sin
+seleccionar una fila.
+
+Mientras el texto siga visible, **Retranslate Visible Story Text And Persist**
+envía otra solicitud y guarda el resultado cuando procede. Puede consumir cuota.
+Las traducciones que dependen del contexto temporal pueden quedar solo en la
+sesión.
+
+Usa **Clear Metrics** antes de repetir la prueba. Observa los fallos y los
+tiempos en milisegundos. **Clear Dialogue Sessions** borra el contexto reciente
+y conserva las traducciones guardadas.
+
+[Editor de la base de datos](../database-editor/) · `/eglodbmanager`

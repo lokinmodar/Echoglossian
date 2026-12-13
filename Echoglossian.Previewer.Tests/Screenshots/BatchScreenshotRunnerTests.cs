@@ -125,7 +125,10 @@ public sealed class BatchScreenshotRunnerTests
                     PreviewCaptureTarget.DbManagerWindow,
                     "PlainImGui",
                     "full-talk-dbmanagerwindow-1920x1080.png"),
-            ]);
+            ],
+            "Auto",
+            "Standalone",
+            null);
 
         var json = BatchScreenshotRunner.SerializeManifest(manifest);
         using var document = JsonDocument.Parse(json);
@@ -537,7 +540,7 @@ public sealed class BatchScreenshotRunnerTests
 
         while (directory != null)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.sln")))
+            if (File.Exists(Path.Combine(directory.FullName, "Echoglossian.slnx")))
             {
                 return directory.FullName;
             }

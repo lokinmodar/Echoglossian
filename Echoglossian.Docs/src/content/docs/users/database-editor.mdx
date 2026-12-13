@@ -1,0 +1,49 @@
+---
+title: Database editor
+description: Find stored translations, copy rows as CSV, and correct a local record.
+---
+
+import ConfigScreenshot from '../../../components/ConfigScreenshot.astro';
+
+Type `/eglodbmanager` in chat to inspect Echoglossian's local database. Opening
+the editor and browsing tables leave the stored data intact.
+
+<ConfigScreenshot page="database-editor" alt="Database editor with the table list on the left and an empty pane prompting you to select a table" />
+
+## Find an NPC line
+
+1. Choose `TalkMessage` on the left. If you used **View In DB Manager** in the
+   [translator debugger](../translator-debugger/), the editor opens the first
+   page of the relevant table.
+2. Compare `OriginalTalkMessage` with the line in the game. Check `SenderName`
+   and `TranslationLang` to distinguish similar entries.
+3. Use **Prev** and **Next** to navigate. Changing **Page size** takes you back
+   to the first page. **Reload** refreshes the current page. Loading a page
+   clears your selection.
+
+| In-game text | Table |
+| --- | --- |
+| Dialogue | `TalkMessage` |
+| Battle dialogue | `BattleTalkMessage` |
+| Cutscene subtitle | `TalkSubtitleMessage` |
+| Cutscene choice | `SelectString` |
+| Game hint | `TextGimmickHintMessage` |
+
+## Keep a copy before editing
+
+Check the boxes beside the rows you want to keep and click
+**Export Selected CSV**. To copy the current page, use **Export Page CSV**.
+Paste the clipboard contents into a text file and save it. The CSV only covers
+the rows you copied. Review names and dialogue before sharing it.
+
+## Correct a translation
+
+1. Double-click the text in a row to open **Edit Record**.
+2. For `TalkMessage`, change `TranslatedTalkMessage`. Primary keys, dates, and
+   fields beginning with `Original` are read-only.
+3. Click **Save** and check the row after it refreshes. Click **Cancel** to
+   leave without saving.
+
+**Delete** removes the open record. **Delete Selected** removes the checked
+rows. Both actions submit the deletion without a second confirmation. The editor
+has no undo button.

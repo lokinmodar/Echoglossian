@@ -38,6 +38,9 @@ internal sealed class ErrorToastHandler : AddonTextToastHandler
   /// <param name="normalizeReplacementText">
   ///     Delegate used to normalize translated text before native replacement.
   /// </param>
+  /// <param name="isToastCachePreloaded">
+  ///     Reports whether committed toast rows are available for DB-first lookup.
+  /// </param>
   public unsafe ErrorToastHandler(
       Config config,
       TranslationService translationService,
@@ -46,7 +49,8 @@ internal sealed class ErrorToastHandler : AddonTextToastHandler
       Action<string, string, string> updateOverlay,
       Action clearOverlay,
       UpdateToastOverlayBoundsDelegate updateOverlayBounds,
-      Func<string, string> normalizeReplacementText)
+      Func<string, string> normalizeReplacementText,
+      Func<bool>? isToastCachePreloaded = null)
       : base(
           config,
           ErrorToastAddonName,
@@ -60,7 +64,8 @@ internal sealed class ErrorToastHandler : AddonTextToastHandler
           AddonTextNodeResolvers.ResolveFirstTextNode,
           normalizeReplacementText,
           cfg => cfg.TranslateErrorToast,
-          cfg => cfg.ErrorToastTranslationDisplayMode)
+          cfg => cfg.ErrorToastTranslationDisplayMode,
+          isToastCachePreloaded)
   {
   }
 }

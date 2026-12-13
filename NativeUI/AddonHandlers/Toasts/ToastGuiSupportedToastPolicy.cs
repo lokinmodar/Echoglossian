@@ -3,6 +3,8 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Dalamud.Game.Gui.Toast;
+
 namespace Echoglossian.NativeUI.AddonHandlers.Toasts;
 
 /// <summary>
@@ -64,7 +66,7 @@ internal static class ToastGuiSupportedToastPolicy
   /// </returns>
   public static bool UseSupportedToastGuiRuntime(Config config)
   {
-    return config.TranslateToast;
+    return config.Translate && config.TranslateToast;
   }
 
   /// <summary>
@@ -76,9 +78,14 @@ internal static class ToastGuiSupportedToastPolicy
   ///     <see langword="true" /> when the alternate route should own the
   ///     supported non-error toast family; otherwise, <see langword="false" />.
   /// </returns>
+  /// <remarks>
+  ///     Area Toast requires addon-specific ownership because the generic
+  ///     callback does not identify <c>_AreaText</c> within the normal family.
+  /// </remarks>
   public static bool UseSupportedNormalToastRuntime(Config config)
   {
     return UseSupportedToastGuiRuntime(config) &&
+           !config.TranslateAreaToast &&
            HasAnyEnabledNormalToastType(config);
   }
 
@@ -110,6 +117,22 @@ internal static class ToastGuiSupportedToastPolicy
       Config config)
   {
     return config.WideTextToastTranslationDisplayMode;
+  }
+
+  /// <summary>
+  ///     Gets the placement-specific display mode used by the callback-owned
+  ///     normal-toast runtime.
+  /// </summary>
+  /// <param name="config">The active plugin configuration.</param>
+  /// <param name="position">The runtime toast placement.</param>
+  /// <returns>The effective display mode for the current placement bucket.</returns>
+  public static JournalTranslationDisplayMode GetNormalToastDisplayMode(
+      Config config,
+      ToastPosition position)
+  {
+    return position == ToastPosition.Bottom
+        ? config.BottomToastTranslationDisplayMode
+        : config.TopToastTranslationDisplayMode;
   }
 
   /// <summary>

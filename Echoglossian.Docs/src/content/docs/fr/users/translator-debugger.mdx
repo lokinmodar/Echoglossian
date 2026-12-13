@@ -1,0 +1,29 @@
+---
+title: Débogueur et mesures
+description: Vérifiez quel moteur a traduit une réplique et combien de temps il a mis à répondre.
+---
+
+import ConfigScreenshot from '../../../../components/ConfigScreenshot.astro';
+
+Gardez le dialogue ouvert et saisissez `/eglotranslatordebugger` dans le chat.
+Comparez le moteur principal au moteur utilisé pour les dialogues.
+
+<ConfigScreenshot page="translator-debugger" alt="Débogueur en début de session avec Google pour les deux moteurs" />
+
+## Vérifier la dernière réplique
+
+Dans **Latest Visible Story Surface**, comparez le texte original à la
+traduction et vérifiez sa provenance. Si le panneau est vide, activez la
+traduction des dialogues et parlez à un PNJ. **View In DB Manager** ouvre la
+table correspondante sans sélectionner de ligne.
+
+Tant que le texte est visible, **Retranslate Visible Story Text And Persist**
+envoie une nouvelle requête et enregistre le résultat si possible. Cette requête
+peut être décomptée de votre quota. Une traduction liée au contexte temporaire
+peut rester limitée à la session.
+
+Avant de refaire le test, cliquez sur **Clear Metrics**. Vérifiez les échecs et
+les délais en millisecondes. **Clear Dialogue Sessions** efface le contexte
+récent et conserve les traductions enregistrées.
+
+[Éditeur de base de données](../database-editor/) · `/eglodbmanager`

@@ -5,6 +5,7 @@
 
 using Echoglossian.PluginUI.Components;
 using Echoglossian.PluginUI.Helpers;
+using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.Ollama;
 
 namespace Echoglossian.PluginUI.EngineConfigUI;
@@ -41,7 +42,9 @@ public static class OllamaEngineUI
                 LiveModelRefreshCoordinator.ForceRefresh(
                     LiveModelRefreshScope,
                     BuildLiveModelRefreshSignature(config),
-                    () => OllamaModelManager.RefreshAsync(config.OllamaUrl ?? string.Empty));
+                    cancellationToken => OllamaModelManager.RefreshAsync(
+                        config.OllamaUrl ?? string.Empty,
+                        cancellationToken));
             }
             else if (!config.UseLiveOllamaModelList)
             {
@@ -60,7 +63,9 @@ public static class OllamaEngineUI
                 LiveModelRefreshCoordinator.ForceRefresh(
                     LiveModelRefreshScope,
                     BuildLiveModelRefreshSignature(config),
-                    () => OllamaModelManager.RefreshAsync(config.OllamaUrl ?? string.Empty));
+                    cancellationToken => OllamaModelManager.RefreshAsync(
+                        config.OllamaUrl ?? string.Empty,
+                        cancellationToken));
             }
         }
 
@@ -68,7 +73,9 @@ public static class OllamaEngineUI
             LiveModelRefreshScope,
             config.UseLiveOllamaModelList,
             BuildLiveModelRefreshSignature(config),
-            () => OllamaModelManager.RefreshAsync(config.OllamaUrl ?? string.Empty));
+            cancellationToken => OllamaModelManager.RefreshAsync(
+                config.OllamaUrl ?? string.Empty,
+                cancellationToken));
 
         if (config.UseLiveOllamaModelList &&
             OllamaModelManager.CurrentModelList.Count == 0)
@@ -89,14 +96,36 @@ public static class OllamaEngineUI
             "Ollama",
             OllamaModelManager.GetTooltips());
 
+        var scope = LlmCapabilityPolicyService.CreateScope(
+            Echoglossian.TransEngines.Ollama,
+            "Ollama",
+            config.OllamaUrl?.TrimEnd('/') ?? "http://localhost:11434",
+            config.OllamaModel ?? "llama3");
+        var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
+            scope,
+            0.1f,
+            1.0f);
         var temp = config.OllamaTemperature;
-        if (ImGui.SliderFloat(Resources.Temperature, ref temp, 0.1f, 1.0f, "%.1f"))
+        ImGui.BeginDisabled(!sliderState.IsEnabled);
+        if (ImGui.SliderFloat(
+                Resources.Temperature,
+                ref temp,
+                sliderState.MinValue,
+                sliderState.MaxValue,
+                "%.1f"))
         {
             config.OllamaTemperature = temp;
             changed = true;
         }
 
-        PromptEditorUI.Draw(
+        ImGui.EndDisabled();
+        if (!sliderState.IsEnabled &&
+            ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(sliderState.TooltipText);
+        }
+
+        changed |= PromptEditorUI.Draw(
             promptManager,
             Echoglossian.PromptType.Ollama,
             PromptTemplateManager.GetDefaultPrompt(Echoglossian.PromptType.Ollama),
@@ -105,7 +134,6 @@ public static class OllamaEngineUI
         if (changed)
         {
             FieldValidationHelper.MarkAllRequiredFieldsTouched(config);
-            Echoglossian.SaveConfig(config);
         }
 
         return changed;

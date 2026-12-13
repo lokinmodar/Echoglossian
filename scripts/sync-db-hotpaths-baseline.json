@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "allowedFindings": [
+    {
+      "id": "completed-task-result|GeneralHelpers/NativeFontRuntime.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "completed-task-result",
+      "stage": "DB-7",
+      "path": "GeneralHelpers/NativeFontRuntime.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "completed-task-result|NativeUI/AddonHandlers/Common/TooltipHandler.cs|.Result [occurrence 1]",
+      "category": "completed-task-result",
+      "stage": "DB-4",
+      "path": "NativeUI/AddonHandlers/Common/TooltipHandler.cs",
+      "evidence": ".Result [occurrence 1]"
+    },
+    {
+      "id": "completed-task-result|NativeUI/AddonHandlers/Common/TooltipHandler.cs|.Result [occurrence 2]",
+      "category": "completed-task-result",
+      "stage": "DB-4",
+      "path": "NativeUI/AddonHandlers/Common/TooltipHandler.cs",
+      "evidence": ".Result [occurrence 2]"
+    },
+    {
+      "id": "completed-task-result|NativeUI/AddonHandlers/Common/TooltipHandler.cs|.Result [occurrence 3]",
+      "category": "completed-task-result",
+      "stage": "DB-4",
+      "path": "NativeUI/AddonHandlers/Common/TooltipHandler.cs",
+      "evidence": ".Result [occurrence 3]"
+    },
+    {
+      "id": "completed-task-result|NativeUI/AddonHandlers/Common/TooltipHandler.cs|.Result [occurrence 4]",
+      "category": "completed-task-result",
+      "stage": "DB-4",
+      "path": "NativeUI/AddonHandlers/Common/TooltipHandler.cs",
+      "evidence": ".Result [occurrence 4]"
+    },
+    {
+      "id": "completed-task-result|PluginUI/TranslatorMetricsWindow.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "completed-task-result",
+      "stage": "DB-7",
+      "path": "PluginUI/TranslatorMetricsWindow.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "design-time-db-context|EFCoreSqlite/EchoglossianDbContextFactory.cs|new EchoglossianDbContext( [occurrence 1]",
+      "category": "design-time-db-context",
+      "stage": "DB-7",
+      "path": "EFCoreSqlite/EchoglossianDbContextFactory.cs",
+      "evidence": "new EchoglossianDbContext( [occurrence 1]"
+    },
+    {
+      "id": "non-db-overlay-wait|NativeUI/Helpers/ActionItemDetailUiRuntime.cs|.Wait( [occurrence 1]",
+      "category": "non-db-overlay-wait",
+      "stage": "DB-4",
+      "path": "NativeUI/Helpers/ActionItemDetailUiRuntime.cs",
+      "evidence": ".Wait( [occurrence 1]"
+    },
+    {
+      "id": "non-db-overlay-wait|NativeUI/Helpers/ActionItemDetailUiRuntime.cs|.Wait( [occurrence 2]",
+      "category": "non-db-overlay-wait",
+      "stage": "DB-4",
+      "path": "NativeUI/Helpers/ActionItemDetailUiRuntime.cs",
+      "evidence": ".Wait( [occurrence 2]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/AmazonTranslateTranslator.cs|.Result [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/AmazonTranslateTranslator.cs",
+      "evidence": ".Result [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/ChatGPTTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/ChatGPTTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/ClaudeTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/ClaudeTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/DeepLTranslator.cs|.Result [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/DeepLTranslator.cs",
+      "evidence": ".Result [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/DeepLTranslator.cs|.Result [occurrence 2]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/DeepLTranslator.cs",
+      "evidence": ".Result [occurrence 2]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/DeepSeekTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/DeepSeekTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/GeminiTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/GeminiTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/GoogleTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/GoogleTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/GTranslateTranslator.cs|.Result [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/GTranslateTranslator.cs",
+      "evidence": ".Result [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/LibreTranslateTranslator.cs|.Result [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/LibreTranslateTranslator.cs",
+      "evidence": ".Result [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/LmStudioTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/LmStudioTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/MicrosoftTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/MicrosoftTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/OllamaTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/OllamaTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/OpenRouterTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/OpenRouterTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/YandexPublicTranslator.cs|.GetAwaiter().GetResult( [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/YandexPublicTranslator.cs",
+      "evidence": ".GetAwaiter().GetResult( [occurrence 1]"
+    },
+    {
+      "id": "non-db-provider-wait|Translators/YandexTranslator.cs|.Result [occurrence 1]",
+      "category": "non-db-provider-wait",
+      "stage": "DB-7",
+      "path": "Translators/YandexTranslator.cs",
+      "evidence": ".Result [occurrence 1]"
+    },
+    {
+      "id": "non-db-worker-wait|GeneralHelpers/AsyncSerialActionPump.cs|.Wait( [occurrence 1]",
+      "category": "non-db-worker-wait",
+      "stage": "DB-4",
+      "path": "GeneralHelpers/AsyncSerialActionPump.cs",
+      "evidence": ".Wait( [occurrence 1]"
+    },
+    {
+      "id": "non-db-worker-wait|GeneralHelpers/AsyncSerialActionPump.cs|.Wait( [occurrence 2]",
+      "category": "non-db-worker-wait",
+      "stage": "DB-4",
+      "path": "GeneralHelpers/AsyncSerialActionPump.cs",
+      "evidence": ".Wait( [occurrence 2]"
+    },
+    {
+      "id": "non-db-worker-wait|GeneralHelpers/AsyncSerialActionPump.cs|.Wait( [occurrence 3]",
+      "category": "non-db-worker-wait",
+      "stage": "DB-4",
+      "path": "GeneralHelpers/AsyncSerialActionPump.cs",
+      "evidence": ".Wait( [occurrence 3]"
+    },
+    {
+      "id": "non-db-worker-wait|GeneralHelpers/AsyncSerialActionPump.cs|.Wait( [occurrence 4]",
+      "category": "non-db-worker-wait",
+      "stage": "DB-4",
+      "path": "GeneralHelpers/AsyncSerialActionPump.cs",
+      "evidence": ".Wait( [occurrence 4]"
+    },
+    {
+      "id": "startup-db-context|Echoglossian.cs|new EchoglossianDbContext( [occurrence 1]",
+      "category": "startup-db-context",
+      "stage": "DB-8",
+      "path": "Echoglossian.cs",
+      "evidence": "new EchoglossianDbContext( [occurrence 1]"
+    }
+  ]
+}

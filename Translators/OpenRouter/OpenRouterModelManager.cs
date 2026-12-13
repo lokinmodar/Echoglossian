@@ -4,6 +4,7 @@
 // </copyright>
 
 using Echoglossian.Translators.OpenAI;
+using Echoglossian.Translators.Capabilities;
 
 namespace Echoglossian.Translators.OpenRouter;
 
@@ -23,7 +24,10 @@ public static class OpenRouterModelManager
         }
     }
 
-    public static async Task RefreshAsync(string apiKey, string baseUrl)
+    public static async Task RefreshAsync(
+        string apiKey,
+        string baseUrl,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(apiKey) ||
             string.IsNullOrWhiteSpace(baseUrl))
@@ -35,17 +39,17 @@ public static class OpenRouterModelManager
         {
             var request = new HttpRequestMessage(
                 HttpMethod.Get,
-                $"{baseUrl.TrimEnd('/')}/v1/models");
+                $"{baseUrl.Trim().TrimEnd('/')}/models");
             request.Headers.Authorization =
                 new AuthenticationHeaderValue("Bearer", apiKey);
 
-            var response = await HttpClient.SendAsync(request);
+            var response = await HttpClient.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 return;
             }
 
-            var json = await response.Content.ReadAsStringAsync();
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
             var root = JObject.Parse(json);
             var modelsArray = root["data"] as JArray;
             if (modelsArray == null)
@@ -89,11 +93,28 @@ public static class OpenRouterModelManager
 
             lock (SyncLock)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (models.Count > 0)
                 {
                     CurrentModelList = models;
                 }
             }
+
+            if (models.Count > 0)
+            {
+                await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
+                    Echoglossian.TransEngines.OpenRouter,
+                    "OpenRouter",
+                    baseUrl,
+                    models.Select(static model => model.Id).ToArray(),
+                    DateTime.UtcNow,
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch
         {

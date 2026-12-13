@@ -18,15 +18,19 @@ and cache lookups stay specific while the prefetch mechanics remain reusable.
 - `EurekaMagiaAction` -> `EurekaMagiaActionText` table + specific reference-text cache
 - `PvPAction` -> `PvPActionText` table + specific reference-text cache
 - `MainCommand` -> `MainCommandText` table + specific reference-text cache
+- `MainCommandCategory` -> `MainCommandCategoryText` table + specific
+  reference-text cache
 - `DeepDungeonItem` -> `DeepDungeonItemText` table + specific reference-text cache
 
-`MainCommand` is intentionally kept in both dimensions, but with different
-runtime owners:
-- as an explicit Excel sheet in the source inventory
-- and as its own canonical sheet-backed persistence/cache path for reusable
-  text lookup
-- while the live `_MainCommand` addon runtime remains on `GameWindow`
+`MainCommand` and `MainCommandCategory` have different canonical roles:
 
-That means the sheet is not being dropped from the model, and the existing
-working `_MainCommand` addon flow is also not being moved off `GameWindow`.
+- `MainCommand.RowId` owns command names and descriptions.
+- `MainCommand.MainCommandCategory.RowId` owns command grouping.
+- `MainCommandCategory.RowId` owns the seven `_MainCommand` category labels.
+- The live `_MainCommand` addon owns category index capture, button bounds,
+  presentation, and restoration only.
+
+Canonical category payloads resolve from `MainCommandCategoryText` by RowId and
+do not create redundant `GameWindow` rows. The live fallback remains limited
+to payload identities that cannot be reconciled to those category RowIds.
 

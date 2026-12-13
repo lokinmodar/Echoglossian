@@ -79,6 +79,47 @@ public readonly record struct TranslationReuseScope(
     }
 
     /// <summary>
+    ///     Creates a write-publication scope from the language identities already
+    ///     captured on the row being persisted.
+    /// </summary>
+    /// <param name="config">The active plugin configuration.</param>
+    /// <param name="sourceLanguageCode">The row's captured source language.</param>
+    /// <param name="targetLanguageCode">The row's captured target language.</param>
+    /// <param name="translationEngine">The row's captured translation engine.</param>
+    /// <param name="scope">The normalized persisted-row scope when available.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the row contains complete source and
+    ///     target language identities; otherwise <see langword="false" />.
+    /// </returns>
+    public static bool TryCreateForPersistedRow(
+        Config config,
+        string? sourceLanguageCode,
+        string? targetLanguageCode,
+        int? translationEngine,
+        out TranslationReuseScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+
+        var normalizedSource = RuntimeLanguageHelper.NormalizeLanguage(
+            sourceLanguageCode);
+        var normalizedTarget = RuntimeLanguageHelper.NormalizeLanguage(
+            targetLanguageCode);
+        if (string.IsNullOrWhiteSpace(normalizedSource) ||
+            string.IsNullOrWhiteSpace(normalizedTarget))
+        {
+            scope = default;
+            return false;
+        }
+
+        scope = new TranslationReuseScope(
+            normalizedSource,
+            normalizedTarget,
+            translationEngine ?? config.ChosenTransEngine,
+            config.TranslateAlreadyTranslatedTexts);
+        return true;
+    }
+
+    /// <summary>
     ///     Determines whether one stored translation belongs to this reuse
     ///     scope.
     /// </summary>

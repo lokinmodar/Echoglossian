@@ -24,6 +24,15 @@ public class EchoglossianDbContext : DbContext
   }
 
   /// <summary>
+  ///     Initializes a new instance of the <see cref="EchoglossianDbContext" /> class with non-generic options.
+  /// </summary>
+  /// <param name="options">Configuration options.</param>
+  protected EchoglossianDbContext(DbContextOptions options)
+    : base(options)
+  {
+  }
+
+  /// <summary>
   ///     Gets or sets the translated string array records.   Initializes a new instance of the <see cref="EchoglossianDbContext" />
   ///     Gets or sets the translated string array records.   class.
   /// </summary>
@@ -41,6 +50,26 @@ public class EchoglossianDbContext : DbContext
 
   public DbSet<SelectString> SelectString { get; set; }
 
+  /// <summary>
+  ///     Gets or sets the generic selection-dialog translation rows.
+  /// </summary>
+  public DbSet<SelectionDialogText> SelectionDialogTexts { get; set; }
+
+  /// <summary>
+  ///     Gets or sets the dedicated ContextMenu translation rows.
+  /// </summary>
+  public DbSet<ContextMenuText> ContextMenuTexts { get; set; }
+
+  /// <summary>
+  ///     Gets or sets the dedicated ToDo translation rows.
+  /// </summary>
+  public DbSet<ToDoText> ToDoTexts { get; set; }
+
+  /// <summary>
+  ///     Gets or sets the dedicated Tooltip addon translation rows.
+  /// </summary>
+  public DbSet<TooltipText> TooltipTexts { get; set; }
+
   public DbSet<GameWindow> GameWindow { get; set; }
 
   public DbSet<TalkSubtitleMessage> TalkSubtitleMessage { get; set; }
@@ -49,6 +78,11 @@ public class EchoglossianDbContext : DbContext
 
   public DbSet<TextGimmickHintMessage> TextGimmickHintMessage { get; set; }
 
+  /// <summary>
+  ///     Gets or sets the translated world-object nameplate rows.
+  /// </summary>
+  public DbSet<NamePlateMessage> NamePlateMessages { get; set; }
+
   public DbSet<ToastMessage> ToastMessage { get; set; }
 
   public DbSet<TalkMessage> TalkMessage { get; set; }
@@ -56,6 +90,17 @@ public class EchoglossianDbContext : DbContext
   public DbSet<BattleTalkMessage> BattleTalkMessage { get; set; }
 
   public DbSet<QuestPlate> QuestPlate { get; set; }
+
+  /// <summary>
+  ///     Gets or sets dedicated quest-popup text rows that are not yet safe to
+  ///     reconcile into canonical quest tables.
+  /// </summary>
+  public DbSet<QuestPopupText> QuestPopupTexts { get; set; }
+
+  /// <summary>
+  ///     Gets or sets derived metadata for exact quest dialogue source rows.
+  /// </summary>
+  public DbSet<QuestDialogueMetadata> QuestDialogueMetadata { get; set; }
 
   public DbSet<NpcNames> NpcName { get; set; }
 
@@ -126,6 +171,16 @@ public class EchoglossianDbContext : DbContext
   public DbSet<MainCommandText> MainCommandTexts { get; set; }
 
   /// <summary>
+  ///     Gets or sets the canonical MainCommandCategory sheet text rows.
+  /// </summary>
+  public DbSet<MainCommandCategoryText> MainCommandCategoryTexts { get; set; }
+
+  /// <summary>
+  ///     Gets or sets canonical map-domain sheet text rows.
+  /// </summary>
+  public DbSet<MapText> MapTexts { get; set; }
+
+  /// <summary>
   ///     Gets or sets the canonical EurekaMagiaAction text rows.
   /// </summary>
   public DbSet<EurekaMagiaActionText> EurekaMagiaActionTexts { get; set; }
@@ -140,6 +195,16 @@ public class EchoglossianDbContext : DbContext
   ///     the same source/target language pair and engine.
   /// </summary>
   public DbSet<TranslationFailure> TranslationFailures { get; set; }
+
+  /// <summary>
+  ///     Gets or sets persisted LLM capability overlay rules.
+  /// </summary>
+  public DbSet<LlmModelCapabilityRule> LlmModelCapabilityRules { get; set; }
+
+  /// <summary>
+  ///     Gets or sets provider-feedback observations for LLM capabilities.
+  /// </summary>
+  public DbSet<LlmModelCapabilityObservation> LlmModelCapabilityObservations { get; set; }
 
   /// <summary>
   ///     Gets or sets the translated string array records.   Configures the database context options.
@@ -199,6 +264,48 @@ public class EchoglossianDbContext : DbContext
           s.TranslationEngine
         })
         .HasDatabaseName("IX_selectstrings_lookup");
+    modelBuilder.Entity<SelectionDialogText>().ToTable("selectiondialogtexts");
+    modelBuilder.Entity<SelectionDialogText>()
+        .HasIndex(s => new
+        {
+          s.AddonName,
+          s.TranslationLang,
+          s.TranslationEngine
+        })
+        .HasDatabaseName("IX_selectiondialogtexts_lookup");
+    modelBuilder.Entity<ContextMenuText>().ToTable("contextmenutexts");
+    modelBuilder.Entity<ContextMenuText>()
+        .HasIndex(t => new
+        {
+          t.AddonName,
+          t.TranslationLang,
+          t.TranslationEngine,
+          t.GameVersion,
+          t.SourceContentHash
+        })
+        .HasDatabaseName("IX_contextmenutexts_lookup");
+    modelBuilder.Entity<ToDoText>().ToTable("todotexts");
+    modelBuilder.Entity<ToDoText>()
+        .HasIndex(t => new
+        {
+          t.AddonName,
+          t.TranslationLang,
+          t.TranslationEngine,
+          t.GameVersion,
+          t.SourceContentHash
+        })
+        .HasDatabaseName("IX_todotexts_lookup");
+    modelBuilder.Entity<TooltipText>().ToTable("tooltiptexts");
+    modelBuilder.Entity<TooltipText>()
+        .HasIndex(t => new
+        {
+          t.AddonName,
+          t.TranslationLang,
+          t.TranslationEngine,
+          t.GameVersion,
+          t.SourceContentHash
+        })
+        .HasDatabaseName("IX_tooltiptexts_lookup");
     modelBuilder.Entity<GameWindow>().ToTable("gamewindows");
     modelBuilder.Entity<GameWindow>()
         .HasIndex(g => new
@@ -246,6 +353,18 @@ public class EchoglossianDbContext : DbContext
           t.TranslationEngine
         })
         .HasDatabaseName("IX_textgimmickhintmessages_lookup");
+    modelBuilder.Entity<NamePlateMessage>()
+        .ToTable("nameplatemessages");
+    modelBuilder.Entity<NamePlateMessage>()
+        .HasIndex(t => new
+        {
+          t.NamePlateKind,
+          t.OriginalNamePlateText,
+          t.OriginalLang,
+          t.TranslationLang,
+          t.TranslationEngine
+        })
+        .HasDatabaseName("IX_nameplatemessages_lookup");
     modelBuilder.Entity<ToastMessage>().ToTable("toastmessages");
     modelBuilder.Entity<ToastMessage>()
         .HasIndex(t => new
@@ -292,6 +411,29 @@ public class EchoglossianDbContext : DbContext
           q.GameVersion
         })
         .HasDatabaseName("IX_questplates_questid_lookup");
+    modelBuilder.Entity<QuestPopupText>().ToTable("questpopuptexts");
+    modelBuilder.Entity<QuestPopupText>()
+        .HasIndex(q => new
+        {
+          q.SurfaceName,
+          q.TranslationLang,
+          q.TranslationEngine
+        })
+        .HasDatabaseName("IX_questpopuptexts_lookup");
+    modelBuilder.Entity<QuestDialogueMetadata>().ToTable("questdialoguemetadata");
+    modelBuilder.Entity<QuestDialogueMetadata>()
+        .HasIndex(q => new
+        {
+          q.QuestId,
+          q.QuestSequence,
+          q.SourceLanguageCode,
+          q.GameVersion,
+          q.SourceRowKey,
+          q.SourceTextHash,
+          q.DerivationVersion,
+        })
+        .IsUnique()
+        .HasDatabaseName("IX_questdialoguemetadata_lookup");
     modelBuilder.Entity<NpcNames>().ToTable("npcnames");
     modelBuilder.Entity<LocationName>().ToTable("locationnames");
     modelBuilder.Entity<TranslationFailure>().ToTable("translationfailures");
@@ -306,6 +448,21 @@ public class EchoglossianDbContext : DbContext
         })
         .IsUnique()
         .HasDatabaseName("IX_translationfailures_lookup");
+    modelBuilder.Entity<LlmModelCapabilityRule>().ToTable("llmmodelcapabilityrules");
+    modelBuilder.Entity<LlmModelCapabilityRule>()
+        .HasIndex(row => new
+        {
+          row.Engine,
+          row.ProviderScope,
+          row.EndpointScope,
+          row.MatchType,
+          row.MatchValue,
+          row.ParameterName,
+        })
+        .IsUnique()
+        .HasDatabaseName("IX_llmmodelcapabilityrules_lookup");
+    modelBuilder.Entity<LlmModelCapabilityObservation>()
+        .ToTable("llmmodelcapabilityobservations");
     modelBuilder.Entity<StringArrayDatas>()
         .HasIndex(s => new
         {
@@ -373,6 +530,26 @@ public class EchoglossianDbContext : DbContext
         modelBuilder,
         "maincommandtexts",
         "IX_maincommandtexts_lookup");
+    ConfigureReferenceTextEntity<MainCommandCategoryText>(
+        modelBuilder,
+        "maincommandcategorytexts",
+        "IX_maincommandcategorytexts_lookup");
+    modelBuilder.Entity<MapText>().ToTable(
+        "maptexts",
+        table => table.HasCheckConstraint(
+            "CK_maptexts_SourceKind",
+            "\"SourceKind\" IN (1, 2)"));
+    modelBuilder.Entity<MapText>()
+        .HasIndex(t => new
+        {
+          t.ReferenceId,
+          t.SourceKind,
+          t.TranslationLang,
+          t.TranslationEngine,
+          t.GameVersion,
+          t.SourceContentHash
+        })
+        .HasDatabaseName("IX_maptexts_lookup");
     ConfigureReferenceTextEntity<EurekaMagiaActionText>(
         modelBuilder,
         "eurekamagiaactiontexts",
