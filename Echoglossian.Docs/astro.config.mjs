@@ -31,6 +31,7 @@ export default defineConfig({
       logo: { src: './src/assets/icon.png', alt: '' },
       favicon: '/favicon.png',
       components: {
+        Footer: './src/components/SiteFooter.astro',
         Hero: './src/components/Landing.astro',
         PageTitle: './src/components/PageTitle.astro',
       },
