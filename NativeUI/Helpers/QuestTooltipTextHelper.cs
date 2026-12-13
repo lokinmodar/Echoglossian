@@ -133,15 +133,20 @@ internal readonly record struct QuestTooltipMarker(
 ///     The rebuilt translated text when a committed QuestPlate projection is
 ///     ready; otherwise <see langword="null" />.
 /// </param>
+/// <param name="AllowsGenericFallback">Whether the canonical lookup completed without a usable title.</param>
 internal readonly record struct QuestTooltipTextResolution(
     bool IsQuestMarker,
-    string? TranslatedText)
+    string? TranslatedText,
+    bool AllowsGenericFallback = false)
 {
     /// <summary>Gets a result for text that is not a quest marker.</summary>
     internal static QuestTooltipTextResolution NotQuestMarker => new(false, null);
 
     /// <summary>Gets a result for a recognized marker awaiting its committed row.</summary>
     internal static QuestTooltipTextResolution Pending => new(true, null);
+
+    /// <summary>Gets a result for a quest marker with no translated canonical title.</summary>
+    internal static QuestTooltipTextResolution Missing => new(true, null, true);
 
     /// <summary>Creates a resolved canonical quest-marker result.</summary>
     /// <param name="translatedText">The translated presentation text.</param>

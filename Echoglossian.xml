@@ -7223,7 +7223,7 @@
             <param name="sourceLanguage">The operation-captured source identity.</param>
             <returns>A committed cloned projection when present; otherwise null.</returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.FindQuestPlateCacheFirst(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.SourceClientLanguage,System.Action)">
+        <member name="M:Echoglossian.Echoglossian.FindQuestPlateCacheFirst(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.SourceClientLanguage,System.Action,System.Boolean@)">
             <summary>
                 Resolves a committed QuestPlate projection and optionally requests
                 one consumer refresh after an asynchronous cache publication.
@@ -7234,6 +7234,7 @@
                 The consumer refresh action to run on the framework thread after a
                 current-generation row is published.
             </param>
+            <param name="completedWithoutTitle">Whether the canonical read completed without a translated title.</param>
             <returns>A committed cloned projection when present; otherwise null.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.RequestQuestPlateConsumerRefreshAsync(System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate}},System.Int64,System.Action)">
@@ -18608,6 +18609,12 @@
             <param name="addon">The live addon.</param>
             <returns>The captured text-node map.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.NormalizeCapturedTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>Normalizes text while it is still associated with its live node.</summary>
+            <param name="textNode">The live text node.</param>
+            <param name="visibleText">The text read from that node.</param>
+            <returns>The captured source text for the node.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ResolveOriginalPayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.SourceClientLanguage)">
             <summary>
                 Resolves the original payload to use for DB lookup.
@@ -19708,6 +19715,11 @@
                 repaint; otherwise <see langword="false" />.
             </returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.OnTooltipShown(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <summary>Requests capture when the tooltip is shown for a new hover.</summary>
+            <param name="evt">The tooltip lifecycle event.</param>
+            <param name="args">The tooltip lifecycle arguments.</param>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.OnPreDrawEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
             <inheritdoc />
         </member>
@@ -19717,7 +19729,7 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.OnPluginUnload">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.ShouldCaptureTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.NormalizeCapturedTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.NormalizeCapturedTextNodes(System.Collections.Generic.SortedDictionary{System.String,System.String})">
@@ -19783,9 +19795,8 @@
             <param name="translatedPayload">
                 Receives the canonical QuestPlate-backed translation when ready.
             </param>
-            <param name="isQuestMarker">
-                Receives whether this payload is a confirmed quest marker even when
-                its asynchronous cache lookup is still pending.
+            <param name="waitForQuestTitle">
+                Receives whether the canonical title is pending or resolved.
             </param>
             <returns>
                 <see langword="true" /> when a committed translated payload is
@@ -19867,7 +19878,7 @@
                 visible text-node shape; otherwise <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.RestoreAppliedLayoutSnapshots(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Boolean)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.RestoreAppliedLayoutSnapshots(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Boolean,System.Boolean)">
             <summary>
                 Restores cached native layout snapshots so one reused Tooltip addon
                 does not accumulate plugin-owned state across distinct payloads.
@@ -19878,6 +19889,7 @@
                 already repainted a fresh payload, only plugin-added reflow flags are
                 released.
             </param>
+            <param name="requireAppliedText">Whether a freshly repainted node may only release plugin flags.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.ClearAnchoredOverlay(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.String)">
             <summary>
@@ -25807,6 +25819,11 @@
             <param name="subscribedAddonsCount">The number of consumers of the string array.</param>
             <returns>True when the array belongs to one subscriber and its schema is available.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.GetLiveSections(FFXIVClientStructs.FFXIV.Component.GUI.AtkStage*)">
+            <summary>Gets the live section state if the game's number array matches the known schema.</summary>
+            <param name="stage">The active Atk stage.</param>
+            <returns>The live section state, or null when it is unavailable.</returns>
+        </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler">
             <summary>
                 Handles the ToDoList quest addon runtime using only QuestManager,
@@ -25861,6 +25878,11 @@
             </summary>
             <param name="todoList">The live ToDoList addon.</param>
             <returns>The visible quest rows grouped with their objective rows.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.IsDutyOrFateRow(System.UInt32)">
+            <summary>Identifies the Duty and FATE components excluded from quest indexing.</summary>
+            <param name="nodeId">The live outer component ID.</param>
+            <returns>True when the component is owned by the Duty or FATE section.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.GetQuestObjectives(System.UInt32,System.Int32,System.Collections.Generic.List{Echoglossian.ToDoItem},System.Collections.Generic.List{Echoglossian.ToDoItem})">
             <summary>
@@ -26059,6 +26081,16 @@
             </summary>
             <param name="todoList">The live ToDoList addon.</param>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.RestoreToDoRowIfOwned(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.ToDoRuntimeEntry)">
+            <summary>Restores a tracked quest row while it still shows the plugin's replacement.</summary>
+            <param name="todoList">The live ToDoList addon.</param>
+            <param name="runtimeEntry">The resolved quest row.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.ReadToDoText(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Reads the live row text used for capture and mutation ownership checks.</summary>
+            <param name="textNode">The live text node.</param>
+            <returns>The visible text, or an empty string for an empty node.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.GetToDoTranslatedDisplayText(System.String)">
             <summary>
                 Normalizes translated ToDoList text before it is written into the
@@ -26080,17 +26112,18 @@
             <param name="todoList">The live ToDoList addon.</param>
             <param name="runtimeEntry">The runtime entry to register.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.TryGetLiveToDoTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Int32,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*@)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.TryGetLiveToDoTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Int32,System.Int32,System.UInt32,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*@)">
             <summary>
                 Tries to resolve the live ToDoList text node for one tracked row.
             </summary>
             <param name="todoList">The live ToDoList addon.</param>
             <param name="indexI">The outer row index.</param>
             <param name="indexJ">The inner text-node index.</param>
+            <param name="expectedRowNodeId">The originally captured outer component ID.</param>
             <param name="textNode">The resolved text node.</param>
             <returns><c>true</c> when the live text node was resolved.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.TryGetToDoHoverBounds(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Int32,System.Int32,System.Numerics.Vector2@,System.Numerics.Vector2@)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.TryGetToDoHoverBounds(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Int32,System.Int32,System.UInt32,System.Numerics.Vector2@,System.Numerics.Vector2@)">
             <summary>
                 Tries to resolve a practical hover rectangle for a ToDoList row by
                 combining the full row node bounds with the inner text node bounds.
@@ -26098,6 +26131,7 @@
             <param name="todoList">The live ToDoList addon.</param>
             <param name="indexI">The outer row index.</param>
             <param name="indexJ">The inner text-node index.</param>
+            <param name="expectedRowNodeId">The originally captured outer component ID.</param>
             <param name="topLeft">The resolved top-left screen coordinate.</param>
             <param name="bottomRight">The resolved bottom-right screen coordinate.</param>
             <returns>True when usable hover bounds were resolved.</returns>
@@ -34442,8 +34476,9 @@
                 The rebuilt translated text when a committed QuestPlate projection is
                 ready; otherwise <see langword="null" />.
             </param>
+            <param name="AllowsGenericFallback">Whether the canonical lookup completed without a usable title.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.#ctor(System.Boolean,System.String)">
+        <member name="M:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.#ctor(System.Boolean,System.String,System.Boolean)">
             <summary>
                 Represents cache-first canonical quest-title resolution for one Tooltip
                 text value.
@@ -34455,6 +34490,7 @@
                 The rebuilt translated text when a committed QuestPlate projection is
                 ready; otherwise <see langword="null" />.
             </param>
+            <param name="AllowsGenericFallback">Whether the canonical lookup completed without a usable title.</param>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.IsQuestMarker">
             <summary>
@@ -34467,11 +34503,17 @@
                 ready; otherwise <see langword="null" />.
             </summary>
         </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.AllowsGenericFallback">
+            <summary>Whether the canonical lookup completed without a usable title.</summary>
+        </member>
         <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.NotQuestMarker">
             <summary>Gets a result for text that is not a quest marker.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.Pending">
             <summary>Gets a result for a recognized marker awaiting its committed row.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.Missing">
+            <summary>Gets a result for a quest marker with no translated canonical title.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.Resolved(System.String)">
             <summary>Creates a resolved canonical quest-marker result.</summary>

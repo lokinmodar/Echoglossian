@@ -4,11 +4,14 @@
 // </copyright>
 
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 using Dalamud.Game.Text.SeStringHandling;
+using Dalamud.Plugin.Services;
 
 using Echoglossian.EFCoreSqlite.Models;
+using Echoglossian.LanguagesHandling;
 using Echoglossian.NativeUI.AddonHandlers.Common;
 using Echoglossian.NativeUI.Helpers;
 using Echoglossian.Persistence;
@@ -16,6 +19,8 @@ using Echoglossian.Persistence;
 using Lumina.Text.ReadOnly;
 
 using Xunit;
+
+using PluginEntry = Echoglossian.Echoglossian;
 
 namespace Echoglossian.Tests;
 
@@ -128,6 +133,49 @@ public sealed class QuestTooltipTextHelperTests
             originalPayload,
             out _));
         Assert.False(InvokeShouldQueue(handler, originalPayload));
+    }
+
+    /// <summary>Checks that a completed canonical miss can use the normal Tooltip translation path.</summary>
+    [Fact]
+    public void TooltipHandler_MissingQuestTitleCanUseGenericLookupAndQueue()
+    {
+        var previousLanguages = PluginEntry.LangDict;
+        var previousDataManager = PluginEntry.DManager;
+        var genericLookups = 0;
+        var handler = CreateHandler(
+            static (_, _, _) => QuestTooltipTextResolution.Missing,
+            _ =>
+            {
+                genericLookups++;
+                return null;
+            });
+        var originalPayload = CreatePayload("Lv. 15 Keyward Bound");
+
+        try
+        {
+            PluginEntry.LangDict = new Dictionary<int, LanguageInfo>();
+            PluginEntry.DManager = DispatchProxy.Create<IDataManager, DataManagerProxy>();
+            Assert.False(InvokeSupplementalResolution(handler, originalPayload, out _));
+            Assert.Equal(1, genericLookups);
+            Assert.True(InvokeShouldQueue(handler, originalPayload));
+        }
+        finally
+        {
+            PluginEntry.LangDict = previousLanguages;
+            PluginEntry.DManager = previousDataManager;
+        }
+    }
+
+    /// <summary>Supplies a game data container to the tooltip lookup without requiring a game installation.</summary>
+    private class DataManagerProxy : DispatchProxy
+    {
+        /// <inheritdoc />
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            return targetMethod?.Name == "get_GameData"
+                ? RuntimeHelpers.GetUninitializedObject(typeof(Lumina.GameData))
+                : throw new NotSupportedException(targetMethod?.Name);
+        }
     }
 
     /// <summary>

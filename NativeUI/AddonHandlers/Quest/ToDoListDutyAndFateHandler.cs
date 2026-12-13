@@ -166,22 +166,30 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
         }
 
         var strings = stage->GetStringArrayData(StringArrayType.ToDoList);
-        var numbers = stage->GetNumberArrayData(NumberArrayType.ToDoList);
+        var sections = GetLiveSections(stage);
         if (strings == null ||
             strings->Size != sizeof(ToDoListStringArray) / sizeof(nint) ||
-            numbers == null ||
-            numbers->Size != sizeof(ToDoListNumberArray) / sizeof(int) ||
-            numbers->IntArray == null)
+            sections == null)
         {
             return false;
         }
 
-        var sections = (ToDoListNumberArray*)numbers->IntArray;
         this.hasDuty = sections->HideDutyList == 0 &&
                        (sections->DutyState != 0 || sections->DutySectionEnable != 0);
         this.hasFate = sections->ShowFateUI != 0;
         this.dutyObjectiveCount = sections->DutyObjectiveCount;
         this.fateObjectiveCount = sections->FateObjectiveCount;
         return true;
+    }
+
+    /// <summary>Gets the live section state if the game's number array matches the known schema.</summary>
+    /// <param name="stage">The active Atk stage.</param>
+    /// <returns>The live section state, or null when it is unavailable.</returns>
+    internal static ToDoListNumberArray* GetLiveSections(AtkStage* stage)
+    {
+        var numbers = stage == null ? null : stage->GetNumberArrayData(NumberArrayType.ToDoList);
+        return numbers != null && numbers->Size == sizeof(ToDoListNumberArray) / sizeof(int)
+            ? (ToDoListNumberArray*)numbers->IntArray
+            : null;
     }
 }

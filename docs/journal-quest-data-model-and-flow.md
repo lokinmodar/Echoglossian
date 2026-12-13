@@ -255,6 +255,11 @@ translation flow with the `_ToDoList` display mode. The game still renders
 numeric progress, timers, and layout from the live payload. At a stage change
 or mode change the handler restores only slots still showing its replacement.
 Slots with SeString control payloads are skipped to preserve formatting.
+The accepted-quest collector skips the duty and FATE components before it
+groups objectives. In the FATE probe, objective component `21001` had been
+showing an accepted quest objective, and the FATE detail used component
+`63101`. Recheck the outer component ID when applying or restoring a
+captured quest row because the game reuses its list positions.
 
 In the Holminster Switch probe for [#282](https://github.com/lokinmodar/Echoglossian/issues/282),
 `_ToDoList` displayed `Arrive at the Wound: 0/1`. The duty's
@@ -273,7 +278,9 @@ Match those entries by game identity when investigating a new surface.
 
 Compare objective text and progress through stage changes and duty exit,
 and confirm FATE text and objective updates in the field. The
-`/egloaddonprobe _ToDoList` command samples the relevant string slots.
+`/egloaddonprobe _ToDoList` command samples the relevant string slots,
+marks formatted SeString entries, and reports the active sections and
+objective counts.
 
 ### ScenarioTree
 

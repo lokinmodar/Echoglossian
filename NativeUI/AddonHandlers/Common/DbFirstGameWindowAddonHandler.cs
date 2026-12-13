@@ -1772,10 +1772,23 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
                 continue;
             }
 
-            capturedNodes[textNodeKey] = visibleText;
+            var capturedText = this.NormalizeCapturedTextNode(textNode, visibleText);
+            if (ShouldCaptureText(capturedText))
+            {
+                capturedNodes[textNodeKey] = capturedText;
+            }
         }
 
         return this.NormalizeCapturedTextNodes(capturedNodes);
+    }
+
+    /// <summary>Normalizes text while it is still associated with its live node.</summary>
+    /// <param name="textNode">The live text node.</param>
+    /// <param name="visibleText">The text read from that node.</param>
+    /// <returns>The captured source text for the node.</returns>
+    private protected virtual string NormalizeCapturedTextNode(AtkTextNode* textNode, string visibleText)
+    {
+        return visibleText;
     }
 
     /// <summary>

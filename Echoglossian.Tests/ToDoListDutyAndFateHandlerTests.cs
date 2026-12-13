@@ -12,6 +12,24 @@ namespace Echoglossian.Tests;
 /// <summary>Checks the native text inputs selected for the _ToDoList sections.</summary>
 public sealed class ToDoListDutyAndFateHandlerTests
 {
+    /// <summary>Checks the quest collector's row boundary using the live probe's component IDs.</summary>
+    /// <param name="nodeId">The outer component ID.</param>
+    /// <param name="expected">Whether the component belongs to a Duty or FATE.</param>
+    [Theory]
+    [InlineData(12u, true)]
+    [InlineData(21001u, true)]
+    [InlineData(21010u, true)]
+    [InlineData(22001u, true)]
+    [InlineData(22010u, true)]
+    [InlineData(63101u, true)]
+    [InlineData(20901u, false)]
+    [InlineData(70001u, false)]
+    [InlineData(4u, false)]
+    public void QuestCollector_ExcludesDutyAndFateComponents(uint nodeId, bool expected)
+    {
+        Assert.Equal(expected, ToDoListHandler.IsDutyOrFateRow(nodeId));
+    }
+
     /// <summary>Checks active, inactive, and out-of-range objective slots.</summary>
     /// <param name="index">The native string-array index.</param>
     /// <param name="hasDuty">Whether the duty section is active.</param>

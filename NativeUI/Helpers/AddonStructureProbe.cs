@@ -521,6 +521,16 @@ internal static unsafe class AddonStructureProbe
       var valueSample = BuildStringArrayValueSample(stringArrayData, isToDoListArray);
       var subscriptionSummary =
           $"stringArrayIndex={arrayIndex} size={stringArrayData->Size} subscribers=[{string.Join(", ", subscriberIds)}] subscriberNames=[{ResolveSubscriberNames(subscriberIds, addonNamesById)}] sampleValues=[{valueSample}]";
+      if (isToDoListArray)
+      {
+        var sections = ToDoListDutyAndFateHandler.GetLiveSections(AtkStage.Instance());
+        if (sections != null)
+        {
+          subscriptionSummary +=
+              $" dutyState={sections->DutyState} hideDuty={sections->HideDutyList} dutyEnabled={sections->DutySectionEnable} dutyObjectives={sections->DutyObjectiveCount} showFate={sections->ShowFateUI} fateObjectives={sections->FateObjectiveCount}";
+        }
+      }
+
       snapshot.StringArraySubscriptions.Add(subscriptionSummary);
       snapshot.StringArraySubscriptionCount++;
       PluginRuntimeLog.Information(
@@ -570,11 +580,13 @@ internal static unsafe class AddonStructureProbe
           continue;
         }
 
-        var text = ReadStringArrayValueForProbe(stringArrayData, index);
+        var value = stringArrayData->StringArray[index].AsReadOnlySeStringSpan();
+        var text = value.ExtractText();
         var normalizedText = NormalizeForLog(text, StringArraySampleMaxTextLength);
         if (normalizedText != null)
         {
-          samples.Add($"{index}:'{normalizedText}'");
+          var format = ToDoListDutyAndFateHandler.IsPlainText(value) ? string.Empty : "(SeString)";
+          samples.Add($"{index}{format}:'{normalizedText}'");
           sampledCount++;
         }
       }

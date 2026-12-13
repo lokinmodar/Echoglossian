@@ -277,7 +277,7 @@ public sealed class TooltipAddonNativePresentationContractTests
         var methodBody = source.Substring(methodStart, methodEnd - methodStart);
 
         Assert.DoesNotContain(
-            "this.RestoreAppliedLayoutSnapshots(addon);",
+            "this.RestoreAppliedLayoutSnapshots(",
             methodBody,
             StringComparison.Ordinal);
         Assert.Contains(
@@ -368,7 +368,7 @@ public sealed class TooltipAddonNativePresentationContractTests
 
         var methodBody = source.Substring(methodStart, methodEnd - methodStart);
         var restoreIndex = methodBody.IndexOf(
-            "this.RestoreAppliedLayoutSnapshots(addon);",
+            "this.RestoreAppliedLayoutSnapshots(addon, requireAppliedText: true);",
             StringComparison.Ordinal);
         var requestIndex = methodBody.IndexOf(
             "this.RequestPreDrawRefresh();",
