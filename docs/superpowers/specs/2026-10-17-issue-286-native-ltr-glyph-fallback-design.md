@@ -40,6 +40,25 @@ The same support is available for Belarusian, classical Belarusian, Bulgarian,
 Kazakh, Kyrgyz, Macedonian, Mongolian in Cyrillic, Serbian, Tajik, Tatar, and
 Ukrainian.
 
+Bosnian, Esperanto, Hawaiian, Igbo, Māori, Samoan, and Slovenian can use
+native and swap presentation with the bundled Noto Sans fallback. The
+bundled fallback also covers Turkmen, Uzbek in Latin and Cyrillic, Kurmanji,
+Bashkir, Sakha, Buryat, Tuvan, and Russian. The Russian alphabet is already
+available in the sampled Axis faces. The sampled Jupiter faces still need
+fallback for Cyrillic titles.
+
+The offline Windows check used 18 FDT variants across the five fallback
+families from client data version `2026.11.25.0000.0000`. All 306
+profile and variant combinations fit within one added 1024 × 1024 page per
+family in the packing test, with nine game texture slots reserved. Russian
+required no extra glyphs in the five sampled Axis sizes.
+
+To validate the change in game, open a Talk dialogue and a Journal title
+with custom fonts off.
+Include an Igbo line with tone marks, a Samoan or Hawaiian line with macrons
+and `ʻ`, and a Russian title using Jupiter. Check wrapping, the game icons,
+and restoration after disabling translation.
+
 ### Korean native presentation
 
 Select Korean and choose native or swap presentation on the desired addon.

@@ -198,7 +198,7 @@ public sealed class NativeFontProfileTests
     [InlineData(89, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
     [InlineData(144, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
     [InlineData(165, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
-    [InlineData(84, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
+    [InlineData(28, true, JournalTranslationDisplayMode.NativeUiTranslation, false)]
     public void GetActiveNativeFontProfile_AutomaticFallbackRespectsLanguageAndNativeMode(
         int languageId,
         bool translate,
@@ -235,6 +235,63 @@ public sealed class NativeFontProfileTests
             Assert.True(item.FillMissingGameGlyphs);
             Assert.Equal(language.NativeGlyphFallbackCharacters, item.GameGlyphFallbackCharacters);
         });
+    }
+
+    /// <summary>Checks that the recommended setup enables bundled glyph fallback for the expanded language set.</summary>
+    /// <param name="languageId">The target language.</param>
+    /// <param name="languageCode">The code associated with the selected language ID.</param>
+    /// <param name="sample">Language-specific letters and marks the fallback must cover.</param>
+    [Theory]
+    [InlineData(12, "bs", "čđž")]
+    [InlineData(29, "eo", "ĉĝĥĵŝŭ")]
+    [InlineData(41, "haw", "āēīōūʻ")]
+    [InlineData(46, "ig", "ịṅọụ")]
+    [InlineData(69, "mi", "āēīōū")]
+    [InlineData(84, "ru", "абвёя")]
+    [InlineData(85, "sm", "āēīōūʻ")]
+    [InlineData(92, "sl", "čšž")]
+    [InlineData(105, "tk", "ňşž")]
+    [InlineData(109, "uz", "ʻʼ")]
+    [InlineData(126, "ba", "ҙҡҫ")]
+    [InlineData(142, "sah", "ҕҥө")]
+    [InlineData(147, "tk", "ňşž")]
+    [InlineData(160, "kmr", "êîşû")]
+    [InlineData(176, "bua", "үһө")]
+    [InlineData(186, "tyv", "ңүө")]
+    [InlineData(188, "uzbcyr", "ўғқҳ")]
+    public void RecommendedSetup_ExpandedLanguagesUseRasterizableBundledFallback(
+        int languageId, string languageCode, string sample)
+    {
+        var language = Echoglossian.CreateLanguagesDictionary()[languageId];
+        Assert.Equal(languageCode, language.Code);
+        Assert.Equal("NotoSans-Medium.ttf", language.NativeGlyphFallbackFontName);
+        var repertoire = Assert.IsType<string>(language.NativeGlyphFallbackCharacters);
+        var config = new Config { Lang = languageId, Translate = true, UseCustomFonts = false };
+        var path = Path.Combine(AppContext.BaseDirectory, "Font", "NotoSans-Medium.ttf");
+
+        RecommendedTranslationSetup.Apply(config);
+        Assert.Equal(JournalTranslationDisplayMode.NativeUiTranslation, config.TalkTranslationDisplayMode);
+        Assert.Equal(JournalTranslationDisplayMode.NativeUiTranslation, config.JournalTranslationDisplayMode);
+        var profile = Echoglossian.GetActiveNativeFontProfile(config, path, repertoire);
+        Assert.Equal(5, profile.Length);
+        Assert.Contains(profile, item => item.Family == FontType.Axis);
+        Assert.Contains(profile, item => item.Family == FontType.Jupiter);
+        Assert.All(profile, item =>
+        {
+            Assert.Equal(path, item.FilePath);
+            Assert.True(item.FillMissingGameGlyphs);
+            Assert.False(item.UsesPackedTextureChannels);
+        });
+
+        var letters = repertoire.EnumerateRunes().Where(Rune.IsLetter).Distinct().ToArray();
+        var glyphs = NativeFontRasterizer.Rasterize(path, 14, letters);
+        foreach (var character in (sample + sample.ToUpperInvariant()).EnumerateRunes())
+        {
+            Assert.Contains(character, letters);
+        }
+
+        Assert.Equal(letters.Length, glyphs.Count);
+        Assert.All(glyphs.Values, glyph => Assert.Contains(glyph.Alpha, alpha => alpha != 0));
     }
 
     /// <summary>Checks the source face, sample character, and atlas size class for each dedicated repertoire.</summary>

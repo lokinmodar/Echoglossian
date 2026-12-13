@@ -38,6 +38,7 @@ public partial class Echoglossian
     private const string MongolianCyrillicLetters = "абвгдеёжзийклмноөпрстуүфхцчшщъыьэюя";
     private const string SerbianCyrillicLetters = "абвгдђежзијклљмнњопрстћуфхцчџш";
     private const string SerbianLatinLetters = "čćžđš";
+    private const string TurkmenLatinLetters = "äçňöşüýž";
 
     private static readonly IReadOnlyDictionary<string, string> DedicatedNativeRepertoires =
         new Dictionary<string, string>(StringComparer.Ordinal)
@@ -85,13 +86,18 @@ public partial class Echoglossian
         (69, "āēīōū"), // Maori
         (80, "ąćęłńóśźż"), // Polish
         (83, "ăâîșț"), // Romanian
+        (85, "āēīōūʻ"), // Samoan
         (91, "áäčďéíĺľňóôŕšťúýž"), // Slovak
         (92, "čšž"), // Slovenian
         (104, "çğıİöşü"), // Turkish
+        (105, TurkmenLatinLetters), // Turkmen
+        (109, "ʻʼ"), // Uzbek (Latin orthography)
         (110, "àảãáạăằẳẵắặâầẩẫấậđèẻẽéẹêềểễếệìỉĩíịòỏõóọôồổỗốộơờởỡớợùủũúụưừửữứựỳỷỹýỵ"), // Vietnamese
         (113, "áàâäéèêëíìîïóòôöúùûüẃẁŵẅýỳŷÿ"), // Welsh
         (125, "çəğıİöşü"), // Azerbaijani (Latin)
         (145, SerbianLatinLetters), // Serbian (Latin)
+        (147, TurkmenLatinLetters), // Turkmen
+        (160, "çêîşû"), // Kurmanji Kurdish
         (8, BelarusianLetters), // Belarusian
         (9, BelarusianLetters), // Belarusian (classical orthography)
         (14, "абвгдежзийклмнопрстуфхцчшщъьюяѝ"), // Bulgarian
@@ -100,12 +106,18 @@ public partial class Echoglossian
         (55, "абгдеёжзийклмнңоөпрстуүхчшъыэюя"), // Kyrgyz
         (64, "абвгдѓежзѕијклљмнњопрстќуфхцчџш"), // Macedonian
         (71, MongolianCyrillicLetters), // Mongolian
+        (84, "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"), // Russian
         (86, SerbianCyrillicLetters + SerbianLatinLetters), // Serbian
         (99, "абвгғдеёжзиӣйкқлмнопрстуӯфхҳчҷшъэюя"), // Tajik
         (101, "аәбвгдеёжҗзийклмнңоөпрстуүфхһцчшщъыьэюя"), // Tatar
         (107, "абвгґдеєжзиіїйклмнопрстуфхцчшщьюяʼ"), // Ukrainian
+        (126, "аәбвгғдҙеёжзийкҡлмнңоөпрсҫтуүфхһцчшщъыьэюя"), // Bashkir
+        (142, "абгҕдийклмнҥоөпрстуүхһчыьэ"), // Sakha
         (164, MongolianCyrillicLetters), // Mongolian (Cyrillic)
         (171, SerbianCyrillicLetters), // Serbian (Cyrillic)
+        (176, "абвгдеёжзийклмноөпрстуүфхһцчшщъыьэюя"), // Buryat
+        (186, "абвгдеёжзийклмнңоөпрстуүфхцчшщъыьэюя"), // Tuvan
+        (188, "абвгғдеёжзийкқлмнопрстуўфхҳчшъэюя"), // Uzbek (Cyrillic)
     ];
 
     private readonly Dictionary<int, LanguageInfo> languagesDictionary = CreateLanguagesDictionary();

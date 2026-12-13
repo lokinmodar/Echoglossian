@@ -56,16 +56,9 @@ internal static class LanguagePresentationPolicy
 
   private static readonly HashSet<int> OverlayOnlyLanguageIds =
   [
-    12,
     18,
-    29,
-    41,
     45,
-    46,
-    69,
-    85,
     89,
-    92,
   ];
 
   // Legacy hard blocks are intentionally empty. Engine support and presentation
