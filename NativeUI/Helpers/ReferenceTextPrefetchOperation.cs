@@ -144,6 +144,7 @@ internal static class ReferenceTextPrefetchOperation
     /// <param name="translate">Resolves all missing fields as a single logical batch.</param>
     /// <param name="cancellationToken">Cancels this prefetch generation.</param>
     /// <param name="priority">The originating request's admission lane.</param>
+    /// <param name="hasCachedFailure">Checks whether a missing field is already known to fail in this scope.</param>
     /// <returns>True when the attempt is complete; false requests a later tick retry.</returns>
     internal static Task<bool> Start<TRow>(
         ReferenceTextPersistenceWriter writer,
@@ -158,7 +159,8 @@ internal static class ReferenceTextPrefetchOperation
         string origin,
         Func<IReadOnlyList<TranslationField>, SourceClientLanguage, string, string?, CancellationToken, Task<TranslationFieldBatchResult>> translate,
         CancellationToken cancellationToken,
-        PersistencePriority priority = PersistencePriority.Background)
+        PersistencePriority priority = PersistencePriority.Background,
+        Func<string, bool>? hasCachedFailure = null)
         where TRow : ReferenceTextRowBase
     {
         try
@@ -188,7 +190,7 @@ internal static class ReferenceTextPrefetchOperation
             // continuation on the Framework thread. This is orchestration, not a queue.
             return read.ContinueWith(
                 _ => CompleteAsync(writer, broker, cache, setSelector, createRow, captured,
-                    gameVersion, source, scope, origin, translate, read, cancellationToken, priority),
+                    gameVersion, source, scope, origin, translate, read, cancellationToken, priority, hasCachedFailure),
                 CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
         }
         catch (OperationCanceledException)
@@ -232,6 +234,7 @@ internal static class ReferenceTextPrefetchOperation
     /// <param name="read">The admitted coordinator read.</param>
     /// <param name="cancellationToken">The generation cancellation token.</param>
     /// <param name="priority">The originating request's admission lane.</param>
+    /// <param name="hasCachedFailure">Checks whether a missing field is already known to fail in this scope.</param>
     /// <returns>Whether the cursor may advance.</returns>
     private static async Task<bool> CompleteAsync<TRow>(
         ReferenceTextPersistenceWriter writer,
@@ -247,7 +250,8 @@ internal static class ReferenceTextPrefetchOperation
         Func<IReadOnlyList<TranslationField>, SourceClientLanguage, string, string?, CancellationToken, Task<TranslationFieldBatchResult>> translate,
         Task<PersistenceReadResult<TRow?>> read,
         CancellationToken cancellationToken,
-        PersistencePriority priority)
+        PersistencePriority priority,
+        Func<string, bool>? hasCachedFailure)
         where TRow : ReferenceTextRowBase
     {
         try
@@ -304,6 +308,16 @@ internal static class ReferenceTextPrefetchOperation
                 fields.Add(new TranslationField(
                     "NamePrepositional",
                     payload.NamePrepositional));
+            }
+
+            if (hasCachedFailure != null)
+            {
+                fields.RemoveAll(field => hasCachedFailure(field.Text));
+            }
+
+            if (fields.Count == 0)
+            {
+                return true;
             }
 
             var key = "ReferenceTextFields|" + JsonConvert.SerializeObject(new

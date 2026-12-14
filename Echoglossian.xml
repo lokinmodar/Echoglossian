@@ -18629,6 +18629,14 @@
             <param name="sourceLanguage">The operation-captured source identity.</param>
             <returns>The original payload for DB lookup and restore.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.TryProjectUpdatedLivePayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowRuntimeState,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
+            <summary>Updates an already resolved presentation when only game-owned values changed.</summary>
+            <param name="livePayload">The currently visible payload.</param>
+            <param name="previous">The last resolution for the current scope and mode.</param>
+            <param name="original">The original presentation with live values.</param>
+            <param name="translated">The translated presentation with live values.</param>
+            <returns>True when the previous translation can be applied directly.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.GetGameWindowPayloadIdentity(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.String)">
             <summary>Gets the identity used for translation work and retries.</summary>
             <param name="payload">The original live payload.</param>
@@ -19748,6 +19756,9 @@
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.GetGameWindowPayloadIdentity(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.String)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.TryProjectUpdatedLivePayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowRuntimeState,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.TryResolveSupplementalOriginalPayload(Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
@@ -35283,7 +35294,7 @@
         <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.RetainableCancellationScope.CancelProvider">
             <summary>Cancels provider work without letting consumer callbacks disrupt lifecycle progress.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.Start``1(Echoglossian.DBHelpers.ReferenceTextPersistenceWriter,Echoglossian.NativeUI.Helpers.QueuedTranslationBroker,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Func{System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.Translators.TranslationFieldBatchResult}},System.Threading.CancellationToken,Echoglossian.Persistence.PersistencePriority)">
+        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.Start``1(Echoglossian.DBHelpers.ReferenceTextPersistenceWriter,Echoglossian.NativeUI.Helpers.QueuedTranslationBroker,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Func{System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.Translators.TranslationFieldBatchResult}},System.Threading.CancellationToken,Echoglossian.Persistence.PersistencePriority,System.Func{System.String,System.Boolean})">
             <summary>Admits a captured operation without running DB or translation work inline.</summary>
             <typeparam name="TRow">The concrete canonical row type.</typeparam>
             <param name="writer">The process-lifetime persistence adapter.</param>
@@ -35299,6 +35310,7 @@
             <param name="translate">Resolves all missing fields as a single logical batch.</param>
             <param name="cancellationToken">Cancels this prefetch generation.</param>
             <param name="priority">The originating request's admission lane.</param>
+            <param name="hasCachedFailure">Checks whether a missing field is already known to fail in this scope.</param>
             <returns>True when the attempt is complete; false requests a later tick retry.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.IsComplete(Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.EFCoreSqlite.Models.ReferenceTextRowBase)">
@@ -35307,7 +35319,7 @@
             <param name="row">The persisted candidate.</param>
             <returns>Whether every nonempty source field has a persisted translation.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.CompleteAsync``1(Echoglossian.DBHelpers.ReferenceTextPersistenceWriter,Echoglossian.NativeUI.Helpers.QueuedTranslationBroker,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Func{System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.Translators.TranslationFieldBatchResult}},System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{``0}},System.Threading.CancellationToken,Echoglossian.Persistence.PersistencePriority)">
+        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.CompleteAsync``1(Echoglossian.DBHelpers.ReferenceTextPersistenceWriter,Echoglossian.NativeUI.Helpers.QueuedTranslationBroker,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Func{System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.Translators.TranslationFieldBatchResult}},System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{``0}},System.Threading.CancellationToken,Echoglossian.Persistence.PersistencePriority,System.Func{System.String,System.Boolean})">
             <summary>Finishes a captured operation off the Framework thread and observes every failure.</summary>
             <typeparam name="TRow">The concrete canonical row type.</typeparam>
             <param name="writer">The shared persistence adapter.</param>
@@ -35324,6 +35336,7 @@
             <param name="read">The admitted coordinator read.</param>
             <param name="cancellationToken">The generation cancellation token.</param>
             <param name="priority">The originating request's admission lane.</param>
+            <param name="hasCachedFailure">Checks whether a missing field is already known to fail in this scope.</param>
             <returns>Whether the cursor may advance.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.CompleteTerminalFailure(System.String,System.String,System.Exception)">
@@ -35906,6 +35919,15 @@
             <param name="text">The source or translated tooltip.</param>
             <returns>The tooltip text with stable FATE status values.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.TryReuseFateStatus(System.String,System.String,System.String,System.String@,System.String@)">
+            <summary>Reuses the resolved FATE tooltip when the live marker differs only in its status values.</summary>
+            <param name="liveText">The current live text.</param>
+            <param name="previousOriginal">The prior original text.</param>
+            <param name="previousTranslation">The prior translated text.</param>
+            <param name="original">The original label text with updated values.</param>
+            <param name="translated">The translated label text with updated values.</param>
+            <returns>True when the source or translated identity still matches the same FATE.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.TryProjectFateStatus(System.String,System.String,System.String@)">
             <summary>Applies the current game-owned timer and progress to a stored tooltip.</summary>
             <param name="liveText">The live tooltip text supplying the current values.</param>
@@ -35913,12 +35935,63 @@
             <param name="projectedText">The stored presentation with the live values.</param>
             <returns>True when the stored text supports the live tooltip shape.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.ReplaceFateValues(System.String[],System.Text.RegularExpressions.Match,System.Text.RegularExpressions.Match,System.String,System.String)">
+            <summary>Replaces only the two recognized game-owned status values.</summary>
+            <param name="lines">The parsed presentation lines.</param>
+            <param name="timer">The timer match.</param>
+            <param name="progress">The progress match.</param>
+            <param name="timerValue">The replacement timer value.</param>
+            <param name="progressValue">The replacement objective progress.</param>
+            <returns>The projected presentation.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.TryGetFateStatus(System.String[],System.Text.RegularExpressions.Match@,System.Text.RegularExpressions.Match@)">
             <summary>Recognizes a title followed by the FATE timer and progress lines.</summary>
             <param name="lines">The normalized semantic lines from one tooltip.</param>
             <param name="timer">The timer label and value match.</param>
             <param name="progress">The progress label and value match.</param>
             <returns>True when both game-owned status values can be isolated.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.FateTimerLine">
+            <remarks>
+            Pattern:<br/>
+            <code>^(?&lt;label&gt;.+?)[:：]\\s*(?&lt;value&gt;[0-9]+:[0-9]{2})$</code><br/>
+            Options:<br/>
+            <code>RegexOptions.CultureInvariant</code><br/>
+            Explanation:<br/>
+            <code>
+            ○ Match if at the beginning of the string.<br/>
+            ○ "label" capture group.<br/>
+                ○ Match a character other than '\n' lazily at least once.<br/>
+            ○ Match a character in the set [:\uFF1A].<br/>
+            ○ Match a whitespace character atomically any number of times.<br/>
+            ○ "value" capture group.<br/>
+                ○ Match a character in the set [0-9] atomically at least once.<br/>
+                ○ Match ':'.<br/>
+                ○ Match a character in the set [0-9] exactly 2 times.<br/>
+            ○ Match if at the end of the string or if before an ending newline.<br/>
+            </code>
+            </remarks>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.FateProgressLine">
+            <remarks>
+            Pattern:<br/>
+            <code>^(?&lt;label&gt;.+?)[:：]\\s*(?&lt;value&gt;[0-9]{1,3}\\s*[%％])$</code><br/>
+            Options:<br/>
+            <code>RegexOptions.CultureInvariant</code><br/>
+            Explanation:<br/>
+            <code>
+            ○ Match if at the beginning of the string.<br/>
+            ○ "label" capture group.<br/>
+                ○ Match a character other than '\n' lazily at least once.<br/>
+            ○ Match a character in the set [:\uFF1A].<br/>
+            ○ Match a whitespace character atomically any number of times.<br/>
+            ○ "value" capture group.<br/>
+                ○ Match a character in the set [0-9] atomically at least 1 and at most 3 times.<br/>
+                ○ Match a whitespace character atomically any number of times.<br/>
+                ○ Match a character in the set [%\uFF05].<br/>
+            ○ Match if at the end of the string or if before an ending newline.<br/>
+            </code>
+            </remarks>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.HasCompatibleSemanticLineStructure(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
             <summary>
@@ -47297,6 +47370,12 @@
                 <see langword="true" /> when the request should be skipped because it
                 is already cached as a known failure; otherwise <see langword="false" />.
             </returns>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.HasCachedFieldFailure(System.String,Echoglossian.TranslationReuseScope)">
+            <summary>Checks the exact failure cache before admitting a field to the background broker.</summary>
+            <param name="text">The original field text.</param>
+            <param name="scope">The captured source, target and engine.</param>
+            <returns>True when the service would reject this field against the active failure cache.</returns>
         </member>
         <member name="M:Echoglossian.Translators.TranslationService.IsFailureApplicableToGoogleVariant(Echoglossian.EFCoreSqlite.Models.TranslationFailure,Echoglossian.Config)">
             <summary>Filters version-specific negative records for the active Google implementation.</summary>

@@ -272,6 +272,42 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     }
 
     /// <inheritdoc />
+    private protected override bool TryProjectUpdatedLivePayload(
+        DbFirstGameWindowPayload livePayload,
+        DbFirstGameWindowRuntimeState previous,
+        out DbFirstGameWindowPayload original,
+        out DbFirstGameWindowPayload translated)
+    {
+        original = DbFirstGameWindowPayload.Empty;
+        translated = DbFirstGameWindowPayload.Empty;
+        if (livePayload.TextNodes.Count != 1 ||
+            previous.OriginalPayload.TextNodes.Count != 1 ||
+            previous.TranslatedPayload.TextNodes.Count != 1)
+        {
+            return false;
+        }
+
+        var node = livePayload.TextNodes.First();
+        if (!previous.OriginalPayload.TextNodes.TryGetValue(node.Key, out var previousOriginal) ||
+            !previous.TranslatedPayload.TextNodes.TryGetValue(node.Key, out var previousTranslation) ||
+            !TooltipSemanticLineHelper.TryReuseFateStatus(
+                node.Value, previousOriginal, previousTranslation, out var sourceText, out var targetText))
+        {
+            return false;
+        }
+
+        original = livePayload with
+        {
+            TextNodes = new SortedDictionary<string, string>(StringComparer.Ordinal) { [node.Key] = sourceText },
+        };
+        translated = livePayload with
+        {
+            TextNodes = new SortedDictionary<string, string>(StringComparer.Ordinal) { [node.Key] = targetText },
+        };
+        return true;
+    }
+
+    /// <inheritdoc />
     private protected override bool TryResolveSupplementalOriginalPayload(
         SourceClientLanguage sourceLanguage,
         DbFirstGameWindowPayload livePayload,

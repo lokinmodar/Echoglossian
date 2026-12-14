@@ -87,6 +87,35 @@ public sealed class TooltipSemanticLineHelperTests
         Assert.Equal(text, TooltipSemanticLineHelper.CanonicalizeFateStatus(text));
     }
 
+    /// <summary>Checks that the active FATE translation can be reused for a new timer tick only on the same marker.</summary>
+    /// <param name="liveTitle">The currently visible marker title.</param>
+    /// <param name="canReuse">Whether the previous presentation can still be reused.</param>
+    [Theory]
+    [InlineData("Revenant Things", true)]
+    [InlineData("Coisas Revenantes", true)]
+    [InlineData("Love Is in the Air", false)]
+    public void FateStatus_ReusesAppliedTextOnlyForTheSameMarker(string liveTitle, bool canReuse)
+    {
+        var liveText = $"{liveTitle}\nTime Remaining: 9:53\nProgress: 33%";
+        if (liveTitle == "Coisas Revenantes")
+        {
+            liveText = "Coisas Revenantes\nTempo restante: 9:53\nProgresso: 33%";
+        }
+
+        var resolved = TooltipSemanticLineHelper.TryReuseFateStatus(
+            liveText,
+            "Revenant Things\nTime Remaining: 9:54\nProgress: 0%",
+            "Coisas Revenantes\nTempo restante: 9:54\nProgresso: 0%",
+            out var original,
+            out var translated);
+        Assert.Equal(canReuse, resolved);
+        if (canReuse)
+        {
+            Assert.Equal("Revenant Things\nTime Remaining: 9:53\nProgress: 33%", original);
+            Assert.Equal("Coisas Revenantes\nTempo restante: 9:53\nProgresso: 33%", translated);
+        }
+    }
+
     /// <summary>
     ///     Ensures one resolved Tooltip translation that collapsed semantic
     ///     source lines is rejected so the runtime can queue a corrected

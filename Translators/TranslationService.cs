@@ -19,6 +19,7 @@ namespace Echoglossian.Translators;
 /// </summary>
 public class TranslationService
 {
+  internal const string KnownFailureCacheReason = "known-failure-cache";
   private const string EmptyResultFailureReason = "empty-result";
   private static readonly TimeSpan TransientFailureTtl = TimeSpan.FromSeconds(30);
   private readonly ConcurrentDictionary<int, byte> describedMetricEngines = new();
@@ -482,7 +483,7 @@ public class TranslationService
           translatorResolution.TranslationEngineId,
           TranslationRequestMetricOutcome.ShortCircuited,
           TimeSpan.Zero,
-          "known-failure-cache",
+          KnownFailureCacheReason,
           false);
       return sanitizedText;
     }
@@ -1506,9 +1507,9 @@ public class TranslationService
           resolvedTranslatorResolution.TranslationEngineId,
           TranslationRequestMetricOutcome.ShortCircuited,
           TimeSpan.Zero,
-          "known-failure-cache",
+          KnownFailureCacheReason,
           false);
-      return new TranslationAcceptanceResult(sanitizedText, false, "known-failure-cache");
+      return new TranslationAcceptanceResult(sanitizedText, false, KnownFailureCacheReason);
     }
 
     var useDialogueContext = this.WillUseDialogueContext(
@@ -2180,6 +2181,22 @@ public class TranslationService
         sourceLanguage,
         targetLanguage,
         translationEngineId);
+  }
+
+  /// <summary>Checks the exact failure cache before admitting a field to the background broker.</summary>
+  /// <param name="text">The original field text.</param>
+  /// <param name="scope">The captured source, target and engine.</param>
+  /// <returns>True when the service would reject this field against the active failure cache.</returns>
+  internal bool HasCachedFieldFailure(string text, TranslationReuseScope scope)
+  {
+    var (sanitizedText, shouldTranslate) = this.CheckTextToTranslate(text);
+    return shouldTranslate &&
+           scope.TranslationEngine is { } engine &&
+           this.IsKnownFailedTranslation(
+               sanitizedText.StartsWith("...", StringComparison.Ordinal) ? sanitizedText[3..] : sanitizedText,
+               RuntimeLanguageHelper.NormalizeLanguage(scope.SourceLanguageCode),
+               RuntimeLanguageHelper.NormalizeLanguage(scope.TargetLanguageCode),
+               engine);
   }
 
   /// <summary>Filters version-specific negative records for the active Google implementation.</summary>

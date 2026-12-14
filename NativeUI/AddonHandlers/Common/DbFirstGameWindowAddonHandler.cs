@@ -1233,12 +1233,23 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
 
         var livePayload = this.CaptureLivePayload(addon);
         if (this.runtimeState is { } appliedState &&
-            this.ShouldRestoreStaleStringArrayValues() &&
-            !livePayload.MatchesTranslated(appliedState.TranslatedPayload) &&
-            !livePayload.MatchesOriginal(appliedState.OriginalPayload))
+            this.ShouldRestoreStaleStringArrayValues())
         {
-            this.RestoreOriginalPayloadIfNeeded();
-            livePayload = this.CaptureLivePayload(addon);
+            if (livePayload.MatchesTranslated(appliedState.TranslatedPayload))
+            {
+                if (this.lastAppliedDisplayMode == displayMode &&
+                    !TranslationDisplayModeHelper.UsesHoverTooltips(displayMode) &&
+                    !this.RequiresCustomHoverTooltipFallback(displayMode))
+                {
+                    this.retryGate.TryClearRetry(sourceOperation);
+                    return;
+                }
+            }
+            else if (!livePayload.MatchesOriginal(appliedState.OriginalPayload))
+            {
+                this.RestoreOriginalPayloadIfNeeded();
+                livePayload = this.CaptureLivePayload(addon);
+            }
         }
 
         if (livePayload.IsEmpty)
@@ -1256,6 +1267,16 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
                     this.hoverTooltipKeyPrefix);
                 return;
             }
+        }
+
+        if (this.lastResolvedState is { } previous &&
+            this.lastAppliedDisplayMode == displayMode &&
+            this.TryProjectUpdatedLivePayload(livePayload, previous, out var updatedOriginal, out var updatedTranslation))
+        {
+            this.ApplyPayload(
+                addon, operationSourceLanguage, updatedOriginal, updatedTranslation, previous.PayloadKey, displayMode);
+            this.retryGate.TryClearRetry(sourceOperation);
+            return;
         }
 
         var originalPayload = this.ResolveOriginalPayload(
@@ -1882,6 +1903,23 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             out var finalSupplementalOriginalPayload)
             ? finalSupplementalOriginalPayload
             : livePayload;
+    }
+
+    /// <summary>Updates an already resolved presentation when only game-owned values changed.</summary>
+    /// <param name="livePayload">The currently visible payload.</param>
+    /// <param name="previous">The last resolution for the current scope and mode.</param>
+    /// <param name="original">The original presentation with live values.</param>
+    /// <param name="translated">The translated presentation with live values.</param>
+    /// <returns>True when the previous translation can be applied directly.</returns>
+    private protected virtual bool TryProjectUpdatedLivePayload(
+        DbFirstGameWindowPayload livePayload,
+        DbFirstGameWindowRuntimeState previous,
+        out DbFirstGameWindowPayload original,
+        out DbFirstGameWindowPayload translated)
+    {
+        original = DbFirstGameWindowPayload.Empty;
+        translated = DbFirstGameWindowPayload.Empty;
+        return false;
     }
 
     /// <summary>Gets the identity used for translation work and retries.</summary>

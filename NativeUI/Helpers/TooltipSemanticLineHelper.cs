@@ -9,14 +9,8 @@ namespace Echoglossian.NativeUI.Helpers;
 ///     Preserves Tooltip semantic line structure across provider translation
 ///     and persisted payload reuse.
 /// </summary>
-internal static class TooltipSemanticLineHelper
+internal static partial class TooltipSemanticLineHelper
 {
-    private static readonly Regex FateTimerLine =
-        new(@"^(?<label>.+?)[:：]\s*(?<value>[0-9]+:[0-9]{2})$", RegexOptions.CultureInvariant);
-
-    private static readonly Regex FateProgressLine =
-        new(@"^(?<label>.+?)[:：]\s*(?<value>[0-9]{1,3}\s*[%％])$", RegexOptions.CultureInvariant);
-
     /// <summary>
     ///     Flattens Tooltip text nodes into per-line translation entries so
     ///     semantic source line breaks survive provider translation.
@@ -117,9 +111,38 @@ internal static class TooltipSemanticLineHelper
             return text;
         }
 
-        lines[1] = lines[1][..timer.Groups["value"].Index] + "0:00";
-        lines[2] = lines[2][..progress.Groups["value"].Index] + "0%";
-        return string.Join('\n', lines);
+        return ReplaceFateValues(lines, timer, progress, "0:00", "0%");
+    }
+
+    /// <summary>Reuses the resolved FATE tooltip when the live marker differs only in its status values.</summary>
+    /// <param name="liveText">The current live text.</param>
+    /// <param name="previousOriginal">The prior original text.</param>
+    /// <param name="previousTranslation">The prior translated text.</param>
+    /// <param name="original">The original label text with updated values.</param>
+    /// <param name="translated">The translated label text with updated values.</param>
+    /// <returns>True when the source or translated identity still matches the same FATE.</returns>
+    internal static bool TryReuseFateStatus(
+        string liveText, string previousOriginal, string previousTranslation,
+        out string original, out string translated)
+    {
+        original = string.Empty;
+        translated = string.Empty;
+        if (!liveText.Contains('\n') && !liveText.Contains('\r'))
+        {
+            return false;
+        }
+
+        var lines = SplitSemanticLines(liveText);
+        if (!TryGetFateStatus(lines, out var timer, out var progress))
+        {
+            return false;
+        }
+
+        var identity = ReplaceFateValues(lines, timer, progress, "0:00", "0%");
+        return (identity == CanonicalizeFateStatus(previousOriginal) ||
+                identity == CanonicalizeFateStatus(previousTranslation)) &&
+               TryProjectFateStatus(liveText, previousOriginal, out original) &&
+               TryProjectFateStatus(liveText, previousTranslation, out translated);
     }
 
     /// <summary>Applies the current game-owned timer and progress to a stored tooltip.</summary>
@@ -142,10 +165,24 @@ internal static class TooltipSemanticLineHelper
             return false;
         }
 
-        lines[1] = lines[1][..storedTimer.Groups["value"].Index] + liveTimer.Groups["value"].Value;
-        lines[2] = lines[2][..storedProgress.Groups["value"].Index] + liveProgress.Groups["value"].Value;
-        projectedText = string.Join('\n', lines);
+        projectedText = ReplaceFateValues(
+            lines, storedTimer, storedProgress, liveTimer.Groups["value"].Value, liveProgress.Groups["value"].Value);
         return true;
+    }
+
+    /// <summary>Replaces only the two recognized game-owned status values.</summary>
+    /// <param name="lines">The parsed presentation lines.</param>
+    /// <param name="timer">The timer match.</param>
+    /// <param name="progress">The progress match.</param>
+    /// <param name="timerValue">The replacement timer value.</param>
+    /// <param name="progressValue">The replacement objective progress.</param>
+    /// <returns>The projected presentation.</returns>
+    private static string ReplaceFateValues(
+        string[] lines, Match timer, Match progress, string timerValue, string progressValue)
+    {
+        lines[1] = lines[1][..timer.Groups["value"].Index] + timerValue;
+        lines[2] = lines[2][..progress.Groups["value"].Index] + progressValue;
+        return string.Join('\n', lines);
     }
 
     /// <summary>Recognizes a title followed by the FATE timer and progress lines.</summary>
@@ -159,9 +196,19 @@ internal static class TooltipSemanticLineHelper
         progress = Match.Empty;
         return lines.Length == 3 &&
                !string.IsNullOrWhiteSpace(lines[0]) &&
-               (timer = FateTimerLine.Match(lines[1])).Success &&
-               (progress = FateProgressLine.Match(lines[2])).Success;
+               (timer = FateTimerLine().Match(lines[1])).Success &&
+               (progress = FateProgressLine().Match(lines[2])).Success;
     }
+
+    /// <summary>Matches the native countdown at the end of a FATE status line.</summary>
+    /// <returns>The reusable countdown expression.</returns>
+    [GeneratedRegex(@"^(?<label>.+?)[:：]\s*(?<value>[0-9]+:[0-9]{2})$", RegexOptions.CultureInvariant)]
+    private static partial Regex FateTimerLine();
+
+    /// <summary>Matches the native percentage at the end of a FATE status line.</summary>
+    /// <returns>The reusable progress expression.</returns>
+    [GeneratedRegex(@"^(?<label>.+?)[:：]\s*(?<value>[0-9]{1,3}\s*[%％])$", RegexOptions.CultureInvariant)]
+    private static partial Regex FateProgressLine();
 
     /// <summary>
     ///     Determines whether one resolved Tooltip payload still preserves the

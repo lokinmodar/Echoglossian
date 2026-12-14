@@ -525,8 +525,12 @@ public sealed class QueuedTranslationBroker : IDisposable, IAsyncDisposable
         }
         catch (TranslationFieldRejectedException exception)
         {
-            this.warningLog?.Invoke(
-                $"[QueuedTranslationBroker] Translation field '{exception.FieldName}' was rejected: {exception.FailureReason}{FormatSurfaceIdentitySuffix(request.SurfaceIdentity)}.");
+            if (exception.FailureReason != global::Echoglossian.Translators.TranslationService.KnownFailureCacheReason)
+            {
+                this.warningLog?.Invoke(
+                    $"[QueuedTranslationBroker] Translation field '{exception.FieldName}' was rejected: {exception.FailureReason}{FormatSurfaceIdentitySuffix(request.SurfaceIdentity)}.");
+            }
+
             this.failedTranslations[request.Key] = DateTime.UtcNow;
         }
         catch (Exception ex)
