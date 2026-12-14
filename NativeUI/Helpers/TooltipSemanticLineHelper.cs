@@ -11,6 +11,12 @@ namespace Echoglossian.NativeUI.Helpers;
 /// </summary>
 internal static class TooltipSemanticLineHelper
 {
+    private static readonly Regex FateTimerLine =
+        new(@"^(?<label>.+?)[:：]\s*(?<value>[0-9]+:[0-9]{2})$", RegexOptions.CultureInvariant);
+
+    private static readonly Regex FateProgressLine =
+        new(@"^(?<label>.+?)[:：]\s*(?<value>[0-9]{1,3}\s*[%％])$", RegexOptions.CultureInvariant);
+
     /// <summary>
     ///     Flattens Tooltip text nodes into per-line translation entries so
     ///     semantic source line breaks survive provider translation.
@@ -25,6 +31,12 @@ internal static class TooltipSemanticLineHelper
         foreach (var (textNodeKey, text) in textNodes)
         {
             var semanticLines = SplitSemanticLines(text);
+            if (TryGetFateStatus(semanticLines, out var timer, out var progress))
+            {
+                semanticLines[1] = timer.Groups["label"].Value;
+                semanticLines[2] = progress.Groups["label"].Value;
+            }
+
             for (var index = 0; index < semanticLines.Length; index++)
             {
                 flattenedTextNodes[BuildLineKey(textNodeKey, index)] =
@@ -75,10 +87,80 @@ internal static class TooltipSemanticLineHelper
                 translatedLines[index] = NormalizeTranslatedLine(translatedLine);
             }
 
+            if (TryGetFateStatus(originalLines, out var timer, out var progress))
+            {
+                translatedLines[1] = translatedLines[1].TrimEnd(' ', ':', '：') +
+                    originalLines[1][timer.Groups["label"].Length..];
+                translatedLines[2] = translatedLines[2].TrimEnd(' ', ':', '：') +
+                    originalLines[2][progress.Groups["label"].Length..];
+            }
+
             rebuiltTextNodes[textNodeKey] = string.Join('\n', translatedLines);
         }
 
         return true;
+    }
+
+    /// <summary>Builds a stable tooltip identity that keeps the title and status labels.</summary>
+    /// <param name="text">The source or translated tooltip.</param>
+    /// <returns>The tooltip text with stable FATE status values.</returns>
+    internal static string CanonicalizeFateStatus(string text)
+    {
+        if (!text.Contains('\n') && !text.Contains('\r'))
+        {
+            return text;
+        }
+
+        var lines = SplitSemanticLines(text);
+        if (!TryGetFateStatus(lines, out var timer, out var progress))
+        {
+            return text;
+        }
+
+        lines[1] = lines[1][..timer.Groups["value"].Index] + "0:00";
+        lines[2] = lines[2][..progress.Groups["value"].Index] + "0%";
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>Applies the current game-owned timer and progress to a stored tooltip.</summary>
+    /// <param name="liveText">The live tooltip text supplying the current values.</param>
+    /// <param name="storedText">The stored tooltip text supplying the labels.</param>
+    /// <param name="projectedText">The stored presentation with the live values.</param>
+    /// <returns>True when the stored text supports the live tooltip shape.</returns>
+    internal static bool TryProjectFateStatus(string liveText, string storedText, out string projectedText)
+    {
+        projectedText = storedText;
+        if ((!liveText.Contains('\n') && !liveText.Contains('\r')) ||
+            !TryGetFateStatus(SplitSemanticLines(liveText), out var liveTimer, out var liveProgress))
+        {
+            return true;
+        }
+
+        var lines = SplitSemanticLines(storedText);
+        if (!TryGetFateStatus(lines, out var storedTimer, out var storedProgress))
+        {
+            return false;
+        }
+
+        lines[1] = lines[1][..storedTimer.Groups["value"].Index] + liveTimer.Groups["value"].Value;
+        lines[2] = lines[2][..storedProgress.Groups["value"].Index] + liveProgress.Groups["value"].Value;
+        projectedText = string.Join('\n', lines);
+        return true;
+    }
+
+    /// <summary>Recognizes a title followed by the FATE timer and progress lines.</summary>
+    /// <param name="lines">The normalized semantic lines from one tooltip.</param>
+    /// <param name="timer">The timer label and value match.</param>
+    /// <param name="progress">The progress label and value match.</param>
+    /// <returns>True when both game-owned status values can be isolated.</returns>
+    private static bool TryGetFateStatus(string[] lines, out Match timer, out Match progress)
+    {
+        timer = Match.Empty;
+        progress = Match.Empty;
+        return lines.Length == 3 &&
+               !string.IsNullOrWhiteSpace(lines[0]) &&
+               (timer = FateTimerLine.Match(lines[1])).Success &&
+               (progress = FateProgressLine.Match(lines[2])).Success;
     }
 
     /// <summary>

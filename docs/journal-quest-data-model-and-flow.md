@@ -256,10 +256,10 @@ numeric progress, timers, and layout from the live payload. At a stage change
 or mode change the handler restores only slots still showing its replacement.
 Slots with SeString control payloads are skipped to preserve formatting.
 The accepted-quest collector skips the duty and FATE components before it
-groups objectives. In the FATE probe, objective component `21001` had been
-showing an accepted quest objective, and the FATE detail used component
-`63101`. Recheck the outer component ID when applying or restoring a
-captured quest row because the game reuses its list positions.
+groups objectives. The probe places the FATE title in component `73001`
+and the description in `63101`. Component `21001` is the objective below
+accepted quest title `70010`. Recheck the outer component ID when applying
+or restoring a captured quest row because the game reuses its list positions.
 
 In the Holminster Switch probe for [#282](https://github.com/lokinmodar/Echoglossian/issues/282),
 `_ToDoList` displayed `Arrive at the Wound: 0/1`. The duty's

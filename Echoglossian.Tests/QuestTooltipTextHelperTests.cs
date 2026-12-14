@@ -139,8 +139,6 @@ public sealed class QuestTooltipTextHelperTests
     [Fact]
     public void TooltipHandler_MissingQuestTitleCanUseGenericLookupAndQueue()
     {
-        var previousLanguages = PluginEntry.LangDict;
-        var previousDataManager = PluginEntry.DManager;
         var genericLookups = 0;
         var handler = CreateHandler(
             static (_, _, _) => QuestTooltipTextResolution.Missing,
@@ -151,13 +149,54 @@ public sealed class QuestTooltipTextHelperTests
             });
         var originalPayload = CreatePayload("Lv. 15 Keyward Bound");
 
+        WithGameData(() =>
+        {
+            Assert.False(InvokeSupplementalResolution(handler, originalPayload, out _));
+            Assert.Equal(1, genericLookups);
+            Assert.True(InvokeShouldQueue(handler, originalPayload));
+        });
+    }
+
+    /// <summary>Checks that two timer ticks use the same stored translation with different live values.</summary>
+    [Fact]
+    public void TooltipHandler_ReusesFateTranslationWhileTheTimerAdvances()
+    {
+        var hashes = new List<string?>();
+        var handler = CreateHandler(
+            static (_, _, _) => QuestTooltipTextResolution.NotQuestMarker,
+            lookup =>
+            {
+                hashes.Add(lookup.SourceContentHash);
+                return new TooltipText
+                {
+                    TranslatedTextsAsText = """["Coisas Revenantes\nTempo restante: 0:00\nProgresso: 0%"]""",
+                };
+            });
+        WithGameData(() =>
+        {
+            var first = CreatePayload("Revenant Things\nTime Remaining: 9:54\nProgress: 0%");
+            var second = CreatePayload("Revenant Things\nTime Remaining: 9:53\nProgress: 33%");
+
+            Assert.True(InvokeSupplementalResolution(handler, first, out var firstTranslation));
+            Assert.True(InvokeSupplementalResolution(handler, second, out var secondTranslation));
+            Assert.Equal(2, hashes.Count);
+            Assert.Equal(hashes[0], hashes[1]);
+            Assert.EndsWith("Tempo restante: 9:54\nProgresso: 0%", firstTranslation.TextNodes["2:0"]);
+            Assert.EndsWith("Tempo restante: 9:53\nProgresso: 33%", secondTranslation.TextNodes["2:0"]);
+        });
+    }
+
+    /// <summary>Runs a tooltip lookup with the Dalamud and language services installed.</summary>
+    /// <param name="action">The lookup to execute.</param>
+    private static void WithGameData(Action action)
+    {
+        var previousLanguages = PluginEntry.LangDict;
+        var previousDataManager = PluginEntry.DManager;
         try
         {
             PluginEntry.LangDict = new Dictionary<int, LanguageInfo>();
             PluginEntry.DManager = DispatchProxy.Create<IDataManager, DataManagerProxy>();
-            Assert.False(InvokeSupplementalResolution(handler, originalPayload, out _));
-            Assert.Equal(1, genericLookups);
-            Assert.True(InvokeShouldQueue(handler, originalPayload));
+            action();
         }
         finally
         {

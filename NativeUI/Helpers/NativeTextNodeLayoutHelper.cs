@@ -585,9 +585,8 @@ internal static unsafe class NativeTextNodeLayoutHelper
   }
 
   /// <summary>
-  ///     Releases only the wrapped-text flags added by this helper while
-  ///     preserving reflow flags that were already owned by the native node
-  ///     and unrelated flags on the reused node.
+  ///     Restores original sizing flags if the node still carries the helper's
+  ///     explicit reflow flags.
   /// </summary>
   /// <param name="snapshot">The layout snapshot captured before replacement.</param>
   public static void ReleaseTextReflowFlags(
@@ -636,8 +635,10 @@ internal static unsafe class NativeTextNodeLayoutHelper
       TextFlags currentTextFlags,
       TextFlags originalTextFlags)
   {
-    var addedTextFlags = WrappedTextReflowFlags & ~originalTextFlags;
-    return currentTextFlags & ~addedTextFlags;
+    const TextFlags appliedSizingFlags = TextFlags.WordWrap | TextFlags.MultiLine;
+    return (currentTextFlags & WrappedTextReflowFlags) == appliedSizingFlags
+        ? (currentTextFlags & ~WrappedTextReflowFlags) | (originalTextFlags & WrappedTextReflowFlags)
+        : currentTextFlags;
   }
 
   /// <summary>

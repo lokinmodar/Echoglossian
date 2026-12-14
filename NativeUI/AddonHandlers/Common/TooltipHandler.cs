@@ -249,6 +249,29 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     }
 
     /// <inheritdoc />
+    private protected override string GetGameWindowPayloadIdentity(
+        DbFirstGameWindowPayload payload,
+        string serializedPayload)
+    {
+        if (payload.TextNodes.Count != 1)
+        {
+            return serializedPayload;
+        }
+
+        var node = payload.TextNodes.First();
+        var canonical = TooltipSemanticLineHelper.CanonicalizeFateStatus(node.Value);
+        return string.Equals(node.Value, canonical, StringComparison.Ordinal)
+            ? serializedPayload
+            : (payload with
+            {
+                TextNodes = new SortedDictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [node.Key] = canonical,
+                },
+            }).Serialize();
+    }
+
+    /// <inheritdoc />
     private protected override bool TryResolveSupplementalOriginalPayload(
         SourceClientLanguage sourceLanguage,
         DbFirstGameWindowPayload livePayload,
@@ -297,6 +320,17 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             originalPayload,
             translatedPayload: null);
         var storedPayload = this.findTooltipText(lookup);
+        if (storedPayload == null &&
+            originalPayload.TextNodes.Count == 1 &&
+            originalPayload.TextNodes.Values.Any(text => text != TooltipSemanticLineHelper.CanonicalizeFateStatus(text)))
+        {
+            storedPayload = this.findTooltipText(this.CreateTooltipText(
+                scope,
+                originalPayload,
+                translatedPayload: null,
+                canonicalizeFateStatus: false));
+        }
+
         if (storedPayload == null ||
             !TryProjectStoredPayload(
                 originalPayload,
@@ -494,6 +528,16 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             scope,
             originalPayload,
             translatedPayload);
+        var existing = this.findTooltipText(row);
+        if (existing != null &&
+            existing.GameVersion == row.GameVersion &&
+            existing.TranslationEngine == row.TranslationEngine &&
+            existing.OriginalTextsAsText == row.OriginalTextsAsText &&
+            existing.TranslatedTextsAsText == row.TranslatedTextsAsText)
+        {
+            return Task.FromResult(true);
+        }
+
         return CompleteDedicatedPersistenceAsync(this.insertTooltipTextAsync(row, publishIfCurrent));
     }
 
@@ -929,15 +973,19 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     /// <param name="scope">The immutable source, target, and engine scope.</param>
     /// <param name="originalPayload">The ordered original-facing payload.</param>
     /// <param name="translatedPayload">The optional ordered translated payload.</param>
+    /// <param name="canonicalizeFateStatus">Whether the row identity ignores live timer and progress values.</param>
     /// <returns>The dedicated Tooltip row.</returns>
     private TooltipText CreateTooltipText(
         TranslationReuseScope scope,
         DbFirstGameWindowPayload originalPayload,
-        DbFirstGameWindowPayload? translatedPayload)
+        DbFirstGameWindowPayload? translatedPayload,
+        bool canonicalizeFateStatus = true)
     {
         var originalTextsAsText = JsonConvert.SerializeObject(
             GetOrderedTextNodes(originalPayload.TextNodes)
-                .Select(pair => pair.Value));
+                .Select(pair => canonicalizeFateStatus
+                    ? TooltipSemanticLineHelper.CanonicalizeFateStatus(pair.Value)
+                    : pair.Value));
         return new TooltipText
         {
             AddonName = this.AddonName,
@@ -946,7 +994,9 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             TranslatedTextsAsText = translatedPayload.HasValue
                 ? JsonConvert.SerializeObject(
                     GetOrderedTextNodes(translatedPayload.Value.TextNodes)
-                        .Select(pair => pair.Value))
+                        .Select(pair => canonicalizeFateStatus
+                            ? TooltipSemanticLineHelper.CanonicalizeFateStatus(pair.Value)
+                            : pair.Value))
                 : string.Empty,
             TranslationLang = scope.TargetLanguageCode,
             TranslationEngine = scope.TranslationEngine,
@@ -1057,9 +1107,16 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             using var storedValues = storedTexts.GetEnumerator();
             while (originalKeys.MoveNext() && storedValues.MoveNext())
             {
-                projectedTextNodes[originalKeys.Current] =
-                    TooltipTextNormalizationHelper.NormalizeForCapture(
-                        storedValues.Current);
+                var normalized = TooltipTextNormalizationHelper.NormalizeForCapture(storedValues.Current);
+                if (!TooltipSemanticLineHelper.TryProjectFateStatus(
+                        referencePayload.TextNodes[originalKeys.Current],
+                        normalized,
+                        out var projectedText))
+                {
+                    return false;
+                }
+
+                projectedTextNodes[originalKeys.Current] = projectedText;
             }
 
             projectedPayload = new DbFirstGameWindowPayload(

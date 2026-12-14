@@ -336,9 +336,9 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
   /// <returns>True when the component is owned by the Duty or FATE section.</returns>
   internal static bool IsDutyOrFateRow(uint nodeId)
   {
-    // These include the section chrome, FATE detail clone and objective clones.
-    return nodeId is 7 or 8 or 9 or 11 or 12 or 63101
-        or (>= 21001 and <= 21010)
+    // 73,001 and 63,101 are the FATE title and detail components.
+    // 21,001 is still a quest objective, for quest title 70,010.
+    return nodeId is 7 or 8 or 9 or 11 or 12 or 63101 or 73001
         or (>= 22001 and <= 22010);
   }
 

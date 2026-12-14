@@ -1345,7 +1345,9 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         }
 
         var originalJson = originalPayload.Serialize();
-        var payloadKey = this.BuildPayloadKey(operationScope, originalJson);
+        var payloadKey = this.BuildPayloadKey(
+            operationScope,
+            this.GetGameWindowPayloadIdentity(originalPayload, originalJson));
 
         var translatedPayload = DbFirstGameWindowPayload.Empty;
         var prefersSupplementalPayload =
@@ -1864,6 +1866,17 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             out var finalSupplementalOriginalPayload)
             ? finalSupplementalOriginalPayload
             : livePayload;
+    }
+
+    /// <summary>Gets the identity used for translation work and retries.</summary>
+    /// <param name="payload">The original live payload.</param>
+    /// <param name="serializedPayload">The original payload serialized for storage lookup.</param>
+    /// <returns>The identity for that translation work.</returns>
+    private protected virtual string GetGameWindowPayloadIdentity(
+        DbFirstGameWindowPayload payload,
+        string serializedPayload)
+    {
+        return serializedPayload;
     }
 
     /// <summary>

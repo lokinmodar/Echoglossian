@@ -18623,6 +18623,12 @@
             <param name="sourceLanguage">The operation-captured source identity.</param>
             <returns>The original payload for DB lookup and restore.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.GetGameWindowPayloadIdentity(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.String)">
+            <summary>Gets the identity used for translation work and retries.</summary>
+            <param name="payload">The original live payload.</param>
+            <param name="serializedPayload">The original payload serialized for storage lookup.</param>
+            <returns>The identity for that translation work.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.BuildPayloadKey(Echoglossian.TranslationReuseScope,System.String)">
             <summary>
                 Builds a stable in-flight key for one payload.
@@ -19735,6 +19741,9 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.NormalizeCapturedTextNodes(System.Collections.Generic.SortedDictionary{System.String,System.String})">
             <inheritdoc />
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.GetGameWindowPayloadIdentity(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.String)">
+            <inheritdoc />
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.TryResolveSupplementalOriginalPayload(Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
             <inheritdoc />
         </member>
@@ -19842,7 +19851,7 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.AfterRestorePayload(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.CreateTooltipText(Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.Nullable{Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.CreateTooltipText(Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.Nullable{Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload},System.Boolean)">
             <summary>
                 Builds one dedicated Tooltip persistence row from the ordered
                 visible text-node payload.
@@ -19850,6 +19859,7 @@
             <param name="scope">The immutable source, target, and engine scope.</param>
             <param name="originalPayload">The ordered original-facing payload.</param>
             <param name="translatedPayload">The optional ordered translated payload.</param>
+            <param name="canonicalizeFateStatus">Whether the row identity ignores live timer and progress values.</param>
             <returns>The dedicated Tooltip row.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.BuildRecoveryCandidates(Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
@@ -33419,9 +33429,8 @@
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ReleaseTextReflowFlags(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot)">
             <summary>
-                Releases only the wrapped-text flags added by this helper while
-                preserving reflow flags that were already owned by the native node
-                and unrelated flags on the reused node.
+                Restores original sizing flags if the node still carries the helper's
+                explicit reflow flags.
             </summary>
             <param name="snapshot">The layout snapshot captured before replacement.</param>
         </member>
@@ -35854,6 +35863,25 @@
                 <see langword="true" /> when every translated semantic line was
                 present; otherwise <see langword="false" />.
             </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.CanonicalizeFateStatus(System.String)">
+            <summary>Builds a stable tooltip identity that keeps the title and status labels.</summary>
+            <param name="text">The source or translated tooltip.</param>
+            <returns>The tooltip text with stable FATE status values.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.TryProjectFateStatus(System.String,System.String,System.String@)">
+            <summary>Applies the current game-owned timer and progress to a stored tooltip.</summary>
+            <param name="liveText">The live tooltip text supplying the current values.</param>
+            <param name="storedText">The stored tooltip text supplying the labels.</param>
+            <param name="projectedText">The stored presentation with the live values.</param>
+            <returns>True when the stored text supports the live tooltip shape.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.TryGetFateStatus(System.String[],System.Text.RegularExpressions.Match@,System.Text.RegularExpressions.Match@)">
+            <summary>Recognizes a title followed by the FATE timer and progress lines.</summary>
+            <param name="lines">The normalized semantic lines from one tooltip.</param>
+            <param name="timer">The timer label and value match.</param>
+            <param name="progress">The progress label and value match.</param>
+            <returns>True when both game-owned status values can be isolated.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.HasCompatibleSemanticLineStructure(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
             <summary>

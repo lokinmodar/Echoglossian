@@ -16,22 +16,34 @@ namespace Echoglossian.Tests;
 public class NativeTextNodeLayoutHelperTests
 {
     /// <summary>
-    ///     Ensures releasing Tooltip reflow removes only flags introduced by
-    ///     the helper and preserves flags that were native before replacement.
+    ///     Ensures releasing Tooltip reflow restores the game's sizing flags
+    ///     while those flags are still owned by the helper.
     /// </summary>
     [Fact]
-    public void ResolveReleasedTextReflowFlags_RemovesOnlyHelperOwnedFlags()
+    public void ResolveReleasedTextReflowFlags_RestoresSuspendedAutomaticSizing()
     {
-        var originalFlags = TextFlags.WordWrap;
+        var originalFlags = TextFlags.AutoAdjustNodeSize | TextFlags.MultiLine;
         var currentFlags = TextFlags.WordWrap |
                            TextFlags.MultiLine |
-                           TextFlags.AutoAdjustNodeSize;
+                           TextFlags.Edge;
 
         var resolved = NativeTextNodeLayoutHelper.ResolveReleasedTextReflowFlags(
             currentFlags,
             originalFlags);
 
-        Assert.Equal(TextFlags.WordWrap, resolved);
+        Assert.Equal(originalFlags | TextFlags.Edge, resolved);
+    }
+
+    /// <summary>Checks that a freshly repainted native tooltip can own a new set of sizing flags.</summary>
+    [Fact]
+    public void ResolveReleasedTextReflowFlags_PreservesNativeRepaint()
+    {
+        var currentFlags = TextFlags.AutoAdjustNodeSize | TextFlags.WordWrap | TextFlags.MultiLine;
+        var resolved = NativeTextNodeLayoutHelper.ResolveReleasedTextReflowFlags(
+            currentFlags,
+            TextFlags.AutoAdjustNodeSize);
+
+        Assert.Equal(currentFlags, resolved);
     }
 
     /// <summary>
