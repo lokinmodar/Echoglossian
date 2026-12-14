@@ -18362,6 +18362,11 @@
                 The original payload that has just been restored.
             </param>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.AfterRestoreStringArrayValues(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*)">
+            <summary>Handles a batch of string-array values restored by this handler.</summary>
+            <param name="addon">The live addon.</param>
+            <param name="array">The array with at least one restored slot.</param>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.TryApplyCustomTextNodePayload(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
             <summary>
                 Tries to apply one text-node payload using addon-local matching
@@ -25841,20 +25846,40 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.WriteStringArrayValue(FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*,System.Int32,System.String)">
             <inheritdoc />
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.AfterRestoreStringArrayValues(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnPluginUnload">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.RedrawRestoredText(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase.AtkUnitBaseVirtualTable*,FFXIVClientStructs.FFXIV.Component.GUI.NumberArrayData**,FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData**,FFXIVClientStructs.FFXIV.Client.UI.Arrays.ToDoListNumberArray*)">
+            <summary>Publishes restored text through the native update before listener removal.</summary>
+            <param name="addon">The live tracker that owns the restored array.</param>
+            <param name="originalTable">The original virtual table, or null if the table is unmodified.</param>
+            <param name="numberArrays">The game's number arrays.</param>
+            <param name="stringArrays">The game's string arrays.</param>
+            <param name="sections">The tracker's native section state.</param>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnLifecycleEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnDutyRedrawn(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
-            <summary>Clears the plugin's redraw request after the game consumes the translated slots.</summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnTrackerRedrawn(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <summary>Clears the plugin's redraw request after the game consumes the changed slots.</summary>
             <param name="evt">The addon lifecycle event.</param>
             <param name="args">The addon lifecycle arguments.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.TryBeginDutyRedraw(System.Int32@)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.GetRedrawSections(FFXIVClientStructs.FFXIV.Component.GUI.AtkStage*,FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <summary>Resolves the section state for the tracker's sole subscriber.</summary>
+            <param name="stage">The active Atk stage.</param>
+            <param name="addon">The tracker receiving the redraw.</param>
+            <returns>The section state, or null when the array does not belong to this addon.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.TryBeginFullRedraw(System.Int32@)">
             <summary>Sets the game's full redraw flag for this update if the game has not already requested it.</summary>
             <param name="flag">The live full redraw flag.</param>
             <returns>True when the plugin owns the temporary redraw request.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.EndDutyRedraw(System.Int32@)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.EndFullRedraw(System.Int32@)">
             <summary>Releases an owned redraw request if it is still present after the game update.</summary>
             <param name="flag">The live full redraw flag.</param>
         </member>

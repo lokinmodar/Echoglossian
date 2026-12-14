@@ -3,7 +3,11 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using System.Runtime.InteropServices;
+
 using Echoglossian.NativeUI.AddonHandlers.Quest;
+using FFXIVClientStructs.FFXIV.Client.UI.Arrays;
+using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Text.ReadOnly;
 using Xunit;
 
@@ -53,10 +57,10 @@ public sealed class ToDoListDutyAndFateHandlerTests
     public void DutyRedraw_ReleasesThePluginRequest()
     {
         var flag = 0;
-        Assert.True(ToDoListDutyAndFateHandler.TryBeginDutyRedraw(ref flag));
+        Assert.True(ToDoListDutyAndFateHandler.TryBeginFullRedraw(ref flag));
         Assert.Equal(1, flag);
 
-        ToDoListDutyAndFateHandler.EndDutyRedraw(ref flag);
+        ToDoListDutyAndFateHandler.EndFullRedraw(ref flag);
         Assert.Equal(0, flag);
     }
 
@@ -65,14 +69,47 @@ public sealed class ToDoListDutyAndFateHandlerTests
     public void DutyRedraw_PreservesNativeRequests()
     {
         var pending = 1;
-        Assert.False(ToDoListDutyAndFateHandler.TryBeginDutyRedraw(ref pending));
+        Assert.False(ToDoListDutyAndFateHandler.TryBeginFullRedraw(ref pending));
         Assert.Equal(1, pending);
 
         var owned = 0;
-        Assert.True(ToDoListDutyAndFateHandler.TryBeginDutyRedraw(ref owned));
+        Assert.True(ToDoListDutyAndFateHandler.TryBeginFullRedraw(ref owned));
         owned = 2;
-        ToDoListDutyAndFateHandler.EndDutyRedraw(ref owned);
+        ToDoListDutyAndFateHandler.EndFullRedraw(ref owned);
         Assert.Equal(2, owned);
+    }
+
+    /// <summary>Checks that cleanup redraws through the native method with a scoped full-redraw flag.</summary>
+    /// <param name="useOriginalTable">Whether Dalamud has supplied the original table.</param>
+    /// <param name="initialFlag">The game's own redraw flag at entry.</param>
+    /// <param name="expectedUpdateFlag">The flag the native redraw should see.</param>
+    [Theory]
+    [InlineData(true, 0, 1)]
+    [InlineData(true, 2, 2)]
+    [InlineData(false, 0, 1)]
+    public unsafe void RedrawRestoredText_UsesNativeUpdateAndPreservesFlag(
+        bool useOriginalTable,
+        int initialFlag,
+        byte expectedUpdateFlag)
+    {
+        var sections = new ToDoListNumberArray { ForceFullRedraw = initialFlag };
+        var numbers = new NumberArrayData { IntArray = (int*)&sections };
+        var strings = default(StringArrayData);
+        var numberArray = &numbers;
+        var stringArray = &strings;
+        var originalTable = new AtkUnitBase.AtkUnitBaseVirtualTable { OnRequestedUpdate = &RecordNativeRedraw };
+        var hookedTable = default(AtkUnitBase.AtkUnitBaseVirtualTable);
+        var addon = new AtkUnitBase { VirtualTable = useOriginalTable ? &hookedTable : &originalTable };
+
+        ToDoListDutyAndFateHandler.RedrawRestoredText(
+            &addon,
+            useOriginalTable ? &originalTable : null,
+            &numberArray,
+            &stringArray,
+            &sections);
+
+        Assert.Equal(expectedUpdateFlag, strings.UpdateState);
+        Assert.Equal(initialFlag, sections.ForceFullRedraw);
     }
 
     /// <summary>Checks active, inactive, and out-of-range objective slots.</summary>
@@ -118,5 +155,15 @@ public sealed class ToDoListDutyAndFateHandlerTests
 
         Assert.True(ToDoListDutyAndFateHandler.IsPlainText(new ReadOnlySeStringSpan("Arrive at the Wound"u8)));
         Assert.False(ToDoListDutyAndFateHandler.IsPlainText(formattedObjective));
+    }
+
+    /// <summary>Records the redraw flag visible to the simulated game update.</summary>
+    /// <param name="addon">The tracker fixture.</param>
+    /// <param name="numbers">The fixture's number array.</param>
+    /// <param name="strings">The fixture's string array used to return the observed flag.</param>
+    [UnmanagedCallersOnly]
+    private static unsafe void RecordNativeRedraw(AtkUnitBase* addon, NumberArrayData** numbers, StringArrayData** strings)
+    {
+        (*strings)->UpdateState = (byte)((ToDoListNumberArray*)(*numbers)->IntArray)->ForceFullRedraw;
     }
 }

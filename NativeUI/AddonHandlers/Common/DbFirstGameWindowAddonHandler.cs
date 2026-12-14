@@ -717,6 +717,13 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     {
     }
 
+    /// <summary>Handles a batch of string-array values restored by this handler.</summary>
+    /// <param name="addon">The live addon.</param>
+    /// <param name="array">The array with at least one restored slot.</param>
+    protected virtual void AfterRestoreStringArrayValues(AtkUnitBase* addon, StringArrayData* array)
+    {
+    }
+
     /// <summary>
     ///     Tries to apply one text-node payload using addon-local matching
     ///     semantics instead of the default stable-key path.
@@ -2869,6 +2876,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
                 this.ShouldWriteStringArrayValues(
                     stringArrayData->SubscribedAddonsCount))
             {
+                var restoredStringArrayValues = false;
                 foreach (var (index, originalText) in originalPayload
                              .StringArrayValues)
                 {
@@ -2890,12 +2898,17 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
 
                     var currentText = currentValue.ExtractText();
                     var stringArrayAddress = (nint)stringArrayData;
-                    NativeMutationOwnership.TryRestore(
+                    restoredStringArrayValues |= NativeMutationOwnership.TryRestore(
                         currentText,
                         replacementText,
                         originalText,
                         restoredText => this.WriteStringArrayValue(
                             (StringArrayData*)stringArrayAddress, index, restoredText));
+                }
+
+                if (restoredStringArrayValues)
+                {
+                    this.AfterRestoreStringArrayValues(addon, stringArrayData);
                 }
             }
         }

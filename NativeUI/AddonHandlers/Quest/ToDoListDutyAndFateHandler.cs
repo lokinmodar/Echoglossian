@@ -39,7 +39,8 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
     private int dutyObjectiveCount;
     private int fateObjectiveCount;
     private bool dutyRedrawPending;
-    private nint dutyRedrawOwner;
+    private nint restoredTextRedrawAddon;
+    private nint redrawFlagOwner;
 
     /// <summary>Initializes a new instance of the <see cref="ToDoListDutyAndFateHandler" /> class.</summary>
     /// <param name="config">The plugin configuration.</param>
@@ -63,7 +64,7 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
             stringArrayDataType: StringArrayType.ToDoList,
             displayModeSelector: static configuration => configuration.ToDoListTranslationDisplayMode)
     {
-        this.RegisterHandler(AddonEvent.PostRequestedUpdate, this.OnDutyRedrawn);
+        this.RegisterHandler(AddonEvent.PostRequestedUpdate, this.OnTrackerRedrawn);
     }
 
     /// <summary>Determines which string slots belong to the currently active sections.</summary>
@@ -155,50 +156,140 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
     }
 
     /// <inheritdoc />
-    protected override void OnLifecycleEvent(AddonEvent evt, AddonArgs args)
+    protected override void AfterRestoreStringArrayValues(AtkUnitBase* addon, StringArrayData* array)
     {
-        base.OnLifecycleEvent(evt, args);
-        if (evt != AddonEvent.PreRequestedUpdate || !this.dutyRedrawPending)
+        this.restoredTextRedrawAddon = (nint)addon;
+        array->UpdateState = ForceSubscribedAddonUpdate;
+    }
+
+    /// <inheritdoc />
+    public override void OnPluginUnload()
+    {
+        base.OnPluginUnload();
+
+        var pendingAddon = this.restoredTextRedrawAddon;
+        this.restoredTextRedrawAddon = 0;
+        this.dutyRedrawPending = false;
+        if (pendingAddon == 0)
         {
             return;
         }
 
-        this.dutyRedrawPending = false;
-        var addon = (AtkUnitBase*)args.Addon.Address;
         var stage = AtkStage.Instance();
-        var strings = stage == null ? null : stage->GetStringArrayData(StringArrayType.ToDoList);
-        var sections = GetLiveSections(stage);
-        if (addon != null && strings != null && strings->SubscribedAddonsCount == 1 &&
-            strings->SubscribedAddons.Contains((byte)addon->Id) && sections != null &&
-            HasLiveDuty(*sections) && TryBeginDutyRedraw(ref sections->ForceFullRedraw))
+        var manager = stage == null ? null : stage->RaptureAtkUnitManager;
+        var addon = manager == null ? null : manager->GetAddonByName(this.AddonName);
+        if ((nint)addon != pendingAddon || !addon->IsVisible)
         {
-            this.dutyRedrawOwner = (nint)sections;
+            return;
+        }
+
+        var sections = GetRedrawSections(stage, addon);
+        if (sections == null)
+        {
+            return;
+        }
+
+        var originalTable = Echoglossian.AddonLifecycle.GetOriginalVirtualTable((nint)addon->VirtualTable);
+        RedrawRestoredText(
+            addon,
+            (AtkUnitBase.AtkUnitBaseVirtualTable*)originalTable,
+            stage->GetNumberArrayData(),
+            stage->GetStringArrayData(),
+            sections);
+    }
+
+    /// <summary>Publishes restored text through the native update before listener removal.</summary>
+    /// <param name="addon">The live tracker that owns the restored array.</param>
+    /// <param name="originalTable">The original virtual table, or null if the table is unmodified.</param>
+    /// <param name="numberArrays">The game's number arrays.</param>
+    /// <param name="stringArrays">The game's string arrays.</param>
+    /// <param name="sections">The tracker's native section state.</param>
+    internal static void RedrawRestoredText(
+        AtkUnitBase* addon,
+        AtkUnitBase.AtkUnitBaseVirtualTable* originalTable,
+        NumberArrayData** numberArrays,
+        StringArrayData** stringArrays,
+        ToDoListNumberArray* sections)
+    {
+        // The lifecycle detour could let either tracker handler reapply translations during unload.
+        var table = originalTable == null ? addon->VirtualTable : originalTable;
+        if (table == null || table->OnRequestedUpdate == null || numberArrays == null || stringArrays == null)
+        {
+            return;
+        }
+
+        var ownsFlag = TryBeginFullRedraw(ref sections->ForceFullRedraw);
+        try
+        {
+            table->OnRequestedUpdate(addon, numberArrays, stringArrays);
+        }
+        finally
+        {
+            if (ownsFlag)
+            {
+                EndFullRedraw(ref sections->ForceFullRedraw);
+            }
         }
     }
 
-    /// <summary>Clears the plugin's redraw request after the game consumes the translated slots.</summary>
+    /// <inheritdoc />
+    protected override void OnLifecycleEvent(AddonEvent evt, AddonArgs args)
+    {
+        base.OnLifecycleEvent(evt, args);
+        if (evt != AddonEvent.PreRequestedUpdate ||
+            (!this.dutyRedrawPending && this.restoredTextRedrawAddon == 0))
+        {
+            return;
+        }
+
+        var addon = (AtkUnitBase*)args.Addon.Address;
+        var restoredText = addon != null && this.restoredTextRedrawAddon == (nint)addon;
+        this.restoredTextRedrawAddon = 0;
+        this.dutyRedrawPending = false;
+        var sections = GetRedrawSections(AtkStage.Instance(), addon);
+        if (sections != null && (restoredText || HasLiveDuty(*sections)) &&
+            TryBeginFullRedraw(ref sections->ForceFullRedraw))
+        {
+            this.redrawFlagOwner = (nint)sections;
+        }
+    }
+
+    /// <summary>Clears the plugin's redraw request after the game consumes the changed slots.</summary>
     /// <param name="evt">The addon lifecycle event.</param>
     /// <param name="args">The addon lifecycle arguments.</param>
-    private void OnDutyRedrawn(AddonEvent evt, AddonArgs args)
+    private void OnTrackerRedrawn(AddonEvent evt, AddonArgs args)
     {
-        if (this.dutyRedrawOwner == 0)
+        if (this.redrawFlagOwner == 0)
         {
             return;
         }
 
         var sections = GetLiveSections(AtkStage.Instance());
-        if ((nint)sections == this.dutyRedrawOwner)
+        if ((nint)sections == this.redrawFlagOwner)
         {
-            EndDutyRedraw(ref sections->ForceFullRedraw);
+            EndFullRedraw(ref sections->ForceFullRedraw);
         }
 
-        this.dutyRedrawOwner = 0;
+        this.redrawFlagOwner = 0;
+    }
+
+    /// <summary>Resolves the section state for the tracker's sole subscriber.</summary>
+    /// <param name="stage">The active Atk stage.</param>
+    /// <param name="addon">The tracker receiving the redraw.</param>
+    /// <returns>The section state, or null when the array does not belong to this addon.</returns>
+    private static ToDoListNumberArray* GetRedrawSections(AtkStage* stage, AtkUnitBase* addon)
+    {
+        var strings = stage == null ? null : stage->GetStringArrayData(StringArrayType.ToDoList);
+        return addon != null && strings != null && strings->SubscribedAddonsCount == 1 &&
+               strings->SubscribedAddons.Contains((byte)addon->Id)
+            ? GetLiveSections(stage)
+            : null;
     }
 
     /// <summary>Sets the game's full redraw flag for this update if the game has not already requested it.</summary>
     /// <param name="flag">The live full redraw flag.</param>
     /// <returns>True when the plugin owns the temporary redraw request.</returns>
-    internal static bool TryBeginDutyRedraw(ref int flag)
+    internal static bool TryBeginFullRedraw(ref int flag)
     {
         if (flag != 0)
         {
@@ -211,7 +302,7 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
 
     /// <summary>Releases an owned redraw request if it is still present after the game update.</summary>
     /// <param name="flag">The live full redraw flag.</param>
-    internal static void EndDutyRedraw(ref int flag)
+    internal static void EndFullRedraw(ref int flag)
     {
         if (flag == FullRedrawRequested)
         {
