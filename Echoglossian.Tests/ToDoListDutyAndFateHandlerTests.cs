@@ -31,6 +31,50 @@ public sealed class ToDoListDutyAndFateHandlerTests
         Assert.Equal(expected, ToDoListHandler.IsDutyOrFateRow(nodeId));
     }
 
+    /// <summary>Checks that only Duty text changes require a full redraw.</summary>
+    /// <param name="index">The native string-array index.</param>
+    /// <param name="expected">Whether the slot belongs to the active Duty text.</param>
+    [Theory]
+    [InlineData(159, true)]
+    [InlineData(165, true)]
+    [InlineData(166, false)]
+    [InlineData(175, false)]
+    [InlineData(185, false)]
+    [InlineData(186, false)]
+    [InlineData(190, false)]
+    [InlineData(210, true)]
+    public void IsDutyTextSlot_ExcludesFateAndTimerSlots(int index, bool expected)
+    {
+        Assert.Equal(expected, ToDoListDutyAndFateHandler.IsDutyTextSlot(index, 1));
+    }
+
+    /// <summary>Checks that the plugin releases its redraw flag after one update.</summary>
+    [Fact]
+    public void DutyRedraw_ReleasesThePluginRequest()
+    {
+        var flag = 0;
+        Assert.True(ToDoListDutyAndFateHandler.TryBeginDutyRedraw(ref flag));
+        Assert.Equal(1, flag);
+
+        ToDoListDutyAndFateHandler.EndDutyRedraw(ref flag);
+        Assert.Equal(0, flag);
+    }
+
+    /// <summary>Checks that native redraw requests and changes survive the plugin callback.</summary>
+    [Fact]
+    public void DutyRedraw_PreservesNativeRequests()
+    {
+        var pending = 1;
+        Assert.False(ToDoListDutyAndFateHandler.TryBeginDutyRedraw(ref pending));
+        Assert.Equal(1, pending);
+
+        var owned = 0;
+        Assert.True(ToDoListDutyAndFateHandler.TryBeginDutyRedraw(ref owned));
+        owned = 2;
+        ToDoListDutyAndFateHandler.EndDutyRedraw(ref owned);
+        Assert.Equal(2, owned);
+    }
+
     /// <summary>Checks active, inactive, and out-of-range objective slots.</summary>
     /// <param name="index">The native string-array index.</param>
     /// <param name="hasDuty">Whether the duty section is active.</param>

@@ -255,6 +255,11 @@ translation flow with the `_ToDoList` display mode. The game still renders
 numeric progress, timers, and layout from the live payload. At a stage change
 or mode change the handler restores only slots still showing its replacement.
 Slots with SeString control payloads are skipped to preserve formatting.
+The Holminster Switch probe showed translated Duty strings in the array while
+the visible title and objective still had the original text. A Duty text write
+now requests a full redraw for the next native addon update. The handler
+releases the request after that update while the game owns node assignment
+and layout.
 The accepted-quest collector skips the duty and FATE components before it
 groups objectives. The probe places the FATE title in component `73001`
 and the description in `63101`. Component `21001` is the objective below

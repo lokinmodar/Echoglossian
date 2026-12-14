@@ -361,6 +361,22 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         return false;
     }
 
+    /// <summary>Writes a translated or restored string and requests the addon's normal repaint when configured.</summary>
+    /// <param name="array">The live string array.</param>
+    /// <param name="index">The mutated slot.</param>
+    /// <param name="text">The text to write.</param>
+    protected virtual void WriteStringArrayValue(StringArrayData* array, int index, string text)
+    {
+        if (this.ShouldRequestStringArrayUpdates())
+        {
+            array->SetValueAndUpdate(index, text, readBeforeWrite: false, managed: true);
+        }
+        else
+        {
+            array->SetValue(index, text, suppressUpdates: true);
+        }
+    }
+
     /// <summary>Determines whether independently recycled string slots need cleanup on a payload change.</summary>
     /// <returns>True when the old slot values should be restored before resolving the new payload.</returns>
     protected virtual bool ShouldRestoreStaleStringArrayValues()
@@ -2659,21 +2675,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
                         continue;
                     }
 
-                    if (this.ShouldRequestStringArrayUpdates())
-                    {
-                        stringArrayData->SetValueAndUpdate(
-                            index,
-                            translatedText,
-                            readBeforeWrite: false,
-                            managed: true);
-                    }
-                    else
-                    {
-                        stringArrayData->SetValue(
-                            index,
-                            translatedText,
-                            suppressUpdates: true);
-                    }
+                    this.WriteStringArrayValue(stringArrayData, index, translatedText);
                 }
             }
         }
@@ -2850,32 +2852,12 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
 
                     var currentText = currentValue.ExtractText();
                     var stringArrayAddress = (nint)stringArrayData;
-                    var shouldRequestUpdates =
-                        this.ShouldRequestStringArrayUpdates();
                     NativeMutationOwnership.TryRestore(
                         currentText,
                         replacementText,
                         originalText,
-                        restoredText =>
-                        {
-                            var liveStringArrayData =
-                                (StringArrayData*)stringArrayAddress;
-                            if (shouldRequestUpdates)
-                            {
-                                liveStringArrayData->SetValueAndUpdate(
-                                    index,
-                                    restoredText,
-                                    readBeforeWrite: false,
-                                    managed: true);
-                            }
-                            else
-                            {
-                                liveStringArrayData->SetValue(
-                                    index,
-                                    restoredText,
-                                    suppressUpdates: true);
-                            }
-                        });
+                        restoredText => this.WriteStringArrayValue(
+                            (StringArrayData*)stringArrayAddress, index, restoredText));
                 }
             }
         }

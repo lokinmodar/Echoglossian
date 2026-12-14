@@ -28,6 +28,8 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
     private const int DutyTitleText = 210;
     private const int ReadyingDutyText = 211;
     private const int ObjectiveSlotCount = 10;
+    private const byte ForceSubscribedAddonUpdate = 2;
+    private const int FullRedrawRequested = 1;
 
     private static readonly Regex ObjectiveCounterSuffix =
         new(@":\s*[0-9]+(?:\s*/\s*[0-9]+|%)?\s*$", RegexOptions.CultureInvariant);
@@ -36,6 +38,8 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
     private bool hasFate;
     private int dutyObjectiveCount;
     private int fateObjectiveCount;
+    private bool dutyRedrawPending;
+    private nint dutyRedrawOwner;
 
     /// <summary>Initializes a new instance of the <see cref="ToDoListDutyAndFateHandler" /> class.</summary>
     /// <param name="config">The plugin configuration.</param>
@@ -59,6 +63,7 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
             stringArrayDataType: StringArrayType.ToDoList,
             displayModeSelector: static configuration => configuration.ToDoListTranslationDisplayMode)
     {
+        this.RegisterHandler(AddonEvent.PostRequestedUpdate, this.OnDutyRedrawn);
     }
 
     /// <summary>Determines which string slots belong to the currently active sections.</summary>
@@ -75,13 +80,21 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
         bool hasFate,
         int fateObjectiveCount)
     {
-        return (hasDuty &&
-                ((index is ActiveDutyTitle or DutyTextByTimer or DutyItemLabel or
-                    DutyItemTooltip or DutyTitleText or ReadyingDutyText) ||
-                 (uint)(index - FirstDutyObjective) < Math.Clamp(dutyObjectiveCount, 0, ObjectiveSlotCount))) ||
+        return (hasDuty && IsDutyTextSlot(index, dutyObjectiveCount)) ||
                (hasFate &&
                 ((index is FateTitle or FateDetail or LevelSyncButtonText) ||
                  (uint)(index - FirstFateObjective) < Math.Clamp(fateObjectiveCount, 0, ObjectiveSlotCount)));
+    }
+
+    /// <summary>Identifies the Duty slots that require a native redraw after a write.</summary>
+    /// <param name="index">The string-array slot index.</param>
+    /// <param name="objectiveCount">The number of currently active Duty objectives.</param>
+    /// <returns>True when the slot belongs to the Duty section.</returns>
+    internal static bool IsDutyTextSlot(int index, int objectiveCount)
+    {
+        return index is ActiveDutyTitle or DutyTextByTimer or DutyItemLabel or
+                   DutyItemTooltip or DutyTitleText or ReadyingDutyText ||
+               (uint)(index - FirstDutyObjective) < Math.Clamp(objectiveCount, 0, ObjectiveSlotCount);
     }
 
     /// <summary>Checks that a native value can be replaced without losing any control payload.</summary>
@@ -131,6 +144,82 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
     }
 
     /// <inheritdoc />
+    protected override void WriteStringArrayValue(StringArrayData* array, int index, string text)
+    {
+        base.WriteStringArrayValue(array, index, text);
+        this.dutyRedrawPending |= this.hasDuty && IsDutyTextSlot(index, this.dutyObjectiveCount);
+        if (this.dutyRedrawPending)
+        {
+            array->UpdateState = ForceSubscribedAddonUpdate;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnLifecycleEvent(AddonEvent evt, AddonArgs args)
+    {
+        base.OnLifecycleEvent(evt, args);
+        if (evt != AddonEvent.PreRequestedUpdate || !this.dutyRedrawPending)
+        {
+            return;
+        }
+
+        this.dutyRedrawPending = false;
+        var addon = (AtkUnitBase*)args.Addon.Address;
+        var stage = AtkStage.Instance();
+        var strings = stage == null ? null : stage->GetStringArrayData(StringArrayType.ToDoList);
+        var sections = GetLiveSections(stage);
+        if (addon != null && strings != null && strings->SubscribedAddonsCount == 1 &&
+            strings->SubscribedAddons.Contains((byte)addon->Id) && sections != null &&
+            HasLiveDuty(*sections) && TryBeginDutyRedraw(ref sections->ForceFullRedraw))
+        {
+            this.dutyRedrawOwner = (nint)sections;
+        }
+    }
+
+    /// <summary>Clears the plugin's redraw request after the game consumes the translated slots.</summary>
+    /// <param name="evt">The addon lifecycle event.</param>
+    /// <param name="args">The addon lifecycle arguments.</param>
+    private void OnDutyRedrawn(AddonEvent evt, AddonArgs args)
+    {
+        if (this.dutyRedrawOwner == 0)
+        {
+            return;
+        }
+
+        var sections = GetLiveSections(AtkStage.Instance());
+        if ((nint)sections == this.dutyRedrawOwner)
+        {
+            EndDutyRedraw(ref sections->ForceFullRedraw);
+        }
+
+        this.dutyRedrawOwner = 0;
+    }
+
+    /// <summary>Sets the game's full redraw flag for this update if the game has not already requested it.</summary>
+    /// <param name="flag">The live full redraw flag.</param>
+    /// <returns>True when the plugin owns the temporary redraw request.</returns>
+    internal static bool TryBeginDutyRedraw(ref int flag)
+    {
+        if (flag != 0)
+        {
+            return false;
+        }
+
+        flag = FullRedrawRequested;
+        return true;
+    }
+
+    /// <summary>Releases an owned redraw request if it is still present after the game update.</summary>
+    /// <param name="flag">The live full redraw flag.</param>
+    internal static void EndDutyRedraw(ref int flag)
+    {
+        if (flag == FullRedrawRequested)
+        {
+            flag = 0;
+        }
+    }
+
+    /// <inheritdoc />
     protected override bool ShouldRestoreStaleStringArrayValues()
     {
         return true;
@@ -174,12 +263,20 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
             return false;
         }
 
-        this.hasDuty = sections->HideDutyList == 0 &&
-                       (sections->DutyState != 0 || sections->DutySectionEnable != 0);
+        this.hasDuty = HasLiveDuty(*sections);
         this.hasFate = sections->ShowFateUI != 0;
         this.dutyObjectiveCount = sections->DutyObjectiveCount;
         this.fateObjectiveCount = sections->FateObjectiveCount;
         return true;
+    }
+
+    /// <summary>Checks whether the Duty section is active in the game's display state.</summary>
+    /// <param name="sections">The native section state.</param>
+    /// <returns>True when the game is showing Duty content.</returns>
+    private static bool HasLiveDuty(in ToDoListNumberArray sections)
+    {
+        return sections.HideDutyList == 0 &&
+               (sections.DutyState != 0 || sections.DutySectionEnable != 0);
     }
 
     /// <summary>Gets the live section state if the game's number array matches the known schema.</summary>

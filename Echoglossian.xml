@@ -18113,6 +18113,12 @@
                 otherwise <see langword="false" />.
             </returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.WriteStringArrayValue(FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*,System.Int32,System.String)">
+            <summary>Writes a translated or restored string and requests the addon's normal repaint when configured.</summary>
+            <param name="array">The live string array.</param>
+            <param name="index">The mutated slot.</param>
+            <param name="text">The text to write.</param>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ShouldRestoreStaleStringArrayValues">
             <summary>Determines whether independently recycled string slots need cleanup on a payload change.</summary>
             <returns>True when the old slot values should be restored before resolving the new payload.</returns>
@@ -25795,6 +25801,12 @@
             <param name="fateObjectiveCount">The count of live FATE objective rows.</param>
             <returns>True when the slot is a text field owned by an active section.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.IsDutyTextSlot(System.Int32,System.Int32)">
+            <summary>Identifies the Duty slots that require a native redraw after a write.</summary>
+            <param name="index">The string-array slot index.</param>
+            <param name="objectiveCount">The number of currently active Duty objectives.</param>
+            <returns>True when the slot belongs to the Duty section.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.IsPlainText(Lumina.Text.ReadOnly.ReadOnlySeStringSpan)">
             <summary>Checks that a native value can be replaced without losing any control payload.</summary>
             <param name="value">The live string-array value.</param>
@@ -25815,6 +25827,26 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ShouldRequestStringArrayUpdates">
             <inheritdoc />
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.WriteStringArrayValue(FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*,System.Int32,System.String)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnLifecycleEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnDutyRedrawn(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <summary>Clears the plugin's redraw request after the game consumes the translated slots.</summary>
+            <param name="evt">The addon lifecycle event.</param>
+            <param name="args">The addon lifecycle arguments.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.TryBeginDutyRedraw(System.Int32@)">
+            <summary>Sets the game's full redraw flag for this update if the game has not already requested it.</summary>
+            <param name="flag">The live full redraw flag.</param>
+            <returns>True when the plugin owns the temporary redraw request.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.EndDutyRedraw(System.Int32@)">
+            <summary>Releases an owned redraw request if it is still present after the game update.</summary>
+            <param name="flag">The live full redraw flag.</param>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ShouldRestoreStaleStringArrayValues">
             <inheritdoc />
         </member>
@@ -25828,6 +25860,11 @@
             <summary>Reads the sections and row counts that the game is currently rendering.</summary>
             <param name="subscribedAddonsCount">The number of consumers of the string array.</param>
             <returns>True when the array belongs to one subscriber and its schema is available.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.HasLiveDuty(FFXIVClientStructs.FFXIV.Client.UI.Arrays.ToDoListNumberArray@)">
+            <summary>Checks whether the Duty section is active in the game's display state.</summary>
+            <param name="sections">The native section state.</param>
+            <returns>True when the game is showing Duty content.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.GetLiveSections(FFXIVClientStructs.FFXIV.Component.GUI.AtkStage*)">
             <summary>Gets the live section state if the game's number array matches the known schema.</summary>
