@@ -10,368 +10,189 @@ namespace Echoglossian.NativeUI.AddonHandlers.Quest;
 ///     the native quest-detail body flow when translated text grows beyond the
 ///     original English layout budget.
 /// </summary>
-internal static unsafe class JournalDetailNativeBodyFlowHelper
+internal sealed unsafe class JournalDetailNativeBodyFlowHelper
 {
-  /// <summary>
-  ///     Resolves the visual wrapper node address for one text node inside a
-  ///     given flow root.
-  /// </summary>
-  /// <param name="flowRoot">The visual flow root that owns the blocks.</param>
-  /// <param name="textNode">The text node whose wrapper should be resolved.</param>
-  /// <returns>The resolved wrapper-node address.</returns>
-  internal static nint ResolveFlowWrapperNodeAddress(
-      AtkResNode* flowRoot,
-      AtkTextNode* textNode)
-  {
-    return (nint)ResolveWrapperNode(flowRoot, textNode);
-  }
+  private readonly Dictionary<nint, LayoutChange> changes = [];
 
   /// <summary>
-  ///     Captures the ordered flow-block snapshots for the supplied text nodes.
+  /// Reflows measured rows inside their own sections, then moves the sections
+  /// inside the canvas. The ULD root is the footer, not the scroll container.
   /// </summary>
-  /// <param name="flowRoot">The visual flow root that owns the blocks.</param>
-  /// <param name="textNodeAddresses">The text nodes that participate in the flow.</param>
-  /// <returns>The captured ordered flow blocks.</returns>
-  internal static IReadOnlyList<JournalDetailNativeBodyFlowBlockSnapshot>
-      CaptureOrderedFlowBlocks(
-          AtkResNode* flowRoot,
-          IEnumerable<nint> textNodeAddresses)
+  internal void Apply(
+      AtkResNode* canvas,
+      AtkTextNode* description,
+      IReadOnlyList<nint> objectives,
+      IReadOnlyList<nint> summaries,
+      AtkResNode* footer)
   {
-    List<JournalDetailNativeBodyFlowBlockSnapshot> blocks = [];
+    List<JournalDetailNativeBodyFlowBlockSnapshot> sections = [];
+    Dictionary<nint, ushort> heights = [];
 
-    foreach (var textNodeAddress in textNodeAddresses)
+    void AddSection(AtkResNode* section, AtkTextNode* text, int height)
     {
-      var textNode = (AtkTextNode*)textNodeAddress;
-      if (textNode == null)
+      if (section == null || section->ParentNode != canvas)
       {
-        continue;
+        return;
       }
 
-      var wrapperNode = ResolveWrapperNode(flowRoot, textNode);
-      var textOffset =
-          wrapperNode == (AtkResNode*)textNode
-              ? Vector2.Zero
-              : CalculateNodeOffsetToAncestor(
-                  (AtkResNode*)textNode,
-                  wrapperNode);
-      var textOffsetX = ClampToShort(textOffset.X);
-      var textOffsetY = ClampToShort(textOffset.Y);
-      var textHeight = textNode->GetHeight();
-      var wrapperHeight = wrapperNode->GetHeight();
-      var bottomPadding = wrapperNode == (AtkResNode*)textNode
-          ? (short)0
-          : ClampToShort(
-              Math.Max(
-                  0f,
-                  wrapperHeight - (textOffsetY + textHeight)));
-
-      blocks.Add(
-          new JournalDetailNativeBodyFlowBlockSnapshot(
-              (nint)wrapperNode,
-              ClampToShort(wrapperNode->X),
-              ClampToShort(wrapperNode->Y),
-              wrapperNode->GetWidth(),
-              wrapperHeight,
-              (nint)textNode,
-              textOffsetX,
-              textOffsetY,
-              textNode->GetWidth(),
-              textHeight,
-              textNode->TextFlags,
-              textNode->FontSize,
-              bottomPadding));
+      var key = text == null ? (nint)section : (nint)text;
+      sections.Add(new JournalDetailNativeBodyFlowBlockSnapshot(
+          (nint)section,
+          ClampToShort(section->X),
+          ClampToShort(section->Y),
+          section->Width,
+          section->Height,
+          key,
+          text == null ? (short)0 : ClampToShort(text->X),
+          text == null ? (short)0 : ClampToShort(text->Y),
+          text == null ? (ushort)0 : text->Width,
+          text == null ? (ushort)0 : text->Height,
+          text == null ? default : text->TextFlags,
+          text == null ? (byte)0 : text->FontSize,
+          0));
+      heights[key] = (ushort)Math.Clamp(height, section->Height, ushort.MaxValue);
     }
 
-    blocks.Sort(
-        static (left, right) =>
-        {
-          var verticalComparison = left.WrapperY.CompareTo(right.WrapperY);
-          return verticalComparison != 0
-              ? verticalComparison
-              : left.WrapperX.CompareTo(right.WrapperX);
-        });
-
-    return blocks;
-  }
-
-  /// <summary>
-  ///     Captures one container snapshot for a text flow.
-  /// </summary>
-  /// <param name="containerNode">The container node to snapshot.</param>
-  /// <param name="flowOriginY">
-  ///     The vertical origin of the flow inside the container.
-  /// </param>
-  /// <param name="flowBlocks">The captured flow blocks.</param>
-  /// <returns>The captured container snapshot, or <see langword="null" />.</returns>
-  internal static JournalDetailNativeBodyFlowContainerSnapshot? CaptureContainerSnapshot(
-      AtkResNode* containerNode,
-      short flowOriginY,
-      IReadOnlyList<JournalDetailNativeBodyFlowBlockSnapshot> flowBlocks)
-  {
-    if (containerNode == null)
+    void AddRows(IReadOnlyList<nint> rows)
     {
-      return null;
+      if (rows.Count == 0)
+      {
+        return;
+      }
+
+      var first = (AtkTextNode*)rows[0];
+      var section = first->ParentNode->ParentNode;
+      if (section == null || section->ParentNode != canvas)
+      {
+        return;
+      }
+
+      var growth = 0;
+      for (var i = 0; i < rows.Count; i++)
+      {
+        var text = (AtkTextNode*)rows[i];
+        var row = text->ParentNode;
+        // The allocated line box ends at the next row, not at the template's
+        // fixed height. A 110-high summary can already occupy 441 units.
+        var nextY = i + 1 < rows.Count
+            ? ((AtkTextNode*)rows[i + 1])->ParentNode->Y
+            : section->Height;
+        var available = Math.Max(0, (int)(nextY - row->Y));
+        var required = (int)Math.Ceiling(text->Y + text->Height);
+        this.SetLayout(row, row->Y + growth, Math.Max(row->Height, required));
+        growth += Math.Max(0, required - available);
+      }
+
+      AddSection(section, first, section->Height + growth);
     }
 
-    var lastBottom = flowBlocks.Count == 0
-        ? flowOriginY
-        : flowOriginY + flowBlocks.Max(
-            static block => block.WrapperY + block.WrapperHeight);
-    var bottomPadding = ClampToShort(
-        Math.Max(
-            0f,
-            containerNode->GetHeight() - lastBottom));
+    AddSection(description->ParentNode, description, (int)Math.Ceiling(description->Y + description->Height));
+    AddRows(objectives);
+    AddRows(summaries);
+    if (footer != null)
+    {
+      AddSection(footer, null, footer->Height);
+    }
 
-    return new JournalDetailNativeBodyFlowContainerSnapshot(
-        (nint)containerNode,
-        flowOriginY,
-        containerNode->GetHeight(),
-        bottomPadding);
-  }
-
-  /// <summary>
-  ///     Applies translated text to an ordered native text flow and reflows
-  ///     later blocks by cumulative height delta.
-  /// </summary>
-  /// <param name="flowBlocks">The ordered flow blocks.</param>
-  /// <param name="translatedTextsByTextNode">
-  ///     The translated text keyed by text-node address.
-  /// </param>
-  /// <param name="applyText">
-  ///     Delegate used to apply translated text with the desired presentation.
-  /// </param>
-  /// <param name="containerSnapshots">
-  ///     The containers whose heights should grow with the flow.
-  /// </param>
-  internal static void ApplyVerticalTextFlow(
-      IReadOnlyList<JournalDetailNativeBodyFlowBlockSnapshot> flowBlocks,
-      IReadOnlyDictionary<nint, string> translatedTextsByTextNode,
-      JournalDetailNativeBodyFlowApplyDelegate applyText,
-      IReadOnlyList<JournalDetailNativeBodyFlowContainerSnapshot> containerSnapshots)
-  {
-    if (flowBlocks.Count == 0)
+    if (sections.Count == 0)
     {
       return;
     }
 
-    Dictionary<nint, ushort> desiredWrapperHeights = [];
-
-    foreach (var block in flowBlocks)
+    sections.Sort(static (a, b) => a.WrapperY.CompareTo(b.WrapperY));
+    var bottom = sections.Max(static block => block.WrapperY + block.WrapperHeight);
+    var container = new JournalDetailNativeBodyFlowContainerSnapshot(
+        (nint)canvas, 0, canvas->Height, ClampToShort(Math.Max(0, canvas->Height - bottom)));
+    var plan = CalculateVerticalLayoutPlan(sections, heights, [container]);
+    foreach (var section in plan.BlockPlans)
     {
-      var wrapperNode = (AtkResNode*)block.WrapperNodeAddress;
-      var textNode = (AtkTextNode*)block.TextNodeAddress;
-      if (wrapperNode == null || textNode == null)
-      {
-        continue;
-      }
-
-      wrapperNode->SetPositionShort(
-          block.WrapperX,
-          block.WrapperY);
-      wrapperNode->SetHeight(block.WrapperHeight);
-
-      if (block.WrapperNodeAddress != block.TextNodeAddress)
-      {
-        textNode->SetPositionShort(
-            block.TextOffsetX,
-            block.TextOffsetY);
-      }
-
-      if (translatedTextsByTextNode.TryGetValue(
-              block.TextNodeAddress,
-              out var translatedText))
-      {
-        applyText(
-            textNode,
-            block.TextWidth,
-            block.TextFlags,
-            block.FontSize,
-            translatedText ?? string.Empty);
-      }
-
-      var desiredWrapperHeight = block.WrapperNodeAddress == block.TextNodeAddress
-          ? textNode->GetHeight()
-          : Math.Max(
-              (double)block.WrapperHeight,
-              block.TextOffsetY + textNode->GetHeight() + block.BottomPadding);
-      var clampedWrapperHeight = (ushort)Math.Clamp(
-          Math.Ceiling(desiredWrapperHeight),
-          ushort.MinValue,
-          ushort.MaxValue);
-      desiredWrapperHeights[block.TextNodeAddress] = clampedWrapperHeight;
+      this.SetLayout((AtkResNode*)section.WrapperNodeAddress, section.WrapperY, section.WrapperHeight);
     }
 
-    var layoutPlan = CalculateVerticalLayoutPlan(
-        flowBlocks,
-        desiredWrapperHeights,
-        containerSnapshots);
-    foreach (var blockPlan in layoutPlan.BlockPlans)
-    {
-      var wrapperNode = (AtkResNode*)blockPlan.WrapperNodeAddress;
-      if (wrapperNode == null)
-      {
-        continue;
-      }
+    this.SetLayout(canvas, canvas->Y, plan.ContainerPlans[0].Height);
+  }
 
-      wrapperNode->SetPositionShort(
-          blockPlan.WrapperX,
-          blockPlan.WrapperY);
-      wrapperNode->SetHeight(blockPlan.WrapperHeight);
+  /// <summary>Records only coordinates and extents that the plugin actually changes.</summary>
+  private void SetLayout(AtkResNode* node, float y, int height)
+  {
+    var targetHeight = (ushort)Math.Clamp(height, 0, ushort.MaxValue);
+    if (node->Y == y && node->Height == targetHeight)
+    {
+      return;
     }
 
-    foreach (var containerPlan in layoutPlan.ContainerPlans)
+    var change = new LayoutChange(node->Y, node->Height, y, targetHeight);
+    this.changes[(nint)node] = change;
+    change.Apply(node, restore: false);
+  }
+
+  /// <summary>Visits only parents reacquired from the current addon, never a cached pointer.</summary>
+  internal void Synchronize(
+      AtkResNode* canvas,
+      AtkTextNode* description,
+      IReadOnlyList<nint> objectives,
+      IReadOnlyList<nint> summaries,
+      AtkResNode* footer,
+      bool restore)
+  {
+    void Update(AtkResNode* node)
     {
-      var containerNode = (AtkResNode*)containerPlan.ContainerNodeAddress;
-      if (containerNode == null)
+      if (node != null && this.changes.TryGetValue((nint)node, out var change))
       {
-        continue;
+        change.Apply(node, restore);
+      }
+    }
+
+    void UpdateRows(IReadOnlyList<nint> rows)
+    {
+      if (rows.Count != 0)
+      {
+        Update(((AtkTextNode*)rows[0])->ParentNode->ParentNode);
+        foreach (var address in rows)
+        {
+          Update(((AtkTextNode*)address)->ParentNode);
+        }
+      }
+    }
+
+    if (canvas != null && this.changes.Count != 0)
+    {
+      Update(canvas);
+      if (description != null)
+      {
+        Update(description->ParentNode);
       }
 
-      containerNode->SetHeight(containerPlan.Height);
+      UpdateRows(objectives);
+      UpdateRows(summaries);
+      Update(footer);
+    }
+
+    if (restore)
+    {
+      this.Clear();
     }
   }
 
-  /// <summary>
-  ///     Restores an ordered native text flow to its original layout and text.
-  /// </summary>
-  /// <param name="flowBlocks">The ordered flow blocks.</param>
-  /// <param name="originalTextsByTextNode">
-  ///     The original text keyed by text-node address.
-  /// </param>
-  /// <param name="restoreText">
-  ///     Delegate used to restore the original text presentation.
-  /// </param>
-  /// <param name="containerSnapshots">
-  ///     The container snapshots captured before native mutation.
-  /// </param>
-  internal static void RestoreVerticalTextFlow(
-      IReadOnlyList<JournalDetailNativeBodyFlowBlockSnapshot> flowBlocks,
-      IReadOnlyDictionary<nint, string> originalTextsByTextNode,
-      JournalDetailNativeBodyFlowApplyDelegate restoreText,
-      IReadOnlyList<JournalDetailNativeBodyFlowContainerSnapshot> containerSnapshots)
+  /// <summary>Drops retired geometry when the game replaces the addon.</summary>
+  internal void Clear() => this.changes.Clear();
+
+  /// <summary>Tracks vertical geometry without owning scroll position or horizontal anchors.</summary>
+  private readonly record struct LayoutChange(float Y, ushort Height, float NewY, ushort NewHeight)
   {
-    foreach (var block in flowBlocks)
+    /// <summary>Preserves any new value assigned by the game.</summary>
+    internal void Apply(AtkResNode* node, bool restore)
     {
-      var wrapperNode = (AtkResNode*)block.WrapperNodeAddress;
-      var textNode = (AtkTextNode*)block.TextNodeAddress;
-      if (wrapperNode == null || textNode == null)
+      if (this.Y != this.NewY && node->Y == (restore ? this.NewY : this.Y))
       {
-        continue;
+        node->SetYFloat(restore ? this.Y : this.NewY);
       }
 
-      wrapperNode->SetPositionShort(block.WrapperX, block.WrapperY);
-      wrapperNode->SetHeight(block.WrapperHeight);
-
-      if (block.WrapperNodeAddress != block.TextNodeAddress)
+      if (this.Height != this.NewHeight && node->Height == (restore ? this.NewHeight : this.Height))
       {
-        textNode->SetPositionShort(
-            block.TextOffsetX,
-            block.TextOffsetY);
-      }
-
-      if (originalTextsByTextNode.TryGetValue(
-              block.TextNodeAddress,
-              out var originalText))
-      {
-        restoreText(
-            textNode,
-            block.TextWidth,
-            block.TextFlags,
-            block.FontSize,
-            originalText ?? string.Empty);
+        node->SetHeight(restore ? this.Height : this.NewHeight);
       }
     }
-
-    foreach (var containerSnapshot in containerSnapshots)
-    {
-      var containerNode = (AtkResNode*)containerSnapshot.ContainerNodeAddress;
-      if (containerNode == null)
-      {
-        continue;
-      }
-
-      containerNode->SetHeight(containerSnapshot.Height);
-    }
-  }
-
-  /// <summary>
-  ///     Resolves the nearest visual wrapper node for a text node inside a
-  ///     given flow root.
-  /// </summary>
-  /// <param name="flowRoot">The flow root owning the text flow.</param>
-  /// <param name="textNode">The text node being wrapped.</param>
-  /// <returns>The resolved wrapper node.</returns>
-  private static AtkResNode* ResolveWrapperNode(
-      AtkResNode* flowRoot,
-      AtkTextNode* textNode)
-  {
-    if (flowRoot == null || textNode == null)
-    {
-      return (AtkResNode*)textNode;
-    }
-
-    var textResNode = (AtkResNode*)textNode;
-    var parentNode = textResNode->ParentNode;
-    if (parentNode == null)
-    {
-      return textResNode;
-    }
-
-    if (parentNode == flowRoot)
-    {
-      return textResNode;
-    }
-
-    return IsDescendantOf(parentNode, flowRoot)
-        ? parentNode
-        : textResNode;
-  }
-
-  /// <summary>
-  ///     Calculates the local offset between one node and one ancestor node.
-  /// </summary>
-  /// <param name="node">The descendant node.</param>
-  /// <param name="ancestorNode">The ancestor node.</param>
-  /// <returns>The accumulated local offset from the ancestor to the node.</returns>
-  private static Vector2 CalculateNodeOffsetToAncestor(
-      AtkResNode* node,
-      AtkResNode* ancestorNode)
-  {
-    var currentNode = node;
-    var offset = Vector2.Zero;
-    while (currentNode != null && currentNode != ancestorNode)
-    {
-      offset.X += currentNode->X;
-      offset.Y += currentNode->Y;
-      currentNode = currentNode->ParentNode;
-    }
-
-    return offset;
-  }
-
-  /// <summary>
-  ///     Gets whether one node belongs to the subtree rooted at the supplied
-  ///     ancestor node.
-  /// </summary>
-  /// <param name="node">The node to test.</param>
-  /// <param name="ancestorNode">The ancestor node.</param>
-  /// <returns><c>true</c> when the node belongs to the ancestor subtree.</returns>
-  private static bool IsDescendantOf(
-      AtkResNode* node,
-      AtkResNode* ancestorNode)
-  {
-    var currentNode = node;
-    while (currentNode != null)
-    {
-      if (currentNode == ancestorNode)
-      {
-        return true;
-      }
-
-      currentNode = currentNode->ParentNode;
-    }
-
-    return false;
   }
 
   /// <summary>
@@ -449,22 +270,6 @@ internal static unsafe class JournalDetailNativeBodyFlowHelper
         short.MaxValue);
   }
 }
-
-/// <summary>
-///     Applies one translated or restored text payload to a native text node
-///     using its original presentation metadata.
-/// </summary>
-/// <param name="textNode">The target text node.</param>
-/// <param name="originalWidth">The original text-node width.</param>
-/// <param name="originalTextFlags">The original text flags.</param>
-/// <param name="originalFontSize">The original font size.</param>
-/// <param name="text">The text to render.</param>
-internal unsafe delegate void JournalDetailNativeBodyFlowApplyDelegate(
-    AtkTextNode* textNode,
-    ushort originalWidth,
-    TextFlags originalTextFlags,
-    byte originalFontSize,
-    string text);
 
 /// <summary>
 ///     Captures one reflowable native text block.

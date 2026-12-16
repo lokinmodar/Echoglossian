@@ -23,6 +23,38 @@ This log tracks regressions and fixes for the `Journal` and `JournalDetail` ques
 - Apply translated text in native nodes.
 - Register hover tooltips showing original source text.
 
+## 2026-12-16 · JournalDetail in [PR #320](https://github.com/lokinmodar/Echoglossian/pull/320)
+
+The probe for quest 66974 at sequence 3 showed a 1,255-unit canvas inside a
+438-unit viewport. Scrolling hid the description and objectives while the
+summary was visible. Requiring all three sections in the viewport caused the
+handler to select the completed-quest copy under hidden panel 44. Reading the
+replacement title back as a new quest then lost the original on disable.
+
+Read the title from node 38 and the active body from component 43. The
+description is node 8, objective rows start at component 12 with text 3, and
+summary rows start at component 52 with text 2. The ULD root is footer 53.
+Use local row positions inside each section and keep the outer viewport fixed.
+Only the completed panel uses node 46.
+
+The shared quest projection supplies the current SEQ, matching TODO rows and
+the earlier SEQ rows actually shown. Quest 66974 displays SEQ 01 and 02 as
+history, TODO 02 as its objective and SEQ 03 as its description. The native
+line breaks affect matching only. Preserve the original SeString bytes for
+restoration.
+
+The hosted tests in `NativeHudLayoutTests.JournalDetail.cs` load this quest
+through Lumina and use synthetic native controls and text measurements.
+
+- `JournalDetail_ScrolledQuestUsesSharedRowsInAllModes` checks the three display
+  modes, hidden copy, optional history, completed panel and stable draws.
+- `JournalDetail_DelayedRowsRestoreOnlyOwnedTextAndLayout` checks pending
+  cache reads, prefetch, repaint, disable and unload.
+
+In game, scroll from the description through the last summary, switch quests
+and disable translation with the window open. Verify the rendered line spacing,
+scroll range and hover bounds at the player's UI scale.
+
 ## Iteration 2026-05-31 (issue-181-journaldetail-reflow)
 
 ### Observed regressions
