@@ -9,22 +9,17 @@ namespace Echoglossian.NativeUI.Helpers;
 internal sealed unsafe class NativeTextWidthReflow
 {
   private readonly WidthChange[] widths;
-  private readonly nint rightAnchoredNode;
-  private readonly float originalX;
-  private readonly float appliedX;
 
   /// <summary>Captures and applies the live geometry for a measured width change.</summary>
   /// <param name="textNode">The label.</param>
   /// <param name="measuredWidth">The unwrapped draw width.</param>
   /// <param name="growth">The extra width required by the label.</param>
   /// <param name="nodes">The control, backgrounds, and hit area that share this width change.</param>
-  /// <param name="rightAnchor">The control whose right edge must stay fixed, if any.</param>
   private NativeTextWidthReflow(
       AtkTextNode* textNode,
       ushort measuredWidth,
       int growth,
-      ReadOnlySpan<nint> nodes,
-      AtkResNode* rightAnchor)
+      ReadOnlySpan<nint> nodes)
   {
     this.widths = new WidthChange[nodes.Length + 1];
     // Capture before mutating. Native parent resizing can also resize anchored children.
@@ -36,17 +31,10 @@ internal sealed unsafe class NativeTextWidthReflow
 
     this.widths[^1] = new WidthChange(
         (nint)textNode, textNode->Width, Math.Max(textNode->Width, measuredWidth));
-    this.rightAnchoredNode = (nint)rightAnchor;
-    if (rightAnchor != null)
-    {
-      this.originalX = rightAnchor->X;
-      this.appliedX = this.originalX - growth;
-    }
-
     this.Apply();
   }
 
-  /// <summary>Applies the recorded sizes from parent to child and then anchors the resized control.</summary>
+  /// <summary>Applies the recorded sizes from parent to child.</summary>
   private void Apply()
   {
     foreach (var change in this.widths)
@@ -57,35 +45,6 @@ internal sealed unsafe class NativeTextWidthReflow
         node->SetWidth(change.Applied);
       }
     }
-
-    var anchor = (AtkResNode*)this.rightAnchoredNode;
-    if (anchor != null && anchor->X != this.appliedX)
-    {
-      anchor->SetXFloat(this.appliedX);
-    }
-  }
-
-  /// <summary>Grows a known control from its live text capacity and the game's text measurement.</summary>
-  /// <param name="textNode">The label.</param>
-  /// <param name="text">The translated label.</param>
-  /// <param name="availableWidth">The label capacity inside the current background.</param>
-  /// <param name="nodes">The control, backgrounds, and hit area to grow together.</param>
-  /// <param name="rightAnchor">The control to expand to the left, if any.</param>
-  /// <returns>The mutation to restore, or null when the label fits or the layout is unavailable.</returns>
-  public static NativeTextWidthReflow? TryGrow(
-      AtkTextNode* textNode,
-      string text,
-      int availableWidth,
-      ReadOnlySpan<nint> nodes,
-      AtkResNode* rightAnchor = null)
-  {
-    if (availableWidth <= 0 || availableWidth > short.MaxValue)
-    {
-      return null;
-    }
-
-    var measuredWidth = NativeTextNodeLayoutHelper.MeasureReplacementCandidateWidth(textNode, text);
-    return TryGrow(textNode, measuredWidth, availableWidth, nodes, rightAnchor);
   }
 
   /// <summary>Fits a previously measured label to the current control without measuring the same text again.</summary>
@@ -93,14 +52,12 @@ internal sealed unsafe class NativeTextWidthReflow
   /// <param name="measuredWidth">The game's unwrapped width in local units.</param>
   /// <param name="availableWidth">The space for the label before growth.</param>
   /// <param name="nodes">The live control, background and hit area in parent-first order.</param>
-  /// <param name="rightAnchor">The control whose right edge must stay fixed, if any.</param>
   /// <returns>The owned width changes, or null if no growth applies.</returns>
   internal static NativeTextWidthReflow? TryGrow(
       AtkTextNode* textNode,
       ushort measuredWidth,
       int availableWidth,
-      ReadOnlySpan<nint> nodes,
-      AtkResNode* rightAnchor = null)
+      ReadOnlySpan<nint> nodes)
   {
     if (textNode == null || measuredWidth > short.MaxValue || availableWidth <= 0 || availableWidth > short.MaxValue)
     {
@@ -123,7 +80,7 @@ internal sealed unsafe class NativeTextWidthReflow
       }
     }
 
-    return new NativeTextWidthReflow(textNode, measuredWidth, growth, nodes, rightAnchor);
+    return new NativeTextWidthReflow(textNode, measuredWidth, growth, nodes);
   }
 
   /// <summary>Computes the extra width required for the translated text.</summary>
@@ -194,36 +151,6 @@ internal sealed unsafe class NativeTextWidthReflow
     }
 
     return false;
-  }
-
-  /// <summary>Checks whether the game retained the applied geometry across a repaint.</summary>
-  /// <returns>True if the recorded widths and anchored position are still in place.</returns>
-  public bool IsApplied()
-  {
-    foreach (var change in this.widths)
-    {
-      if (((AtkResNode*)change.Node)->Width != change.Applied)
-      {
-        return false;
-      }
-    }
-
-    return this.rightAnchoredNode == 0 || ((AtkResNode*)this.rightAnchoredNode)->X == this.appliedX;
-  }
-
-  /// <summary>Restores each value that still belongs to the plugin.</summary>
-  public void Restore()
-  {
-    foreach (var change in this.widths)
-    {
-      change.Restore();
-    }
-
-    var anchor = (AtkResNode*)this.rightAnchoredNode;
-    if (anchor != null && anchor->X == this.appliedX)
-    {
-      anchor->SetXFloat(this.originalX);
-    }
   }
 
   /// <summary>Stores the original and applied widths of one native node.</summary>

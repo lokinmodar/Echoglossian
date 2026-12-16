@@ -6,8 +6,13 @@
 using System;
 using System.Runtime.InteropServices;
 
+using Dalamud.Game.Addon.Lifecycle;
+
+using Echoglossian.Mock.Scenarios;
+using Echoglossian.NativeUI.AddonHandlers.Common;
 using Echoglossian.NativeUI.AddonHandlers.Quest;
 
+using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 
 using Xunit;
@@ -17,6 +22,9 @@ namespace Echoglossian.Mock.Tests;
 /// <summary>Replays probed HUD components with the renderer calls replaced by deterministic native stubs.</summary>
 public sealed unsafe partial class NativeHudLayoutTests : IDisposable
 {
+    private readonly nint getComponent = AtkUnitBase.Addresses.GetComponentByNodeId.Value;
+    private readonly nint getCheckbox = AtkResNode.Addresses.GetAsAtkComponentCheckBox.Value;
+    private readonly nint getVisible = AtkResNode.Addresses.IsVisible.Value;
     private readonly nint getNode = AtkComponentBase.Addresses.GetNodeById.Value;
     private readonly nint getType = AtkResNode.Addresses.GetNodeType.Value;
     private readonly nint getGrid = AtkResNode.Addresses.GetAsAtkNineGridNode.Value;
@@ -53,6 +61,9 @@ public sealed unsafe partial class NativeHudLayoutTests : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        AtkUnitBase.Addresses.GetComponentByNodeId.Value = this.getComponent;
+        AtkResNode.Addresses.GetAsAtkComponentCheckBox.Value = this.getCheckbox;
+        AtkResNode.Addresses.IsVisible.Value = this.getVisible;
         AtkComponentBase.Addresses.GetNodeById.Value = this.getNode;
         AtkResNode.Addresses.GetNodeType.Value = this.getType;
         AtkResNode.Addresses.GetAsAtkNineGridNode.Value = this.getGrid;
@@ -63,13 +74,49 @@ public sealed unsafe partial class NativeHudLayoutTests : IDisposable
         AtkTextNode.Addresses.GetTextDrawSize.Value = this.measure;
     }
 
-    /// <summary>Replays row 12 at 150 percent HUD scale, including the checkbox animation and hit area.</summary>
-    [Fact]
-    public void LevelSync_ExpandsTheWholeRowLeftAndRestoresIt()
+    /// <summary>Replays the right-aligned FATE row with both fresh and previously widened controls.</summary>
+    /// <param name="inherited">Whether the grids remain expanded inside a reset checkbox, as in the live probe.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LevelSync_KeepsTheButtonInsideTheTrackerAfterRedraw(bool inherited)
     {
-        var row = new AtkComponentNode { X = 198, Y = 53, Width = 202 };
-        var checkbox = new AtkComponentNode { X = 12, Width = 190, ParentNode = (AtkResNode*)&row };
-        var label = new AtkTextNode { NodeId = 5, Type = NodeType.Text, X = 22, Width = 146 };
+        AtkUnitBase.Addresses.GetComponentByNodeId.Value =
+            (nint)(delegate* unmanaged<AtkUnitBase*, uint, AtkComponentBase*>)&ReadButton;
+        AtkResNode.Addresses.GetAsAtkComponentCheckBox.Value =
+            (nint)(delegate* unmanaged<AtkResNode*, AtkComponentCheckBox*>)&ReadCheckbox;
+        AtkResNode.Addresses.IsVisible.Value = (nint)(delegate* unmanaged<AtkResNode*, byte>)&ReadVisible;
+
+        const string text = "Sincronização de Nível";
+        var original = DbFirstGameWindowPayload.Empty;
+        var translated = DbFirstGameWindowPayload.Empty;
+        original.StringArrayValues[189] = "Level Sync";
+        translated.StringArrayValues[189] = text;
+        var state = new DbFirstGameWindowRuntimeState("en", "FATE", original, translated);
+        var handler = new ToDoListDutyAndFateHandler(new Config(), null!, null!, static () => false);
+        var lifecycle = new ScenarioAddonLifecycle();
+        lifecycle.RegisterListener(
+            AddonEvent.PostRequestedUpdate, "_ToDoList", handler.GetEventHandlers()[AddonEvent.PostRequestedUpdate]);
+        var addon = new AddonToDoList { IsVisible = true, RightAligned = true };
+        addon.ListPanel.Width = 400;
+        var row = new AtkComponentNode { NodeId = 12, X = 198, Y = 53, Width = 202, NodeFlags = NodeFlags.Visible };
+        var rootNodes = stackalloc AtkResNode*[] { (AtkResNode*)&row };
+        addon.UldManager.NodeList = rootNodes;
+        addon.UldManager.NodeListCount = 1;
+        var checkbox = new AtkComponentNode
+        {
+            NodeId = 4, X = 12, Width = 190, ParentNode = (AtkResNode*)&row, NodeFlags = NodeFlags.Visible,
+        };
+        var rowNodes = stackalloc AtkResNode*[] { (AtkResNode*)&checkbox };
+        var component = new AtkComponentBase { OwnerNode = &row };
+        component.UldManager.NodeList = rowNodes;
+        component.UldManager.NodeListCount = 1;
+        row.Component = &component;
+        var label = new AtkTextNode { NodeId = 5, Type = NodeType.Text, X = 22, Width = 146, NodeFlags = NodeFlags.Visible };
+        byte* buffer = stackalloc byte[128];
+        label.NodeText.StringPtr = buffer;
+        label.NodeText.BufSize = 128;
+        SetVisibleTitle(&label, "Level Sync");
         var normal = new AtkNineGridNode { NodeId = 2, Type = NodeType.NineGrid, Width = 190 };
         var activeGroup = new AtkResNode { NodeId = 3, Type = NodeType.Res, Width = 190 };
         var active = new AtkNineGridNode { NodeId = 4, Type = NodeType.NineGrid, Width = 190 };
@@ -81,43 +128,104 @@ public sealed unsafe partial class NativeHudLayoutTests : IDisposable
             &activeGroup, (AtkResNode*)&active, (AtkResNode*)&normal,
         };
         var button = new AtkComponentCheckBox { OwnerNode = &checkbox, ButtonTextNode = &label };
+        checkbox.Component = (AtkComponentBase*)&button;
         button.UldManager.RootNode = (AtkResNode*)&hit;
         button.UldManager.NodeList = nodes;
         button.UldManager.NodeListCount = 6;
-        measuredWidth = 246;
+        measuredWidth = 251;
 
-        Assert.True(ToDoListDutyAndFateHandler.TryFitLevelSyncButton(
-            &row, &button, "Sincronização de Nível", out var layout));
+        if (inherited)
+        {
+            // The probe recorded a 202-wide row and 190-wide checkbox even with 295-wide grids.
+            normal.Width = activeGroup.Width = active.Width = highlight.Width = 295;
+            label.Width = 251;
+            hit.Width = 279;
+            measuredWidth = 246;
+        }
 
-        Assert.NotNull(layout);
-        Assert.Equal(98f, row.X);
+        handler.RefreshLevelSyncLayout(&addon, null, 0);
+        Assert.Equal(0, componentReads);
+        handler.RefreshLevelSyncLayout(&addon, state, 0);
+        Assert.Equal(0, measurements);
+        Assert.Equal(0, writes);
+        SetVisibleTitle(&label, text);
+        handler.RefreshLevelSyncLayout(&addon, state, 250);
+        Assert.Equal(93f, row.X);
         Assert.Equal(53f, row.Y);
-        Assert.Equal(400f, row.X + row.Width);
+        Assert.Equal(inherited ? 202 : 307, row.Width);
+        Assert.Equal(inherited ? 190 : 295, checkbox.Width);
         Assert.Equal(12f, checkbox.X);
-        // Simulate timeline 59 assigning the checkbox's native position again.
-        checkbox.X = 12;
-        Assert.Equal(3837f, 3237 + 1.5f * (row.X + checkbox.X + checkbox.Width));
-        Assert.Equal(246, label.Width);
-        Assert.Equal(290, normal.Width);
-        Assert.Equal(290, activeGroup.Width);
-        Assert.Equal(290, active.Width);
-        Assert.Equal(290, highlight.Width);
-        Assert.Equal(274, hit.Width);
-        Assert.True(layout.IsApplied());
+        Assert.Equal(3837f, 3237 + 1.5f * (row.X + checkbox.X + normal.Width));
+        Assert.Equal(392f, row.X + checkbox.X + hit.X + hit.Width);
+        Assert.Equal(251, label.Width);
+        Assert.Equal(295, normal.Width);
+        Assert.Equal(295, activeGroup.Width);
+        Assert.Equal(295, active.Width);
+        Assert.Equal(295, highlight.Width);
+        Assert.Equal(279, hit.Width);
+        var initialWrites = inherited ? 1 : 9;
         Assert.Equal(1, measurements);
-        Assert.Equal(9, writes);
+        Assert.Equal(initialWrites, writes);
 
-        layout.Restore();
+        componentReads = 0;
+        for (var i = 1; i <= 1000; i++)
+        {
+            lifecycle.Raise(AddonEvent.PostRequestedUpdate, "_ToDoList");
+            lifecycle.Raise(AddonEvent.PostRequestedUpdate, "_ToDoList");
+            handler.RefreshLevelSyncLayout(&addon, state, 250 + (i * 10));
+        }
+
+        Assert.Equal(40 * 6, componentReads);
+        Assert.Equal(1, measurements);
+        Assert.Equal(initialWrites, writes);
+
+        // A later tracker refresh can reset just the row's origin, keeping every expanded width.
+        row.X = 198;
+        Assert.Equal(1, lifecycle.Raise(AddonEvent.PostRequestedUpdate, "_ToDoList"));
+        handler.RefreshLevelSyncLayout(&addon, state, 10251);
+        Assert.Equal(3837f, 3237 + 1.5f * (row.X + checkbox.X + highlight.Width));
+        Assert.Equal(1, measurements);
+        Assert.Equal(initialWrites + 1, writes);
+
+        handler.RefreshLevelSyncLayout(&addon, null, 10252);
         Assert.Equal(198f, row.X);
         Assert.Equal(202, row.Width);
         Assert.Equal(190, checkbox.Width);
-        Assert.Equal(146, label.Width);
-        Assert.Equal(190, normal.Width);
-        Assert.Equal(190, activeGroup.Width);
-        Assert.Equal(190, active.Width);
-        Assert.Equal(190, highlight.Width);
-        Assert.Equal(174, hit.Width);
+        Assert.Equal(inherited ? 251 : 146, label.Width);
+        var originalGridWidth = inherited ? 295 : 190;
+        Assert.Equal(originalGridWidth, normal.Width);
+        Assert.Equal(originalGridWidth, activeGroup.Width);
+        Assert.Equal(originalGridWidth, active.Width);
+        Assert.Equal(originalGridWidth, highlight.Width);
+        Assert.Equal(inherited ? 279 : 174, hit.Width);
+        Assert.Equal((2 * initialWrites) + 1, writes);
+
+        // Changing the HUD alignment must release our offset without undoing a position supplied by the game.
+        handler.RefreshLevelSyncLayout(&addon, state, 11000);
+        Assert.Equal(93f, row.X);
+        addon.RightAligned = false;
+        row.X = 0;
+        handler.RefreshLevelSyncLayout(&addon, state, 11250);
+        Assert.Equal(0f, row.X);
+        handler.RefreshLevelSyncLayout(&addon, null, 11251);
+        Assert.Equal(0f, row.X);
+
+        // An addon replacement must never be used to release the old component's nodes.
+        addon.RightAligned = true;
+        row.X = 198;
+        handler.RefreshLevelSyncLayout(&addon, state, 12000);
+        Assert.Equal(93f, row.X);
+        var other = new AddonToDoList();
+        var beforeReplacement = writes;
+        handler.RefreshLevelSyncLayout(&other, null, 12001);
+        Assert.Equal(beforeReplacement, writes);
+        Assert.Equal(93f, row.X);
     }
+
+    /// <summary>Returns the checkbox owned by this fixture's component node.</summary>
+    [UnmanagedCallersOnly]
+    private static AtkComponentCheckBox* ReadCheckbox(AtkResNode* node) =>
+        (AtkComponentCheckBox*)((AtkComponentNode*)node)->Component;
 
     /// <summary>Looks up a fixture node by its component-local ID.</summary>
     [UnmanagedCallersOnly]

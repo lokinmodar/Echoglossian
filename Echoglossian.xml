@@ -25845,23 +25845,35 @@
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnTrackerRedrawn(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
-            <summary>Releases the redraw request and fits the visible translated FATE button.</summary>
+            <summary>Releases the redraw request and schedules a check after the tracker has positioned its rows.</summary>
             <param name="evt">The addon lifecycle event.</param>
             <param name="args">The addon lifecycle arguments.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.RefreshLevelSyncLayout(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
-            <summary>Fits the level sync checkbox after the game assigns its label from the tracker array.</summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnPreDrawEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.RefreshLevelSyncLayout(FFXIVClientStructs.FFXIV.Client.UI.AddonToDoList*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowRuntimeState,System.Int64)">
+            <summary>Fits the live checkbox after the game consumes the array and positions the tracker.</summary>
             <param name="addon">The live tracker.</param>
+            <param name="applied">The active native payload, or null when no translation is applied.</param>
+            <param name="now">Monotonic milliseconds at this draw.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.TryFitLevelSyncButton(FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentCheckBox*,System.String,Echoglossian.NativeUI.Helpers.NativeTextWidthReflow@)">
-            <summary>Expands the entire sync row to the left, keeping the icon beside the animated checkbox.</summary>
-            <param name="row">The native row whose right edge aligns with the tracker.</param>
-            <param name="button">The row's level sync checkbox.</param>
-            <param name="translated">The translated label assigned by the game.</param>
-            <param name="layout">The owned geometry, or null when the label fits.</param>
-            <returns>True when the full control is ready for measurement.</returns>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.UpdateLevelSyncButton(FFXIVClientStructs.FFXIV.Client.UI.AddonToDoList*,FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentNode*)">
+            <summary>Reacquires the current nodes before repairing or releasing any owned geometry.</summary>
+            <param name="addon">The tracker that owns the row.</param>
+            <param name="row">The current level sync row, if it still exists.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.RestoreLevelSyncLayout(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.AlignLevelSyncRow(FFXIVClientStructs.FFXIV.Client.UI.AddonToDoList*,FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentNode*,System.Single)">
+            <summary>Moves the common row so timeline 59 can still position the checkbox beside its icon.</summary>
+            <param name="addon">The tracker that supplies the alignment and panel width.</param>
+            <param name="row">The live sync row.</param>
+            <param name="extent">The right edge of the complete control in row-local units.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.RestoreLevelSyncPosition(FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentNode*)">
+            <summary>Restores only the horizontal offset still owned on the same live row.</summary>
+            <param name="row">The current row, if present.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.RestoreLevelSyncLayout(FFXIVClientStructs.FFXIV.Client.UI.AddonToDoList*)">
             <summary>Releases the checkbox geometry while its tracker instance is still alive.</summary>
             <param name="addon">The live tracker.</param>
         </member>
@@ -34167,33 +34179,22 @@
         <member name="T:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow">
             <summary>Tracks the width changes owned by one native single-line label.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.UInt16,System.Int32,System.ReadOnlySpan{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.UInt16,System.Int32,System.ReadOnlySpan{System.IntPtr})">
             <summary>Captures and applies the live geometry for a measured width change.</summary>
             <param name="textNode">The label.</param>
             <param name="measuredWidth">The unwrapped draw width.</param>
             <param name="growth">The extra width required by the label.</param>
             <param name="nodes">The control, backgrounds, and hit area that share this width change.</param>
-            <param name="rightAnchor">The control whose right edge must stay fixed, if any.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.Apply">
-            <summary>Applies the recorded sizes from parent to child and then anchors the resized control.</summary>
+            <summary>Applies the recorded sizes from parent to child.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.TryGrow(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String,System.Int32,System.ReadOnlySpan{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
-            <summary>Grows a known control from its live text capacity and the game's text measurement.</summary>
-            <param name="textNode">The label.</param>
-            <param name="text">The translated label.</param>
-            <param name="availableWidth">The label capacity inside the current background.</param>
-            <param name="nodes">The control, backgrounds, and hit area to grow together.</param>
-            <param name="rightAnchor">The control to expand to the left, if any.</param>
-            <returns>The mutation to restore, or null when the label fits or the layout is unavailable.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.TryGrow(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.UInt16,System.Int32,System.ReadOnlySpan{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.TryGrow(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.UInt16,System.Int32,System.ReadOnlySpan{System.IntPtr})">
             <summary>Fits a previously measured label to the current control without measuring the same text again.</summary>
             <param name="textNode">The current label.</param>
             <param name="measuredWidth">The game's unwrapped width in local units.</param>
             <param name="availableWidth">The space for the label before growth.</param>
             <param name="nodes">The live control, background and hit area in parent-first order.</param>
-            <param name="rightAnchor">The control whose right edge must stay fixed, if any.</param>
             <returns>The owned width changes, or null if no growth applies.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.ResolveGrowth(System.UInt16,System.Int32)">
@@ -34208,13 +34209,6 @@
             <param name="nodes">The control's current nodes in capture order.</param>
             <param name="reuse">Whether the current text and font still match the measurement.</param>
             <returns>True if the same layout could be reused.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.IsApplied">
-            <summary>Checks whether the game retained the applied geometry across a repaint.</summary>
-            <returns>True if the recorded widths and anchored position are still in place.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.Restore">
-            <summary>Restores each value that still belongs to the plugin.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.WidthChange">
             <summary>Stores the original and applied widths of one native node.</summary>

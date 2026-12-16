@@ -32,6 +32,7 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
     private const int FullRedrawRequested = 1;
     private const uint LevelSyncRowNodeId = 12;
     private const uint LevelSyncCheckboxNodeId = 4;
+    private const int LevelSyncCheckIntervalMs = 250;
 
     private static readonly Regex ObjectiveCounterSuffix =
         new(@":\s*[0-9]+(?:\s*/\s*[0-9]+|%)?\s*$", RegexOptions.CultureInvariant);
@@ -44,7 +45,13 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
     private nint restoredTextRedrawAddon;
     private nint redrawFlagOwner;
     private nint levelSyncAddon;
-    private string? levelSyncText;
+    private bool checkLevelSyncAfterUpdate;
+    private long nextLevelSyncCheck;
+    private DbFirstGameWindowRuntimeState? levelSyncState;
+    private (string Text, byte[] Bytes)? levelSyncLabel;
+    private (string Text, byte Font, byte Size, byte Spacing, TextFlags Flags)? levelSyncMeasurement;
+    private ushort levelSyncWidth;
+    private (nint Row, float Original, float Applied)? levelSyncPosition;
     private NativeTextWidthReflow? levelSyncLayout;
 
     /// <summary>Initializes a new instance of the <see cref="ToDoListDutyAndFateHandler" /> class.</summary>
@@ -173,7 +180,7 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
         if (this.levelSyncAddon != 0)
         {
             this.RestoreLevelSyncLayout(
-                Echoglossian.GameGuiInterface.GetAddonByName<AtkUnitBase>(this.AddonName));
+                Echoglossian.GameGuiInterface.GetAddonByName<AddonToDoList>(this.AddonName));
         }
 
         base.OnPluginUnload();
@@ -268,11 +275,11 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
     /// <inheritdoc />
     protected override void OnCleanupEvent(AddonEvent evt, AddonArgs args)
     {
-        this.RestoreLevelSyncLayout((AtkUnitBase*)args.Addon.Address);
+        this.RestoreLevelSyncLayout((AddonToDoList*)args.Addon.Address);
         base.OnCleanupEvent(evt, args);
     }
 
-    /// <summary>Releases the redraw request and fits the visible translated FATE button.</summary>
+    /// <summary>Releases the redraw request and schedules a check after the tracker has positioned its rows.</summary>
     /// <param name="evt">The addon lifecycle event.</param>
     /// <param name="args">The addon lifecycle arguments.</param>
     private void OnTrackerRedrawn(AddonEvent evt, AddonArgs args)
@@ -288,105 +295,196 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
             this.redrawFlagOwner = 0;
         }
 
-        this.RefreshLevelSyncLayout((AtkUnitBase*)args.Addon.Address);
+        this.checkLevelSyncAfterUpdate = true;
     }
 
-    /// <summary>Fits the level sync checkbox after the game assigns its label from the tracker array.</summary>
-    /// <param name="addon">The live tracker.</param>
-    private void RefreshLevelSyncLayout(AtkUnitBase* addon)
+    /// <inheritdoc />
+    protected override void OnPreDrawEvent(AddonEvent evt, AddonArgs args)
     {
-        if (addon == null || this.CurrentRuntimeState is not { } applied ||
-            !applied.OriginalPayload.StringArrayValues.TryGetValue(LevelSyncButtonText, out var original) ||
-            !applied.TranslatedPayload.StringArrayValues.TryGetValue(LevelSyncButtonText, out var translated) ||
-            string.Equals(original, translated, StringComparison.Ordinal))
+        base.OnPreDrawEvent(evt, args);
+        if (this.hasFate || this.levelSyncAddon != 0)
         {
-            this.RestoreLevelSyncLayout(addon);
+            this.RefreshLevelSyncLayout(
+                (AddonToDoList*)args.Addon.Address,
+                this.hasFate ? this.CurrentRuntimeState : null,
+                Environment.TickCount64);
+        }
+    }
+
+    /// <summary>Fits the live checkbox after the game consumes the array and positions the tracker.</summary>
+    /// <param name="addon">The live tracker.</param>
+    /// <param name="applied">The active native payload, or null when no translation is applied.</param>
+    /// <param name="now">Monotonic milliseconds at this draw.</param>
+    internal void RefreshLevelSyncLayout(AddonToDoList* addon, DbFirstGameWindowRuntimeState? applied, long now)
+    {
+        if (addon == null || applied == null || !addon->IsVisible)
+        {
+            if (this.levelSyncAddon != 0)
+            {
+                this.RestoreLevelSyncLayout(addon);
+            }
+
             return;
         }
 
-        if (this.levelSyncAddon == (nint)addon &&
-            string.Equals(this.levelSyncText, translated, StringComparison.Ordinal) &&
-            (this.levelSyncLayout == null || this.levelSyncLayout.IsApplied()))
+        if (this.levelSyncAddon != (nint)addon)
+        {
+            this.RestoreLevelSyncLayout(null);
+            this.levelSyncAddon = (nint)addon;
+        }
+
+        if (!ReferenceEquals(this.levelSyncState, applied))
+        {
+            if (!applied.OriginalPayload.StringArrayValues.TryGetValue(LevelSyncButtonText, out var original) ||
+                !applied.TranslatedPayload.StringArrayValues.TryGetValue(LevelSyncButtonText, out var translated) ||
+                string.IsNullOrEmpty(translated) || string.Equals(original, translated, StringComparison.Ordinal))
+            {
+                this.RestoreLevelSyncLayout(addon);
+                this.levelSyncAddon = (nint)addon;
+            }
+            else if (this.levelSyncLabel?.Text != translated)
+            {
+                this.levelSyncLabel = (translated, Encoding.UTF8.GetBytes(translated));
+                this.nextLevelSyncCheck = 0;
+            }
+
+            this.levelSyncState = applied;
+        }
+
+        if (this.levelSyncLabel == null || (!this.checkLevelSyncAfterUpdate && now < this.nextLevelSyncCheck))
         {
             return;
         }
 
-        this.RestoreLevelSyncLayout(addon);
+        this.checkLevelSyncAfterUpdate = false;
         var row = addon->GetComponentNodeById(LevelSyncRowNodeId);
-        if (row == null || row->Component == null)
+        // Timer updates can arrive together. Check just the live row until the next full geometry check.
+        if (now < this.nextLevelSyncCheck && this.levelSyncPosition is { } position &&
+            row != null && (nint)row == position.Row && row->X == position.Applied &&
+            row->IsVisible() && addon->RightAligned)
         {
             return;
         }
 
-        var rowButton = row->Component->GetNodeById(LevelSyncCheckboxNodeId);
-        var button = rowButton == null || !rowButton->IsVisible()
+        if (this.levelSyncLayout == null && this.levelSyncPosition == null && (row == null || !row->IsVisible()))
+        {
+            this.nextLevelSyncCheck = now + LevelSyncCheckIntervalMs;
+            return;
+        }
+
+        this.nextLevelSyncCheck = now + LevelSyncCheckIntervalMs;
+        this.UpdateLevelSyncButton(addon, row);
+    }
+
+    /// <summary>Reacquires the current nodes before repairing or releasing any owned geometry.</summary>
+    /// <param name="addon">The tracker that owns the row.</param>
+    /// <param name="row">The current level sync row, if it still exists.</param>
+    private void UpdateLevelSyncButton(AddonToDoList* addon, AtkComponentNode* row)
+    {
+        var rowButton = row == null || row->Component == null
+            ? null
+            : row->Component->GetNodeById(LevelSyncCheckboxNodeId);
+        var button = rowButton == null || rowButton->ParentNode != (AtkResNode*)row
             ? null
             : rowButton->GetAsAtkComponentCheckBox();
         var textNode = button == null ? null : button->ButtonTextNode;
-        if (textNode == null || !textNode->IsVisible() ||
-            !string.Equals(textNode->NodeText.ToString(), translated, StringComparison.Ordinal))
+
+        var background = button == null ? null : button->GetNineGridNodeById(2);
+        var activeGroup = button == null ? null : button->GetResNodeById(3);
+        var activeBackground = button == null ? null : button->GetNineGridNodeById(4);
+        var highlight = button == null ? null : button->GetNineGridNodeById(6);
+        var collision = button == null ? null : button->GetCollisionNodeById(7);
+        ReadOnlySpan<nint> nodes = [(nint)row, (nint)rowButton, (nint)background,
+            (nint)activeGroup, (nint)activeBackground, (nint)highlight, (nint)collision];
+        if (this.levelSyncLabel is not { } label || textNode == null || !row->IsVisible() || !rowButton->IsVisible() ||
+            !textNode->IsVisible() || !textNode->NodeText.AsSpan().SequenceEqual(label.Bytes) ||
+            background == null || activeGroup == null || activeBackground == null || highlight == null || collision == null)
         {
+            this.levelSyncLayout?.TryReapply(textNode, nodes, reuse: false);
+            this.levelSyncLayout = null;
+            this.RestoreLevelSyncPosition(row);
             return;
         }
 
-        if (TryFitLevelSyncButton(row, button, translated, out this.levelSyncLayout))
+        var measurement = (label.Text, textNode->AlignmentFontType, textNode->FontSize,
+            textNode->CharSpacing, textNode->TextFlags);
+        var reuse = this.levelSyncMeasurement == measurement && this.levelSyncWidth != 0;
+        if (this.levelSyncLayout == null || !this.levelSyncLayout.TryReapply(textNode, nodes, reuse))
         {
-            this.levelSyncAddon = (nint)addon;
-            this.levelSyncText = translated;
+            if (!reuse)
+            {
+                this.levelSyncWidth = NativeTextNodeLayoutHelper.MeasureReplacementCandidateWidth(textNode, label.Text);
+                this.levelSyncMeasurement = measurement;
+            }
+
+            var padding = 2 * textNode->AtkResNode.GetXShort();
+            this.levelSyncLayout = NativeTextWidthReflow.TryGrow(
+                textNode, this.levelSyncWidth, background->Width - padding, nodes);
+        }
+
+        // The grids can retain their translated width while both component nodes revert to their ULD sizes.
+        var gridWidth = Math.Max(background->Width, Math.Max(activeBackground->Width, highlight->Width));
+        var extent = Math.Max(row->Width, rowButton->X + Math.Max(rowButton->Width, gridWidth));
+        this.AlignLevelSyncRow(addon, row, extent);
+    }
+
+    /// <summary>Moves the common row so timeline 59 can still position the checkbox beside its icon.</summary>
+    /// <param name="addon">The tracker that supplies the alignment and panel width.</param>
+    /// <param name="row">The live sync row.</param>
+    /// <param name="extent">The right edge of the complete control in row-local units.</param>
+    private void AlignLevelSyncRow(AddonToDoList* addon, AtkComponentNode* row, float extent)
+    {
+        var panelWidth = addon->ListPanel.Width;
+        if (panelWidth == 0 && row->ParentNode != null)
+        {
+            panelWidth = row->ParentNode->Width;
+        }
+
+        if (!addon->RightAligned || panelWidth == 0)
+        {
+            this.RestoreLevelSyncPosition(row);
+            return;
+        }
+
+        var x = panelWidth - extent;
+        if (row->X != x)
+        {
+            var originalX = this.levelSyncPosition is { } saved && saved.Row == (nint)row && row->X == saved.Applied
+                ? saved.Original
+                : row->X;
+            this.levelSyncPosition = ((nint)row, originalX, x);
+            row->SetXFloat(x);
         }
     }
 
-    /// <summary>Expands the entire sync row to the left, keeping the icon beside the animated checkbox.</summary>
-    /// <param name="row">The native row whose right edge aligns with the tracker.</param>
-    /// <param name="button">The row's level sync checkbox.</param>
-    /// <param name="translated">The translated label assigned by the game.</param>
-    /// <param name="layout">The owned geometry, or null when the label fits.</param>
-    /// <returns>True when the full control is ready for measurement.</returns>
-    internal static bool TryFitLevelSyncButton(
-        AtkComponentNode* row,
-        AtkComponentCheckBox* button,
-        string translated,
-        out NativeTextWidthReflow? layout)
+    /// <summary>Restores only the horizontal offset still owned on the same live row.</summary>
+    /// <param name="row">The current row, if present.</param>
+    private void RestoreLevelSyncPosition(AtkComponentNode* row)
     {
-        layout = null;
-        var textNode = button->ButtonTextNode;
-        var rowButton = button->OwnerNode;
-
-        // ToDoList.uld animates the checkbox's local X. Its icon is a sibling in row 12.
-        var background = button->GetNineGridNodeById(2);
-        var activeGroup = button->GetResNodeById(3);
-        var activeBackground = button->GetNineGridNodeById(4);
-        var highlight = button->GetNineGridNodeById(6);
-        var collision = button->GetCollisionNodeById(7);
-        if (rowButton == null || rowButton->ParentNode != (AtkResNode*)row || textNode == null ||
-            background == null || activeGroup == null || activeBackground == null || highlight == null || collision == null)
+        if (row != null && this.levelSyncPosition is { } saved && saved.Row == (nint)row && row->X == saved.Applied)
         {
-            return false;
+            row->SetXFloat(saved.Original);
         }
 
-        var padding = 2 * textNode->AtkResNode.GetXShort();
-        layout = NativeTextWidthReflow.TryGrow(
-            textNode,
-            translated,
-            background->Width - padding,
-            [(nint)row, (nint)rowButton, (nint)background,
-                (nint)activeGroup, (nint)activeBackground, (nint)highlight, (nint)collision],
-            rightAnchor: (AtkResNode*)row);
-        return true;
+        this.levelSyncPosition = null;
     }
 
     /// <summary>Releases the checkbox geometry while its tracker instance is still alive.</summary>
     /// <param name="addon">The live tracker.</param>
-    private void RestoreLevelSyncLayout(AtkUnitBase* addon)
+    private void RestoreLevelSyncLayout(AddonToDoList* addon)
     {
-        if (this.levelSyncAddon == (nint)addon)
+        this.levelSyncLabel = null;
+        if (addon != null && this.levelSyncAddon == (nint)addon &&
+            (this.levelSyncLayout != null || this.levelSyncPosition != null))
         {
-            this.levelSyncLayout?.Restore();
+            this.UpdateLevelSyncButton(addon, addon->GetComponentNodeById(LevelSyncRowNodeId));
         }
 
         this.levelSyncLayout = null;
+        this.levelSyncPosition = null;
         this.levelSyncAddon = 0;
-        this.levelSyncText = null;
+        this.levelSyncState = null;
+        this.levelSyncMeasurement = null;
     }
 
     /// <summary>Resolves the section state for the tracker's sole subscriber.</summary>
