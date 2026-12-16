@@ -25883,6 +25883,14 @@
             <summary>Fits the level sync checkbox after the game assigns its label from the tracker array.</summary>
             <param name="addon">The live tracker.</param>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.TryFitLevelSyncButton(FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentCheckBox*,System.String,Echoglossian.NativeUI.Helpers.NativeTextWidthReflow@)">
+            <summary>Expands the entire sync row to the left, keeping the icon beside the animated checkbox.</summary>
+            <param name="row">The native row whose right edge aligns with the tracker.</param>
+            <param name="button">The row's level sync checkbox.</param>
+            <param name="translated">The translated label assigned by the game.</param>
+            <param name="layout">The owned geometry, or null when the label fits.</param>
+            <returns>True when the full control is ready for measurement.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.RestoreLevelSyncLayout(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
             <summary>Releases the checkbox geometry while its tracker instance is still alive.</summary>
             <param name="addon">The live tracker.</param>
@@ -34196,6 +34204,9 @@
             <param name="growth">The extra width required by the label.</param>
             <param name="nodes">The control, backgrounds, and hit area that share this width change.</param>
             <param name="rightAnchor">The control whose right edge must stay fixed, if any.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.Apply">
+            <summary>Applies the recorded sizes from parent to child and then anchors the resized control.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.TryGrow(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String,System.Int32,System.ReadOnlySpan{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
             <summary>Grows a known control from its live text capacity and the game's text measurement.</summary>

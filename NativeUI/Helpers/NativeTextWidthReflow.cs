@@ -27,28 +27,41 @@ internal sealed unsafe class NativeTextWidthReflow
       AtkResNode* rightAnchor)
   {
     this.widths = new WidthChange[nodes.Length + 1];
-    this.widths[0] = new WidthChange(
-        (nint)textNode, textNode->Width, Math.Max(textNode->Width, measuredWidth));
+    // Capture before mutating. Native parent resizing can also resize anchored children.
     for (var i = 0; i < nodes.Length; i++)
     {
       var node = (AtkResNode*)nodes[i];
-      this.widths[i + 1] = new WidthChange(nodes[i], node->Width, (ushort)(node->Width + growth));
+      this.widths[i] = new WidthChange(nodes[i], node->Width, (ushort)(node->Width + growth));
     }
 
+    this.widths[^1] = new WidthChange(
+        (nint)textNode, textNode->Width, Math.Max(textNode->Width, measuredWidth));
     this.rightAnchoredNode = (nint)rightAnchor;
     if (rightAnchor != null)
     {
       this.originalX = rightAnchor->X;
       this.appliedX = this.originalX - growth;
-      rightAnchor->SetXFloat(this.appliedX);
     }
 
+    this.Apply();
+  }
+
+  /// <summary>Applies the recorded sizes from parent to child and then anchors the resized control.</summary>
+  private void Apply()
+  {
     foreach (var change in this.widths)
     {
-      if (change.Original != change.Applied)
+      var node = (AtkResNode*)change.Node;
+      if (node->Width != change.Applied)
       {
-        ((AtkResNode*)change.Node)->SetWidth(change.Applied);
+        node->SetWidth(change.Applied);
       }
+    }
+
+    var anchor = (AtkResNode*)this.rightAnchoredNode;
+    if (anchor != null && anchor->X != this.appliedX)
+    {
+      anchor->SetXFloat(this.appliedX);
     }
   }
 

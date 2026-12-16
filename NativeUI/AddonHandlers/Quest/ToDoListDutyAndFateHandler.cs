@@ -329,28 +329,50 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
             return;
         }
 
-        // ToDoList.uld uses separate normal, active, and highlight grids for this checkbox.
+        if (TryFitLevelSyncButton(row, button, translated, out this.levelSyncLayout))
+        {
+            this.levelSyncAddon = (nint)addon;
+            this.levelSyncText = translated;
+        }
+    }
+
+    /// <summary>Expands the entire sync row to the left, keeping the icon beside the animated checkbox.</summary>
+    /// <param name="row">The native row whose right edge aligns with the tracker.</param>
+    /// <param name="button">The row's level sync checkbox.</param>
+    /// <param name="translated">The translated label assigned by the game.</param>
+    /// <param name="layout">The owned geometry, or null when the label fits.</param>
+    /// <returns>True when the full control is ready for measurement.</returns>
+    internal static bool TryFitLevelSyncButton(
+        AtkComponentNode* row,
+        AtkComponentCheckBox* button,
+        string translated,
+        out NativeTextWidthReflow? layout)
+    {
+        layout = null;
+        var textNode = button->ButtonTextNode;
+        var rowButton = button->OwnerNode;
+
+        // ToDoList.uld animates the checkbox's local X. Its icon is a sibling in row 12.
         var background = button->GetNineGridNodeById(2);
         var activeGroup = button->GetResNodeById(3);
         var activeBackground = button->GetNineGridNodeById(4);
         var highlight = button->GetNineGridNodeById(6);
         var collision = button->GetCollisionNodeById(7);
-        if (background == null || activeGroup == null || activeBackground == null ||
-            highlight == null || collision == null)
+        if (rowButton == null || rowButton->ParentNode != (AtkResNode*)row || textNode == null ||
+            background == null || activeGroup == null || activeBackground == null || highlight == null || collision == null)
         {
-            return;
+            return false;
         }
 
         var padding = 2 * textNode->AtkResNode.GetXShort();
-        this.levelSyncLayout = NativeTextWidthReflow.TryGrow(
+        layout = NativeTextWidthReflow.TryGrow(
             textNode,
             translated,
             background->Width - padding,
-            [(nint)rowButton, (nint)button->UldManager.RootNode, (nint)background,
+            [(nint)row, (nint)rowButton, (nint)background,
                 (nint)activeGroup, (nint)activeBackground, (nint)highlight, (nint)collision],
-            rightAnchor: rowButton);
-        this.levelSyncAddon = (nint)addon;
-        this.levelSyncText = translated;
+            rightAnchor: (AtkResNode*)row);
+        return true;
     }
 
     /// <summary>Releases the checkbox geometry while its tracker instance is still alive.</summary>
