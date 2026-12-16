@@ -1694,9 +1694,10 @@ public class QuestAddonHandlerLifecycleTests
     /// handlers for lifecycle tests.
     /// </summary>
     /// <returns>The quest-handler dependencies.</returns>
-    private static QuestAddonHandlerDependencies CreateDependencies(
+    internal static QuestAddonHandlerDependencies CreateDependencies(
         Func<QuestPlate, QuestPlate?>? findQuestPlate = null,
-        Func<QuestPlate, QuestPlate?>? findQuestPlateByName = null)
+        Func<QuestPlate, QuestPlate?>? findQuestPlateByName = null,
+        Func<QuestPlate, SourceClientLanguage, QuestPlate?>? findQuestPlateCacheFirst = null)
     {
         return new QuestAddonHandlerDependencies
         {
@@ -1704,6 +1705,7 @@ public class QuestAddonHandlerLifecycleTests
             TranslationService = null!,
             FindQuestPlate = findQuestPlate ?? (_ => null),
             FindQuestPlateByName = findQuestPlateByName ?? (_ => null),
+            FindQuestPlateCacheFirst = findQuestPlateCacheFirst ?? ((_, _) => null),
             FindQuestPopupText = _ => null,
             InsertQuestPlate = _ => Task.FromResult(string.Empty),
             InsertQuestPopupTextAsync = _ => Task.FromResult(string.Empty),
@@ -1750,7 +1752,7 @@ public class QuestAddonHandlerLifecycleTests
     /// a quest plate with the current game version.
     /// </summary>
     /// <returns>The configured data-manager proxy.</returns>
-    private static IDataManager CreateDataManager()
+    internal static IDataManager CreateDataManager()
     {
         var gameDataProperty = typeof(IDataManager).GetProperty("GameData") ??
                                throw new MissingMemberException(

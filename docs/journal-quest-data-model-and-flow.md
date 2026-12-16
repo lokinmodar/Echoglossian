@@ -289,21 +289,30 @@ objective counts.
 
 ### ScenarioTree
 
-ScenarioTree uses the quest name plus live progression state to stabilize translation and hover behavior.
+The main title belongs to button 13, text node 6. Match it to value 7 and the
+selected quest in `AgentScenarioTree`. A zone change can replace just the
+background, reset the label width or leave an abbreviated copy of the translation.
+Use the complete source for lookup and swap hover. Keep the job quest in value 2 separate.
 
-This is important because the same quest name can appear in multiple progression contexts.
+Coalesce update events before draw. For an unchanged title, reuse the active
+translation and native measurement. Check the live slot, image and hit area at
+bounded intervals. On disable or unload, reacquire the button and restore only
+the plugin's replacement and widths. Check the live source before restoring a
+clipped translation copied into a new node.
 
 ### Recommended flow
 
 ```mermaid
 flowchart TD
-    A[ToDoList or ScenarioTree node] --> B[Read visible quest text]
+    A[ToDoList node] --> B[Read visible quest text]
     B --> C[Resolve quest id with Lumina]
     C --> D[Resolve live todo/progress snapshot]
     D --> E[Build stable cache key]
+    J[ScenarioTree agent ID and full title] --> K[Reuse cached quest progress]
+    K --> E
     E --> F{DB or cache hit?}
     F -->|Yes| G[Reuse translation and hover state]
-    F -->|No| H[Queue translation]
+    F -->|No| H[Request shared quest prefetch]
     H --> I[Persist merged quest snapshot]
     I --> G
 ```

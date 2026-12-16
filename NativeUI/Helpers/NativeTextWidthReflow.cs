@@ -85,8 +85,31 @@ internal sealed unsafe class NativeTextWidthReflow
     }
 
     var measuredWidth = NativeTextNodeLayoutHelper.MeasureReplacementCandidateWidth(textNode, text);
+    return TryGrow(textNode, measuredWidth, availableWidth, nodes, rightAnchor);
+  }
+
+  /// <summary>Fits a previously measured label to the current control without measuring the same text again.</summary>
+  /// <param name="textNode">The current label.</param>
+  /// <param name="measuredWidth">The game's unwrapped width in local units.</param>
+  /// <param name="availableWidth">The space for the label before growth.</param>
+  /// <param name="nodes">The live control, background and hit area in parent-first order.</param>
+  /// <param name="rightAnchor">The control whose right edge must stay fixed, if any.</param>
+  /// <returns>The owned width changes, or null if no growth applies.</returns>
+  internal static NativeTextWidthReflow? TryGrow(
+      AtkTextNode* textNode,
+      ushort measuredWidth,
+      int availableWidth,
+      ReadOnlySpan<nint> nodes,
+      AtkResNode* rightAnchor = null)
+  {
+    if (textNode == null || measuredWidth > short.MaxValue || availableWidth <= 0 || availableWidth > short.MaxValue)
+    {
+      return null;
+    }
+
     var growth = ResolveGrowth(measuredWidth, availableWidth);
-    if (growth == 0)
+    // The game can shrink just the label while its containing slot keeps the full capacity.
+    if (growth == 0 && measuredWidth <= textNode->Width)
     {
       return null;
     }
@@ -110,6 +133,69 @@ internal sealed unsafe class NativeTextWidthReflow
   internal static int ResolveGrowth(ushort measuredWidth, int availableWidth) =>
       measuredWidth <= short.MaxValue ? Math.Max(0, measuredWidth - availableWidth) : 0;
 
+  /// <summary>Repairs reset widths or releases the surviving parts of a rebuilt control.</summary>
+  /// <param name="textNode">The live label.</param>
+  /// <param name="nodes">The control's current nodes in capture order.</param>
+  /// <param name="reuse">Whether the current text and font still match the measurement.</param>
+  /// <returns>True if the same layout could be reused.</returns>
+  internal bool TryReapply(AtkTextNode* textNode, ReadOnlySpan<nint> nodes, bool reuse)
+  {
+    if (this.widths.Length != nodes.Length + 1 || nodes.IsEmpty || nodes[0] != this.widths[0].Node)
+    {
+      return false;
+    }
+
+    var needsRepair = false;
+    for (var i = 0; reuse && i < this.widths.Length; i++)
+    {
+      var current = (AtkResNode*)(i == nodes.Length ? (nint)textNode : nodes[i]);
+      var change = this.widths[i];
+      if (current == null)
+      {
+        reuse = false;
+        break;
+      }
+
+      var width = current->Width;
+      if (width != change.Original && width != change.Applied)
+      {
+        reuse = false;
+        break;
+      }
+
+      if ((nint)current != change.Node)
+      {
+        // The same control can rebuild one child at either its base or inherited width.
+        this.widths[i] = change with { Node = (nint)current };
+      }
+
+      needsRepair |= width != change.Applied;
+    }
+
+    if (reuse)
+    {
+      if (needsRepair)
+      {
+        this.Apply();
+      }
+
+      return true;
+    }
+
+    // A single child can be replaced while its parent still has our extra width.
+    // Never visit the old child or use the enlarged parent as a new baseline.
+    for (var i = 0; i < this.widths.Length; i++)
+    {
+      var current = i == nodes.Length ? (nint)textNode : nodes[i];
+      if (current == this.widths[i].Node)
+      {
+        this.widths[i].Restore();
+      }
+    }
+
+    return false;
+  }
+
   /// <summary>Checks whether the game retained the applied geometry across a repaint.</summary>
   /// <returns>True if the recorded widths and anchored position are still in place.</returns>
   public bool IsApplied()
@@ -130,11 +216,7 @@ internal sealed unsafe class NativeTextWidthReflow
   {
     foreach (var change in this.widths)
     {
-      var node = (AtkResNode*)change.Node;
-      if (change.Original != change.Applied && node->Width == change.Applied)
-      {
-        node->SetWidth(change.Original);
-      }
+      change.Restore();
     }
 
     var anchor = (AtkResNode*)this.rightAnchoredNode;
@@ -148,5 +230,16 @@ internal sealed unsafe class NativeTextWidthReflow
   /// <param name="Node">The live node address.</param>
   /// <param name="Original">The width before growth.</param>
   /// <param name="Applied">The width written by the plugin.</param>
-  private readonly record struct WidthChange(nint Node, ushort Original, ushort Applied);
+  private readonly record struct WidthChange(nint Node, ushort Original, ushort Applied)
+  {
+    /// <summary>Releases only the replacement width still present on a verified live node.</summary>
+    internal void Restore()
+    {
+      var node = (AtkResNode*)this.Node;
+      if (this.Original != this.Applied && node->Width == this.Applied)
+      {
+        node->SetWidth(this.Original);
+      }
+    }
+  }
 }

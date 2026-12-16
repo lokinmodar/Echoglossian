@@ -1210,7 +1210,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
     var originalTextFlags = textNode->TextFlags;
     try
     {
-      textNode->TextFlags &= ~WrappedTextReflowFlags;
+      textNode->TextFlags &= ~(WrappedTextReflowFlags | TextFlags.Ellipsis);
       ushort widestMeasuredWidth = 0;
       foreach (var measurementLine in SplitMeasurementLines(replacementText))
       {

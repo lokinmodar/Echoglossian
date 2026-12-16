@@ -15,7 +15,7 @@ using Xunit;
 namespace Echoglossian.Mock.Tests;
 
 /// <summary>Replays probed HUD components with the renderer calls replaced by deterministic native stubs.</summary>
-public sealed unsafe class NativeHudLayoutTests : IDisposable
+public sealed unsafe partial class NativeHudLayoutTests : IDisposable
 {
     private readonly nint getNode = AtkComponentBase.Addresses.GetNodeById.Value;
     private readonly nint getType = AtkResNode.Addresses.GetNodeType.Value;
@@ -29,12 +29,15 @@ public sealed unsafe class NativeHudLayoutTests : IDisposable
     private static ushort measuredWidth;
     private static int measurements;
     private static int writes;
+    private static int componentReads;
+    private static TextFlags measurementFlags;
 
     /// <summary>Installs the stubs for one case in the serial Mock test assembly.</summary>
     public NativeHudLayoutTests()
     {
         measurements = 0;
         writes = 0;
+        componentReads = 0;
         AtkComponentBase.Addresses.GetNodeById.Value =
             (nint)(delegate* unmanaged<AtkComponentBase*, uint, AtkResNode*>)&FindNode;
         AtkResNode.Addresses.GetNodeType.Value = (nint)(delegate* unmanaged<AtkResNode*, NodeType>)&ReadType;
@@ -120,6 +123,7 @@ public sealed unsafe class NativeHudLayoutTests : IDisposable
     [UnmanagedCallersOnly]
     private static AtkResNode* FindNode(AtkComponentBase* component, uint id)
     {
+        componentReads++;
         for (var i = 0; i < component->UldManager.NodeListCount; i++)
         {
             var node = component->UldManager.NodeList[i];
@@ -171,6 +175,7 @@ public sealed unsafe class NativeHudLayoutTests : IDisposable
     private static void MeasureText(AtkTextNode* node, ushort* width, ushort* height, byte* text, int start, int end, byte scale)
     {
         measurements++;
+        measurementFlags = node->TextFlags;
         *width = measuredWidth;
         *height = 20;
     }
