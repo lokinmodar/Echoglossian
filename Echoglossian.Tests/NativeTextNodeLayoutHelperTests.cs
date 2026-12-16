@@ -699,4 +699,26 @@ public class NativeTextNodeLayoutHelperTests
         Assert.Equal(expectedTextWidth, textWidth);
         Assert.Equal(expectedTextX, textX);
     }
+
+    /// <summary>Checks that a reused oversized text box cannot exceed the active toast banner.</summary>
+    [Fact]
+    public void WideToastWidth_ClampsOversizedNativeTextSlot()
+    {
+        Assert.Equal((ushort)300, NativeTextNodeLayoutHelper.ResolveBannerTextWidth(210, 500, 300));
+    }
+
+    /// <summary>Checks that single-line controls grow by exactly the overflow measured by the game.</summary>
+    /// <param name="drawWidth">The unwrapped width measured in the live font.</param>
+    /// <param name="capacity">The width remaining after the control's padding.</param>
+    /// <param name="expected">The amount by which to grow the control.</param>
+    [Theory]
+    [InlineData(250, 250, 0)]
+    [InlineData(175, 250, 0)]
+    [InlineData(325, 250, 75)]
+    [InlineData(192, 146, 46)]
+    [InlineData(65512, 146, 0)]
+    public void NativeLabelWidth_GrowsByMeasuredOverflow(ushort drawWidth, int capacity, int expected)
+    {
+        Assert.Equal(expected, NativeTextWidthReflow.ResolveGrowth(drawWidth, capacity));
+    }
 }

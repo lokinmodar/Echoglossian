@@ -639,7 +639,7 @@ internal class AddonTextToastHandler : IAddonTranslationHandler
   /// </summary>
   /// <param name="layoutSnapshot">The captured layout snapshot.</param>
   /// <param name="originalText">The original text to write back.</param>
-  protected void TryRestoreNativeLayout(
+  protected virtual void TryRestoreNativeLayout(
       NativeTextNodeLayoutSnapshot? layoutSnapshot,
       string originalText,
       bool restoreText = true)

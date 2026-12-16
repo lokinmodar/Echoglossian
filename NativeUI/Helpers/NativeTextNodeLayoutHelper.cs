@@ -912,8 +912,8 @@ internal static unsafe class NativeTextNodeLayoutHelper
   }
 
   /// <summary>
-  ///     Keeps the toast's text slot at its native width when the replacement
-  ///     fits and lets longer text use the existing banner width.
+  ///     Preserves the native text slot where it fits inside the banner and
+  ///     bounds longer text by the available banner width.
   /// </summary>
   /// <param name="measuredWidth">The unwrapped replacement width.</param>
   /// <param name="originalWidth">The native toast text width.</param>
@@ -925,7 +925,8 @@ internal static unsafe class NativeTextNodeLayoutHelper
       ushort bannerWidth)
   {
     var width = ResolveMeasuredWrapWidth(measuredWidth, originalWidth, bannerWidth);
-    return originalWidth <= MaxNativeTextDimension ? Math.Max(width, originalWidth) : width;
+    var baseline = ResolveMeasuredWrapWidth(0, originalWidth, bannerWidth);
+    return Math.Max(width, baseline);
   }
 
   /// <summary>
@@ -1196,7 +1197,7 @@ internal static unsafe class NativeTextNodeLayoutHelper
   /// <param name="textNode">The live text node whose style should be reused.</param>
   /// <param name="replacementText">The candidate replacement text.</param>
   /// <returns>The measured candidate width.</returns>
-  private static ushort MeasureReplacementCandidateWidth(
+  internal static ushort MeasureReplacementCandidateWidth(
       AtkTextNode* textNode,
       string replacementText)
   {

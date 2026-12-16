@@ -30,6 +30,8 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
     private const int ObjectiveSlotCount = 10;
     private const byte ForceSubscribedAddonUpdate = 2;
     private const int FullRedrawRequested = 1;
+    private const uint LevelSyncRowNodeId = 12;
+    private const uint LevelSyncCheckboxNodeId = 4;
 
     private static readonly Regex ObjectiveCounterSuffix =
         new(@":\s*[0-9]+(?:\s*/\s*[0-9]+|%)?\s*$", RegexOptions.CultureInvariant);
@@ -41,6 +43,9 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
     private bool dutyRedrawPending;
     private nint restoredTextRedrawAddon;
     private nint redrawFlagOwner;
+    private nint levelSyncAddon;
+    private string? levelSyncText;
+    private NativeTextWidthReflow? levelSyncLayout;
 
     /// <summary>Initializes a new instance of the <see cref="ToDoListDutyAndFateHandler" /> class.</summary>
     /// <param name="config">The plugin configuration.</param>
@@ -165,6 +170,12 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
     /// <inheritdoc />
     public override void OnPluginUnload()
     {
+        if (this.levelSyncAddon != 0)
+        {
+            this.RestoreLevelSyncLayout(
+                Echoglossian.GameGuiInterface.GetAddonByName<AtkUnitBase>(this.AddonName));
+        }
+
         base.OnPluginUnload();
 
         var pendingAddon = this.restoredTextRedrawAddon;
@@ -254,23 +265,106 @@ internal sealed unsafe class ToDoListDutyAndFateHandler : DbFirstGameWindowAddon
         }
     }
 
-    /// <summary>Clears the plugin's redraw request after the game consumes the changed slots.</summary>
+    /// <inheritdoc />
+    protected override void OnCleanupEvent(AddonEvent evt, AddonArgs args)
+    {
+        this.RestoreLevelSyncLayout((AtkUnitBase*)args.Addon.Address);
+        base.OnCleanupEvent(evt, args);
+    }
+
+    /// <summary>Releases the redraw request and fits the visible translated FATE button.</summary>
     /// <param name="evt">The addon lifecycle event.</param>
     /// <param name="args">The addon lifecycle arguments.</param>
     private void OnTrackerRedrawn(AddonEvent evt, AddonArgs args)
     {
-        if (this.redrawFlagOwner == 0)
+        if (this.redrawFlagOwner != 0)
+        {
+            var sections = GetLiveSections(AtkStage.Instance());
+            if ((nint)sections == this.redrawFlagOwner)
+            {
+                EndFullRedraw(ref sections->ForceFullRedraw);
+            }
+
+            this.redrawFlagOwner = 0;
+        }
+
+        this.RefreshLevelSyncLayout((AtkUnitBase*)args.Addon.Address);
+    }
+
+    /// <summary>Fits the level sync checkbox after the game assigns its label from the tracker array.</summary>
+    /// <param name="addon">The live tracker.</param>
+    private void RefreshLevelSyncLayout(AtkUnitBase* addon)
+    {
+        if (addon == null || this.CurrentRuntimeState is not { } applied ||
+            !applied.OriginalPayload.StringArrayValues.TryGetValue(LevelSyncButtonText, out var original) ||
+            !applied.TranslatedPayload.StringArrayValues.TryGetValue(LevelSyncButtonText, out var translated) ||
+            string.Equals(original, translated, StringComparison.Ordinal))
+        {
+            this.RestoreLevelSyncLayout(addon);
+            return;
+        }
+
+        if (this.levelSyncAddon == (nint)addon &&
+            string.Equals(this.levelSyncText, translated, StringComparison.Ordinal) &&
+            (this.levelSyncLayout == null || this.levelSyncLayout.IsApplied()))
         {
             return;
         }
 
-        var sections = GetLiveSections(AtkStage.Instance());
-        if ((nint)sections == this.redrawFlagOwner)
+        this.RestoreLevelSyncLayout(addon);
+        var row = addon->GetComponentNodeById(LevelSyncRowNodeId);
+        if (row == null || row->Component == null)
         {
-            EndFullRedraw(ref sections->ForceFullRedraw);
+            return;
         }
 
-        this.redrawFlagOwner = 0;
+        var rowButton = row->Component->GetNodeById(LevelSyncCheckboxNodeId);
+        var button = rowButton == null || !rowButton->IsVisible()
+            ? null
+            : rowButton->GetAsAtkComponentCheckBox();
+        var textNode = button == null ? null : button->ButtonTextNode;
+        if (textNode == null || !textNode->IsVisible() ||
+            !string.Equals(textNode->NodeText.ToString(), translated, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        // ToDoList.uld uses separate normal, active, and highlight grids for this checkbox.
+        var background = button->GetNineGridNodeById(2);
+        var activeGroup = button->GetResNodeById(3);
+        var activeBackground = button->GetNineGridNodeById(4);
+        var highlight = button->GetNineGridNodeById(6);
+        var collision = button->GetCollisionNodeById(7);
+        if (background == null || activeGroup == null || activeBackground == null ||
+            highlight == null || collision == null)
+        {
+            return;
+        }
+
+        var padding = 2 * textNode->AtkResNode.GetXShort();
+        this.levelSyncLayout = NativeTextWidthReflow.TryGrow(
+            textNode,
+            translated,
+            background->Width - padding,
+            [(nint)rowButton, (nint)button->UldManager.RootNode, (nint)background,
+                (nint)activeGroup, (nint)activeBackground, (nint)highlight, (nint)collision],
+            rightAnchor: rowButton);
+        this.levelSyncAddon = (nint)addon;
+        this.levelSyncText = translated;
+    }
+
+    /// <summary>Releases the checkbox geometry while its tracker instance is still alive.</summary>
+    /// <param name="addon">The live tracker.</param>
+    private void RestoreLevelSyncLayout(AtkUnitBase* addon)
+    {
+        if (this.levelSyncAddon == (nint)addon)
+        {
+            this.levelSyncLayout?.Restore();
+        }
+
+        this.levelSyncLayout = null;
+        this.levelSyncAddon = 0;
+        this.levelSyncText = null;
     }
 
     /// <summary>Resolves the section state for the tracker's sole subscriber.</summary>

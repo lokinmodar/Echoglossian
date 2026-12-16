@@ -26,6 +26,8 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
 
   private const uint ScenarioTreeQuestTitleNodeId = 6;
 
+  private const uint MainScenarioButtonNodeId = 13;
+
   private const int ScenarioTreeTextNodeValueIndexOffset = 1000;
 
   private static readonly TimeSpan ScenarioTreeRetryInterval =
@@ -35,6 +37,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
       scenarioTreeRuntimeEntries = [];
   private readonly Dictionary<int, NativeTextMutation> scenarioTreeValueMutations = [];
   private readonly Dictionary<nint, NativeTextMutation> scenarioTreeNodeMutations = [];
+  private readonly Dictionary<nint, NativeTextWidthReflow> scenarioTreeTitleLayouts = [];
 
   private nint scenarioTreeMutationOwner;
 
@@ -88,6 +91,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     this.scenarioTreeRuntimeEntries.Clear();
     this.scenarioTreeValueMutations.Clear();
     this.scenarioTreeNodeMutations.Clear();
+    this.scenarioTreeTitleLayouts.Clear();
     this.scenarioTreeMutationOwner = nint.Zero;
     this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
     this.currentScenarioTreeDataReady = false;
@@ -934,7 +938,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
       {
         if (runtimeEntry.TextNodeKey != nint.Zero)
         {
-          this.ApplyScenarioTreeTextNodePresentation(runtimeEntry);
+          this.ApplyScenarioTreeTextNodePresentation(addon, runtimeEntry);
           continue;
         }
 
@@ -1004,10 +1008,19 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
         if (this.scenarioTreeNodeMutations.TryGetValue(nodeAddress, out var mutation))
         {
           var node = (AtkTextNode*)nodeAddress;
-          if (node->AtkResNode.NodeId == ScenarioTreeQuestTitleNodeId &&
-              mutation.Owns(node->NodeText.ToString()))
+          if (node->AtkResNode.NodeId != ScenarioTreeQuestTitleNodeId)
           {
-            node->NodeText.SetString(mutation.OriginalText);
+            continue;
+          }
+
+          if (this.scenarioTreeTitleLayouts.Remove(nodeAddress, out var layout))
+          {
+            layout.Restore();
+          }
+
+          if (mutation.Owns(node->NodeText.ToString()))
+          {
+            node->SetText(mutation.OriginalText);
           }
         }
       }
@@ -1015,6 +1028,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
 
     this.scenarioTreeValueMutations.Clear();
     this.scenarioTreeNodeMutations.Clear();
+    this.scenarioTreeTitleLayouts.Clear();
     this.scenarioTreeMutationOwner = nint.Zero;
     this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
   }
@@ -1023,8 +1037,10 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
   ///     Applies a translated ScenarioTree title directly to the visible text
   ///     node observed by addon probing.
   /// </summary>
+  /// <param name="addon">The live ScenarioTree addon.</param>
   /// <param name="runtimeEntry">The text-node-backed runtime entry.</param>
   private unsafe void ApplyScenarioTreeTextNodePresentation(
+      AtkUnitBase* addon,
       ScenarioTreeRuntimeEntry runtimeEntry)
   {
     var textNode = (AtkTextNode*)runtimeEntry.TextNodeKey;
@@ -1038,10 +1054,51 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     if (IsTranslatedPayloadReady(displayText) &&
         !string.Equals(currentText, displayText, StringComparison.Ordinal))
     {
+      if (this.scenarioTreeTitleLayouts.Remove(runtimeEntry.TextNodeKey, out var previousLayout))
+      {
+        previousLayout.Restore();
+      }
+
       this.scenarioTreeNodeMutations[runtimeEntry.TextNodeKey] = this.scenarioTreeNodeMutations
           .GetValueOrDefault(runtimeEntry.TextNodeKey).WithReplacement(currentText, displayText);
-      textNode->NodeText.SetString(displayText);
+      var layout = GrowMainScenarioButton(addon, textNode, displayText);
+      textNode->SetText(displayText);
+      if (layout != null)
+      {
+        this.scenarioTreeTitleLayouts[runtimeEntry.TextNodeKey] = layout;
+      }
     }
+  }
+
+  /// <summary>Grows the title slot, image, and click target of the main scenario HUD button.</summary>
+  /// <param name="addon">The live ScenarioTree addon.</param>
+  /// <param name="title">The live quest title.</param>
+  /// <param name="text">The translated quest title.</param>
+  /// <returns>The geometry to restore when this title changes.</returns>
+  private static unsafe NativeTextWidthReflow? GrowMainScenarioButton(
+      AtkUnitBase* addon, AtkTextNode* title, string text)
+  {
+    // ScenarioTree.uld defines the title only inside button component 13.
+    var owner = addon->GetComponentNodeById(MainScenarioButtonNodeId);
+    var button = owner == null ? null : owner->Component;
+    if (button == null || button->GetNodeById(ScenarioTreeQuestTitleNodeId) != (AtkResNode*)title)
+    {
+      return null;
+    }
+
+    var titleSlot = button->GetResNodeById(5);
+    var background = button->GetNodeById(7);
+    var collision = button->GetCollisionNodeById(8);
+    if (titleSlot == null || background == null || background->Type != NodeType.Image || collision == null)
+    {
+      return null;
+    }
+
+    return NativeTextWidthReflow.TryGrow(
+        title,
+        text,
+        titleSlot->Width,
+        [(nint)owner, (nint)button->UldManager.RootNode, (nint)titleSlot, (nint)background, (nint)collision]);
   }
 
   /// <summary>

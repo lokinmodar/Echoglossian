@@ -25288,12 +25288,20 @@
             <param name="addon">The live ScenarioTree addon.</param>
             <param name="atkValues">The live addon payload.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ApplyScenarioTreeTextNodePresentation(Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ApplyScenarioTreeTextNodePresentation(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry)">
             <summary>
                 Applies a translated ScenarioTree title directly to the visible text
                 node observed by addon probing.
             </summary>
+            <param name="addon">The live ScenarioTree addon.</param>
             <param name="runtimeEntry">The text-node-backed runtime entry.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.GrowMainScenarioButton(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>Grows the title slot, image, and click target of the main scenario HUD button.</summary>
+            <param name="addon">The live ScenarioTree addon.</param>
+            <param name="title">The live quest title.</param>
+            <param name="text">The translated quest title.</param>
+            <returns>The geometry to restore when this title changes.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.GetScenarioTreeTranslatedDisplayText(System.String)">
             <summary>
@@ -25863,10 +25871,21 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnLifecycleEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
             <inheritdoc />
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnCleanupEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnTrackerRedrawn(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
-            <summary>Clears the plugin's redraw request after the game consumes the changed slots.</summary>
+            <summary>Releases the redraw request and fits the visible translated FATE button.</summary>
             <param name="evt">The addon lifecycle event.</param>
             <param name="args">The addon lifecycle arguments.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.RefreshLevelSyncLayout(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <summary>Fits the level sync checkbox after the game assigns its label from the tracker array.</summary>
+            <param name="addon">The live tracker.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.RestoreLevelSyncLayout(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <summary>Releases the checkbox geometry while its tracker instance is still alive.</summary>
+            <param name="addon">The live tracker.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.GetRedrawSections(FFXIVClientStructs.FFXIV.Component.GUI.AtkStage*,FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
             <summary>Resolves the section state for the tracker's sole subscriber.</summary>
@@ -29776,6 +29795,20 @@
                 Delegate used to normalize translated text before native replacement.
             </param>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler.OnPluginUnload">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler.ApplyNativeReplacement(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler.TryRestoreNativeLayout(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot,System.String,System.Boolean)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler.SetAreaText(FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentTextNineGrid*,System.String)">
+            <summary>Uses the area toast component's native text, background, and anchor layout.</summary>
+            <param name="component">The live area text component.</param>
+            <param name="text">The title to display.</param>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.MapTextCurrentContextResolver,System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,System.Func{System.String,System.String})">
             <summary>
                 Initializes the handler with its current-context MapText resolver.
@@ -33609,8 +33642,8 @@
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveBannerTextWidth(System.UInt16,System.UInt16,System.UInt16)">
             <summary>
-                Keeps the toast's text slot at its native width when the replacement
-                fits and lets longer text use the existing banner width.
+                Preserves the native text slot where it fits inside the banner and
+                bounds longer text by the available banner width.
             </summary>
             <param name="measuredWidth">The unwrapped replacement width.</param>
             <param name="originalWidth">The native toast text width.</param>
@@ -34152,6 +34185,60 @@
             <summary>
                 The original vertical padding between this wrapper and its child.
             </summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow">
+            <summary>Tracks the width changes owned by one native single-line label.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.UInt16,System.Int32,System.ReadOnlySpan{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
+            <summary>Captures and applies the live geometry for a measured width change.</summary>
+            <param name="textNode">The label.</param>
+            <param name="measuredWidth">The unwrapped draw width.</param>
+            <param name="growth">The extra width required by the label.</param>
+            <param name="nodes">The control, backgrounds, and hit area that share this width change.</param>
+            <param name="rightAnchor">The control whose right edge must stay fixed, if any.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.TryGrow(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String,System.Int32,System.ReadOnlySpan{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
+            <summary>Grows a known control from its live text capacity and the game's text measurement.</summary>
+            <param name="textNode">The label.</param>
+            <param name="text">The translated label.</param>
+            <param name="availableWidth">The label capacity inside the current background.</param>
+            <param name="nodes">The control, backgrounds, and hit area to grow together.</param>
+            <param name="rightAnchor">The control to expand to the left, if any.</param>
+            <returns>The mutation to restore, or null when the label fits or the layout is unavailable.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.ResolveGrowth(System.UInt16,System.Int32)">
+            <summary>Computes the extra width required for the translated text.</summary>
+            <param name="measuredWidth">The result of the native text measurement.</param>
+            <param name="availableWidth">The text capacity in the original control.</param>
+            <returns>The positive difference, or zero if no usable growth is needed.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.IsApplied">
+            <summary>Checks whether the game retained the applied geometry across a repaint.</summary>
+            <returns>True if the recorded widths and anchored position are still in place.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.Restore">
+            <summary>Restores each value that still belongs to the plugin.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.WidthChange">
+            <summary>Stores the original and applied widths of one native node.</summary>
+            <param name="Node">The live node address.</param>
+            <param name="Original">The width before growth.</param>
+            <param name="Applied">The width written by the plugin.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.WidthChange.#ctor(System.IntPtr,System.UInt16,System.UInt16)">
+            <summary>Stores the original and applied widths of one native node.</summary>
+            <param name="Node">The live node address.</param>
+            <param name="Original">The width before growth.</param>
+            <param name="Applied">The width written by the plugin.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.WidthChange.Node">
+            <summary>The live node address.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.WidthChange.Original">
+            <summary>The width before growth.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.WidthChange.Applied">
+            <summary>The width written by the plugin.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.OverlayPublicationDiagnostics">
             <summary>
