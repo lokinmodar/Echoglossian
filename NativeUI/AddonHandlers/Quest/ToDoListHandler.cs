@@ -22,7 +22,7 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
 
   private readonly Dictionary<string, ToDoRuntimeEntry> toDoRuntimeEntries = [];
   private readonly Dictionary<string, string> toDoQuestDiagnosticStates = [];
-  private readonly HashSet<string> toDoNativeMutationKeys = [];
+  private readonly Dictionary<string, string> toDoNativeReplacements = [];
 
   private readonly QuestWaitingNotificationGate toDoListWaitingNotificationGate
       = new();
@@ -136,6 +136,16 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
       }
     }
 
+    foreach (var previousEntry in this.toDoRuntimeEntries.Values)
+    {
+      if ((!runtimeEntries.TryGetValue(previousEntry.Key, out var incomingEntry) ||
+           !string.Equals(incomingEntry.OriginalText, previousEntry.OriginalText, StringComparison.Ordinal)) &&
+          this.toDoNativeReplacements.ContainsKey(previousEntry.Key))
+      {
+        this.RestoreToDoRowIfOwned(todoList, previousEntry);
+      }
+    }
+
     this.toDoRuntimeEntries.Clear();
     foreach (var (entryKey, entryValue) in runtimeEntries)
     {
@@ -227,7 +237,7 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
       }
 
       var nodeId = outerNode->NodeId;
-      if (nodeId == 8 || nodeId == 9)
+      if (IsDutyOrFateRow(nodeId))
       {
         continue;
       }
@@ -249,15 +259,7 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
         }
 
         var childNodeId = childNode->NodeId;
-        var originalStep = childNode->GetAsAtkTextNode()->NodeText;
-        if (originalStep.IsEmpty)
-        {
-          continue;
-        }
-
-        var originalStepText = MemoryHelper.ReadSeStringAsString(
-            out _,
-            (nint)originalStep.StringPtr.Value);
+        var originalStepText = ReadToDoText(childNode->GetAsAtkTextNode());
         if (string.IsNullOrWhiteSpace(originalStepText))
         {
           continue;
@@ -327,6 +329,17 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
     }
 
     return visibleQuests;
+  }
+
+  /// <summary>Identifies the Duty and FATE components excluded from quest indexing.</summary>
+  /// <param name="nodeId">The live outer component ID.</param>
+  /// <returns>True when the component is owned by the Duty or FATE section.</returns>
+  internal static bool IsDutyOrFateRow(uint nodeId)
+  {
+    // 73,001 and 63,101 are the FATE title and detail components.
+    // 21,001 is still a quest objective, for quest title 70,010.
+    return nodeId is 7 or 8 or 9 or 11 or 12 or 63101 or 73001
+        or (>= 22001 and <= 22010);
   }
 
   /// <summary>
@@ -1027,6 +1040,7 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
               todoList,
               runtimeEntry.IndexI,
               runtimeEntry.IndexJ,
+              runtimeEntry.NodeId,
               out var textNode))
       {
         continue;
@@ -1034,19 +1048,20 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
 
       if (!runtimeEntry.TranslatedPayloadReady)
       {
-        if (this.toDoNativeMutationKeys.Remove(runtimeEntry.Key))
-        {
-          textNode->SetText(runtimeEntry.OriginalText ?? string.Empty);
-        }
-
+        this.RestoreToDoRowIfOwned(todoList, runtimeEntry);
         continue;
       }
 
       if (this.ToDoListWritesNativeTranslation)
       {
         var displayText = this.GetToDoTranslatedDisplayText(runtimeEntry.TranslatedText);
-        textNode->SetText(displayText ?? string.Empty);
-        this.toDoNativeMutationKeys.Add(runtimeEntry.Key);
+        var currentText = ReadToDoText(textNode);
+        if (!string.Equals(currentText, displayText, StringComparison.Ordinal) &&
+            string.Equals(currentText, runtimeEntry.OriginalText, StringComparison.Ordinal))
+        {
+          textNode->SetText(displayText);
+          this.toDoNativeReplacements[runtimeEntry.Key] = displayText;
+        }
       }
     }
 
@@ -1076,24 +1091,34 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
   {
     foreach (var runtimeEntry in this.toDoRuntimeEntries.Values)
     {
-      if (!this.toDoNativeMutationKeys.Remove(runtimeEntry.Key))
-      {
-        continue;
-      }
-
-      if (!TryGetLiveToDoTextNode(
-              todoList,
-              runtimeEntry.IndexI,
-              runtimeEntry.IndexJ,
-              out var textNode))
-      {
-        continue;
-      }
-
-      textNode->SetText(runtimeEntry.OriginalText ?? string.Empty);
+      this.RestoreToDoRowIfOwned(todoList, runtimeEntry);
     }
 
     this.RemoveHoverTooltipsByPrefix(ToDoListHoverPrefix);
+  }
+
+  /// <summary>Restores a tracked quest row while it still shows the plugin's replacement.</summary>
+  /// <param name="todoList">The live ToDoList addon.</param>
+  /// <param name="runtimeEntry">The resolved quest row.</param>
+  private unsafe void RestoreToDoRowIfOwned(AtkUnitBase* todoList, ToDoRuntimeEntry runtimeEntry)
+  {
+    if (this.toDoNativeReplacements.Remove(runtimeEntry.Key, out var replacement) &&
+        TryGetLiveToDoTextNode(
+            todoList, runtimeEntry.IndexI, runtimeEntry.IndexJ, runtimeEntry.NodeId, out var textNode) &&
+        string.Equals(ReadToDoText(textNode), replacement, StringComparison.Ordinal))
+    {
+      textNode->SetText(runtimeEntry.OriginalText);
+    }
+  }
+
+  /// <summary>Reads the live row text used for capture and mutation ownership checks.</summary>
+  /// <param name="textNode">The live text node.</param>
+  /// <returns>The visible text, or an empty string for an empty node.</returns>
+  private static unsafe string ReadToDoText(AtkTextNode* textNode)
+  {
+    return textNode == null || textNode->NodeText.IsEmpty
+        ? string.Empty
+        : MemoryHelper.ReadSeStringAsString(out _, (nint)textNode->NodeText.StringPtr.Value) ?? string.Empty;
   }
 
   /// <summary>
@@ -1154,6 +1179,7 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
             todoList,
             runtimeEntry.IndexI,
             runtimeEntry.IndexJ,
+            runtimeEntry.NodeId,
             out var topLeft,
             out var bottomRight))
     {
@@ -1173,6 +1199,7 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
             todoList,
             runtimeEntry.IndexI,
             runtimeEntry.IndexJ,
+            runtimeEntry.NodeId,
             out var textNode))
     {
       return;
@@ -1195,12 +1222,14 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
   /// <param name="todoList">The live ToDoList addon.</param>
   /// <param name="indexI">The outer row index.</param>
   /// <param name="indexJ">The inner text-node index.</param>
+  /// <param name="expectedRowNodeId">The originally captured outer component ID.</param>
   /// <param name="textNode">The resolved text node.</param>
   /// <returns><c>true</c> when the live text node was resolved.</returns>
   private static unsafe bool TryGetLiveToDoTextNode(
       AtkUnitBase* todoList,
       int indexI,
       int indexJ,
+      uint expectedRowNodeId,
       out AtkTextNode* textNode)
   {
     textNode = null;
@@ -1213,7 +1242,10 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
     }
 
     var rowNode = todoList->UldManager.NodeList[indexI];
-    if (rowNode == null || !rowNode->IsVisible())
+    if (rowNode == null ||
+        rowNode->NodeId != expectedRowNodeId ||
+        IsDutyOrFateRow(rowNode->NodeId) ||
+        !rowNode->IsVisible())
     {
       return false;
     }
@@ -1246,6 +1278,7 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
   /// <param name="todoList">The live ToDoList addon.</param>
   /// <param name="indexI">The outer row index.</param>
   /// <param name="indexJ">The inner text-node index.</param>
+  /// <param name="expectedRowNodeId">The originally captured outer component ID.</param>
   /// <param name="topLeft">The resolved top-left screen coordinate.</param>
   /// <param name="bottomRight">The resolved bottom-right screen coordinate.</param>
   /// <returns>True when usable hover bounds were resolved.</returns>
@@ -1253,6 +1286,7 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
       AtkUnitBase* todoList,
       int indexI,
       int indexJ,
+      uint expectedRowNodeId,
       out Vector2 topLeft,
       out Vector2 bottomRight)
   {
@@ -1263,6 +1297,7 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
             todoList,
             indexI,
             indexJ,
+            expectedRowNodeId,
             out var textNode))
     {
       return false;
@@ -1402,7 +1437,7 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
   {
     this.toDoRuntimeEntries.Clear();
     this.toDoQuestDiagnosticStates.Clear();
-    this.toDoNativeMutationKeys.Clear();
+    this.toDoNativeReplacements.Clear();
     this.RemoveHoverTooltipsByPrefix(ToDoListHoverPrefix);
     this.currentToDoListDataReady = false;
     this.hasPendingToDoListTranslations = false;
@@ -1422,7 +1457,7 @@ internal sealed class ToDoListHandler : QuestAddonHandlerBase
 
     this.toDoRuntimeEntries.Clear();
     this.toDoQuestDiagnosticStates.Clear();
-    this.toDoNativeMutationKeys.Clear();
+    this.toDoNativeReplacements.Clear();
     this.RemoveHoverTooltipsByPrefix(ToDoListHoverPrefix);
     this.currentToDoListDataReady = false;
     this.hasPendingToDoListTranslations = false;

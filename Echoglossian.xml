@@ -7223,7 +7223,7 @@
             <param name="sourceLanguage">The operation-captured source identity.</param>
             <returns>A committed cloned projection when present; otherwise null.</returns>
         </member>
-        <member name="M:Echoglossian.Echoglossian.FindQuestPlateCacheFirst(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.SourceClientLanguage,System.Action)">
+        <member name="M:Echoglossian.Echoglossian.FindQuestPlateCacheFirst(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.SourceClientLanguage,System.Action,System.Boolean@)">
             <summary>
                 Resolves a committed QuestPlate projection and optionally requests
                 one consumer refresh after an asynchronous cache publication.
@@ -7234,6 +7234,7 @@
                 The consumer refresh action to run on the framework thread after a
                 current-generation row is published.
             </param>
+            <param name="completedWithoutTitle">Whether the canonical read completed without a translated title.</param>
             <returns>A committed cloned projection when present; otherwise null.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.RequestQuestPlateConsumerRefreshAsync(System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate}},System.Int64,System.Action)">
@@ -18035,6 +18036,16 @@
                 to capture for this addon; otherwise <see langword="false" />.
             </returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ShouldCaptureStringArraySlot(System.Int32)">
+            <summary>Determines whether a live string-array slot is part of this payload.</summary>
+            <param name="index">The index in the backing array.</param>
+            <returns>True when the slot may be captured and applied.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.CanRoundTripStringArrayValue(Lumina.Text.ReadOnly.ReadOnlySeStringSpan)">
+            <summary>Checks whether a string-array slot can round-trip through plain text.</summary>
+            <param name="value">The current native value.</param>
+            <returns>True when the current value may be captured, replaced, or restored.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ShouldCaptureTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
             <summary>
                 Determines whether one visible text node should participate in the
@@ -18101,6 +18112,16 @@
                 <see langword="true" /> when native writes should request updates;
                 otherwise <see langword="false" />.
             </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.WriteStringArrayValue(FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*,System.Int32,System.String)">
+            <summary>Writes a translated or restored string and requests the addon's normal repaint when configured.</summary>
+            <param name="array">The live string array.</param>
+            <param name="index">The mutated slot.</param>
+            <param name="text">The text to write.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ShouldRestoreStaleStringArrayValues">
+            <summary>Determines whether independently recycled string slots need cleanup on a payload change.</summary>
+            <returns>True when the old slot values should be restored before resolving the new payload.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ShouldReuseCompatiblePayloads">
             <summary>
@@ -18340,6 +18361,11 @@
             <param name="originalPayload">
                 The original payload that has just been restored.
             </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.AfterRestoreStringArrayValues(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*)">
+            <summary>Handles a batch of string-array values restored by this handler.</summary>
+            <param name="addon">The live addon.</param>
+            <param name="array">The array with at least one restored slot.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.TryApplyCustomTextNodePayload(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
             <summary>
@@ -18594,6 +18620,12 @@
             <param name="addon">The live addon.</param>
             <returns>The captured text-node map.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.NormalizeCapturedTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>Normalizes text while it is still associated with its live node.</summary>
+            <param name="textNode">The live text node.</param>
+            <param name="visibleText">The text read from that node.</param>
+            <returns>The captured source text for the node.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ResolveOriginalPayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.SourceClientLanguage)">
             <summary>
                 Resolves the original payload to use for DB lookup.
@@ -18601,6 +18633,20 @@
             <param name="livePayload">The currently visible payload.</param>
             <param name="sourceLanguage">The operation-captured source identity.</param>
             <returns>The original payload for DB lookup and restore.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.TryProjectUpdatedLivePayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowRuntimeState,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
+            <summary>Updates an already resolved presentation when only game-owned values changed.</summary>
+            <param name="livePayload">The currently visible payload.</param>
+            <param name="previous">The last resolution for the current scope and mode.</param>
+            <param name="original">The original presentation with live values.</param>
+            <param name="translated">The translated presentation with live values.</param>
+            <returns>True when the previous translation can be applied directly.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.GetGameWindowPayloadIdentity(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.String)">
+            <summary>Gets the identity used for translation work and retries.</summary>
+            <param name="payload">The original live payload.</param>
+            <param name="serializedPayload">The original payload serialized for storage lookup.</param>
+            <returns>The identity for that translation work.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.BuildPayloadKey(Echoglossian.TranslationReuseScope,System.String)">
             <summary>
@@ -18866,6 +18912,11 @@
             <param name="originalPayload">The original payload.</param>
             <param name="translatedPayload">The translated payload.</param>
             <param name="displayMode">The active display mode.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.GetFallbackHoverLookupText(System.String)">
+            <summary>Gets an alternate payload lookup key for game-formatted visible text.</summary>
+            <param name="visibleText">The normalized visible text.</param>
+            <returns>The alternate key, if the addon supplies one.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ReadTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
             <summary>
@@ -19689,6 +19740,11 @@
                 repaint; otherwise <see langword="false" />.
             </returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.OnTooltipShown(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <summary>Requests capture when the tooltip is shown for a new hover.</summary>
+            <param name="evt">The tooltip lifecycle event.</param>
+            <param name="args">The tooltip lifecycle arguments.</param>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.OnPreDrawEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
             <inheritdoc />
         </member>
@@ -19698,10 +19754,16 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.OnPluginUnload">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.ShouldCaptureTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.NormalizeCapturedTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.NormalizeCapturedTextNodes(System.Collections.Generic.SortedDictionary{System.String,System.String})">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.GetGameWindowPayloadIdentity(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.String)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.TryProjectUpdatedLivePayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowRuntimeState,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.TryResolveSupplementalOriginalPayload(Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
@@ -19764,9 +19826,8 @@
             <param name="translatedPayload">
                 Receives the canonical QuestPlate-backed translation when ready.
             </param>
-            <param name="isQuestMarker">
-                Receives whether this payload is a confirmed quest marker even when
-                its asynchronous cache lookup is still pending.
+            <param name="waitForQuestTitle">
+                Receives whether the canonical title is pending or resolved.
             </param>
             <returns>
                 <see langword="true" /> when a committed translated payload is
@@ -19812,7 +19873,7 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.AfterRestorePayload(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.CreateTooltipText(Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.Nullable{Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.CreateTooltipText(Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.Nullable{Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload},System.Boolean)">
             <summary>
                 Builds one dedicated Tooltip persistence row from the ordered
                 visible text-node payload.
@@ -19820,6 +19881,7 @@
             <param name="scope">The immutable source, target, and engine scope.</param>
             <param name="originalPayload">The ordered original-facing payload.</param>
             <param name="translatedPayload">The optional ordered translated payload.</param>
+            <param name="canonicalizeFateStatus">Whether the row identity ignores live timer and progress values.</param>
             <returns>The dedicated Tooltip row.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.BuildRecoveryCandidates(Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
@@ -19848,7 +19910,7 @@
                 visible text-node shape; otherwise <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.RestoreAppliedLayoutSnapshots(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Boolean)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.RestoreAppliedLayoutSnapshots(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Boolean,System.Boolean)">
             <summary>
                 Restores cached native layout snapshots so one reused Tooltip addon
                 does not accumulate plugin-owned state across distinct payloads.
@@ -19859,6 +19921,7 @@
                 already repainted a fresh payload, only plugin-added reflow flags are
                 released.
             </param>
+            <param name="requireAppliedText">Whether a freshly repainted node may only release plugin flags.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler.ClearAnchoredOverlay(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.String)">
             <summary>
@@ -21554,17 +21617,8 @@
             </summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.#ctor(Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerDependencies)">
-            <summary>
-                Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler" />
-                class.
-            </summary>
-            <param name="dependencies">The shared quest-handler dependencies.</param>
-        </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.configuration">
-            <summary>
-                Gets the active plugin configuration through the legacy JournalDetail
-                member name used by the ported code.
-            </summary>
+            <summary>Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler"/> class.</summary>
+            <param name="dependencies">Shared quest lookup and presentation services.</param>
         </member>
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailUsesHoverTooltips">
             <summary>
@@ -21638,40 +21692,6 @@
                 translated canonical or primary payload.
             </returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.GetCurrentQuestSequenceText(Echoglossian.QuestProgressSnapshot)">
-            <summary>
-                Gets the quest sequence row text for the current quest phase so the
-                JournalDetail hover body can stay anchored to one sheet row instead of
-                aggregating multiple quest steps.
-            </summary>
-            <param name="questProgressSnapshot">The Lumina-backed quest progress snapshot.</param>
-            <returns>The current quest sequence row text, or an empty string when unavailable.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.TranslateCurrentQuestSequenceText(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestProgressSnapshot,System.String,System.Boolean@)">
-            <summary>
-                Gets the translated quest sequence text for the current quest phase.
-                The result is cached back into the quest plate so the same sequence
-                row does not keep re-reading while the addon repaints.
-            </summary>
-            <param name="foundQuestPlate">The quest plate currently resolved from the DB.</param>
-            <param name="questProgressSnapshot">The Lumina-backed quest progress snapshot.</param>
-            <param name="journalDetailScopeKey">The current detail runtime scope key.</param>
-            <param name="translatedCurrentQuestSequenceTextReady">
-                Whether the current SEQ row translation is ready.
-            </param>
-            <returns>The translated quest sequence row text, or the source text if translation is not ready yet.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.TryResolveObjectiveRowKeyByVisibleText(Echoglossian.QuestCanonicalData,System.String,System.String@)">
-            <summary>
-                Tries to resolve the canonical TODO row key for one visible
-                JournalDetail objective, tolerating native UI line wraps inserted by
-                the game while the text node repaints.
-            </summary>
-            <param name="questCanonicalData">The canonical quest payload.</param>
-            <param name="visibleObjectiveText">The visible JournalDetail objective text.</param>
-            <param name="objectiveRowKey">The matching canonical TODO row key.</param>
-            <returns>True when one canonical TODO row could be resolved.</returns>
-        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.BuildJournalDetailScopeKey(System.Nullable{Echoglossian.QuestProgressSnapshot},System.String,System.String)">
             <summary>
                 Builds the current JournalDetail cache scope key so each quest detail
@@ -21682,78 +21702,14 @@
             <param name="questMessage">The current quest message.</param>
             <returns>A stable scope key for the current quest detail body.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.EnsureJournalDetailScope(System.String)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.BuildJournalDetailNativeLayoutKey(System.String,System.Collections.Generic.IEnumerable{System.String})">
             <summary>
-                Ensures the JournalDetail runtime cache is scoped to the currently
-                visible quest detail body.
+                Builds one stable native-layout cache key from the current scope and
+                visible translated payload sections.
             </summary>
-            <param name="scopeKey">The quest-detail scope key.</param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.TryGetJournalDetailOriginalSnapshot(System.String,Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailOriginalSnapshot@)">
-            <summary>
-                Attempts to get the original JournalDetail text snapshot for the
-                current quest scope.
-            </summary>
-            <param name="scopeKey">The current quest-detail scope key.</param>
-            <param name="snapshot">The cached original snapshot.</param>
-            <returns>True when the scope already has an original snapshot.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.RememberJournalDetailOriginalSnapshot(System.String,System.String,System.String,System.String,System.String,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Collections.Generic.IReadOnlyList{System.IntPtr},System.Collections.Generic.IReadOnlyList{System.String})">
-            <summary>
-                Remembers the original JournalDetail texts for the current quest
-                scope so mode switches can restore native UI state correctly.
-            </summary>
-            <param name="scopeKey">The current quest-detail scope key.</param>
-            <param name="questName">The original quest name.</param>
-            <param name="questMessage">The original quest description.</param>
-            <param name="objectiveText">The original visible objective text.</param>
-            <param name="summaryText">The original visible summary text.</param>
-            <param name="summaryNode">The live primary summary text node, if any.</param>
-            <param name="summaryContainerNode">
-                The live summary container node, if any.
-            </param>
-            <param name="additionalSummaryNodeAddresses">
-                The supplemental summary text nodes discovered for this scope.
-            </param>
-            <param name="additionalSummaryTexts">
-                The original visible supplemental summary texts.
-            </param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.TryGetJournalDetailCachedText(System.String,System.String,System.String@)">
-            <summary>
-                Attempts to get translated JournalDetail text from the local
-                quest-scoped runtime cache.
-            </summary>
-            <param name="scopeKey">The current quest-detail scope key.</param>
-            <param name="originalText">The source text visible for that scope.</param>
-            <param name="translatedText">The cached translated text.</param>
-            <returns>True when the scoped runtime cache already has the text.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.RememberJournalDetailCachedText(System.String,System.String,System.String)">
-            <summary>
-                Remembers translated JournalDetail text inside the local quest-scoped
-                runtime cache.
-            </summary>
-            <param name="scopeKey">The current quest-detail scope key.</param>
-            <param name="originalText">The source text visible for that scope.</param>
-            <param name="translatedText">The translated text resolved for that scope.</param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ApplyQuestProgressMetadata(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.Nullable{Echoglossian.QuestProgressSnapshot})">
-            <summary>
-                Applies canonical quest metadata resolved from the current quest
-                progress snapshot so persisted JournalDetail rows stay aligned with
-                the sheet-first quest model.
-            </summary>
-            <param name="questPlate">The quest plate being materialized.</param>
-            <param name="questProgressSnapshot">The resolved quest progress snapshot, if any.</param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.EnsureQuestPlateMetadataPersisted(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.Nullable{Echoglossian.QuestProgressSnapshot})">
-            <summary>
-                Persists canonical quest metadata into an existing JournalDetail row
-                when the row was created before the sheet-first fields were populated.
-            </summary>
-            <param name="questPlate">The quest plate currently loaded from the DB.</param>
-            <param name="questProgressSnapshot">The resolved quest progress snapshot, if any.</param>
+            <param name="scopeKey">The active quest-detail scope key.</param>
+            <param name="textSections">The ordered native text payload sections.</param>
+            <returns>The stable layout-identity key.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.BuildQuestPlateHoverBody(System.String[])">
             <summary>
@@ -21762,14 +21718,6 @@
             </summary>
             <param name="sections">Quest plate text sections to join.</param>
             <returns>A multi-paragraph tooltip body.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.BuildQuestPlateSummarySection(System.Collections.Generic.IEnumerable{System.String})">
-            <summary>
-                Builds the visible JournalDetail summary block from the supplied
-                ordered summary sections.
-            </summary>
-            <param name="sections">The summary sections to join.</param>
-            <returns>A deduplicated summary block for the JournalDetail body.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.IsSupplementalSummaryNodeLayout(System.Single,System.Single,System.Single,System.Single,System.Single,System.Single,System.Single,System.Single)">
             <summary>
@@ -21787,252 +21735,133 @@
             <param name="candidateTextY">The candidate summary text y coordinate.</param>
             <returns><c>true</c> when the candidate has the supplemental summary layout.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.CollectVisibleAdditionalSummaryNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ResolveObjectiveRowKeysByVisibleText(Echoglossian.QuestCanonicalData,System.String)">
             <summary>
-                Collects the visible JournalDetail supplemental summary nodes in their
-                current display order.
+                Resolves canonical TODO rows for a visible objective, including text
+                wrapped by the game.
             </summary>
-            <param name="summaryBox">The live primary summary component.</param>
-            <param name="summaryNode">The live primary summary text node, if any.</param>
-            <returns>The visible supplemental summary text nodes.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.CaptureVisibleTextNodeTexts(System.Collections.Generic.IEnumerable{System.IntPtr})">
-            <summary>
-                Reads the current visible text of the supplied text nodes in order.
-            </summary>
-            <param name="nodes">The visible text nodes.</param>
-            <returns>The current visible text for each node.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.TryResolveTranslatedSummaryText(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.String,System.String,System.String,System.String@)">
-            <summary>
-                Resolves a translated summary row from the JournalDetail cache or the
-                persisted quest plate.
-            </summary>
-            <param name="foundQuestPlate">The persisted quest plate, if any.</param>
-            <param name="journalDetailScopeKey">The current JournalDetail scope key.</param>
-            <param name="rowKey">The canonical summary row key.</param>
-            <param name="sourceText">The canonical summary row text.</param>
-            <param name="translatedText">The translated summary row text.</param>
-            <returns>True when the translated summary row is ready.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.BuildCanonicalSummaryRows(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestCanonicalData,System.String)">
-            <summary>
-                Builds the canonical JournalDetail summary rows for the current quest
-                phase using the quest sequence resolved from QuestManager.
-            </summary>
-            <param name="foundQuestPlate">The persisted quest plate, if any.</param>
-            <param name="questCanonicalData">The canonical quest payload, if any.</param>
-            <param name="journalDetailScopeKey">The current JournalDetail scope key.</param>
-            <returns>The ordered summary rows that should populate the detail panel.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ExpandQuestPlateHoverBoundsForTextNode(System.Numerics.Vector2@,System.Numerics.Vector2@,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
-            <summary>
-                Expands an existing quest-body hover rectangle to include a visible
-                text node and some practical padding around it.
-            </summary>
-            <param name="topLeft">The current top-left coordinate.</param>
-            <param name="bottomRight">The current bottom-right coordinate.</param>
-            <param name="textNode">The text node to include.</param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.TryGetQuestPlateHoverBounds(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Numerics.Vector2@,System.Numerics.Vector2@)">
-            <summary>
-                Gets the bounds of the JournalCanvasComponentNode used as the quest
-                plate hover trigger.
-            </summary>
-            <param name="questCanvasNode">The journal detail component.</param>
-            <param name="topLeft">The top-left screen coordinate of the node.</param>
-            <param name="bottomRight">The bottom-right screen coordinate of the node.</param>
-            <returns>True when the node is visible and the bounds are usable.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.TranslateQuestOnJournalBox(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentBase*,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.Nullable{Echoglossian.QuestProgressSnapshot},System.String,System.String,System.String,System.String,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.Boolean@)">
-            <summary>
-                Applies translations to the active Journal detail box.
-            </summary>
-            <param name="journalDetail">The live JournalDetail addon.</param>
-            <param name="journalBox">The journal detail component.</param>
-            <param name="foundQuestPlate">The quest plate currently resolved from the DB.</param>
-            <param name="questProgressSnapshot">The Lumina-backed quest progress snapshot.</param>
-            <param name="questName">The quest name.</param>
-            <param name="questMessage">The quest message.</param>
-            <param name="objectiveText">The objective text.</param>
-            <param name="summaryText">The summary text.</param>
-            <param name="questNameNode">The quest-name text node.</param>
-            <param name="descriptionNode">The description text node.</param>
-            <param name="objectiveNode">The objective text node.</param>
-            <param name="summaryContainerNode">The summary container node, if any.</param>
-            <param name="summaryNode">The optional summary text node.</param>
-            <param name="hasPendingTranslations">
-                Whether one or more translated payloads are still pending.
-            </param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.TranslateJournalDetail(System.Nullable{Echoglossian.SourceClientLanguage})">
-            <summary>
-                Translates the active JournalDetail addon.
-            </summary>
-            <param name="sourceLanguage">
-            The operation-captured source identity, or no value for disabled cleanup.
-            </param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.TranslateCompletedQuest(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.SourceClientLanguage,System.Boolean@)">
-            <summary>
-                Translates a completed JournalDetail quest view.
-            </summary>
-            <param name="journalDetail">The journal detail addon.</param>
-            <param name="sourceLanguage">The operation-captured source identity.</param>
-            <param name="hasPendingTranslations">
-                Whether one or more translated payloads are still pending.
-            </param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.TranslateJournalBox(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.SourceClientLanguage,System.Boolean@)">
-            <summary>
-                Translates the active JournalDetail detail view.
-            </summary>
-            <param name="journalDetail">The live JournalDetail addon.</param>
-            <param name="sourceLanguage">The operation-captured source identity.</param>
-            <param name="hasPendingTranslations">
-                Whether one or more translated payloads are still pending.
-            </param>
-            <returns><c>true</c> when the active detail pane is the current-quest view.</returns>
+            <param name="questCanonicalData">The canonical quest payload.</param>
+            <param name="sourceText">The visible objective text.</param>
+            <returns>The matching TODO row keys in canonical order.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.OnJournalDetailEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
-            <summary>
-                Handles JournalDetail refresh events.
-            </summary>
-            <param name="type">The addon lifecycle event.</param>
-            <param name="args">The addon lifecycle arguments.</param>
+            <summary>Coalesces Journal selection and detail refreshes until the game has assigned its nodes.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.OnJournalDetailPreDrawEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
-            <summary>
-                Retries JournalDetail application after delayed DB persistence and
-                reacts to display-mode changes while the addon remains open.
-            </summary>
-            <param name="type">The addon lifecycle event.</param>
-            <param name="args">The addon lifecycle arguments.</param>
+            <summary>Reads the live detail instance only after the native update.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.OnJournalDetailCleanupEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
-            <summary>
-                Clears JournalDetail hover registrations and runtime cache when the
-                detail addon closes.
-            </summary>
-            <param name="type">The addon lifecycle event.</param>
-            <param name="args">The addon lifecycle arguments.</param>
+            <summary>Releases only the instance whose lifecycle is ending.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.OnPluginUnload">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.TryGetVisibleJournalDetail(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*@)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.RefreshJournalDetail(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Dalamud.Game.ClientLanguage,System.Int64)">
+            <summary>Checks for a new quest, display mode or native repaint without redoing a warm lookup.</summary>
+            <param name="addon">The JournalDetail instance from this draw event.</param>
+            <param name="language">Current game language.</param>
+            <param name="now">Monotonic milliseconds.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.MatchesCurrentContent(Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes)">
+            <summary>Detects node reuse, including an objective change within the same quest.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.TranslateJournalBox(Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes,Echoglossian.SourceClientLanguage)">
+            <summary>Resolves a quest from its original title, even after a native replacement.</summary>
+            <param name="nodes">The live, verified detail fields.</param>
+            <param name="sourceLanguage">Source language captured for this lookup.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ResolveDescription(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestCanonicalData)">
+            <summary>Prefers the canonical current phase over the legacy message projection.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ResolveObjective(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestCanonicalData,System.String)">
+            <summary>Matches objectives to the same TODO keys as the tracker, including wrapped text.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ResolveSummary(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.Collections.Generic.IReadOnlyList{Echoglossian.QuestProgressEntry},System.String)">
+            <summary>Matches populated summary rows to their SEQ entries without inserting the quest introduction.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.NormalizeJournalLineBreaks(System.String)">
             <summary>
-                Tries to resolve the visible JournalDetail addon.
+            Ignores whitespace only for matching within this quest. A native soft break
+            can follow punctuation with no corresponding space in the sheet.
             </summary>
-            <param name="journalDetail">The visible JournalDetail addon.</param>
-            <returns>True when the addon is visible.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.IsBodyReady(Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes)">
+            <summary>Empty sections are optional. A populated row must have a corresponding translation.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.EnsureQuestPlateMetadataPersisted(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestCanonicalData)">
+            <summary>Promotes a legacy row once using the same canonical data as the shared lookup.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.PresentJournalDetail(Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes,System.Single,System.Int64)">
+            <summary>Applies a complete native payload once and publishes the matching hover for the selected mode.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.PublishHover(Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes,System.Single,System.Int64)">
+            <summary>Uses the fixed viewport as the hit area even when the canvas scrolls beyond it.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ResetJournalDetail(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <summary>Reacquires the live nodes before cleanup, including when the canvas is only partially populated.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.RestoreJournalDetailOriginals(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
-            <summary>
-                Restores the original JournalDetail text snapshot for the currently
-                visible quest scope.
-            </summary>
-            <param name="journalDetail">The live JournalDetail addon.</param>
+            <summary>Restores only still-owned replacements from the live instance.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ClearJournalDetailRuntimeState">
-            <summary>
-                Clears JournalDetail runtime state after the visible UI has been
-                restored.
-            </summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ClearJournalDetail">
+            <summary>Forgets the previous selection without keeping pointers to a retired addon.</summary>
         </member>
-        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailOriginalSnapshot">
-            <summary>
-                Stores the original JournalDetail texts for a single visible quest
-                scope so mode changes can restore native UI state and drive swap
-                tooltips from stable source text.
-            </summary>
-            <param name="QuestName">The original quest title.</param>
-            <param name="QuestMessage">The original quest description.</param>
-            <param name="ObjectiveText">The original visible objective text.</param>
-            <param name="SummaryText">The original visible summary text.</param>
-            <param name="AdditionalSummaryNodeAddresses">
-                The supplemental summary text nodes captured for this scope.
-            </param>
-            <param name="AdditionalSummaryTexts">
-                The original visible supplemental summary texts.
-            </param>
-            <param name="SummaryNodeWidth">The original primary summary node width.</param>
-            <param name="SummaryContainerHeight">
-                The original summary container height.
-            </param>
-            <param name="SummaryNodeTextFlags">
-                The original primary summary node text flags.
-            </param>
-            <param name="SummaryNodeFontSize">
-                The original primary summary node font size.
-            </param>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ClearHover">
+            <summary>Removes hover entries once when the mode or the selection changes.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailOriginalSnapshot.#ctor(System.String,System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{System.IntPtr},System.Collections.Generic.IReadOnlyList{System.String},System.UInt16,System.UInt16,FFXIVClientStructs.FFXIV.Component.GUI.TextFlags,System.Byte)">
-            <summary>
-                Stores the original JournalDetail texts for a single visible quest
-                scope so mode changes can restore native UI state and drive swap
-                tooltips from stable source text.
-            </summary>
-            <param name="QuestName">The original quest title.</param>
-            <param name="QuestMessage">The original quest description.</param>
-            <param name="ObjectiveText">The original visible objective text.</param>
-            <param name="SummaryText">The original visible summary text.</param>
-            <param name="AdditionalSummaryNodeAddresses">
-                The supplemental summary text nodes captured for this scope.
-            </param>
-            <param name="AdditionalSummaryTexts">
-                The original visible supplemental summary texts.
-            </param>
-            <param name="SummaryNodeWidth">The original primary summary node width.</param>
-            <param name="SummaryContainerHeight">
-                The original summary container height.
-            </param>
-            <param name="SummaryNodeTextFlags">
-                The original primary summary node text flags.
-            </param>
-            <param name="SummaryNodeFontSize">
-                The original primary summary node font size.
-            </param>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.GetTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
+            <summary>Returns a typed text node after validating the node kind.</summary>
         </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailOriginalSnapshot.QuestName">
-            <summary>The original quest title.</summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.GetComponent(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
+            <summary>Returns the component belonging to a live row or canvas.</summary>
         </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailOriginalSnapshot.QuestMessage">
-            <summary>The original quest description.</summary>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes">
+            <summary>Captures the fields assigned by the journal, independent of scroll clipping.</summary>
         </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailOriginalSnapshot.ObjectiveText">
-            <summary>The original visible objective text.</summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes.#ctor(System.IntPtr,System.IntPtr,System.IntPtr,System.IntPtr,System.Collections.Generic.List{System.IntPtr},System.Collections.Generic.List{System.IntPtr},System.IntPtr)">
+            <summary>Captures the fields assigned by the journal, independent of scroll clipping.</summary>
         </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailOriginalSnapshot.SummaryText">
-            <summary>The original visible summary text.</summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes.Capture(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Nullable{System.Boolean})">
+            <summary>Uses the active canvas whenever present. Node 46 belongs to a separate, often hidden panel.</summary>
         </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailOriginalSnapshot.AdditionalSummaryNodeAddresses">
-            <summary>
-                The supplemental summary text nodes captured for this scope.
-            </summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes.Matches(Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes)">
+            <summary>Identifies rebuilt rows even if the quest title has stayed the same.</summary>
         </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailOriginalSnapshot.AdditionalSummaryTexts">
-            <summary>
-                The original visible supplemental summary texts.
-            </summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes.TextNodes">
+            <summary>Enumerates only the live text nodes in this instance.</summary>
         </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailOriginalSnapshot.SummaryNodeWidth">
-            <summary>The original primary summary node width.</summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes.CollectRows(FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentBase*,System.UInt32,System.UInt32)">
+            <summary>Finds populated row copies in local order, including copies clipped by the scroll viewport.</summary>
         </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailOriginalSnapshot.SummaryContainerHeight">
-            <summary>
-                The original summary container height.
-            </summary>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailField">
+            <summary>Keeps original SeString bytes separate from the translated projection for one active field.</summary>
         </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailOriginalSnapshot.SummaryNodeTextFlags">
-            <summary>
-                The original primary summary node text flags.
-            </summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailField.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Captures the unmodified native payload and the plain text used for quest matching.</summary>
         </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailOriginalSnapshot.SummaryNodeFontSize">
-            <summary>
-                The original primary summary node font size.
-            </summary>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailField.Source">
+            <summary>Gets the original visible text.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailField.Translation">
+            <summary>Gets or sets the translated row from the shared quest projection.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailField.IsReady">
+            <summary>Gets a value indicating whether the field has a usable translation.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailField.IsDisplayed(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Checks the current display without decoding a managed string.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailField.Matches(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Accepts the original after a repaint, but never treats a new quest as our replacement.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailField.Apply(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String,System.Boolean)">
+            <summary>Lets the game wrap and measure each replacement at its native width.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailField.Repair(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Repairs a repaint using the last measured bounds without repeating the lookup or measurement.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailField.Restore(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Restores the original payload and dimensions only while this field still belongs to us.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeMutationAction">
             <summary>
@@ -22053,6 +21882,245 @@
             <summary>
                 Restores state previously mutated by this handler.
             </summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper">
+            <summary>
+                Provides JournalDetail-local snapshot, reflow, and restore helpers for
+                the native quest-detail body flow when translated text grows beyond the
+                original English layout budget.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.Apply(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.Collections.Generic.IReadOnlyList{System.IntPtr},System.Collections.Generic.IReadOnlyList{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
+            <summary>
+            Reflows measured rows inside their own sections, then moves the sections
+            inside the canvas. The ULD root is the footer, not the scroll container.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.SetLayout(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Single,System.Int32)">
+            <summary>Records only coordinates and extents that the plugin actually changes.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.Synchronize(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.Collections.Generic.IReadOnlyList{System.IntPtr},System.Collections.Generic.IReadOnlyList{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Boolean)">
+            <summary>Visits only parents reacquired from the current addon, never a cached pointer.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.Clear">
+            <summary>Drops retired geometry when the game replaces the addon.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.LayoutChange">
+            <summary>Tracks vertical geometry without owning scroll position or horizontal anchors.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.LayoutChange.#ctor(System.Single,System.UInt16,System.Single,System.UInt16)">
+            <summary>Tracks vertical geometry without owning scroll position or horizontal anchors.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.LayoutChange.Apply(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Boolean)">
+            <summary>Preserves any new value assigned by the game.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.CalculateVerticalLayoutPlan(System.Collections.Generic.IReadOnlyList{Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot},System.Collections.Generic.IReadOnlyDictionary{System.IntPtr,System.UInt16},System.Collections.Generic.IReadOnlyList{Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowContainerSnapshot})">
+            <summary>
+                Calculates the wrapper positions and container heights implied by one
+                measured vertical text flow.
+            </summary>
+            <param name="flowBlocks">The ordered original flow blocks.</param>
+            <param name="desiredWrapperHeights">
+                The desired wrapper heights keyed by text-node address after
+                translated measurement.
+            </param>
+            <param name="containerSnapshots">The captured container snapshots.</param>
+            <returns>The calculated layout plan.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.ClampToShort(System.Single)">
+            <summary>
+                Clamps one local coordinate to the short range expected by native
+                node positioning helpers.
+            </summary>
+            <param name="value">The coordinate to clamp.</param>
+            <returns>The clamped coordinate.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot">
+            <summary>
+                Captures one reflowable native text block.
+            </summary>
+            <param name="WrapperNodeAddress">The wrapper node address.</param>
+            <param name="WrapperX">The original wrapper X.</param>
+            <param name="WrapperY">The original wrapper Y.</param>
+            <param name="WrapperWidth">The original wrapper width.</param>
+            <param name="WrapperHeight">The original wrapper height.</param>
+            <param name="TextNodeAddress">The inner text-node address.</param>
+            <param name="TextOffsetX">The original text offset X inside the wrapper.</param>
+            <param name="TextOffsetY">The original text offset Y inside the wrapper.</param>
+            <param name="TextWidth">The original text-node width.</param>
+            <param name="TextHeight">The original text-node height.</param>
+            <param name="TextFlags">The original text flags.</param>
+            <param name="FontSize">The original font size.</param>
+            <param name="BottomPadding">
+                The original bottom padding between the text bottom and wrapper bottom.
+            </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.#ctor(System.IntPtr,System.Int16,System.Int16,System.UInt16,System.UInt16,System.IntPtr,System.Int16,System.Int16,System.UInt16,System.UInt16,FFXIVClientStructs.FFXIV.Component.GUI.TextFlags,System.Byte,System.Int16)">
+            <summary>
+                Captures one reflowable native text block.
+            </summary>
+            <param name="WrapperNodeAddress">The wrapper node address.</param>
+            <param name="WrapperX">The original wrapper X.</param>
+            <param name="WrapperY">The original wrapper Y.</param>
+            <param name="WrapperWidth">The original wrapper width.</param>
+            <param name="WrapperHeight">The original wrapper height.</param>
+            <param name="TextNodeAddress">The inner text-node address.</param>
+            <param name="TextOffsetX">The original text offset X inside the wrapper.</param>
+            <param name="TextOffsetY">The original text offset Y inside the wrapper.</param>
+            <param name="TextWidth">The original text-node width.</param>
+            <param name="TextHeight">The original text-node height.</param>
+            <param name="TextFlags">The original text flags.</param>
+            <param name="FontSize">The original font size.</param>
+            <param name="BottomPadding">
+                The original bottom padding between the text bottom and wrapper bottom.
+            </param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.WrapperNodeAddress">
+            <summary>The wrapper node address.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.WrapperX">
+            <summary>The original wrapper X.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.WrapperY">
+            <summary>The original wrapper Y.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.WrapperWidth">
+            <summary>The original wrapper width.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.WrapperHeight">
+            <summary>The original wrapper height.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.TextNodeAddress">
+            <summary>The inner text-node address.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.TextOffsetX">
+            <summary>The original text offset X inside the wrapper.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.TextOffsetY">
+            <summary>The original text offset Y inside the wrapper.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.TextWidth">
+            <summary>The original text-node width.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.TextHeight">
+            <summary>The original text-node height.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.TextFlags">
+            <summary>The original text flags.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.FontSize">
+            <summary>The original font size.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockSnapshot.BottomPadding">
+            <summary>
+                The original bottom padding between the text bottom and wrapper bottom.
+            </summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowContainerSnapshot">
+            <summary>
+                Captures one container that should grow together with a native text
+                flow.
+            </summary>
+            <param name="ContainerNodeAddress">The container node address.</param>
+            <param name="FlowOriginY">The flow origin Y inside the container.</param>
+            <param name="Height">The original container height.</param>
+            <param name="BottomPadding">The original bottom padding below the flow.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowContainerSnapshot.#ctor(System.IntPtr,System.Int16,System.UInt16,System.Int16)">
+            <summary>
+                Captures one container that should grow together with a native text
+                flow.
+            </summary>
+            <param name="ContainerNodeAddress">The container node address.</param>
+            <param name="FlowOriginY">The flow origin Y inside the container.</param>
+            <param name="Height">The original container height.</param>
+            <param name="BottomPadding">The original bottom padding below the flow.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowContainerSnapshot.ContainerNodeAddress">
+            <summary>The container node address.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowContainerSnapshot.FlowOriginY">
+            <summary>The flow origin Y inside the container.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowContainerSnapshot.Height">
+            <summary>The original container height.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowContainerSnapshot.BottomPadding">
+            <summary>The original bottom padding below the flow.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowLayoutPlan">
+            <summary>
+                Captures the calculated reflow plan for one native vertical text flow.
+            </summary>
+            <param name="BlockPlans">The ordered wrapper position and size plans.</param>
+            <param name="ContainerPlans">The container height plans.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowLayoutPlan.#ctor(System.Collections.Generic.IReadOnlyList{Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockLayoutPlan},System.Collections.Generic.IReadOnlyList{Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowContainerLayoutPlan})">
+            <summary>
+                Captures the calculated reflow plan for one native vertical text flow.
+            </summary>
+            <param name="BlockPlans">The ordered wrapper position and size plans.</param>
+            <param name="ContainerPlans">The container height plans.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowLayoutPlan.BlockPlans">
+            <summary>The ordered wrapper position and size plans.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowLayoutPlan.ContainerPlans">
+            <summary>The container height plans.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockLayoutPlan">
+            <summary>
+                Captures the calculated position and height for one wrapper block after
+                translated reflow.
+            </summary>
+            <param name="WrapperNodeAddress">The wrapper node address.</param>
+            <param name="WrapperX">The wrapper X position.</param>
+            <param name="WrapperY">The wrapper Y position.</param>
+            <param name="WrapperHeight">The wrapper height.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockLayoutPlan.#ctor(System.IntPtr,System.Int16,System.Int16,System.UInt16)">
+            <summary>
+                Captures the calculated position and height for one wrapper block after
+                translated reflow.
+            </summary>
+            <param name="WrapperNodeAddress">The wrapper node address.</param>
+            <param name="WrapperX">The wrapper X position.</param>
+            <param name="WrapperY">The wrapper Y position.</param>
+            <param name="WrapperHeight">The wrapper height.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockLayoutPlan.WrapperNodeAddress">
+            <summary>The wrapper node address.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockLayoutPlan.WrapperX">
+            <summary>The wrapper X position.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockLayoutPlan.WrapperY">
+            <summary>The wrapper Y position.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowBlockLayoutPlan.WrapperHeight">
+            <summary>The wrapper height.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowContainerLayoutPlan">
+            <summary>
+                Captures the calculated height for one container after native text
+                reflow.
+            </summary>
+            <param name="ContainerNodeAddress">The container node address.</param>
+            <param name="Height">The calculated container height.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowContainerLayoutPlan.#ctor(System.IntPtr,System.UInt16)">
+            <summary>
+                Captures the calculated height for one container after native text
+                reflow.
+            </summary>
+            <param name="ContainerNodeAddress">The container node address.</param>
+            <param name="Height">The calculated container height.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowContainerLayoutPlan.ContainerNodeAddress">
+            <summary>The container node address.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowContainerLayoutPlan.Height">
+            <summary>The calculated container height.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalHandler">
             <summary>
@@ -24205,17 +24273,25 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ResetScenarioTreeState">
             <summary>Discards presentation state after restoring the owned native text.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.CollectScenarioTreeAtkValueEntries(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*,System.Int32)">
-            <summary>
-                Collects visible ScenarioTree rows from the historical AtkValue slots.
-            </summary>
-            <param name="atkValues">The live addon payload.</param>
-            <returns>The visible AtkValue-backed quest slots.</returns>
-            <param name="atkValueCount">The length of the live ATK payload.</param>
-        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.RestoreScenarioTreeOriginals(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
             <summary>Restores only still-owned text in the live addon instance.</summary>
             <param name="addon">The current addon, including during hide or finalize.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ApplyScenarioTreeTextNodePresentation(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry)">
+            <summary>Repairs the main button independently of whether its title needs rewriting.</summary>
+            <param name="addon">The current HUD.</param>
+            <param name="button">The live main button.</param>
+            <param name="title">The live main title.</param>
+            <param name="entry">A freshly captured or revalidated text binding.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.UpdateMainScenarioLayout(FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>Fits the current button or releases its owned widths without accessing a replaced component.</summary>
+            <param name="button">The current main scenario button.</param>
+            <param name="title">The live quest title.</param>
+            <param name="text">The full translated text, or null on cleanup.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ClearScenarioTreeHover">
+            <summary>Removes only a previously registered set of hover targets.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.#ctor(Echoglossian.NativeUI.AddonHandlers.Quest.QuestAddonHandlerDependencies)">
             <summary>
@@ -24258,27 +24334,51 @@
             <param name="translatedQuestText">The translated ScenarioTree text.</param>
             <returns><c>true</c> when the translated text exists.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.RefreshScenarioTree">
-            <summary>
-                Refreshes the ScenarioTree runtime from canonical quest data and the
-                DB.
-            </summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ShouldRefreshScenarioTree(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Dalamud.Game.ClientLanguage,System.Int64)">
+            <summary>Checks configuration and lifecycle before touching quest state or reading the HUD.</summary>
+            <param name="addon">The live addon from the draw event.</param>
+            <param name="language">The current client language.</param>
+            <param name="now">Monotonic milliseconds.</param>
+            <returns>True when a live capture or presentation check is due.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.TryGetVisibleScenarioTree(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*@,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*@)">
-            <summary>
-                Tries to resolve the live ScenarioTree addon when it is visible.
-            </summary>
-            <param name="addon">The live addon pointer.</param>
-            <param name="atkValues">The live ATK value pointer.</param>
-            <returns>True when the visible addon was resolved.</returns>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.RefreshScenarioTree(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentScenarioTree.AgentScenarioTreeData*,Echoglossian.SourceClientLanguage,System.Int64)">
+            <summary>Resolves changed quest slots after native assignment and repairs any reset presentation.</summary>
+            <param name="addon">The current lifecycle event's addon.</param>
+            <param name="data">The agent's current slots, if available.</param>
+            <param name="sourceLanguage">The client language captured for this draw.</param>
+            <param name="now">Monotonic milliseconds.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.CollectVisibleScenarioTreeEntries(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.GetMainScenarioTitle(FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentBase*)">
+            <summary>
+                Resolves the title owned by the main scenario button, independently of its displayed text.
+            </summary>
+            <param name="button">The live main scenario button.</param>
+            <returns>The current title, or null while the button is unavailable.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.CollectVisibleScenarioTreeEntries(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.UInt32,System.UInt32)">
             <summary>
                 Collects the currently visible ScenarioTree quest slots.
             </summary>
             <param name="addon">The live ScenarioTree addon.</param>
-            <param name="atkValues">The live addon payload.</param>
+            <param name="title">The current main scenario button label, if visible.</param>
+            <param name="mainId">The active main quest.</param>
+            <param name="jobId">The active job quest.</param>
             <returns>The visible quest slots.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.MatchesScenarioSlot(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Int32,System.UInt32,System.IntPtr)">
+            <summary>Checks the live source without decoding it or resolving quest progress again.</summary>
+            <param name="addon">The live HUD.</param>
+            <param name="index">The value slot.</param>
+            <param name="questId">The agent's quest ID.</param>
+            <param name="node">The current text node or zero for a value-only row.</param>
+            <returns>True for a previously resolved title in the same live slot.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.AddScenarioTreeSlot(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Int32,System.UInt32,System.Collections.Generic.List{Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeVisibleEntry})">
+            <summary>Captures a changed quest slot from its agent ID and game-provided source.</summary>
+            <param name="addon">The live HUD.</param>
+            <param name="index">The value slot.</param>
+            <param name="questId">The agent's quest ID.</param>
+            <param name="entries">The active quest slots.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.CollectScenarioTreeTitleTextNodeEntries(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Collections.Generic.IReadOnlyCollection{Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeVisibleEntry})">
             <summary>
@@ -24304,6 +24404,12 @@
                 the DB.
             </returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.FindScenarioTreeQuestPlate(Echoglossian.QuestProgressSnapshot,Echoglossian.SourceClientLanguage)">
+            <summary>Uses the ToDoList cache identity without rebuilding the quest's canonical rows.</summary>
+            <param name="progress">The live quest, sequence and source content.</param>
+            <param name="sourceLanguage">The language captured for this refresh.</param>
+            <returns>The committed quest projection when available.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.TryResolveScenarioTreeFallbackTranslation(Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeVisibleEntry,Echoglossian.SourceClientLanguage,System.String@)">
             <summary>
                 Resolves ScenarioTree text from the broker cache or from a legacy
@@ -24311,49 +24417,8 @@
             </summary>
             <param name="visibleEntry">The visible ScenarioTree slot.</param>
             <param name="sourceLanguage">The resolved source language.</param>
-            <param name="progressKey">The stable quest progress key, if known.</param>
             <param name="translatedText">The resolved translated text.</param>
             <returns><c>true</c> when translated text is available.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.TryApplyScenarioTreeObjectiveTranslation(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestCanonicalData,System.String,System.String)">
-            <summary>
-                Applies a ScenarioTree objective-row translation when the source text
-                matches canonical objective rows.
-            </summary>
-            <param name="questPlate">The quest plate being updated.</param>
-            <param name="questCanonicalData">The canonical quest payload.</param>
-            <param name="originalText">The visible source text.</param>
-            <param name="translatedText">The translated text.</param>
-            <returns><c>true</c> when at least one objective row was updated.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.TryApplyScenarioTreeSummaryTranslation(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestCanonicalData,System.String,System.String)">
-            <summary>
-                Applies a ScenarioTree summary-row translation when the source text
-                matches canonical summary rows.
-            </summary>
-            <param name="questPlate">The quest plate being updated.</param>
-            <param name="questCanonicalData">The canonical quest payload.</param>
-            <param name="originalText">The visible source text.</param>
-            <param name="translatedText">The translated text.</param>
-            <returns><c>true</c> when at least one summary row was updated.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.TryApplyScenarioTreeSystemTranslation(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestCanonicalData,System.String,System.String)">
-            <summary>
-                Applies a ScenarioTree system-row translation when the source text
-                matches canonical system rows.
-            </summary>
-            <param name="questPlate">The quest plate being updated.</param>
-            <param name="questCanonicalData">The canonical quest payload.</param>
-            <param name="originalText">The visible source text.</param>
-            <param name="translatedText">The translated text.</param>
-            <returns><c>true</c> when at least one system row was updated.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.CollectScenarioTreeQuestSlots">
-            <summary>
-                Collects the currently active ScenarioTree quest slots from the
-                native agent state.
-            </summary>
-            <returns>The active ScenarioTree quest slots.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.TryGetScenarioTreeAgentData(FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentScenarioTree.AgentScenarioTreeData*@)">
             <summary>
@@ -24378,36 +24443,23 @@
             <param name="scenarioTreeData">The live agent data.</param>
             <returns>The current job-scenario quest row id, or 0.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.TryResolveScenarioTreeTranslatedText(Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeVisibleEntry,Echoglossian.QuestCanonicalData,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.String@)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.TryResolveScenarioTreeTranslatedText(Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeVisibleEntry,Echoglossian.QuestProgressSnapshot,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.String@)">
             <summary>
                 Tries to resolve the translated ScenarioTree text for one visible slot
                 from the canonical quest payload already persisted in the DB.
             </summary>
             <param name="visibleEntry">The visible ScenarioTree slot.</param>
-            <param name="questCanonicalData">The canonical quest payload.</param>
+            <param name="progress">The quest snapshot used for the cache lookup.</param>
             <param name="questPlate">The translated quest plate.</param>
             <param name="translatedText">The resolved translated text.</param>
             <returns>True when the translated text was found in the DB.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.CreateScenarioTreeRuntimeEntry(System.Int32,System.String,System.String,System.String,System.IntPtr)">
-            <summary>
-                Creates the runtime payload for one visible ScenarioTree slot.
-            </summary>
-            <param name="valueIndex">The addon value index.</param>
-            <param name="progressKey">The stable quest progress key.</param>
-            <param name="originalText">The original source text.</param>
-            <param name="translatedText">The translated text.</param>
-            <param name="textNodeKey">The backing visible text-node key, if any.</param>
-            <returns>The runtime entry.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.BuildScenarioTreeRuntimeEntryKey(System.String,System.Int32,System.IntPtr)">
-            <summary>
-                Builds the stable runtime key for one ScenarioTree slot.
-            </summary>
-            <param name="progressKey">The quest progress key.</param>
-            <param name="valueIndex">The addon value index.</param>
-            <param name="textNodeKey">The backing visible text-node key, if any.</param>
-            <returns>The stable runtime key.</returns>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.CreateScenarioTreeRuntimeEntry(Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeVisibleEntry,System.String,System.Boolean)">
+            <summary>Prepares the active slot once so a repaint can compare native UTF-8 buffers directly.</summary>
+            <param name="entry">The current binding.</param>
+            <param name="translatedText">The complete translation, or empty while pending.</param>
+            <param name="isTitle">Whether the row is independent of objective progression.</param>
+            <returns>The display and hover payload for this slot.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ResolveOriginalScenarioTreeText(System.Int32,System.String,System.IntPtr)">
             <summary>
@@ -24420,28 +24472,23 @@
             <param name="textNodeKey">The backing visible text-node key, if any.</param>
             <returns>The original source text for that slot.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ApplyScenarioTreePresentation(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*)">
-            <summary>
-                Applies the current ScenarioTree presentation mode using only the
-                local runtime entries resolved from the DB.
-            </summary>
-            <param name="addon">The live ScenarioTree addon.</param>
-            <param name="atkValues">The live addon payload.</param>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ApplyScenarioTreePresentation(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.Int64)">
+            <summary>Applies a validated binding and renews hover only when its rectangle or lifetime changes.</summary>
+            <param name="addon">The current addon.</param>
+            <param name="button">The current main button.</param>
+            <param name="title">The current visible title.</param>
+            <param name="now">Monotonic milliseconds.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ApplyScenarioTreeTextNodePresentation(Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry)">
-            <summary>
-                Applies a translated ScenarioTree title directly to the visible text
-                node observed by addon probing.
-            </summary>
-            <param name="runtimeEntry">The text-node-backed runtime entry.</param>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.MatchesTitle(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.ReadOnlySpan{System.Byte})">
+            <summary>Matches a full label or the prefix retained by the native ellipsis formatter.</summary>
+            <param name="title">The live main scenario title.</param>
+            <param name="expected">The complete UTF-8 text for this binding.</param>
+            <returns>True when the label is a rendering of the expected text.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.GetScenarioTreeTranslatedDisplayText(System.String)">
-            <summary>
-                Normalizes translated ScenarioTree text before it is written into the
-                native UI.
-            </summary>
-            <param name="translatedText">The translated text.</param>
-            <returns>The translated text as it should be displayed natively.</returns>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ApplyScenarioTreeValue(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry)">
+            <summary>Writes a legacy value only while it still holds the source for this binding.</summary>
+            <param name="addon">The current HUD.</param>
+            <param name="entry">The value-backed quest.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.RefreshScenarioTreeHoverTargets(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
             <summary>
@@ -24469,11 +24516,7 @@
             <param name="args">The lifecycle arguments.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.OnScenarioTreePreDrawEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
-            <summary>
-                Handles ScenarioTree draw events so the addon can retry activation
-                after the background prefetch finishes and react immediately to mode
-                switches.
-            </summary>
+            <summary>Checks the live HUD after native assignment, on mode changes and at bounded retry deadlines.</summary>
             <param name="type">The lifecycle event.</param>
             <param name="args">The lifecycle arguments.</param>
         </member>
@@ -24516,6 +24559,13 @@
             <param name="textNode">The ScenarioTree text node.</param>
             <returns>The readable text, or an empty string.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.TryGetScenarioTreeString(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Int32,System.ReadOnlySpan{System.Byte}@)">
+            <summary>Exposes the current slot only for the duration of the callback.</summary>
+            <param name="addon">The live addon.</param>
+            <param name="index">The quest value index.</param>
+            <param name="bytes">The current UTF-8 bytes.</param>
+            <returns>True for a populated string value.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.TryGetScenarioTreeText(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*,System.Int32,System.String@)">
             <summary>
                 Tries to read one visible ScenarioTree string slot.
@@ -24555,65 +24605,61 @@
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeVisibleEntry.TextNodeKey">
             <summary>The backing visible text-node key, if any.</summary>
         </member>
-        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeQuestSlot">
-            <summary>
-                Represents one native ScenarioTree quest slot resolved from the agent.
-            </summary>
-            <param name="ValueIndex">The addon value index that renders the slot.</param>
-            <param name="QuestRowId">The resolved quest row id for that slot.</param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeQuestSlot.#ctor(System.Int32,System.UInt32)">
-            <summary>
-                Represents one native ScenarioTree quest slot resolved from the agent.
-            </summary>
-            <param name="ValueIndex">The addon value index that renders the slot.</param>
-            <param name="QuestRowId">The resolved quest row id for that slot.</param>
-        </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeQuestSlot.ValueIndex">
-            <summary>The addon value index that renders the slot.</summary>
-        </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeQuestSlot.QuestRowId">
-            <summary>The resolved quest row id for that slot.</summary>
-        </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry">
-            <summary>
-                Represents one resolved ScenarioTree runtime slot.
-            </summary>
-            <param name="Key">The stable runtime key.</param>
-            <param name="ProgressKey">The stable quest progress key.</param>
+            <summary>Stores the current source, display and bound node for one resolved quest slot.</summary>
+            <param name="Key">The stable hover key.</param>
             <param name="ValueIndex">The addon value index.</param>
-            <param name="OriginalText">The original source text.</param>
-            <param name="TranslatedText">The translated text from the DB.</param>
-            <param name="TextNodeKey">The backing visible text-node key, if any.</param>
+            <param name="QuestRowId">The canonical quest ID.</param>
+            <param name="OriginalText">The full source.</param>
+            <param name="TranslatedText">The unmodified translation.</param>
+            <param name="TextNodeKey">The current node, or zero for a value-only slot.</param>
+            <param name="IsTitle">Whether this slot shows a quest name.</param>
+            <param name="DisplayText">The normalized native replacement.</param>
+            <param name="SourceBytes">The original slot bytes.</param>
+            <param name="DisplayBytes">The native replacement bytes.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry.#ctor(System.String,System.String,System.Int32,System.String,System.String,System.IntPtr)">
-            <summary>
-                Represents one resolved ScenarioTree runtime slot.
-            </summary>
-            <param name="Key">The stable runtime key.</param>
-            <param name="ProgressKey">The stable quest progress key.</param>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry.#ctor(System.String,System.Int32,System.UInt32,System.String,System.String,System.IntPtr,System.Boolean,System.String,System.Byte[],System.Byte[])">
+            <summary>Stores the current source, display and bound node for one resolved quest slot.</summary>
+            <param name="Key">The stable hover key.</param>
             <param name="ValueIndex">The addon value index.</param>
-            <param name="OriginalText">The original source text.</param>
-            <param name="TranslatedText">The translated text from the DB.</param>
-            <param name="TextNodeKey">The backing visible text-node key, if any.</param>
+            <param name="QuestRowId">The canonical quest ID.</param>
+            <param name="OriginalText">The full source.</param>
+            <param name="TranslatedText">The unmodified translation.</param>
+            <param name="TextNodeKey">The current node, or zero for a value-only slot.</param>
+            <param name="IsTitle">Whether this slot shows a quest name.</param>
+            <param name="DisplayText">The normalized native replacement.</param>
+            <param name="SourceBytes">The original slot bytes.</param>
+            <param name="DisplayBytes">The native replacement bytes.</param>
         </member>
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry.Key">
-            <summary>The stable runtime key.</summary>
-        </member>
-        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry.ProgressKey">
-            <summary>The stable quest progress key.</summary>
+            <summary>The stable hover key.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry.ValueIndex">
             <summary>The addon value index.</summary>
         </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry.QuestRowId">
+            <summary>The canonical quest ID.</summary>
+        </member>
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry.OriginalText">
-            <summary>The original source text.</summary>
+            <summary>The full source.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry.TranslatedText">
-            <summary>The translated text from the DB.</summary>
+            <summary>The unmodified translation.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry.TextNodeKey">
-            <summary>The backing visible text-node key, if any.</summary>
+            <summary>The current node, or zero for a value-only slot.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry.IsTitle">
+            <summary>Whether this slot shows a quest name.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry.DisplayText">
+            <summary>The normalized native replacement.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry.SourceBytes">
+            <summary>The original slot bytes.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler.ScenarioTreeRuntimeEntry.DisplayBytes">
+            <summary>The native replacement bytes.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoHandler">
             <summary>
@@ -24936,6 +24982,148 @@
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoHandler.ToDoStableNodeSnapshot.Bottom">
             <summary>The tooltip hit area bottom edge.</summary>
         </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler">
+            <summary>
+                Translates the text inputs of the native _ToDoList duty and FATE sections.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.HoverTooltipManager,Echoglossian.Translators.TranslationService,System.Func{System.Boolean})">
+            <summary>Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler" /> class.</summary>
+            <param name="config">The plugin configuration.</param>
+            <param name="hoverTooltipManager">The shared tooltip manager.</param>
+            <param name="translationService">The shared translation service.</param>
+            <param name="disableTranslationAccordingToState">The same runtime exclusion used by the quest list.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.IsActiveTextSlot(System.Int32,System.Boolean,System.Int32,System.Boolean,System.Int32)">
+            <summary>Determines which string slots belong to the currently active sections.</summary>
+            <param name="index">The string-array slot index.</param>
+            <param name="hasDuty">Whether the duty section is active.</param>
+            <param name="dutyObjectiveCount">The count of live duty objective rows.</param>
+            <param name="hasFate">Whether the FATE section is active.</param>
+            <param name="fateObjectiveCount">The count of live FATE objective rows.</param>
+            <returns>True when the slot is a text field owned by an active section.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.IsDutyTextSlot(System.Int32,System.Int32)">
+            <summary>Identifies the Duty slots that require a native redraw after a write.</summary>
+            <param name="index">The string-array slot index.</param>
+            <param name="objectiveCount">The number of currently active Duty objectives.</param>
+            <returns>True when the slot belongs to the Duty section.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.IsPlainText(Lumina.Text.ReadOnly.ReadOnlySeStringSpan)">
+            <summary>Checks that a native value can be replaced without losing any control payload.</summary>
+            <param name="value">The live string-array value.</param>
+            <returns>True when the value contains only text payloads.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ShouldCaptureStringArrayValues(System.Byte)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ShouldWriteStringArrayValues(System.Byte)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ShouldCaptureStringArraySlot(System.Int32)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.CanRoundTripStringArrayValue(Lumina.Text.ReadOnly.ReadOnlySeStringSpan)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ShouldRequestStringArrayUpdates">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.WriteStringArrayValue(FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*,System.Int32,System.String)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.AfterRestoreStringArrayValues(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnPluginUnload">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.RedrawRestoredText(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase.AtkUnitBaseVirtualTable*,FFXIVClientStructs.FFXIV.Component.GUI.NumberArrayData**,FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData**,FFXIVClientStructs.FFXIV.Client.UI.Arrays.ToDoListNumberArray*)">
+            <summary>Publishes restored text through the native update before listener removal.</summary>
+            <param name="addon">The live tracker that owns the restored array.</param>
+            <param name="originalTable">The original virtual table, or null if the table is unmodified.</param>
+            <param name="numberArrays">The game's number arrays.</param>
+            <param name="stringArrays">The game's string arrays.</param>
+            <param name="sections">The tracker's native section state.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnLifecycleEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnCleanupEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnTrackerRedrawn(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <summary>Releases the redraw request and schedules a check after the tracker has positioned its rows.</summary>
+            <param name="evt">The addon lifecycle event.</param>
+            <param name="args">The addon lifecycle arguments.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.OnPreDrawEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.RefreshLevelSyncLayout(FFXIVClientStructs.FFXIV.Client.UI.AddonToDoList*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowRuntimeState,System.Int64)">
+            <summary>Fits the live checkbox after the game consumes the array and positions the tracker.</summary>
+            <param name="addon">The live tracker.</param>
+            <param name="applied">The active native payload, or null when no translation is applied.</param>
+            <param name="now">Monotonic milliseconds at this draw.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.UpdateLevelSyncButton(FFXIVClientStructs.FFXIV.Client.UI.AddonToDoList*,FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentNode*)">
+            <summary>Reacquires the current nodes before repairing or releasing any owned geometry.</summary>
+            <param name="addon">The tracker that owns the row.</param>
+            <param name="row">The current level sync row, if it still exists.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.AlignLevelSyncRow(FFXIVClientStructs.FFXIV.Client.UI.AddonToDoList*,FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentNode*,System.Single)">
+            <summary>Moves the common row so timeline 59 can still position the checkbox beside its icon.</summary>
+            <param name="addon">The tracker that supplies the alignment and panel width.</param>
+            <param name="row">The live sync row.</param>
+            <param name="extent">The right edge of the complete control in row-local units.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.RestoreLevelSyncPosition(FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentNode*)">
+            <summary>Restores only the horizontal offset still owned on the same live row.</summary>
+            <param name="row">The current row, if present.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.RestoreLevelSyncLayout(FFXIVClientStructs.FFXIV.Client.UI.AddonToDoList*)">
+            <summary>Releases the checkbox geometry while its tracker instance is still alive.</summary>
+            <param name="addon">The live tracker.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.GetRedrawSections(FFXIVClientStructs.FFXIV.Component.GUI.AtkStage*,FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <summary>Resolves the section state for the tracker's sole subscriber.</summary>
+            <param name="stage">The active Atk stage.</param>
+            <param name="addon">The tracker receiving the redraw.</param>
+            <returns>The section state, or null when the array does not belong to this addon.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.TryBeginFullRedraw(System.Int32@)">
+            <summary>Sets the game's full redraw flag for this update if the game has not already requested it.</summary>
+            <param name="flag">The live full redraw flag.</param>
+            <returns>True when the plugin owns the temporary redraw request.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.EndFullRedraw(System.Int32@)">
+            <summary>Releases an owned redraw request if it is still present after the game update.</summary>
+            <param name="flag">The live full redraw flag.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ShouldRestoreStaleStringArrayValues">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.ResolveTextNodeAddresses(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.GetFallbackHoverLookupText(System.String)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.TryRefreshSections(System.Byte)">
+            <summary>Reads the sections and row counts that the game is currently rendering.</summary>
+            <param name="subscribedAddonsCount">The number of consumers of the string array.</param>
+            <returns>True when the array belongs to one subscriber and its schema is available.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.HasLiveDuty(FFXIVClientStructs.FFXIV.Client.UI.Arrays.ToDoListNumberArray@)">
+            <summary>Checks whether the Duty section is active in the game's display state.</summary>
+            <param name="sections">The native section state.</param>
+            <returns>True when the game is showing Duty content.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListDutyAndFateHandler.GetLiveSections(FFXIVClientStructs.FFXIV.Component.GUI.AtkStage*)">
+            <summary>Gets the live section state if the game's number array matches the known schema.</summary>
+            <param name="stage">The active Atk stage.</param>
+            <returns>The live section state, or null when it is unavailable.</returns>
+        </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler">
             <summary>
                 Handles the ToDoList quest addon runtime using only QuestManager,
@@ -24990,6 +25178,11 @@
             </summary>
             <param name="todoList">The live ToDoList addon.</param>
             <returns>The visible quest rows grouped with their objective rows.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.IsDutyOrFateRow(System.UInt32)">
+            <summary>Identifies the Duty and FATE components excluded from quest indexing.</summary>
+            <param name="nodeId">The live outer component ID.</param>
+            <returns>True when the component is owned by the Duty or FATE section.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.GetQuestObjectives(System.UInt32,System.Int32,System.Collections.Generic.List{Echoglossian.ToDoItem},System.Collections.Generic.List{Echoglossian.ToDoItem})">
             <summary>
@@ -25188,6 +25381,16 @@
             </summary>
             <param name="todoList">The live ToDoList addon.</param>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.RestoreToDoRowIfOwned(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.ToDoRuntimeEntry)">
+            <summary>Restores a tracked quest row while it still shows the plugin's replacement.</summary>
+            <param name="todoList">The live ToDoList addon.</param>
+            <param name="runtimeEntry">The resolved quest row.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.ReadToDoText(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Reads the live row text used for capture and mutation ownership checks.</summary>
+            <param name="textNode">The live text node.</param>
+            <returns>The visible text, or an empty string for an empty node.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.GetToDoTranslatedDisplayText(System.String)">
             <summary>
                 Normalizes translated ToDoList text before it is written into the
@@ -25209,17 +25412,18 @@
             <param name="todoList">The live ToDoList addon.</param>
             <param name="runtimeEntry">The runtime entry to register.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.TryGetLiveToDoTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Int32,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*@)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.TryGetLiveToDoTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Int32,System.Int32,System.UInt32,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*@)">
             <summary>
                 Tries to resolve the live ToDoList text node for one tracked row.
             </summary>
             <param name="todoList">The live ToDoList addon.</param>
             <param name="indexI">The outer row index.</param>
             <param name="indexJ">The inner text-node index.</param>
+            <param name="expectedRowNodeId">The originally captured outer component ID.</param>
             <param name="textNode">The resolved text node.</param>
             <returns><c>true</c> when the live text node was resolved.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.TryGetToDoHoverBounds(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Int32,System.Int32,System.Numerics.Vector2@,System.Numerics.Vector2@)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ToDoListHandler.TryGetToDoHoverBounds(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Int32,System.Int32,System.UInt32,System.Numerics.Vector2@,System.Numerics.Vector2@)">
             <summary>
                 Tries to resolve a practical hover rectangle for a ToDoList row by
                 combining the full row node bounds with the inner text node bounds.
@@ -25227,6 +25431,7 @@
             <param name="todoList">The live ToDoList addon.</param>
             <param name="indexI">The outer row index.</param>
             <param name="indexJ">The inner text-node index.</param>
+            <param name="expectedRowNodeId">The originally captured outer component ID.</param>
             <param name="topLeft">The resolved top-left screen coordinate.</param>
             <param name="bottomRight">The resolved bottom-right screen coordinate.</param>
             <returns>True when usable hover bounds were resolved.</returns>
@@ -28439,6 +28644,13 @@
             <param name="type">The lifecycle event that triggered the handler.</param>
             <param name="args">The addon arguments associated with the update or draw.</param>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.ApplyNativeReplacement(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>Applies the toast family's native text and layout.</summary>
+            <param name="addon">The live toast addon.</param>
+            <param name="textNode">The toast text node.</param>
+            <param name="replacementText">The text to display.</param>
+            <returns>The original layout to restore when the toast is recycled.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AddonTextToastHandler.TryCaptureOrQueueToastSource(System.String,System.String)">
             <summary>
                 Resolves the source toast line against cache, database, or background
@@ -28780,6 +28992,20 @@
             <param name="normalizeReplacementText">
                 Delegate used to normalize translated text before native replacement.
             </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler.OnPluginUnload">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler.ApplyNativeReplacement(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler.TryRestoreNativeLayout(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot,System.String,System.Boolean)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler.SetAreaText(FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentTextNineGrid*,System.String)">
+            <summary>Uses the area toast component's native text, background, and anchor layout.</summary>
+            <param name="component">The live area text component.</param>
+            <param name="text">The title to display.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.AreaToastHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.MapTextCurrentContextResolver,System.Action{System.String,System.String,System.String},System.Action,Echoglossian.NativeUI.AddonHandlers.Toasts.UpdateToastOverlayBoundsDelegate,System.Func{System.String,System.String})">
             <summary>
@@ -30122,6 +30348,9 @@
                 Reports whether committed toast rows are available for DB-first lookup.
             </param>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Toasts.WideTextToastHandler.ApplyNativeReplacement(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <inheritdoc />
+        </member>
         <member name="T:Echoglossian.NativeUI.Handlers.CombinedTranslationData">
             <summary>
                 Represents a combined translated payload for addon-local ATK and string
@@ -30526,12 +30755,13 @@
             <param name="snapshot">The probe snapshot being populated.</param>
             <param name="addon">The probed addon pointer.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.AddonStructureProbe.BuildStringArrayValueSample(FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*)">
+        <member name="M:Echoglossian.NativeUI.Helpers.AddonStructureProbe.BuildStringArrayValueSample(FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*,System.Boolean)">
             <summary>
             Builds a bounded, log-safe sample of values from a live
             <see cref="T:FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData" />.
             </summary>
             <param name="stringArrayData">The native string-array data.</param>
+            <param name="includeToDoListContent">Whether to include the duty and FATE text slots.</param>
             <returns>A compact sample of indexed string values.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.AddonStructureProbe.ReadStringArrayValueForProbe(FFXIVClientStructs.FFXIV.Component.GUI.StringArrayData*,System.Int32)">
@@ -32447,7 +32677,7 @@
             </param>
             <returns>The measured size after the text replacement.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResizeFromSnapshot(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot,Echoglossian.NativeUI.Helpers.NativeTextNodeResizeResult,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Boolean,System.Boolean,System.Int32,System.Int32,System.Boolean,System.Boolean,System.Boolean)">
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResizeFromSnapshot(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot,Echoglossian.NativeUI.Helpers.NativeTextNodeResizeResult,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Boolean,System.Boolean,System.Int32,System.Int32,System.Boolean,System.Boolean)">
             <summary>
                 Resizes the supplied container nodes using the text delta captured in a
                 pre-replacement layout snapshot.
@@ -32490,11 +32720,6 @@
                 secondary-container widths must remain fixed to the captured baseline
                 instead of being recomputed from the resized text width.
             </param>
-            <param name="preferExactDetachedContainerGeometry">
-                Whether resolved root and background extents should be rebuilt from
-                measured text plus its live leading inset and requested trailing
-                padding, even when the root-like node is also in the ancestor chain.
-            </param>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.RestoreLayoutSnapshot(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot,System.String,System.Boolean,System.Boolean)">
             <summary>
@@ -32508,17 +32733,8 @@
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ReleaseTextReflowFlags(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot)">
             <summary>
-                Releases only the wrapped-text flags added by this helper while
-                preserving reflow flags that were already owned by the native node
-                and unrelated flags on the reused node.
-            </summary>
-            <param name="snapshot">The layout snapshot captured before replacement.</param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.SuspendAutoAdjustNodeSize(Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot)">
-            <summary>
-                Suspends native auto-sizing after explicit translated geometry has
-                been committed while retaining wrapping and multiline rendering.
-                Restoring the owning snapshot reinstates the original flag set.
+                Restores original sizing flags if the node still carries the helper's
+                explicit reflow flags.
             </summary>
             <param name="snapshot">The layout snapshot captured before replacement.</param>
         </member>
@@ -32611,6 +32827,54 @@
                 Whether resolved root and background extents should use measured text
                 geometry instead of recycled live-container baselines.
             </param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ApplyCenteredBannerText(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>
+                Fits a wide toast into its animated banner and preserves the
+                horizontal geometry of the game's background and root.
+            </summary>
+            <param name="addon">The live wide toast addon.</param>
+            <param name="textNode">The live message node.</param>
+            <param name="replacementText">The translated toast message.</param>
+            <returns>The original layout to restore when the toast is recycled.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveBannerTextWidth(System.UInt16,System.UInt16,System.UInt16)">
+            <summary>
+                Preserves the native text slot where it fits inside the banner and
+                bounds longer text by the available banner width.
+            </summary>
+            <param name="measuredWidth">The unwrapped replacement width.</param>
+            <param name="originalWidth">The native toast text width.</param>
+            <param name="bannerWidth">The native horizontal extent of the banner.</param>
+            <returns>The width for the translated toast text.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveMeasuredWrapWidth(System.UInt16,System.UInt16,System.UInt16)">
+            <summary>
+                Resolves a text width from a fresh draw measurement, bounded by the
+                available space and the native signed dimension range.
+            </summary>
+            <param name="measuredWidth">The unwrapped width of the widest line.</param>
+            <param name="fallbackWidth">The live text width if measurement fails.</param>
+            <param name="availableWidth">The available width for drawing the text.</param>
+            <returns>The width to assign before drawing, or zero if unavailable.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveCenteredTextX(System.Int16,System.UInt16,System.UInt16)">
+            <summary>Preserves the center of the game-owned text rectangle.</summary>
+            <param name="originalX">The original left edge of the text node.</param>
+            <param name="originalWidth">The original width of the text node.</param>
+            <param name="newWidth">The width of the translated text node.</param>
+            <returns>The left edge for the new text width.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ApplyTextAtMeasuredWidth(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String,System.UInt16,System.Byte[])">
+            <summary>
+                Writes text at a known width and measures its new height without
+                triggering native automatic resizing on the reused node.
+            </summary>
+            <param name="textNode">The live text node.</param>
+            <param name="replacementText">The text to display.</param>
+            <param name="wrapWidth">The local width for line wrapping.</param>
+            <param name="replacementPayload">Optional rich text to display.</param>
+            <returns>The assigned width and measured height.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutHelper.ResolveReplacementWrapWidth(System.UInt16,System.UInt16,System.Boolean)">
             <summary>
@@ -32940,6 +33204,11 @@
                 centered inside its immediate parent.
             </summary>
         </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot.RestoresContainerWidthsAndPositions">
+            <summary>
+                Gets or sets whether restoration owns container widths and positions.
+            </summary>
+        </member>
         <member name="P:Echoglossian.NativeUI.Helpers.NativeTextNodeLayoutSnapshot.AncestorChain">
             <summary>
                 Gets the wrapper chain that should be resized after a native text
@@ -33114,6 +33383,64 @@
             <summary>
                 The original vertical padding between this wrapper and its child.
             </summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow">
+            <summary>Tracks the width changes owned by one native single-line label.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.#ctor(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.UInt16,System.Int32,System.ReadOnlySpan{System.IntPtr})">
+            <summary>Captures and applies the live geometry for a measured width change.</summary>
+            <param name="textNode">The label.</param>
+            <param name="measuredWidth">The unwrapped draw width.</param>
+            <param name="growth">The extra width required by the label.</param>
+            <param name="nodes">The control, backgrounds, and hit area that share this width change.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.Apply">
+            <summary>Applies the recorded sizes from parent to child.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.TryGrow(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.UInt16,System.Int32,System.ReadOnlySpan{System.IntPtr})">
+            <summary>Fits a previously measured label to the current control without measuring the same text again.</summary>
+            <param name="textNode">The current label.</param>
+            <param name="measuredWidth">The game's unwrapped width in local units.</param>
+            <param name="availableWidth">The space for the label before growth.</param>
+            <param name="nodes">The live control, background and hit area in parent-first order.</param>
+            <returns>The owned width changes, or null if no growth applies.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.ResolveGrowth(System.UInt16,System.Int32)">
+            <summary>Computes the extra width required for the translated text.</summary>
+            <param name="measuredWidth">The result of the native text measurement.</param>
+            <param name="availableWidth">The text capacity in the original control.</param>
+            <returns>The positive difference, or zero if no usable growth is needed.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.TryReapply(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.ReadOnlySpan{System.IntPtr},System.Boolean)">
+            <summary>Repairs reset widths or releases the surviving parts of a rebuilt control.</summary>
+            <param name="textNode">The live label.</param>
+            <param name="nodes">The control's current nodes in capture order.</param>
+            <param name="reuse">Whether the current text and font still match the measurement.</param>
+            <returns>True if the same layout could be reused.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.WidthChange">
+            <summary>Stores the original and applied widths of one native node.</summary>
+            <param name="Node">The live node address.</param>
+            <param name="Original">The width before growth.</param>
+            <param name="Applied">The width written by the plugin.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.WidthChange.#ctor(System.IntPtr,System.UInt16,System.UInt16)">
+            <summary>Stores the original and applied widths of one native node.</summary>
+            <param name="Node">The live node address.</param>
+            <param name="Original">The width before growth.</param>
+            <param name="Applied">The width written by the plugin.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.WidthChange.Node">
+            <summary>The live node address.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.WidthChange.Original">
+            <summary>The width before growth.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.WidthChange.Applied">
+            <summary>The width written by the plugin.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeTextWidthReflow.WidthChange.Restore">
+            <summary>Releases only the replacement width still present on a verified live node.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.OverlayPublicationDiagnostics">
             <summary>
@@ -33520,8 +33847,9 @@
                 The rebuilt translated text when a committed QuestPlate projection is
                 ready; otherwise <see langword="null" />.
             </param>
+            <param name="AllowsGenericFallback">Whether the canonical lookup completed without a usable title.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.#ctor(System.Boolean,System.String)">
+        <member name="M:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.#ctor(System.Boolean,System.String,System.Boolean)">
             <summary>
                 Represents cache-first canonical quest-title resolution for one Tooltip
                 text value.
@@ -33533,6 +33861,7 @@
                 The rebuilt translated text when a committed QuestPlate projection is
                 ready; otherwise <see langword="null" />.
             </param>
+            <param name="AllowsGenericFallback">Whether the canonical lookup completed without a usable title.</param>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.IsQuestMarker">
             <summary>
@@ -33545,11 +33874,17 @@
                 ready; otherwise <see langword="null" />.
             </summary>
         </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.AllowsGenericFallback">
+            <summary>Whether the canonical lookup completed without a usable title.</summary>
+        </member>
         <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.NotQuestMarker">
             <summary>Gets a result for text that is not a quest marker.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.Pending">
             <summary>Gets a result for a recognized marker awaiting its committed row.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.Missing">
+            <summary>Gets a result for a quest marker with no translated canonical title.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.QuestTooltipTextResolution.Resolved(System.String)">
             <summary>Creates a resolved canonical quest-marker result.</summary>
@@ -34273,7 +34608,7 @@
         <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.RetainableCancellationScope.CancelProvider">
             <summary>Cancels provider work without letting consumer callbacks disrupt lifecycle progress.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.Start``1(Echoglossian.DBHelpers.ReferenceTextPersistenceWriter,Echoglossian.NativeUI.Helpers.QueuedTranslationBroker,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Func{System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.Translators.TranslationFieldBatchResult}},System.Threading.CancellationToken,Echoglossian.Persistence.PersistencePriority)">
+        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.Start``1(Echoglossian.DBHelpers.ReferenceTextPersistenceWriter,Echoglossian.NativeUI.Helpers.QueuedTranslationBroker,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Func{System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.Translators.TranslationFieldBatchResult}},System.Threading.CancellationToken,Echoglossian.Persistence.PersistencePriority,System.Func{System.String,System.Boolean})">
             <summary>Admits a captured operation without running DB or translation work inline.</summary>
             <typeparam name="TRow">The concrete canonical row type.</typeparam>
             <param name="writer">The process-lifetime persistence adapter.</param>
@@ -34289,6 +34624,7 @@
             <param name="translate">Resolves all missing fields as a single logical batch.</param>
             <param name="cancellationToken">Cancels this prefetch generation.</param>
             <param name="priority">The originating request's admission lane.</param>
+            <param name="hasCachedFailure">Checks whether a missing field is already known to fail in this scope.</param>
             <returns>True when the attempt is complete; false requests a later tick retry.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.IsComplete(Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.EFCoreSqlite.Models.ReferenceTextRowBase)">
@@ -34297,7 +34633,7 @@
             <param name="row">The persisted candidate.</param>
             <returns>Whether every nonempty source field has a persisted translation.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.CompleteAsync``1(Echoglossian.DBHelpers.ReferenceTextPersistenceWriter,Echoglossian.NativeUI.Helpers.QueuedTranslationBroker,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Func{System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.Translators.TranslationFieldBatchResult}},System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{``0}},System.Threading.CancellationToken,Echoglossian.Persistence.PersistencePriority)">
+        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.CompleteAsync``1(Echoglossian.DBHelpers.ReferenceTextPersistenceWriter,Echoglossian.NativeUI.Helpers.QueuedTranslationBroker,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Func{System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.Translators.TranslationFieldBatchResult}},System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{``0}},System.Threading.CancellationToken,Echoglossian.Persistence.PersistencePriority,System.Func{System.String,System.Boolean})">
             <summary>Finishes a captured operation off the Framework thread and observes every failure.</summary>
             <typeparam name="TRow">The concrete canonical row type.</typeparam>
             <param name="writer">The shared persistence adapter.</param>
@@ -34314,6 +34650,7 @@
             <param name="read">The admitted coordinator read.</param>
             <param name="cancellationToken">The generation cancellation token.</param>
             <param name="priority">The originating request's admission lane.</param>
+            <param name="hasCachedFailure">Checks whether a missing field is already known to fail in this scope.</param>
             <returns>Whether the cursor may advance.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.CompleteTerminalFailure(System.String,System.String,System.Exception)">
@@ -34890,6 +35227,85 @@
                 <see langword="true" /> when every translated semantic line was
                 present; otherwise <see langword="false" />.
             </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.CanonicalizeFateStatus(System.String)">
+            <summary>Builds a stable tooltip identity that keeps the title and status labels.</summary>
+            <param name="text">The source or translated tooltip.</param>
+            <returns>The tooltip text with stable FATE status values.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.TryReuseFateStatus(System.String,System.String,System.String,System.String@,System.String@)">
+            <summary>Reuses the resolved FATE tooltip when the live marker differs only in its status values.</summary>
+            <param name="liveText">The current live text.</param>
+            <param name="previousOriginal">The prior original text.</param>
+            <param name="previousTranslation">The prior translated text.</param>
+            <param name="original">The original label text with updated values.</param>
+            <param name="translated">The translated label text with updated values.</param>
+            <returns>True when the source or translated identity still matches the same FATE.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.TryProjectFateStatus(System.String,System.String,System.String@)">
+            <summary>Applies the current game-owned timer and progress to a stored tooltip.</summary>
+            <param name="liveText">The live tooltip text supplying the current values.</param>
+            <param name="storedText">The stored tooltip text supplying the labels.</param>
+            <param name="projectedText">The stored presentation with the live values.</param>
+            <returns>True when the stored text supports the live tooltip shape.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.ReplaceFateValues(System.String[],System.Text.RegularExpressions.Match,System.Text.RegularExpressions.Match,System.String,System.String)">
+            <summary>Replaces only the two recognized game-owned status values.</summary>
+            <param name="lines">The parsed presentation lines.</param>
+            <param name="timer">The timer match.</param>
+            <param name="progress">The progress match.</param>
+            <param name="timerValue">The replacement timer value.</param>
+            <param name="progressValue">The replacement objective progress.</param>
+            <returns>The projected presentation.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.TryGetFateStatus(System.String[],System.Text.RegularExpressions.Match@,System.Text.RegularExpressions.Match@)">
+            <summary>Recognizes a title followed by the FATE timer and progress lines.</summary>
+            <param name="lines">The normalized semantic lines from one tooltip.</param>
+            <param name="timer">The timer label and value match.</param>
+            <param name="progress">The progress label and value match.</param>
+            <returns>True when both game-owned status values can be isolated.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.FateTimerLine">
+            <remarks>
+            Pattern:<br/>
+            <code>^(?&lt;label&gt;.+?)[:：]\\s*(?&lt;value&gt;[0-9]+:[0-9]{2})$</code><br/>
+            Options:<br/>
+            <code>RegexOptions.CultureInvariant</code><br/>
+            Explanation:<br/>
+            <code>
+            ○ Match if at the beginning of the string.<br/>
+            ○ "label" capture group.<br/>
+                ○ Match a character other than '\n' lazily at least once.<br/>
+            ○ Match a character in the set [:\uFF1A].<br/>
+            ○ Match a whitespace character atomically any number of times.<br/>
+            ○ "value" capture group.<br/>
+                ○ Match a character in the set [0-9] atomically at least once.<br/>
+                ○ Match ':'.<br/>
+                ○ Match a character in the set [0-9] exactly 2 times.<br/>
+            ○ Match if at the end of the string or if before an ending newline.<br/>
+            </code>
+            </remarks>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.FateProgressLine">
+            <remarks>
+            Pattern:<br/>
+            <code>^(?&lt;label&gt;.+?)[:：]\\s*(?&lt;value&gt;[0-9]{1,3}\\s*[%％])$</code><br/>
+            Options:<br/>
+            <code>RegexOptions.CultureInvariant</code><br/>
+            Explanation:<br/>
+            <code>
+            ○ Match if at the beginning of the string.<br/>
+            ○ "label" capture group.<br/>
+                ○ Match a character other than '\n' lazily at least once.<br/>
+            ○ Match a character in the set [:\uFF1A].<br/>
+            ○ Match a whitespace character atomically any number of times.<br/>
+            ○ "value" capture group.<br/>
+                ○ Match a character in the set [0-9] atomically at least 1 and at most 3 times.<br/>
+                ○ Match a whitespace character atomically any number of times.<br/>
+                ○ Match a character in the set [%\uFF05].<br/>
+            ○ Match if at the end of the string or if before an ending newline.<br/>
+            </code>
+            </remarks>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.TooltipSemanticLineHelper.HasCompatibleSemanticLineStructure(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
             <summary>
@@ -36636,6 +37052,12 @@
                 so quest windows can key their hover and translation behavior from a
                 stable quest identity instead of raw UI text alone.
             </summary>
+        </member>
+        <member name="M:Echoglossian.QuestProgressResolver.TryGetCachedQuestProgress(Echoglossian.QuestProgressCapture,Echoglossian.QuestProgressSnapshot@)">
+            <summary>Reads an existing snapshot without loading or enumerating a quest sheet on the HUD thread.</summary>
+            <param name="capture">The canonical row ID, live sequence and client language.</param>
+            <param name="snapshot">The snapshot populated by prefetch or a quest consumer.</param>
+            <returns>True when this exact quest is already available.</returns>
         </member>
         <member name="M:Echoglossian.QuestProgressResolver.Clear">
             <summary>
@@ -46268,6 +46690,12 @@
                 <see langword="true" /> when the request should be skipped because it
                 is already cached as a known failure; otherwise <see langword="false" />.
             </returns>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.HasCachedFieldFailure(System.String,Echoglossian.TranslationReuseScope)">
+            <summary>Checks the exact failure cache before admitting a field to the background broker.</summary>
+            <param name="text">The original field text.</param>
+            <param name="scope">The captured source, target and engine.</param>
+            <returns>True when the service would reject this field against the active failure cache.</returns>
         </member>
         <member name="M:Echoglossian.Translators.TranslationService.IsFailureApplicableToGoogleVariant(Echoglossian.EFCoreSqlite.Models.TranslationFailure,Echoglossian.Config)">
             <summary>Filters version-specific negative records for the active Google implementation.</summary>

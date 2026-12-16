@@ -6,6 +6,7 @@
 using Echoglossian.NativeUI.AddonHandlers.Common;
 
 using AgentScenarioTree = FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentScenarioTree;
+using QuestManager = FFXIVClientStructs.FFXIV.Client.Game.QuestManager;
 using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType;
 
 namespace Echoglossian.NativeUI.AddonHandlers.Quest;
@@ -26,15 +27,30 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
 
   private const uint ScenarioTreeQuestTitleNodeId = 6;
 
+  private const uint MainScenarioButtonNodeId = 13;
+
   private const int ScenarioTreeTextNodeValueIndexOffset = 1000;
 
-  private static readonly TimeSpan ScenarioTreeRetryInterval =
-      TimeSpan.FromSeconds(2);
+  // Some HUD rebuilds reset only the button widths, without refreshing the addon values.
+  private const int TitleCheckIntervalMs = 250;
+  private const int RetryIntervalMs = 2000;
+  private const int HoverRenewalIntervalMs = 10000;
 
   private readonly Dictionary<int, ScenarioTreeRuntimeEntry>
       scenarioTreeRuntimeEntries = [];
   private readonly Dictionary<int, NativeTextMutation> scenarioTreeValueMutations = [];
   private readonly Dictionary<nint, NativeTextMutation> scenarioTreeNodeMutations = [];
+  private ScenarioTreeRuntimeEntry? appliedMainTitle;
+  private NativeTextWidthReflow? mainScenarioLayout;
+  private (string Text, byte Font, byte Size, byte Spacing, TextFlags Flags)? mainScenarioMeasurement;
+  private ushort measuredTitleWidth;
+  private (ClientLanguage Source, int Target, int Engine, bool MatchEngine)? scenarioTreeScope;
+  private nint scenarioTreeOwner;
+  private bool checkTitleAfterUpdate;
+  private bool lastRemoveDiacritics;
+  private long nextScenarioTreeCheck;
+  private long nextHoverRenewal;
+  private (float X, float Y, float ScaleX, float ScaleY, ushort Width, ushort Height)? hoverBounds;
 
   private nint scenarioTreeMutationOwner;
 
@@ -44,8 +60,6 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
   private bool currentScenarioTreeDataReady;
 
   private JournalTranslationDisplayMode? lastAppliedDisplayMode;
-
-  private DateTime nextScenarioTreeRetryUtc = DateTime.MinValue;
 
   /// <summary>
   ///     Initializes a new instance of the <see cref="ScenarioTreeHandler" />
@@ -88,11 +102,17 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     this.scenarioTreeRuntimeEntries.Clear();
     this.scenarioTreeValueMutations.Clear();
     this.scenarioTreeNodeMutations.Clear();
+    this.appliedMainTitle = null;
+    this.mainScenarioLayout = null;
+    this.mainScenarioMeasurement = null;
+    this.scenarioTreeScope = null;
+    this.scenarioTreeOwner = 0;
+    this.ClearScenarioTreeHover();
+    this.checkTitleAfterUpdate = false;
     this.scenarioTreeMutationOwner = nint.Zero;
-    this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
     this.currentScenarioTreeDataReady = false;
     this.lastAppliedDisplayMode = null;
-    this.nextScenarioTreeRetryUtc = DateTime.MinValue;
+    this.nextScenarioTreeCheck = 0;
     this.ClearScenarioTreeWaitingState();
   }
 
@@ -143,48 +163,125 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     return !string.IsNullOrWhiteSpace(translatedQuestText);
   }
 
-  /// <summary>
-  ///     Refreshes the ScenarioTree runtime from canonical quest data and the
-  ///     DB.
-  /// </summary>
-  private unsafe void RefreshScenarioTree()
+  /// <summary>Checks configuration and lifecycle before touching quest state or reading the HUD.</summary>
+  /// <param name="addon">The live addon from the draw event.</param>
+  /// <param name="language">The current client language.</param>
+  /// <param name="now">Monotonic milliseconds.</param>
+  /// <returns>True when a live capture or presentation check is due.</returns>
+  internal unsafe bool ShouldRefreshScenarioTree(AtkUnitBase* addon, ClientLanguage language, long now)
   {
-    if (!TryGetVisibleScenarioTree(out var addon, out var atkValues))
+    if (addon == null || !addon->IsVisible)
     {
-      return;
+      return false;
     }
 
-    if (!this.Config.TranslateScenarioTree ||
-        this.DisableTranslationAccordingToState())
+    if (this.scenarioTreeOwner != 0 && this.scenarioTreeOwner != (nint)addon)
     {
-      this.RestoreScenarioTreeOriginals(addon);
-      this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
-      this.currentScenarioTreeDataReady = false;
-      this.lastAppliedDisplayMode = null;
-      return;
-    }
-
-    if (!RuntimeLanguageHelper.TryResolveCurrentSourceLanguage(
-            out var sourceLanguage))
-    {
-      return;
-    }
-
-    if (this.scenarioTreeMutationOwner != nint.Zero &&
-        this.scenarioTreeMutationOwner != (nint)addon)
-    {
+      // The old instance is gone. Never dereference its nodes during cleanup.
       this.ResetScenarioTreeState();
     }
 
-    var visibleEntries = this.CollectVisibleScenarioTreeEntries(addon, atkValues);
+    if (!this.Config.TranslateScenarioTree || this.DisableTranslationAccordingToState())
+    {
+      if (this.scenarioTreeOwner != 0)
+      {
+        this.RestoreScenarioTreeOriginals(addon);
+        this.ResetScenarioTreeState();
+      }
+
+      return false;
+    }
+
+    var scope = (language, this.Config.Lang, this.Config.ChosenTransEngine, this.Config.TranslateAlreadyTranslatedTexts);
+    var mode = TranslationDisplayModeHelper.GetEffectiveDisplayMode(
+        this.Config.ScenarioTreeTranslationDisplayMode, this.Config.OverlayOnlyLanguage);
+    var removeDiacritics = this.ScenarioTreeShouldRemoveDiacritics;
+    if (this.scenarioTreeScope != scope)
+    {
+      this.RestoreScenarioTreeOriginals(addon);
+      this.ClearScenarioTreeHover();
+      this.scenarioTreeRuntimeEntries.Clear();
+      this.scenarioTreeScope = scope;
+      this.currentScenarioTreeDataReady = false;
+    }
+    else if (this.lastAppliedDisplayMode != mode || this.lastRemoveDiacritics != removeDiacritics)
+    {
+      this.currentScenarioTreeDataReady = false;
+    }
+    else if (now < this.nextScenarioTreeCheck)
+    {
+      if (!this.checkTitleAfterUpdate || !this.currentScenarioTreeDataReady)
+      {
+        return false;
+      }
+
+      // The two update events can fire together, including when only a timer changed.
+      // Check just the live label. Leave the next geometry check on its original deadline.
+      this.checkTitleAfterUpdate = false;
+      if (!this.ScenarioTreeWritesNativeTranslation ||
+          !this.scenarioTreeRuntimeEntries.TryGetValue(MainScenarioValueIndex, out var main) ||
+          main.TextNodeKey == 0)
+      {
+        return false;
+      }
+
+      var title = GetMainScenarioTitle(addon->GetComponentByNodeId(MainScenarioButtonNodeId));
+      if (title == null || ((nint)title == main.TextNodeKey && title->NodeText.AsSpan().SequenceEqual(main.DisplayBytes)))
+      {
+        return false;
+      }
+    }
+
+    this.scenarioTreeOwner = (nint)addon;
+    this.checkTitleAfterUpdate = false;
+    this.lastAppliedDisplayMode = mode;
+    this.lastRemoveDiacritics = removeDiacritics;
+    this.nextScenarioTreeCheck = now + RetryIntervalMs;
+    return true;
+  }
+
+  /// <summary>Resolves changed quest slots after native assignment and repairs any reset presentation.</summary>
+  /// <param name="addon">The current lifecycle event's addon.</param>
+  /// <param name="data">The agent's current slots, if available.</param>
+  /// <param name="sourceLanguage">The client language captured for this draw.</param>
+  /// <param name="now">Monotonic milliseconds.</param>
+  internal unsafe void RefreshScenarioTree(
+      AtkUnitBase* addon,
+      AgentScenarioTree.AgentScenarioTreeData* data,
+      SourceClientLanguage sourceLanguage,
+      long now)
+  {
+    var mainId = data == null ? 0 : ResolveMainScenarioQuestRowId(data);
+    var jobId = data == null ? 0 : ResolveJobScenarioQuestRowId(data);
+    var button = addon->GetComponentByNodeId(MainScenarioButtonNodeId);
+    var title = GetMainScenarioTitle(button);
+    if (title != null && !title->IsVisible())
+    {
+      title = null;
+    }
+
+    if (jobId != 0 && !TryGetScenarioTreeString(addon, JobScenarioValueIndex, out _))
+    {
+      jobId = 0;
+    }
+
+    if (this.currentScenarioTreeDataReady &&
+        this.scenarioTreeRuntimeEntries.Count == (jobId == 0 ? 1 : 2) &&
+        this.MatchesScenarioSlot(addon, MainScenarioValueIndex, mainId, (nint)title) &&
+        (jobId == 0 || this.MatchesScenarioSlot(addon, JobScenarioValueIndex, jobId, 0)))
+    {
+      this.nextScenarioTreeCheck = now + TitleCheckIntervalMs;
+      this.ApplyScenarioTreePresentation(addon, button, title, now);
+      return;
+    }
+
+    var visibleEntries = this.CollectVisibleScenarioTreeEntries(addon, title, mainId, jobId);
     if (visibleEntries.Count == 0)
     {
       this.RestoreScenarioTreeOriginals(addon);
       this.scenarioTreeRuntimeEntries.Clear();
-      this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
+      this.ClearScenarioTreeHover();
       this.currentScenarioTreeDataReady = false;
-      this.lastAppliedDisplayMode = null;
-      this.nextScenarioTreeRetryUtc = DateTime.MinValue;
       this.ClearScenarioTreeWaitingState();
       return;
     }
@@ -215,54 +312,68 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     if (blockingQuestLabels.Count != 0)
     {
       this.currentScenarioTreeDataReady = false;
-      this.nextScenarioTreeRetryUtc = DateTime.UtcNow + ScenarioTreeRetryInterval;
       this.RestoreScenarioTreeOriginals(addon);
-      this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
-      this.lastAppliedDisplayMode = null;
+      this.ClearScenarioTreeHover();
       this.NotifyScenarioTreeWaitingForQuestData(blockingQuestLabels);
       return;
     }
 
     this.currentScenarioTreeDataReady = true;
-    this.nextScenarioTreeRetryUtc = DateTime.MinValue;
+    this.nextScenarioTreeCheck = now + TitleCheckIntervalMs;
     this.ClearScenarioTreeWaitingState();
-
-    this.ApplyScenarioTreePresentation(addon, atkValues);
+    this.ClearScenarioTreeHover();
+    this.ApplyScenarioTreePresentation(addon, button, title, now);
   }
 
   /// <summary>
-  ///     Tries to resolve the live ScenarioTree addon when it is visible.
+  ///     Resolves the title owned by the main scenario button, independently of its displayed text.
   /// </summary>
-  /// <param name="addon">The live addon pointer.</param>
-  /// <param name="atkValues">The live ATK value pointer.</param>
-  /// <returns>True when the visible addon was resolved.</returns>
-  private static unsafe bool TryGetVisibleScenarioTree(
-      out AtkUnitBase* addon,
-      out AtkValue* atkValues)
+  /// <param name="button">The live main scenario button.</param>
+  /// <returns>The current title, or null while the button is unavailable.</returns>
+  private static unsafe AtkTextNode* GetMainScenarioTitle(AtkComponentBase* button)
   {
-    addon = GameGuiInterface.GetAddonByName<AtkUnitBase>(ScenarioTreeAddonName);
-    atkValues = null;
-
-    if (addon == null || !addon->IsVisible)
-    {
-      return false;
-    }
-
-    atkValues = addon->AtkValues;
-    return true;
+    var node = button == null ? null : button->GetNodeById(ScenarioTreeQuestTitleNodeId);
+    return node != null && node->Type == NodeType.Text ? (AtkTextNode*)node : null;
   }
 
   /// <summary>
   ///     Collects the currently visible ScenarioTree quest slots.
   /// </summary>
   /// <param name="addon">The live ScenarioTree addon.</param>
-  /// <param name="atkValues">The live addon payload.</param>
+  /// <param name="title">The current main scenario button label, if visible.</param>
+  /// <param name="mainId">The active main quest.</param>
+  /// <param name="jobId">The active job quest.</param>
   /// <returns>The visible quest slots.</returns>
   private unsafe List<ScenarioTreeVisibleEntry> CollectVisibleScenarioTreeEntries(
       AtkUnitBase* addon,
-      AtkValue* atkValues)
+      AtkTextNode* title,
+      uint mainId,
+      uint jobId)
   {
-    var atkValueEntries = this.CollectScenarioTreeAtkValueEntries(atkValues, addon->AtkValuesCount);
+    List<ScenarioTreeVisibleEntry> atkValueEntries = [];
+    this.AddScenarioTreeSlot(addon, MainScenarioValueIndex, mainId, atkValueEntries);
+    this.AddScenarioTreeSlot(addon, JobScenarioValueIndex, jobId, atkValueEntries);
+    if (title != null)
+    {
+      // Slot 7 and button 13/6 are two views of the same quest. The button can contain
+      // a translated, ellipsized copy after a zone change. Keep the slot's full source.
+      if (atkValueEntries.Count != 0 && atkValueEntries[0].ValueIndex == MainScenarioValueIndex)
+      {
+        atkValueEntries[0] = atkValueEntries[0] with { TextNodeKey = (nint)title };
+      }
+      else if (this.appliedMainTitle is { } applied && (mainId == 0 || applied.QuestRowId == mainId) &&
+               MatchesTitle(title, applied.DisplayBytes))
+      {
+        atkValueEntries.Add(new ScenarioTreeVisibleEntry(MainScenarioValueIndex, mainId, applied.OriginalText, (nint)title));
+      }
+      else if (TryReadScenarioTreeVisibleTitleText(title, out var source))
+      {
+        atkValueEntries.Add(new ScenarioTreeVisibleEntry(MainScenarioValueIndex, mainId, source, (nint)title));
+      }
+
+      return atkValueEntries;
+    }
+
     var titleTextNodeEntries = this.CollectScenarioTreeTitleTextNodeEntries(
         addon,
         atkValueEntries);
@@ -288,50 +399,49 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     return titleTextNodeEntries;
   }
 
-  /// <summary>
-  ///     Collects visible ScenarioTree rows from the historical AtkValue slots.
-  /// </summary>
-  /// <param name="atkValues">The live addon payload.</param>
-  /// <returns>The visible AtkValue-backed quest slots.</returns>
-  /// <param name="atkValueCount">The length of the live ATK payload.</param>
-  private unsafe List<ScenarioTreeVisibleEntry> CollectScenarioTreeAtkValueEntries(
-      AtkValue* atkValues,
-      int atkValueCount)
+  /// <summary>Checks the live source without decoding it or resolving quest progress again.</summary>
+  /// <param name="addon">The live HUD.</param>
+  /// <param name="index">The value slot.</param>
+  /// <param name="questId">The agent's quest ID.</param>
+  /// <param name="node">The current text node or zero for a value-only row.</param>
+  /// <returns>True for a previously resolved title in the same live slot.</returns>
+  private unsafe bool MatchesScenarioSlot(AtkUnitBase* addon, int index, uint questId, nint node)
   {
-    List<ScenarioTreeVisibleEntry> visibleEntries = [];
-    if (atkValues == null)
+    if (!this.scenarioTreeRuntimeEntries.TryGetValue(index, out var entry) ||
+        entry.QuestRowId != questId || entry.TextNodeKey != node || !entry.IsTitle)
     {
-      return visibleEntries;
+      return false;
     }
 
-    foreach (var questSlot in CollectScenarioTreeQuestSlots())
+    if (!TryGetScenarioTreeString(addon, index, out var bytes))
     {
-      if ((uint)questSlot.ValueIndex >= atkValueCount ||
-          !TryGetScenarioTreeText(
-              atkValues,
-              questSlot.ValueIndex,
-              out var visibleText))
-      {
-        continue;
-      }
-
-      var originalText = this.ResolveOriginalScenarioTreeText(
-          questSlot.ValueIndex,
-          visibleText);
-      if (string.IsNullOrWhiteSpace(originalText))
-      {
-        continue;
-      }
-
-      visibleEntries.Add(
-          new ScenarioTreeVisibleEntry(
-              questSlot.ValueIndex,
-              questSlot.QuestRowId,
-              originalText,
-              TextNodeKey: nint.Zero));
+      return node != 0 && (MatchesTitle((AtkTextNode*)node, entry.SourceBytes) ||
+                           MatchesTitle((AtkTextNode*)node, entry.DisplayBytes));
     }
 
-    return visibleEntries;
+    return bytes.SequenceEqual(entry.SourceBytes) ||
+           (this.scenarioTreeValueMutations.ContainsKey(index) && bytes.SequenceEqual(entry.DisplayBytes));
+  }
+
+  /// <summary>Captures a changed quest slot from its agent ID and game-provided source.</summary>
+  /// <param name="addon">The live HUD.</param>
+  /// <param name="index">The value slot.</param>
+  /// <param name="questId">The agent's quest ID.</param>
+  /// <param name="entries">The active quest slots.</param>
+  private unsafe void AddScenarioTreeSlot(
+      AtkUnitBase* addon, int index, uint questId, List<ScenarioTreeVisibleEntry> entries)
+  {
+    if (questId == 0 || addon->AtkValues == null || (uint)index >= addon->AtkValuesCount ||
+        !TryGetScenarioTreeText(addon->AtkValues, index, out var text))
+    {
+      return;
+    }
+
+    var original = this.ResolveOriginalScenarioTreeText(index, text);
+    if (!string.IsNullOrWhiteSpace(original))
+    {
+      entries.Add(new ScenarioTreeVisibleEntry(index, questId, original, 0));
+    }
   }
 
   /// <summary>
@@ -403,100 +513,67 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
       out string blockingQuestLabel)
   {
     blockingQuestLabel = visibleEntry.OriginalText;
-
-    if (!QuestTodoProgressResolver.TryResolveQuestTodoProgress(
-            visibleEntry.QuestRowId,
-            out var todoProgressSnapshot))
+    this.scenarioTreeRuntimeEntries.TryGetValue(visibleEntry.ValueIndex, out var previous);
+    var sameSource = previous != null && previous.QuestRowId == visibleEntry.QuestRowId &&
+                     previous.OriginalText == visibleEntry.OriginalText;
+    if (sameSource && previous!.IsTitle && IsTranslatedPayloadReady(previous.TranslatedText))
     {
-      if (this.TryResolveScenarioTreeFallbackTranslation(
-              visibleEntry,
-              sourceLanguage,
-              out var fallbackTranslatedText))
-      {
-        PluginRuntimeLog.Debug(
-            ScenarioTreeAddonName,
-            "resolve-fallback valueIndex={ValueIndex} questRowId={QuestRowId} text='{QuestText}' translatedReady=true",
-            visibleEntry.ValueIndex,
-            visibleEntry.QuestRowId,
-            this.SummarizeDiagnosticText(visibleEntry.OriginalText));
-        runtimeEntry = this.CreateScenarioTreeRuntimeEntry(
-            visibleEntry.ValueIndex,
-            progressKey: string.Empty,
-            visibleEntry.OriginalText,
-            fallbackTranslatedText,
-            visibleEntry.TextNodeKey);
-        return true;
-      }
-
-      if (visibleEntry.QuestRowId != 0)
-      {
-        PluginRuntimeLog.Debug(
-            ScenarioTreeAddonName,
-            "resolve-pending valueIndex={ValueIndex} questRowId={QuestRowId} text='{QuestText}' reason='todo-progress-unavailable'",
-            visibleEntry.ValueIndex,
-            visibleEntry.QuestRowId,
-            this.SummarizeDiagnosticText(visibleEntry.OriginalText));
-        this.RequestAcceptedQuestPrefetch(visibleEntry.QuestRowId);
-      }
-
-      runtimeEntry = this.CreateScenarioTreeRuntimeEntry(
-          visibleEntry.ValueIndex,
-          progressKey: string.Empty,
-          visibleEntry.OriginalText,
-          visibleEntry.OriginalText,
-          visibleEntry.TextNodeKey);
-      return false;
-    }
-
-    var questCanonicalData = QuestCanonicalData.Create(
-        todoProgressSnapshot.QuestProgress,
-        GetGameVersion());
-    var questPlate = questCanonicalData.ToQuestPlate(
-        sourceLanguage.PersistenceCode,
-        RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(this.Config.Lang),
-        this.Config.ChosenTransEngine,
-        DateTime.Now);
-    var foundQuestPlate = this.FindQuestPlate(questPlate);
-    if (foundQuestPlate != null &&
-        this.TryResolveScenarioTreeTranslatedText(
-            visibleEntry,
-            questCanonicalData,
-            foundQuestPlate,
-            out var translatedText))
-    {
-      PluginRuntimeLog.Debug(
-          ScenarioTreeAddonName,
-          "resolve valueIndex={ValueIndex} questId={QuestId} cacheKey='{CacheKey}' text='{QuestText}' translatedReady=true",
-          visibleEntry.ValueIndex,
-          todoProgressSnapshot.QuestProgress.QuestId,
-          todoProgressSnapshot.CacheKey,
-          this.SummarizeDiagnosticText(visibleEntry.OriginalText));
-      runtimeEntry = this.CreateScenarioTreeRuntimeEntry(
-          visibleEntry.ValueIndex,
-          todoProgressSnapshot.CacheKey,
-          visibleEntry.OriginalText,
-          translatedText,
-          visibleEntry.TextNodeKey);
+      // A HUD rebuild or a mode change can move the same title to a new node.
+      runtimeEntry = this.CreateScenarioTreeRuntimeEntry(visibleEntry, previous.TranslatedText, isTitle: true);
       return true;
     }
 
-    PluginRuntimeLog.Debug(
-        ScenarioTreeAddonName,
-        "resolve-pending valueIndex={ValueIndex} questId={QuestId} cacheKey='{CacheKey}' text='{QuestText}' reason='translation-missing'",
-        visibleEntry.ValueIndex,
-        todoProgressSnapshot.QuestProgress.QuestId,
-        todoProgressSnapshot.CacheKey,
-        this.SummarizeDiagnosticText(visibleEntry.OriginalText));
-    this.RequestAcceptedQuestPrefetch(
-        todoProgressSnapshot.QuestProgress.QuestId);
+    var translatedText = string.Empty;
+    var isTitle = true;
+    var questId = visibleEntry.QuestRowId;
+    if (questId != 0 && this.scenarioTreeScope is { } scope &&
+        QuestProgressResolver.TryGetCachedQuestProgress(
+            new QuestProgressCapture(questId, QuestManager.GetQuestSequence(questId), scope.Source),
+            out var progress))
+    {
+      isTitle = visibleEntry.OriginalText == progress.QuestName;
+      var plate = this.FindScenarioTreeQuestPlate(progress, sourceLanguage);
+      if (plate != null && !this.TryResolveScenarioTreeTranslatedText(visibleEntry, progress, plate, out translatedText))
+      {
+        translatedText = string.Empty;
+      }
+    }
+    else
+    {
+      // The HUD can appear before ToDoList or prefetch has loaded the quest sheet.
+      // The existing name reader also uses the shared cache and asynchronous writer.
+      this.TryResolveScenarioTreeFallbackTranslation(visibleEntry, sourceLanguage, out translatedText);
+    }
 
-    runtimeEntry = this.CreateScenarioTreeRuntimeEntry(
-        visibleEntry.ValueIndex,
-        todoProgressSnapshot.CacheKey,
-        visibleEntry.OriginalText,
-        visibleEntry.OriginalText,
-        visibleEntry.TextNodeKey);
+    runtimeEntry = this.CreateScenarioTreeRuntimeEntry(visibleEntry, translatedText, isTitle);
+    if (IsTranslatedPayloadReady(translatedText))
+    {
+      return true;
+    }
+
+    // Poll the shared lookup on cooldown, but request prefetch only once per missing source.
+    if (questId != 0 && (!sameSource || IsTranslatedPayloadReady(previous!.TranslatedText)))
+    {
+      this.RequestAcceptedQuestPrefetch(questId);
+    }
+
     return false;
+  }
+
+  /// <summary>Uses the ToDoList cache identity without rebuilding the quest's canonical rows.</summary>
+  /// <param name="progress">The live quest, sequence and source content.</param>
+  /// <param name="sourceLanguage">The language captured for this refresh.</param>
+  /// <returns>The committed quest projection when available.</returns>
+  internal QuestPlate? FindScenarioTreeQuestPlate(QuestProgressSnapshot progress, SourceClientLanguage sourceLanguage)
+  {
+    var lookup = this.CreateQuestPlate(
+        sourceLanguage,
+        progress.QuestName,
+        QuestCanonicalData.ResolveCurrentSequenceText(progress),
+        progress.QuestId.ToString(CultureInfo.InvariantCulture));
+    lookup.SourceContentHash = progress.ContentHash;
+    lookup.QuestTextSheetName = progress.QuestSheetName;
+    return this.FindQuestPlateCacheFirst(lookup, sourceLanguage);
   }
 
   /// <summary>
@@ -505,7 +582,6 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
   /// </summary>
   /// <param name="visibleEntry">The visible ScenarioTree slot.</param>
   /// <param name="sourceLanguage">The resolved source language.</param>
-  /// <param name="progressKey">The stable quest progress key, if known.</param>
   /// <param name="translatedText">The resolved translated text.</param>
   /// <returns><c>true</c> when translated text is available.</returns>
   private bool TryResolveScenarioTreeFallbackTranslation(
@@ -518,9 +594,18 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     var fallbackQuestPlate = this.CreateQuestPlate(
         sourceLanguage,
         visibleEntry.OriginalText,
-        string.Empty);
-    var foundFallbackQuestPlate = this.FindQuestPlateByName(fallbackQuestPlate);
+        string.Empty,
+        visibleEntry.QuestRowId == 0 ? null : visibleEntry.QuestRowId.ToString(CultureInfo.InvariantCulture));
+    // Without an agent ID the full reader falls back to name in the worker. The legacy
+    // name reader would first build the complete Lumina name index on the HUD thread.
+    var foundFallbackQuestPlate = visibleEntry.QuestRowId == 0
+        ? this.FindQuestPlateCacheFirst(fallbackQuestPlate, sourceLanguage)
+        : this.FindQuestPlateByName(fallbackQuestPlate);
     if (foundFallbackQuestPlate != null &&
+        (string.IsNullOrWhiteSpace(fallbackQuestPlate.QuestId) ||
+         string.IsNullOrWhiteSpace(foundFallbackQuestPlate.QuestId) ||
+         foundFallbackQuestPlate.QuestId == fallbackQuestPlate.QuestId) &&
+        foundFallbackQuestPlate.QuestName == visibleEntry.OriginalText &&
         IsTranslatedPayloadReady(foundFallbackQuestPlate.TranslatedQuestName))
     {
       translatedText =
@@ -529,128 +614,6 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     }
 
     return false;
-  }
-
-  /// <summary>
-  ///     Applies a ScenarioTree objective-row translation when the source text
-  ///     matches canonical objective rows.
-  /// </summary>
-  /// <param name="questPlate">The quest plate being updated.</param>
-  /// <param name="questCanonicalData">The canonical quest payload.</param>
-  /// <param name="originalText">The visible source text.</param>
-  /// <param name="translatedText">The translated text.</param>
-  /// <returns><c>true</c> when at least one objective row was updated.</returns>
-  private bool TryApplyScenarioTreeObjectiveTranslation(
-      QuestPlate questPlate,
-      QuestCanonicalData questCanonicalData,
-      string originalText,
-      string translatedText)
-  {
-    var applied = false;
-    foreach (var rowKey in questCanonicalData.EnumerateObjectiveRowKeysByText(
-                 originalText))
-    {
-      questPlate.SetTranslatedObjectiveText(
-          rowKey,
-          originalText,
-          translatedText);
-      applied = true;
-    }
-
-    return applied;
-  }
-
-  /// <summary>
-  ///     Applies a ScenarioTree summary-row translation when the source text
-  ///     matches canonical summary rows.
-  /// </summary>
-  /// <param name="questPlate">The quest plate being updated.</param>
-  /// <param name="questCanonicalData">The canonical quest payload.</param>
-  /// <param name="originalText">The visible source text.</param>
-  /// <param name="translatedText">The translated text.</param>
-  /// <returns><c>true</c> when at least one summary row was updated.</returns>
-  private bool TryApplyScenarioTreeSummaryTranslation(
-      QuestPlate questPlate,
-      QuestCanonicalData questCanonicalData,
-      string originalText,
-      string translatedText)
-  {
-    var applied = false;
-    foreach (var rowKey in questCanonicalData.EnumerateSummaryRowKeysByText(
-                 originalText))
-    {
-      questPlate.SetTranslatedSummaryText(
-          rowKey,
-          originalText,
-          translatedText);
-      applied = true;
-    }
-
-    return applied;
-  }
-
-  /// <summary>
-  ///     Applies a ScenarioTree system-row translation when the source text
-  ///     matches canonical system rows.
-  /// </summary>
-  /// <param name="questPlate">The quest plate being updated.</param>
-  /// <param name="questCanonicalData">The canonical quest payload.</param>
-  /// <param name="originalText">The visible source text.</param>
-  /// <param name="translatedText">The translated text.</param>
-  /// <returns><c>true</c> when at least one system row was updated.</returns>
-  private bool TryApplyScenarioTreeSystemTranslation(
-      QuestPlate questPlate,
-      QuestCanonicalData questCanonicalData,
-      string originalText,
-      string translatedText)
-  {
-    var applied = false;
-    foreach (var rowKey in questCanonicalData.EnumerateSystemRowKeysByText(
-                 originalText))
-    {
-      questPlate.SetTranslatedSystemText(
-          rowKey,
-          originalText,
-          translatedText);
-      applied = true;
-    }
-
-    return applied;
-  }
-
-  /// <summary>
-  ///     Collects the currently active ScenarioTree quest slots from the
-  ///     native agent state.
-  /// </summary>
-  /// <returns>The active ScenarioTree quest slots.</returns>
-  private static unsafe List<ScenarioTreeQuestSlot> CollectScenarioTreeQuestSlots()
-  {
-    List<ScenarioTreeQuestSlot> questSlots = [];
-
-    if (!TryGetScenarioTreeAgentData(out var scenarioTreeData))
-    {
-      return questSlots;
-    }
-
-    var mainScenarioQuestRowId = ResolveMainScenarioQuestRowId(scenarioTreeData);
-    if (mainScenarioQuestRowId != 0)
-    {
-      questSlots.Add(
-          new ScenarioTreeQuestSlot(
-              MainScenarioValueIndex,
-              mainScenarioQuestRowId));
-    }
-
-    var jobScenarioQuestRowId = ResolveJobScenarioQuestRowId(scenarioTreeData);
-    if (jobScenarioQuestRowId != 0)
-    {
-      questSlots.Add(
-          new ScenarioTreeQuestSlot(
-              JobScenarioValueIndex,
-              jobScenarioQuestRowId));
-    }
-
-    return questSlots;
   }
 
   /// <summary>
@@ -682,7 +645,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
   private static unsafe uint ResolveMainScenarioQuestRowId(
       AgentScenarioTree.AgentScenarioTreeData* scenarioTreeData)
   {
-    var mainScenarioQuestIds = (ushort*)((byte*)scenarioTreeData + 0x00);
+    var mainScenarioQuestIds = scenarioTreeData->MainScenarioQuestIds;
     var selectedQuestIndex = Math.Min((int)scenarioTreeData->MSQPathIndex, 2);
     var selectedQuestId = mainScenarioQuestIds[selectedQuestIndex];
     if (selectedQuestId == 0)
@@ -716,7 +679,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
   private static unsafe uint ResolveJobScenarioQuestRowId(
       AgentScenarioTree.AgentScenarioTreeData* scenarioTreeData)
   {
-    var jobQuestIds = (ushort*)((byte*)scenarioTreeData + 0x08);
+    var jobQuestIds = scenarioTreeData->JobQuestIds;
     var selectedQuestIndex = Math.Min((int)scenarioTreeData->JobQuestIndex, 1);
     var selectedQuestId = jobQuestIds[selectedQuestIndex];
     if (selectedQuestId == 0)
@@ -741,13 +704,13 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
   ///     from the canonical quest payload already persisted in the DB.
   /// </summary>
   /// <param name="visibleEntry">The visible ScenarioTree slot.</param>
-  /// <param name="questCanonicalData">The canonical quest payload.</param>
+  /// <param name="progress">The quest snapshot used for the cache lookup.</param>
   /// <param name="questPlate">The translated quest plate.</param>
   /// <param name="translatedText">The resolved translated text.</param>
   /// <returns>True when the translated text was found in the DB.</returns>
   private bool TryResolveScenarioTreeTranslatedText(
       ScenarioTreeVisibleEntry visibleEntry,
-      QuestCanonicalData questCanonicalData,
+      QuestProgressSnapshot progress,
       QuestPlate questPlate,
       out string translatedText)
   {
@@ -755,7 +718,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
 
     if (string.Equals(
             visibleEntry.OriginalText,
-            questCanonicalData.QuestProgressSnapshot.QuestName,
+            progress.QuestName,
             StringComparison.Ordinal))
     {
       translatedText = questPlate.TranslatedQuestName ?? string.Empty;
@@ -764,14 +727,14 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
 
     if (string.Equals(
             visibleEntry.OriginalText,
-            questCanonicalData.CurrentSequenceText,
+            QuestCanonicalData.ResolveCurrentSequenceText(progress),
             StringComparison.Ordinal))
     {
       translatedText = questPlate.TranslatedQuestMessage ?? string.Empty;
       return !string.IsNullOrWhiteSpace(translatedText);
     }
 
-    foreach (var objectiveRow in questCanonicalData.QuestProgressSnapshot.QuestSteps)
+    foreach (var objectiveRow in progress.QuestSteps)
     {
       if (!string.Equals(
               objectiveRow.Text,
@@ -791,7 +754,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
       }
     }
 
-    foreach (var summaryRow in questCanonicalData.QuestProgressSnapshot.QuestSeqTexts)
+    foreach (var summaryRow in progress.QuestSeqTexts)
     {
       if (!string.Equals(
               summaryRow.Text,
@@ -811,7 +774,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
       }
     }
 
-    foreach (var systemRow in questCanonicalData.QuestProgressSnapshot.QuestSystemTexts)
+    foreach (var systemRow in progress.QuestSystemTexts)
     {
       if (!string.Equals(
               systemRow.Text,
@@ -834,53 +797,28 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     return false;
   }
 
-  /// <summary>
-  ///     Creates the runtime payload for one visible ScenarioTree slot.
-  /// </summary>
-  /// <param name="valueIndex">The addon value index.</param>
-  /// <param name="progressKey">The stable quest progress key.</param>
-  /// <param name="originalText">The original source text.</param>
-  /// <param name="translatedText">The translated text.</param>
-  /// <param name="textNodeKey">The backing visible text-node key, if any.</param>
-  /// <returns>The runtime entry.</returns>
+  /// <summary>Prepares the active slot once so a repaint can compare native UTF-8 buffers directly.</summary>
+  /// <param name="entry">The current binding.</param>
+  /// <param name="translatedText">The complete translation, or empty while pending.</param>
+  /// <param name="isTitle">Whether the row is independent of objective progression.</param>
+  /// <returns>The display and hover payload for this slot.</returns>
   private ScenarioTreeRuntimeEntry CreateScenarioTreeRuntimeEntry(
-      int valueIndex,
-      string progressKey,
-      string originalText,
-      string translatedText,
-      nint textNodeKey)
+      ScenarioTreeVisibleEntry entry, string translatedText, bool isTitle)
   {
+    var displayText = this.ScenarioTreeShouldRemoveDiacritics && IsTranslatedPayloadReady(translatedText)
+        ? this.NormalizeQuestText(translatedText)
+        : translatedText;
     return new ScenarioTreeRuntimeEntry(
-        this.BuildScenarioTreeRuntimeEntryKey(
-            progressKey,
-            valueIndex,
-            textNodeKey),
-        progressKey,
-        valueIndex,
-        originalText,
+        $"{ScenarioTreeHoverPrefix}{entry.QuestRowId}-{entry.ValueIndex}",
+        entry.ValueIndex,
+        entry.QuestRowId,
+        entry.OriginalText,
         translatedText,
-        textNodeKey);
-  }
-
-  /// <summary>
-  ///     Builds the stable runtime key for one ScenarioTree slot.
-  /// </summary>
-  /// <param name="progressKey">The quest progress key.</param>
-  /// <param name="valueIndex">The addon value index.</param>
-  /// <param name="textNodeKey">The backing visible text-node key, if any.</param>
-  /// <returns>The stable runtime key.</returns>
-  private string BuildScenarioTreeRuntimeEntryKey(
-      string progressKey,
-      int valueIndex,
-      nint textNodeKey)
-  {
-    var effectiveProgressKey = string.IsNullOrWhiteSpace(progressKey)
-        ? "pending"
-        : progressKey;
-    var stableNodeKey = textNodeKey == nint.Zero
-        ? valueIndex.ToString(CultureInfo.InvariantCulture)
-        : $"node-{textNodeKey:X}";
-    return $"{ScenarioTreeHoverPrefix}{effectiveProgressKey}-{stableNodeKey}";
+        entry.TextNodeKey,
+        isTitle,
+        displayText,
+        Encoding.UTF8.GetBytes(entry.OriginalText),
+        Encoding.UTF8.GetBytes(displayText));
   }
 
   /// <summary>
@@ -905,74 +843,101 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
         : visibleText;
   }
 
-  /// <summary>
-  ///     Applies the current ScenarioTree presentation mode using only the
-  ///     local runtime entries resolved from the DB.
-  /// </summary>
-  /// <param name="addon">The live ScenarioTree addon.</param>
-  /// <param name="atkValues">The live addon payload.</param>
+  /// <summary>Applies a validated binding and renews hover only when its rectangle or lifetime changes.</summary>
+  /// <param name="addon">The current addon.</param>
+  /// <param name="button">The current main button.</param>
+  /// <param name="title">The current visible title.</param>
+  /// <param name="now">Monotonic milliseconds.</param>
   private unsafe void ApplyScenarioTreePresentation(
-      AtkUnitBase* addon,
-      AtkValue* atkValues)
+      AtkUnitBase* addon, AtkComponentBase* button, AtkTextNode* title, long now)
   {
-    if (!this.currentScenarioTreeDataReady)
+    if (title != null &&
+        this.scenarioTreeRuntimeEntries.TryGetValue(MainScenarioValueIndex, out var main) &&
+        main.TextNodeKey == (nint)title &&
+        !MatchesTitle(title, main.DisplayBytes) && !MatchesTitle(title, main.SourceBytes) &&
+        !(this.appliedMainTitle is { } previous && previous.OriginalText == main.OriginalText &&
+          MatchesTitle(title, previous.DisplayBytes)))
     {
+      // During a zone or quest transition the value and the button can change on different frames.
       this.RestoreScenarioTreeOriginals(addon);
-      this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
-      this.lastAppliedDisplayMode = null;
+      this.ClearScenarioTreeHover();
       return;
     }
 
     if (this.ScenarioTreeWritesNativeTranslation)
     {
-      this.scenarioTreeMutationOwner = (nint)addon;
-    }
-
-    foreach (var runtimeEntry in this.scenarioTreeRuntimeEntries.Values)
-    {
-      if (this.ScenarioTreeWritesNativeTranslation)
+      foreach (var entry in this.scenarioTreeRuntimeEntries.Values)
       {
-        if (runtimeEntry.TextNodeKey != nint.Zero)
+        if (entry.TextNodeKey != 0)
         {
-          this.ApplyScenarioTreeTextNodePresentation(runtimeEntry);
-          continue;
+          this.ApplyScenarioTreeTextNodePresentation(addon, button, title, entry);
         }
-
-        var index = runtimeEntry.ValueIndex;
-        if (atkValues == null ||
-            (uint)index >= addon->AtkValuesCount ||
-            !TryGetScenarioTreeText(atkValues, index, out var currentText))
+        else
         {
-          continue;
-        }
-
-        var displayText = this.GetScenarioTreeTranslatedDisplayText(runtimeEntry.TranslatedText);
-        if (IsTranslatedPayloadReady(displayText) &&
-            !string.Equals(currentText, displayText, StringComparison.Ordinal))
-        {
-          this.scenarioTreeValueMutations[index] = this.scenarioTreeValueMutations
-              .GetValueOrDefault(index).WithReplacement(currentText, displayText);
-          atkValues[index].SetManagedString(displayText);
+          this.ApplyScenarioTreeValue(addon, entry);
         }
       }
     }
-
-    if (!this.ScenarioTreeWritesNativeTranslation)
+    else
     {
       this.RestoreScenarioTreeOriginals(addon);
     }
 
-    if (this.ScenarioTreeUsesHoverTooltips)
+    if (!this.ScenarioTreeUsesHoverTooltips)
     {
-      this.RefreshScenarioTreeHoverTargets(addon);
-    }
-    else
-    {
-      this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
+      return;
     }
 
-    this.lastAppliedDisplayMode =
-        this.Config.ScenarioTreeTranslationDisplayMode;
+    var anchor = title != null ? (AtkResNode*)title : addon->RootNode;
+    if (anchor != null)
+    {
+      var bounds = (anchor->ScreenX, anchor->ScreenY, anchor->ScaleX, anchor->ScaleY, anchor->Width, anchor->Height);
+      if (bounds == this.hoverBounds && now < this.nextHoverRenewal)
+      {
+        return;
+      }
+
+      this.hoverBounds = bounds;
+    }
+
+    this.nextHoverRenewal = now + HoverRenewalIntervalMs;
+    this.RefreshScenarioTreeHoverTargets(addon);
+  }
+
+  /// <summary>Matches a full label or the prefix retained by the native ellipsis formatter.</summary>
+  /// <param name="title">The live main scenario title.</param>
+  /// <param name="expected">The complete UTF-8 text for this binding.</param>
+  /// <returns>True when the label is a rendering of the expected text.</returns>
+  private static unsafe bool MatchesTitle(AtkTextNode* title, ReadOnlySpan<byte> expected)
+  {
+    var visible = title->NodeText.AsSpan();
+    return visible.SequenceEqual(expected) ||
+           ((title->TextFlags & TextFlags.Ellipsis) != 0 && visible.Length > 3 &&
+            (visible.EndsWith("..."u8) || visible.EndsWith("…"u8)) && expected.StartsWith(visible[..^3]));
+  }
+
+  /// <summary>Writes a legacy value only while it still holds the source for this binding.</summary>
+  /// <param name="addon">The current HUD.</param>
+  /// <param name="entry">The value-backed quest.</param>
+  private unsafe void ApplyScenarioTreeValue(AtkUnitBase* addon, ScenarioTreeRuntimeEntry entry)
+  {
+    var index = entry.ValueIndex;
+    if (!IsTranslatedPayloadReady(entry.DisplayText) ||
+        !TryGetScenarioTreeString(addon, index, out var bytes) ||
+        bytes.SequenceEqual(entry.DisplayBytes) || !bytes.SequenceEqual(entry.SourceBytes))
+    {
+      return;
+    }
+
+    this.scenarioTreeMutationOwner = (nint)addon;
+    this.scenarioTreeValueMutations[index] = new NativeTextMutation(entry.OriginalText, entry.DisplayText);
+    if (index == MainScenarioValueIndex)
+    {
+      // Native assignment can copy the value to a new button before the next draw.
+      this.appliedMainTitle = entry;
+    }
+
+    addon->AtkValues[index].SetManagedString(entry.DisplayText);
   }
 
   /// <summary>Restores only still-owned text in the live addon instance.</summary>
@@ -997,6 +962,31 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
       }
     }
 
+    var button = addon->GetComponentByNodeId(MainScenarioButtonNodeId);
+    var title = GetMainScenarioTitle(button);
+    if (button != null && this.mainScenarioLayout != null)
+    {
+      this.UpdateMainScenarioLayout(button, title, null);
+    }
+
+    if (title != null)
+    {
+      // The game may have rebuilt button 13/6 or truncated our replacement since the last draw.
+      // For a different label address require the original value in slot 7 as well.
+      if (this.appliedMainTitle is { } applied && MatchesTitle(title, applied.DisplayBytes) &&
+          (TryGetScenarioTreeString(addon, MainScenarioValueIndex, out var source)
+              ? source.SequenceEqual(applied.SourceBytes)
+              : applied.TextNodeKey == (nint)title))
+      {
+        title->SetText(applied.OriginalText);
+      }
+      else if (this.scenarioTreeNodeMutations.Remove((nint)title, out var owned) &&
+               owned.Owns(title->NodeText.ToString()))
+      {
+        title->SetText(owned.OriginalText);
+      }
+    }
+
     if (this.scenarioTreeNodeMutations.Count != 0)
     {
       foreach (var nodeAddress in AddonTextNodeResolvers.ResolveReadableTextNodes(addon, includeHidden: true))
@@ -1004,10 +994,14 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
         if (this.scenarioTreeNodeMutations.TryGetValue(nodeAddress, out var mutation))
         {
           var node = (AtkTextNode*)nodeAddress;
-          if (node->AtkResNode.NodeId == ScenarioTreeQuestTitleNodeId &&
-              mutation.Owns(node->NodeText.ToString()))
+          if (node->AtkResNode.NodeId != ScenarioTreeQuestTitleNodeId)
           {
-            node->NodeText.SetString(mutation.OriginalText);
+            continue;
+          }
+
+          if (mutation.Owns(node->NodeText.ToString()))
+          {
+            node->SetText(mutation.OriginalText);
           }
         }
       }
@@ -1015,49 +1009,107 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
 
     this.scenarioTreeValueMutations.Clear();
     this.scenarioTreeNodeMutations.Clear();
+    this.appliedMainTitle = null;
+    this.mainScenarioLayout = null;
+    this.mainScenarioMeasurement = null;
     this.scenarioTreeMutationOwner = nint.Zero;
-    this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
   }
 
-  /// <summary>
-  ///     Applies a translated ScenarioTree title directly to the visible text
-  ///     node observed by addon probing.
-  /// </summary>
-  /// <param name="runtimeEntry">The text-node-backed runtime entry.</param>
+  /// <summary>Repairs the main button independently of whether its title needs rewriting.</summary>
+  /// <param name="addon">The current HUD.</param>
+  /// <param name="button">The live main button.</param>
+  /// <param name="title">The live main title.</param>
+  /// <param name="entry">A freshly captured or revalidated text binding.</param>
   private unsafe void ApplyScenarioTreeTextNodePresentation(
-      ScenarioTreeRuntimeEntry runtimeEntry)
+      AtkUnitBase* addon, AtkComponentBase* button, AtkTextNode* title, ScenarioTreeRuntimeEntry entry)
   {
-    var textNode = (AtkTextNode*)runtimeEntry.TextNodeKey;
-    if (textNode == null || !textNode->IsVisible())
+    var textNode = (AtkTextNode*)entry.TextNodeKey;
+    if (!IsTranslatedPayloadReady(entry.DisplayText))
     {
       return;
     }
 
-    var currentText = textNode->NodeText.ToString();
-    var displayText = this.GetScenarioTreeTranslatedDisplayText(runtimeEntry.TranslatedText);
-    if (IsTranslatedPayloadReady(displayText) &&
-        !string.Equals(currentText, displayText, StringComparison.Ordinal))
+    if (textNode == title)
     {
-      this.scenarioTreeNodeMutations[runtimeEntry.TextNodeKey] = this.scenarioTreeNodeMutations
-          .GetValueOrDefault(runtimeEntry.TextNodeKey).WithReplacement(currentText, displayText);
-      textNode->NodeText.SetString(displayText);
+      this.UpdateMainScenarioLayout(button, title, entry.DisplayText);
+      if (this.mainScenarioLayout != null)
+      {
+        this.scenarioTreeMutationOwner = (nint)addon;
+      }
     }
+
+    if (textNode->NodeText.AsSpan().SequenceEqual(entry.DisplayBytes))
+    {
+      return;
+    }
+
+    this.scenarioTreeMutationOwner = (nint)addon;
+    if (entry.ValueIndex == MainScenarioValueIndex)
+    {
+      this.appliedMainTitle = entry;
+    }
+    else
+    {
+      this.scenarioTreeNodeMutations[entry.TextNodeKey] = new NativeTextMutation(entry.OriginalText, entry.DisplayText);
+    }
+
+    textNode->SetText(entry.DisplayText);
   }
 
-  /// <summary>
-  ///     Normalizes translated ScenarioTree text before it is written into the
-  ///     native UI.
-  /// </summary>
-  /// <param name="translatedText">The translated text.</param>
-  /// <returns>The translated text as it should be displayed natively.</returns>
-  private string GetScenarioTreeTranslatedDisplayText(string translatedText)
+  /// <summary>Fits the current button or releases its owned widths without accessing a replaced component.</summary>
+  /// <param name="button">The current main scenario button.</param>
+  /// <param name="title">The live quest title.</param>
+  /// <param name="text">The full translated text, or null on cleanup.</param>
+  internal unsafe void UpdateMainScenarioLayout(AtkComponentBase* button, AtkTextNode* title, string? text)
   {
-    if (!this.ScenarioTreeShouldRemoveDiacritics)
+    var titleSlot = button->GetResNodeById(5);
+    var background = button->GetNodeById(7);
+    var collision = button->GetCollisionNodeById(8);
+    if (background != null && background->Type != NodeType.Image)
     {
-      return translatedText;
+      background = null;
     }
 
-    return this.NormalizeQuestText(translatedText ?? string.Empty);
+    // The component root in ScenarioTree.uld is collision 8. Include it only once.
+    ReadOnlySpan<nint> nodes = [(nint)button->OwnerNode, (nint)titleSlot, (nint)background, (nint)collision];
+    if (text == null)
+    {
+      this.mainScenarioLayout?.TryReapply(title, nodes, reuse: false);
+      this.mainScenarioLayout = null;
+      this.mainScenarioMeasurement = null;
+      return;
+    }
+
+    if (title == null || button->OwnerNode == null || titleSlot == null || background == null || collision == null)
+    {
+      return;
+    }
+
+    var measurement = (text, title->AlignmentFontType, title->FontSize, title->CharSpacing, title->TextFlags);
+    if (this.mainScenarioLayout != null && this.mainScenarioLayout.TryReapply(
+            title, nodes, this.mainScenarioMeasurement == measurement))
+    {
+      return;
+    }
+
+    if (this.mainScenarioMeasurement != measurement || this.measuredTitleWidth == 0)
+    {
+      this.measuredTitleWidth = NativeTextNodeLayoutHelper.MeasureReplacementCandidateWidth(title, text);
+      this.mainScenarioMeasurement = measurement;
+    }
+
+    this.mainScenarioLayout = NativeTextWidthReflow.TryGrow(title, this.measuredTitleWidth, titleSlot->Width, nodes);
+  }
+
+  /// <summary>Removes only a previously registered set of hover targets.</summary>
+  private void ClearScenarioTreeHover()
+  {
+    if (this.nextHoverRenewal != 0)
+    {
+      this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
+      this.nextHoverRenewal = 0;
+      this.hoverBounds = null;
+    }
   }
 
   /// <summary>
@@ -1066,42 +1118,32 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
   /// <param name="addon">The live ScenarioTree addon.</param>
   private unsafe void RefreshScenarioTreeHoverTargets(AtkUnitBase* addon)
   {
-    if (!this.currentScenarioTreeDataReady || !this.ScenarioTreeUsesHoverTooltips)
+    var hasNode = false;
+    foreach (var entry in this.scenarioTreeRuntimeEntries.Values)
     {
-      this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
-      return;
-    }
-
-    var orderedEntries = this.scenarioTreeRuntimeEntries.Values
-        .OrderBy(entry => entry.ValueIndex)
-        .ToList();
-    var textNodeEntries = orderedEntries
-        .Where(entry => entry.TextNodeKey != nint.Zero)
-        .ToList();
-    if (textNodeEntries.Count != 0)
-    {
-      foreach (var runtimeEntry in textNodeEntries)
+      if (entry.TextNodeKey == 0)
       {
-        var textNode = (AtkTextNode*)runtimeEntry.TextNodeKey;
-        if (textNode == null || !textNode->IsVisible())
-        {
-          continue;
-        }
-
-        this.RegisterTranslatedHoverTooltip(
-            runtimeEntry.Key,
-            textNode,
-            runtimeEntry.OriginalText,
-            runtimeEntry.TranslatedText,
-            translatedPayloadReady: true,
-            swapEnabled: this.ScenarioTreeHoverShowsOriginal,
-            forceEnabled: true,
-            denseHitbox: true);
+        continue;
       }
 
+      hasNode = true;
+      this.RegisterTranslatedHoverTooltip(
+          entry.Key,
+          (AtkTextNode*)entry.TextNodeKey,
+          entry.OriginalText,
+          entry.TranslatedText,
+          translatedPayloadReady: true,
+          swapEnabled: this.ScenarioTreeHoverShowsOriginal,
+          forceEnabled: true,
+          denseHitbox: true);
+    }
+
+    if (hasNode)
+    {
       return;
     }
 
+    var orderedEntries = this.scenarioTreeRuntimeEntries.Values.OrderBy(entry => entry.ValueIndex).ToList();
     var originalText = string.Join(
         $"{Environment.NewLine}{Environment.NewLine}",
         orderedEntries
@@ -1178,62 +1220,45 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
   /// <param name="args">The lifecycle arguments.</param>
   private unsafe void OnScenarioTreeEvent(AddonEvent type, AddonArgs args)
   {
-    this.RefreshScenarioTree();
-  }
-
-  /// <summary>
-  ///     Handles ScenarioTree draw events so the addon can retry activation
-  ///     after the background prefetch finishes and react immediately to mode
-  ///     switches.
-  /// </summary>
-  /// <param name="type">The lifecycle event.</param>
-  /// <param name="args">The lifecycle arguments.</param>
-  private unsafe void OnScenarioTreePreDrawEvent(
-      AddonEvent type,
-      AddonArgs args)
-  {
-    if (!TryGetVisibleScenarioTree(out var addon, out var atkValues))
-    {
-      return;
-    }
-
-    if (!this.Config.TranslateScenarioTree ||
+    // Both events can describe one redraw. Inspect the rendered title only after native assignment.
+    this.checkTitleAfterUpdate = true;
+    if (!this.currentScenarioTreeDataReady || this.scenarioTreeValueMutations.Count == 0 ||
+        !this.Config.TranslateScenarioTree || !this.ScenarioTreeWritesNativeTranslation ||
         this.DisableTranslationAccordingToState())
     {
-      this.RestoreScenarioTreeOriginals(addon);
-      this.RemoveHoverTooltipsByPrefix(ScenarioTreeHoverPrefix);
-      this.currentScenarioTreeDataReady = false;
-      this.lastAppliedDisplayMode = null;
       return;
     }
 
-    if (this.scenarioTreeMutationOwner != nint.Zero && this.scenarioTreeMutationOwner != (nint)addon)
+    // Value-only rows are consumed before draw. Never replay text into a different owner or source.
+    var addon = (AtkUnitBase*)args.Addon.Address;
+    if (addon != null && addon->IsVisible && (nint)addon == this.scenarioTreeMutationOwner)
     {
-      this.RefreshScenarioTree();
-      return;
-    }
-
-    if (!this.currentScenarioTreeDataReady)
-    {
-      if (DateTime.UtcNow >= this.nextScenarioTreeRetryUtc)
+      foreach (var entry in this.scenarioTreeRuntimeEntries.Values)
       {
-        this.RefreshScenarioTree();
+        if (entry.TextNodeKey == 0)
+        {
+          this.ApplyScenarioTreeValue(addon, entry);
+        }
       }
+    }
+  }
 
+  /// <summary>Checks the live HUD after native assignment, on mode changes and at bounded retry deadlines.</summary>
+  /// <param name="type">The lifecycle event.</param>
+  /// <param name="args">The lifecycle arguments.</param>
+  private unsafe void OnScenarioTreePreDrawEvent(AddonEvent type, AddonArgs args)
+  {
+    var addon = (AtkUnitBase*)args.Addon.Address;
+    var now = Environment.TickCount64;
+    var language = ClientStateInterface.ClientLanguage;
+    if (!this.ShouldRefreshScenarioTree(addon, language, now) ||
+        !RuntimeLanguageHelper.TryResolveSourceLanguage(language, out var sourceLanguage))
+    {
       return;
     }
 
-    if (this.lastAppliedDisplayMode !=
-        this.Config.ScenarioTreeTranslationDisplayMode)
-    {
-      this.ApplyScenarioTreePresentation(addon, atkValues);
-      return;
-    }
-
-    if (this.ScenarioTreeUsesHoverTooltips)
-    {
-      this.RefreshScenarioTreeHoverTargets(addon);
-    }
+    TryGetScenarioTreeAgentData(out var data);
+    this.RefreshScenarioTree(addon, data, sourceLanguage, now);
   }
 
   /// <summary>
@@ -1252,7 +1277,7 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     }
 
     var addon = (AtkUnitBase*)args.Addon.Address;
-    if ((nint)addon == this.scenarioTreeMutationOwner || this.scenarioTreeMutationOwner == nint.Zero)
+    if ((nint)addon == this.scenarioTreeOwner || this.scenarioTreeOwner == nint.Zero)
     {
       this.RestoreScenarioTreeOriginals(addon);
       this.ResetScenarioTreeState();
@@ -1372,6 +1397,25 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
     }
   }
 
+  /// <summary>Exposes the current slot only for the duration of the callback.</summary>
+  /// <param name="addon">The live addon.</param>
+  /// <param name="index">The quest value index.</param>
+  /// <param name="bytes">The current UTF-8 bytes.</param>
+  /// <returns>True for a populated string value.</returns>
+  private static unsafe bool TryGetScenarioTreeString(AtkUnitBase* addon, int index, out ReadOnlySpan<byte> bytes)
+  {
+    bytes = default;
+    if (addon->AtkValues == null || (uint)index >= addon->AtkValuesCount ||
+        addon->AtkValues[index].Type is not (ValueType.String or ValueType.ConstString or ValueType.ManagedString) ||
+        !addon->AtkValues[index].String.HasValue)
+    {
+      return false;
+    }
+
+    bytes = addon->AtkValues[index].String.AsSpan();
+    return !bytes.IsEmpty;
+  }
+
   /// <summary>
   ///     Tries to read one visible ScenarioTree string slot.
   /// </summary>
@@ -1414,29 +1458,26 @@ internal sealed class ScenarioTreeHandler : QuestAddonHandlerBase
       string OriginalText,
       nint TextNodeKey);
 
-  /// <summary>
-  ///     Represents one native ScenarioTree quest slot resolved from the agent.
-  /// </summary>
-  /// <param name="ValueIndex">The addon value index that renders the slot.</param>
-  /// <param name="QuestRowId">The resolved quest row id for that slot.</param>
-  private sealed record ScenarioTreeQuestSlot(
-      int ValueIndex,
-      uint QuestRowId);
-
-  /// <summary>
-  ///     Represents one resolved ScenarioTree runtime slot.
-  /// </summary>
-  /// <param name="Key">The stable runtime key.</param>
-  /// <param name="ProgressKey">The stable quest progress key.</param>
+  /// <summary>Stores the current source, display and bound node for one resolved quest slot.</summary>
+  /// <param name="Key">The stable hover key.</param>
   /// <param name="ValueIndex">The addon value index.</param>
-  /// <param name="OriginalText">The original source text.</param>
-  /// <param name="TranslatedText">The translated text from the DB.</param>
-  /// <param name="TextNodeKey">The backing visible text-node key, if any.</param>
+  /// <param name="QuestRowId">The canonical quest ID.</param>
+  /// <param name="OriginalText">The full source.</param>
+  /// <param name="TranslatedText">The unmodified translation.</param>
+  /// <param name="TextNodeKey">The current node, or zero for a value-only slot.</param>
+  /// <param name="IsTitle">Whether this slot shows a quest name.</param>
+  /// <param name="DisplayText">The normalized native replacement.</param>
+  /// <param name="SourceBytes">The original slot bytes.</param>
+  /// <param name="DisplayBytes">The native replacement bytes.</param>
   private sealed record ScenarioTreeRuntimeEntry(
       string Key,
-      string ProgressKey,
       int ValueIndex,
+      uint QuestRowId,
       string OriginalText,
       string TranslatedText,
-      nint TextNodeKey);
+      nint TextNodeKey,
+      bool IsTitle,
+      string DisplayText,
+      byte[] SourceBytes,
+      byte[] DisplayBytes);
 }

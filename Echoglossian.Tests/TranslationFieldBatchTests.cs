@@ -52,6 +52,21 @@ public sealed class TranslationFieldBatchTests
         Assert.Equal("Actions", await service.TranslateAsync("Actions", "en", "pt"));
     }
 
+    /// <summary>Checks that early admission uses the sanitized text and the captured provider scope.</summary>
+    [Fact]
+    public void HasCachedFieldFailure_UsesTheSameExactIdentityAsTheProviderGuard()
+    {
+        var translator = new EnvelopeTranslator(_ => throw new InvalidOperationException("Provider should not run."));
+        var service = new TranslationService(text => text.Trim(), translator,
+            isKnownFailedTranslation: (text, source, target, engine) =>
+                text == "Actions" && source == "en" && target == "pt-BR" && engine == 4);
+
+        Assert.True(service.HasCachedFieldFailure(" ...Actions ", new TranslationReuseScope("en", "pt", 4, true)));
+        Assert.False(service.HasCachedFieldFailure(" ...Actions ", new TranslationReuseScope("en", "pt", 5, true)));
+        Assert.False(service.HasCachedFieldFailure(" ...Actions ", new TranslationReuseScope("en", "es", 4, true)));
+        Assert.Equal(0, translator.CallCount);
+    }
+
     /// <summary>A real accepted translation may equal the source and must remain distinguishable from fallback.</summary>
     [Fact]
     public async Task TranslateFieldsAsync_AcceptedIdenticalIndividualField_RemainsAccepted()

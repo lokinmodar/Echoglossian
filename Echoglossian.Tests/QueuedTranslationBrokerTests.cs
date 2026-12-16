@@ -91,9 +91,13 @@ public class QueuedTranslationBrokerTests
     ///     Ensures expected field rejection is summarized as one warning while
     ///     retaining terminal notification and the per-key failure cooldown.
     /// </summary>
+    /// <param name="reason">The service's rejection reason.</param>
+    /// <param name="warns">Whether the rejection should emit a warning.</param>
     /// <returns>The asynchronous test task.</returns>
-    [Fact]
-    public async Task Queue_FieldRejection_LogsWarningAndPreservesTerminalFailureCooldown()
+    [Theory]
+    [InlineData("empty-result", true)]
+    [InlineData("known-failure-cache", false)]
+    public async Task Queue_FieldRejection_PreservesTerminalFailureCooldown(string reason, bool warns)
     {
         var warnings = new List<string>();
         var errors = new List<string>();
@@ -112,7 +116,7 @@ public class QueuedTranslationBrokerTests
             "field-rejection",
             () => throw new TranslationFieldRejectedException(
                 "Description",
-                "empty-result"),
+                reason),
             _ => throw new InvalidOperationException("Rejected field was cached."),
             "ReferenceText",
             cancelled =>
@@ -122,9 +126,15 @@ public class QueuedTranslationBrokerTests
             }));
 
         Assert.False(await terminal.Task.WaitAsync(TimeSpan.FromSeconds(2)));
-        Assert.Single(warnings);
-        Assert.Contains("Description", warnings[0], StringComparison.Ordinal);
-        Assert.Contains("empty-result", warnings[0], StringComparison.Ordinal);
+        if (warns)
+        {
+            Assert.Contains("Description", Assert.Single(warnings), StringComparison.Ordinal);
+            Assert.Contains(reason, warnings[0], StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Empty(warnings);
+        }
         Assert.Empty(errors);
         Assert.Equal(1, Volatile.Read(ref terminalCallbacks));
         Assert.False(broker.TryGetCached("field-rejection", out _));

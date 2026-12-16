@@ -3,8 +3,6 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-using System.Reflection;
-
 using Echoglossian.NativeUI.AddonHandlers.Quest;
 
 using Xunit;
@@ -22,25 +20,13 @@ public class JournalDetailObjectiveMatchingTests
     /// wrapping the text.
     /// </summary>
     [Fact]
-    public void TryResolveObjectiveRowKeyByVisibleText_WrappedObjective_ReturnsMatchingTodoRow()
+    public void ResolveObjectiveRowKeysByVisibleText_WrappedObjective_ReturnsMatchingTodoRow()
     {
-        var method = typeof(JournalDetailHandler).GetMethod(
-            "TryResolveObjectiveRowKeyByVisibleText",
-            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-
-        Assert.NotNull(method);
-
-        object?[] parameters =
-        [
+        var rowKeys = JournalDetailHandler.ResolveObjectiveRowKeysByVisibleText(
             this.CreateCanonicalData(),
-            "Wait at the designated location, then follow the boy thief \rwithout being seen.",
-            null,
-        ];
+            "Wait at the designated location, then follow the boy thief \rwithout being seen.");
 
-        var resolved = (bool)(method!.Invoke(null, parameters) ?? false);
-
-        Assert.True(resolved);
-        Assert.Equal("_TODO_01", Assert.IsType<string>(parameters[2]));
+        Assert.Equal("_TODO_01", Assert.Single(rowKeys));
     }
 
     /// <summary>

@@ -19,12 +19,10 @@ namespace Echoglossian.NativeUI.AddonHandlers.Common;
 /// </summary>
 internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
 {
-    private const ushort AdditionalTooltipWrapWidth = 8;
     private const int MinimumTooltipBackgroundHorizontalPadding = 8;
     private const int MinimumTooltipBackgroundVerticalPadding = 5;
-    private readonly Dictionary<string, NativeTextNodeLayoutSnapshot>
+    private readonly Dictionary<string, (NativeTextNodeLayoutSnapshot Layout, string Text)>
         appliedLayoutSnapshots = new(StringComparer.Ordinal);
-    private readonly List<string> pendingCapturedTexts = [];
     private readonly Func<string, SourceClientLanguage, Action?, QuestTooltipTextResolution>
         resolveQuestTooltipText;
     private readonly Func<TooltipText, TooltipText?> findTooltipText;
@@ -94,6 +92,7 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         this.findTooltipTextCandidates = findTooltipTextCandidates;
         this.insertTooltipTextAsync = insertTooltipTextAsync;
         this.ensureTooltipProjection = ensureTooltipProjection ?? (static () => true);
+        this.RegisterHandler(AddonEvent.PostShow, this.OnTooltipShown);
     }
 
     /// <inheritdoc />
@@ -123,7 +122,7 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         this.ClearAnchoredOverlay(addon, "before-native-refresh");
         if (addon != null)
         {
-            this.RestoreAppliedLayoutSnapshots(addon);
+            this.RestoreAppliedLayoutSnapshots(addon, requireAppliedText: true);
         }
         else
         {
@@ -145,6 +144,14 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     internal static bool ShouldDeferNativeRefreshUntilPreDraw(AddonEvent evt)
     {
         return evt is AddonEvent.PreRefresh or AddonEvent.PreRequestedUpdate;
+    }
+
+    /// <summary>Requests capture when the tooltip is shown for a new hover.</summary>
+    /// <param name="evt">The tooltip lifecycle event.</param>
+    /// <param name="args">The tooltip lifecycle arguments.</param>
+    private void OnTooltipShown(AddonEvent evt, AddonArgs args)
+    {
+        this.RequestPreDrawRefresh();
     }
 
     /// <inheritdoc />
@@ -209,7 +216,6 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         base.OnCleanupEvent(evt, args);
         this.ClearAnchoredOverlay(ResolveTooltipAddonInstance());
         this.appliedLayoutSnapshots.Clear();
-        this.pendingCapturedTexts.Clear();
     }
 
     /// <inheritdoc />
@@ -218,60 +224,87 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         base.OnPluginUnload();
         this.ClearAnchoredOverlay(ResolveTooltipAddonInstance());
         this.appliedLayoutSnapshots.Clear();
-        this.pendingCapturedTexts.Clear();
     }
 
     /// <inheritdoc />
-    protected override bool ShouldCaptureTextNode(
+    private protected override string NormalizeCapturedTextNode(
         AtkTextNode* textNode,
         string visibleText)
     {
         var normalizedVisibleText =
             TooltipTextNormalizationHelper.NormalizeForCapture(visibleText);
-        var preferredCaptureText =
-            ResolvePreferredCaptureText(textNode, normalizedVisibleText);
-        this.pendingCapturedTexts.Add(preferredCaptureText);
-        return !string.IsNullOrWhiteSpace(preferredCaptureText);
+        return ResolvePreferredCaptureText(textNode, normalizedVisibleText);
     }
 
     /// <inheritdoc />
     protected override SortedDictionary<string, string> NormalizeCapturedTextNodes(
         SortedDictionary<string, string> capturedTextNodes)
     {
-        var normalizedTextNodes = new SortedDictionary<string, string>(
-            StringComparer.Ordinal);
+        return this.CurrentRuntimeState is { } state
+            ? TooltipPayloadRecoveryHelper.CanonicalizeLiveTextNodes(
+                capturedTextNodes,
+                state.OriginalPayload.TextNodes,
+                state.TranslatedPayload.TextNodes)
+            : capturedTextNodes;
+    }
 
-        try
+    /// <inheritdoc />
+    private protected override string GetGameWindowPayloadIdentity(
+        DbFirstGameWindowPayload payload,
+        string serializedPayload)
+    {
+        if (payload.TextNodes.Count != 1)
         {
-            var captureIndex = 0;
-            foreach (var (key, value) in capturedTextNodes)
+            return serializedPayload;
+        }
+
+        var node = payload.TextNodes.First();
+        var canonical = TooltipSemanticLineHelper.CanonicalizeFateStatus(node.Value);
+        return string.Equals(node.Value, canonical, StringComparison.Ordinal)
+            ? serializedPayload
+            : (payload with
             {
-                var normalizedText = captureIndex < this.pendingCapturedTexts.Count
-                    ? this.pendingCapturedTexts[captureIndex]
-                    : TooltipTextNormalizationHelper.NormalizeForCapture(value);
-                captureIndex++;
-                if (string.IsNullOrWhiteSpace(normalizedText))
+                TextNodes = new SortedDictionary<string, string>(StringComparer.Ordinal)
                 {
-                    continue;
-                }
+                    [node.Key] = canonical,
+                },
+            }).Serialize();
+    }
 
-                normalizedTextNodes[key] = normalizedText;
-            }
-
-            if (this.CurrentRuntimeState != null)
-            {
-                return TooltipPayloadRecoveryHelper.CanonicalizeLiveTextNodes(
-                    normalizedTextNodes,
-                    this.CurrentRuntimeState.OriginalPayload.TextNodes,
-                    this.CurrentRuntimeState.TranslatedPayload.TextNodes);
-            }
-
-            return normalizedTextNodes;
-        }
-        finally
+    /// <inheritdoc />
+    private protected override bool TryProjectUpdatedLivePayload(
+        DbFirstGameWindowPayload livePayload,
+        DbFirstGameWindowRuntimeState previous,
+        out DbFirstGameWindowPayload original,
+        out DbFirstGameWindowPayload translated)
+    {
+        original = DbFirstGameWindowPayload.Empty;
+        translated = DbFirstGameWindowPayload.Empty;
+        if (livePayload.TextNodes.Count != 1 ||
+            previous.OriginalPayload.TextNodes.Count != 1 ||
+            previous.TranslatedPayload.TextNodes.Count != 1)
         {
-            this.pendingCapturedTexts.Clear();
+            return false;
         }
+
+        var node = livePayload.TextNodes.First();
+        if (!previous.OriginalPayload.TextNodes.TryGetValue(node.Key, out var previousOriginal) ||
+            !previous.TranslatedPayload.TextNodes.TryGetValue(node.Key, out var previousTranslation) ||
+            !TooltipSemanticLineHelper.TryReuseFateStatus(
+                node.Value, previousOriginal, previousTranslation, out var sourceText, out var targetText))
+        {
+            return false;
+        }
+
+        original = livePayload with
+        {
+            TextNodes = new SortedDictionary<string, string>(StringComparer.Ordinal) { [node.Key] = sourceText },
+        };
+        translated = livePayload with
+        {
+            TextNodes = new SortedDictionary<string, string>(StringComparer.Ordinal) { [node.Key] = targetText },
+        };
+        return true;
     }
 
     /// <inheritdoc />
@@ -302,12 +335,12 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
                 originalPayload,
                 requestRefreshWhenReady: true,
                 out translatedPayload,
-                out var isQuestMarker))
+                out var waitForQuestTitle))
         {
             return true;
         }
 
-        if (isQuestMarker)
+        if (waitForQuestTitle)
         {
             return false;
         }
@@ -323,6 +356,17 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             originalPayload,
             translatedPayload: null);
         var storedPayload = this.findTooltipText(lookup);
+        if (storedPayload == null &&
+            originalPayload.TextNodes.Count == 1 &&
+            originalPayload.TextNodes.Values.Any(text => text != TooltipSemanticLineHelper.CanonicalizeFateStatus(text)))
+        {
+            storedPayload = this.findTooltipText(this.CreateTooltipText(
+                scope,
+                originalPayload,
+                translatedPayload: null,
+                canonicalizeFateStatus: false));
+        }
+
         if (storedPayload == null ||
             !TryProjectStoredPayload(
                 originalPayload,
@@ -419,8 +463,8 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             originalPayload,
             requestRefreshWhenReady: false,
             out _,
-            out var isQuestMarker);
-        if (isQuestMarker)
+            out var waitForQuestTitle);
+        if (waitForQuestTitle)
         {
             return false;
         }
@@ -520,6 +564,16 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             scope,
             originalPayload,
             translatedPayload);
+        var existing = this.findTooltipText(row);
+        if (existing != null &&
+            existing.GameVersion == row.GameVersion &&
+            existing.TranslationEngine == row.TranslationEngine &&
+            existing.OriginalTextsAsText == row.OriginalTextsAsText &&
+            existing.TranslatedTextsAsText == row.TranslatedTextsAsText)
+        {
+            return Task.FromResult(true);
+        }
+
         return CompleteDedicatedPersistenceAsync(this.insertTooltipTextAsync(row, publishIfCurrent));
     }
 
@@ -575,21 +629,16 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
                     textNode,
                     targetText,
                     allowWidthGrowth: true,
-                    additionalWrapWidth: AdditionalTooltipWrapWidth,
-                    measureReplacementWidthBeforeApply: true,
                     minimumSecondaryHorizontalPadding:
                     MinimumTooltipBackgroundHorizontalPadding,
                     minimumSecondaryVerticalPadding:
                     MinimumTooltipBackgroundVerticalPadding,
-                    preferCompactDetachedBaselineForHeight: true,
                     replacementPayload: replacementPayload,
                     preferCompactWrappedHeight: true,
                     preferExactDetachedContainerGeometry: true);
             if (layoutSnapshot != null)
             {
-                NativeTextNodeLayoutHelper.SuspendAutoAdjustNodeSize(
-                    layoutSnapshot);
-                this.appliedLayoutSnapshots[textNodeKey] = layoutSnapshot;
+                this.appliedLayoutSnapshots[textNodeKey] = (layoutSnapshot, targetText);
             }
         }
 
@@ -632,9 +681,8 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     /// <param name="translatedPayload">
     ///     Receives the canonical QuestPlate-backed translation when ready.
     /// </param>
-    /// <param name="isQuestMarker">
-    ///     Receives whether this payload is a confirmed quest marker even when
-    ///     its asynchronous cache lookup is still pending.
+    /// <param name="waitForQuestTitle">
+    ///     Receives whether the canonical title is pending or resolved.
     /// </param>
     /// <returns>
     ///     <see langword="true" /> when a committed translated payload is
@@ -645,10 +693,10 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
         DbFirstGameWindowPayload originalPayload,
         bool requestRefreshWhenReady,
         out DbFirstGameWindowPayload translatedPayload,
-        out bool isQuestMarker)
+        out bool waitForQuestTitle)
     {
         translatedPayload = DbFirstGameWindowPayload.Empty;
-        isQuestMarker = false;
+        waitForQuestTitle = false;
         if (originalPayload.TextNodes.Count != 1)
         {
             return false;
@@ -659,8 +707,8 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             sourceNode.Value,
             sourceLanguage,
             requestRefreshWhenReady ? this.RequestPreDrawRefresh : null);
-        isQuestMarker = resolution.IsQuestMarker;
-        if (!isQuestMarker ||
+        waitForQuestTitle = resolution.IsQuestMarker && !resolution.AllowsGenericFallback;
+        if (!resolution.IsQuestMarker ||
             string.IsNullOrWhiteSpace(resolution.TranslatedText))
         {
             return false;
@@ -961,15 +1009,19 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     /// <param name="scope">The immutable source, target, and engine scope.</param>
     /// <param name="originalPayload">The ordered original-facing payload.</param>
     /// <param name="translatedPayload">The optional ordered translated payload.</param>
+    /// <param name="canonicalizeFateStatus">Whether the row identity ignores live timer and progress values.</param>
     /// <returns>The dedicated Tooltip row.</returns>
     private TooltipText CreateTooltipText(
         TranslationReuseScope scope,
         DbFirstGameWindowPayload originalPayload,
-        DbFirstGameWindowPayload? translatedPayload)
+        DbFirstGameWindowPayload? translatedPayload,
+        bool canonicalizeFateStatus = true)
     {
         var originalTextsAsText = JsonConvert.SerializeObject(
             GetOrderedTextNodes(originalPayload.TextNodes)
-                .Select(pair => pair.Value));
+                .Select(pair => canonicalizeFateStatus
+                    ? TooltipSemanticLineHelper.CanonicalizeFateStatus(pair.Value)
+                    : pair.Value));
         return new TooltipText
         {
             AddonName = this.AddonName,
@@ -978,7 +1030,9 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             TranslatedTextsAsText = translatedPayload.HasValue
                 ? JsonConvert.SerializeObject(
                     GetOrderedTextNodes(translatedPayload.Value.TextNodes)
-                        .Select(pair => pair.Value))
+                        .Select(pair => canonicalizeFateStatus
+                            ? TooltipSemanticLineHelper.CanonicalizeFateStatus(pair.Value)
+                            : pair.Value))
                 : string.Empty,
             TranslationLang = scope.TargetLanguageCode,
             TranslationEngine = scope.TranslationEngine,
@@ -1089,9 +1143,16 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             using var storedValues = storedTexts.GetEnumerator();
             while (originalKeys.MoveNext() && storedValues.MoveNext())
             {
-                projectedTextNodes[originalKeys.Current] =
-                    TooltipTextNormalizationHelper.NormalizeForCapture(
-                        storedValues.Current);
+                var normalized = TooltipTextNormalizationHelper.NormalizeForCapture(storedValues.Current);
+                if (!TooltipSemanticLineHelper.TryProjectFateStatus(
+                        referencePayload.TextNodes[originalKeys.Current],
+                        normalized,
+                        out var projectedText))
+                {
+                    return false;
+                }
+
+                projectedTextNodes[originalKeys.Current] = projectedText;
             }
 
             projectedPayload = new DbFirstGameWindowPayload(
@@ -1116,21 +1177,23 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
     ///     already repainted a fresh payload, only plugin-added reflow flags are
     ///     released.
     /// </param>
+    /// <param name="requireAppliedText">Whether a freshly repainted node may only release plugin flags.</param>
     private void RestoreAppliedLayoutSnapshots(
         AtkUnitBase* addon,
-        bool restoreLayout = true)
+        bool restoreLayout = true,
+        bool requireAppliedText = false)
     {
         if (this.appliedLayoutSnapshots.Count == 0)
         {
             return;
         }
 
-        var restoredKeys = new List<string>();
         var ordinalsByNodeId = new Dictionary<uint, int>();
         foreach (var nodeAddress in this.ResolveTextNodeAddresses(addon))
         {
             var textNode = (AtkTextNode*)nodeAddress;
-            if (textNode == null)
+            if (textNode == null ||
+                !this.IsEffectivelyVisible((AtkResNode*)textNode))
             {
                 continue;
             }
@@ -1138,33 +1201,29 @@ internal sealed unsafe class TooltipHandler : DbFirstGameWindowAddonHandler
             var textNodeKey = DbFirstTextNodeKeyAllocator.ConsumeVisibleNode(
                 ordinalsByNodeId,
                 textNode->AtkResNode.NodeId);
-            if (!this.appliedLayoutSnapshots.TryGetValue(
-                    textNodeKey,
-                    out var layoutSnapshot))
+            if (!this.appliedLayoutSnapshots.TryGetValue(textNodeKey, out var applied) ||
+                applied.Layout.TextNodeAddress != nodeAddress)
             {
                 continue;
             }
 
-            if (restoreLayout)
+            if (restoreLayout &&
+                (!requireAppliedText || !ShouldApplyNativeTextReplacement(this.ReadTextNode(textNode), applied.Text)))
             {
                 NativeTextNodeLayoutHelper.RestoreLayoutSnapshot(
-                    layoutSnapshot,
+                    applied.Layout,
                     string.Empty,
-                    restoreText: false);
+                    restoreText: false,
+                    restorePositions: false);
             }
             else
             {
                 NativeTextNodeLayoutHelper.ReleaseTextReflowFlags(
-                    layoutSnapshot);
+                    applied.Layout);
             }
-
-            restoredKeys.Add(textNodeKey);
         }
 
-        foreach (var restoredKey in restoredKeys)
-        {
-            this.appliedLayoutSnapshots.Remove(restoredKey);
-        }
+        this.appliedLayoutSnapshots.Clear();
     }
 
     /// <summary>

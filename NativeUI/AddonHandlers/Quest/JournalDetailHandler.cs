@@ -17,47 +17,36 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
 
   private const string JournalDetailHoverPrefix = "JournalDetail-";
 
-  private static readonly TimeSpan JournalDetailRetryInterval =
-      TimeSpan.FromSeconds(2);
+  private const int CheckIntervalMs = 250;
+  private const int RetryIntervalMs = 2000;
+  private const int HoverRenewalIntervalMs = 10000;
 
-  private readonly Dictionary<string, string> journalDetailTextCache =
-      new(StringComparer.Ordinal);
-
-  private readonly Dictionary<string, JournalDetailOriginalSnapshot>
-      journalDetailOriginalCache =
-          new(StringComparer.Ordinal);
-
-  private string currentJournalDetailScopeKey = string.Empty;
-
-  private bool hasPendingJournalDetailTranslations;
-
-  private bool ownsJournalDetailNativeMutation;
-
+  private readonly JournalDetailNativeBodyFlowHelper bodyFlow = new();
+  private readonly Dictionary<nint, JournalDetailField> fields = [];
+  private JournalDetailNodes? currentNodes;
+  private (ClientLanguage Source, int Target, int Engine, bool MatchEngine)? currentScope;
   private JournalTranslationDisplayMode? lastAppliedDisplayMode;
+  private bool lastRemoveDiacritics;
+  private bool checkSelection;
+  private long nextCheck;
+  private long nextRetry;
+  private long nextHoverRenewal;
+  private string? requestedQuestScope;
+  private string? translatedLayoutKey;
+  private string? appliedLayoutKey;
+  private (Vector2 TopLeft, Vector2 BottomRight, float TitleX, float TitleY)? hoverBounds;
 
-  private DateTime nextJournalDetailRetryUtc = DateTime.MinValue;
-
-  /// <summary>
-  ///     Initializes a new instance of the <see cref="JournalDetailHandler" />
-  ///     class.
-  /// </summary>
-  /// <param name="dependencies">The shared quest-handler dependencies.</param>
+  /// <summary>Initializes a new instance of the <see cref="JournalDetailHandler"/> class.</summary>
+  /// <param name="dependencies">Shared quest lookup and presentation services.</param>
   public JournalDetailHandler(QuestAddonHandlerDependencies dependencies)
       : base(dependencies)
   {
-    this.RegisterHandler(AddonEvent.PreUpdate, this.OnJournalDetailEvent);
-    this.RegisterHandler(AddonEvent.PreRequestedUpdate, this.OnJournalDetailEvent);
     this.RegisterHandler(AddonEvent.PostRequestedUpdate, this.OnJournalDetailEvent);
+    this.RegisterHandler(AddonEvent.PostRefresh, this.OnJournalDetailEvent);
     this.RegisterHandler(AddonEvent.PreDraw, this.OnJournalDetailPreDrawEvent);
     this.RegisterHandler(AddonEvent.PreHide, this.OnJournalDetailCleanupEvent);
     this.RegisterHandler(AddonEvent.PreFinalize, this.OnJournalDetailCleanupEvent);
   }
-
-  /// <summary>
-  ///     Gets the active plugin configuration through the legacy JournalDetail
-  ///     member name used by the ported code.
-  /// </summary>
-  private Config configuration => this.Config;
 
   /// <summary>
   ///     Gets whether JournalDetail should use hover tooltips.
@@ -171,112 +160,6 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
   }
 
   /// <summary>
-  ///     Gets the quest sequence row text for the current quest phase so the
-  ///     JournalDetail hover body can stay anchored to one sheet row instead of
-  ///     aggregating multiple quest steps.
-  /// </summary>
-  /// <param name="questProgressSnapshot">The Lumina-backed quest progress snapshot.</param>
-  /// <returns>The current quest sequence row text, or an empty string when unavailable.</returns>
-  private static string GetCurrentQuestSequenceText(
-      QuestProgressSnapshot questProgressSnapshot)
-  {
-    return QuestCanonicalData.ResolveCurrentSequenceText(questProgressSnapshot);
-  }
-
-  /// <summary>
-  ///     Gets the translated quest sequence text for the current quest phase.
-  ///     The result is cached back into the quest plate so the same sequence
-  ///     row does not keep re-reading while the addon repaints.
-  /// </summary>
-  /// <param name="foundQuestPlate">The quest plate currently resolved from the DB.</param>
-  /// <param name="questProgressSnapshot">The Lumina-backed quest progress snapshot.</param>
-  /// <param name="journalDetailScopeKey">The current detail runtime scope key.</param>
-  /// <param name="translatedCurrentQuestSequenceTextReady">
-  ///     Whether the current SEQ row translation is ready.
-  /// </param>
-  /// <returns>The translated quest sequence row text, or the source text if translation is not ready yet.</returns>
-  private string TranslateCurrentQuestSequenceText(
-      QuestPlate? foundQuestPlate,
-      QuestProgressSnapshot questProgressSnapshot,
-      string journalDetailScopeKey,
-      out bool translatedCurrentQuestSequenceTextReady)
-  {
-    translatedCurrentQuestSequenceTextReady = false;
-    var questCanonicalData = QuestCanonicalData.Create(
-        questProgressSnapshot,
-        GetGameVersion());
-    if (!questCanonicalData.TryGetCurrentSequenceEntry(
-            out var currentSequenceEntry) ||
-        string.IsNullOrWhiteSpace(currentSequenceEntry.Text))
-    {
-      return string.Empty;
-    }
-
-    var currentQuestSequenceText = currentSequenceEntry.Text;
-
-    if (this.TryGetJournalDetailCachedText(
-            journalDetailScopeKey,
-            currentQuestSequenceText,
-            out var cachedQuestSequenceText))
-    {
-      translatedCurrentQuestSequenceTextReady = true;
-      return cachedQuestSequenceText;
-    }
-
-    if (foundQuestPlate != null &&
-        foundQuestPlate.TryGetTranslatedSummaryText(
-            currentSequenceEntry.KeyText,
-            currentQuestSequenceText,
-            out var storedQuestSequenceText))
-    {
-      translatedCurrentQuestSequenceTextReady = true;
-      this.RememberJournalDetailCachedText(
-          journalDetailScopeKey,
-          currentQuestSequenceText,
-          storedQuestSequenceText);
-      return storedQuestSequenceText;
-    }
-
-    return currentQuestSequenceText;
-  }
-
-  /// <summary>
-  ///     Tries to resolve the canonical TODO row key for one visible
-  ///     JournalDetail objective, tolerating native UI line wraps inserted by
-  ///     the game while the text node repaints.
-  /// </summary>
-  /// <param name="questCanonicalData">The canonical quest payload.</param>
-  /// <param name="visibleObjectiveText">The visible JournalDetail objective text.</param>
-  /// <param name="objectiveRowKey">The matching canonical TODO row key.</param>
-  /// <returns>True when one canonical TODO row could be resolved.</returns>
-  private static bool TryResolveObjectiveRowKeyByVisibleText(
-      QuestCanonicalData? questCanonicalData,
-      string? visibleObjectiveText,
-      out string objectiveRowKey)
-  {
-    objectiveRowKey = string.Empty;
-    if (questCanonicalData == null ||
-        string.IsNullOrWhiteSpace(visibleObjectiveText))
-    {
-      return false;
-    }
-
-    foreach (var objectiveEntry in questCanonicalData
-                 .EnumerateObjectiveEntriesByVisibleText(visibleObjectiveText))
-    {
-      if (string.IsNullOrWhiteSpace(objectiveEntry.KeyText))
-      {
-        continue;
-      }
-
-      objectiveRowKey = objectiveEntry.KeyText;
-      return true;
-    }
-
-    return false;
-  }
-
-  /// <summary>
   ///     Builds the current JournalDetail cache scope key so each quest detail
   ///     view can keep its own local runtime state.
   /// </summary>
@@ -300,217 +183,26 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
   }
 
   /// <summary>
-  ///     Ensures the JournalDetail runtime cache is scoped to the currently
-  ///     visible quest detail body.
+  ///     Builds one stable native-layout cache key from the current scope and
+  ///     visible translated payload sections.
   /// </summary>
-  /// <param name="scopeKey">The quest-detail scope key.</param>
-  private void EnsureJournalDetailScope(string scopeKey)
-  {
-    if (string.Equals(
-            this.currentJournalDetailScopeKey,
-            scopeKey,
-            StringComparison.Ordinal))
-    {
-      return;
-    }
-
-    this.currentJournalDetailScopeKey = scopeKey;
-    this.journalDetailTextCache.Clear();
-    this.RemoveHoverTooltipsByPrefix(JournalDetailHoverPrefix);
-  }
-
-  /// <summary>
-  ///     Attempts to get the original JournalDetail text snapshot for the
-  ///     current quest scope.
-  /// </summary>
-  /// <param name="scopeKey">The current quest-detail scope key.</param>
-  /// <param name="snapshot">The cached original snapshot.</param>
-  /// <returns>True when the scope already has an original snapshot.</returns>
-  private bool TryGetJournalDetailOriginalSnapshot(
+  /// <param name="scopeKey">The active quest-detail scope key.</param>
+  /// <param name="textSections">The ordered native text payload sections.</param>
+  /// <returns>The stable layout-identity key.</returns>
+  internal static string BuildJournalDetailNativeLayoutKey(
       string scopeKey,
-      out JournalDetailOriginalSnapshot snapshot)
+      IEnumerable<string?> textSections)
   {
-    if (string.IsNullOrWhiteSpace(scopeKey))
+    StringBuilder builder = new();
+    builder.Append(scopeKey ?? string.Empty);
+
+    foreach (var textSection in textSections)
     {
-      snapshot = null!;
-      return false;
+      builder.Append('\u001F');
+      builder.Append(textSection?.Trim() ?? string.Empty);
     }
 
-    return this.journalDetailOriginalCache.TryGetValue(
-        scopeKey,
-        out snapshot!);
-  }
-
-  /// <summary>
-  ///     Remembers the original JournalDetail texts for the current quest
-  ///     scope so mode switches can restore native UI state correctly.
-  /// </summary>
-  /// <param name="scopeKey">The current quest-detail scope key.</param>
-  /// <param name="questName">The original quest name.</param>
-  /// <param name="questMessage">The original quest description.</param>
-  /// <param name="objectiveText">The original visible objective text.</param>
-  /// <param name="summaryText">The original visible summary text.</param>
-  /// <param name="summaryNode">The live primary summary text node, if any.</param>
-  /// <param name="summaryContainerNode">
-  ///     The live summary container node, if any.
-  /// </param>
-  /// <param name="additionalSummaryNodeAddresses">
-  ///     The supplemental summary text nodes discovered for this scope.
-  /// </param>
-  /// <param name="additionalSummaryTexts">
-  ///     The original visible supplemental summary texts.
-  /// </param>
-  private unsafe void RememberJournalDetailOriginalSnapshot(
-      string scopeKey,
-      string questName,
-      string questMessage,
-      string objectiveText,
-      string summaryText,
-      AtkTextNode* summaryNode,
-      AtkResNode* summaryContainerNode,
-      IReadOnlyList<nint> additionalSummaryNodeAddresses,
-      IReadOnlyList<string> additionalSummaryTexts)
-  {
-    if (string.IsNullOrWhiteSpace(scopeKey))
-    {
-      return;
-    }
-
-    this.journalDetailOriginalCache[scopeKey] =
-        new JournalDetailOriginalSnapshot(
-            questName,
-            questMessage,
-            objectiveText,
-            summaryText,
-            additionalSummaryNodeAddresses,
-            additionalSummaryTexts,
-            summaryNode != null ? summaryNode->GetWidth() : (ushort)0,
-            summaryContainerNode != null ? summaryContainerNode->GetHeight() : (ushort)0,
-            summaryNode != null ? summaryNode->TextFlags : default,
-            summaryNode != null ? summaryNode->FontSize : (byte)0);
-  }
-
-  /// <summary>
-  ///     Attempts to get translated JournalDetail text from the local
-  ///     quest-scoped runtime cache.
-  /// </summary>
-  /// <param name="scopeKey">The current quest-detail scope key.</param>
-  /// <param name="originalText">The source text visible for that scope.</param>
-  /// <param name="translatedText">The cached translated text.</param>
-  /// <returns>True when the scoped runtime cache already has the text.</returns>
-  private bool TryGetJournalDetailCachedText(
-      string scopeKey,
-      string originalText,
-      out string translatedText)
-  {
-    translatedText = string.Empty;
-    if (string.IsNullOrWhiteSpace(scopeKey) ||
-        string.IsNullOrWhiteSpace(originalText))
-    {
-      return false;
-    }
-
-    return this.journalDetailTextCache.TryGetValue(
-        $"{scopeKey}|{originalText}",
-        out translatedText);
-  }
-
-  /// <summary>
-  ///     Remembers translated JournalDetail text inside the local quest-scoped
-  ///     runtime cache.
-  /// </summary>
-  /// <param name="scopeKey">The current quest-detail scope key.</param>
-  /// <param name="originalText">The source text visible for that scope.</param>
-  /// <param name="translatedText">The translated text resolved for that scope.</param>
-  private void RememberJournalDetailCachedText(
-      string scopeKey,
-      string originalText,
-      string translatedText)
-  {
-    if (string.IsNullOrWhiteSpace(scopeKey) ||
-        string.IsNullOrWhiteSpace(originalText) ||
-        string.IsNullOrWhiteSpace(translatedText) ||
-        string.Equals(originalText, translatedText, StringComparison.Ordinal))
-    {
-      return;
-    }
-
-    this.journalDetailTextCache[$"{scopeKey}|{originalText}"] =
-        translatedText;
-  }
-
-  /// <summary>
-  ///     Applies canonical quest metadata resolved from the current quest
-  ///     progress snapshot so persisted JournalDetail rows stay aligned with
-  ///     the sheet-first quest model.
-  /// </summary>
-  /// <param name="questPlate">The quest plate being materialized.</param>
-  /// <param name="questProgressSnapshot">The resolved quest progress snapshot, if any.</param>
-  private void ApplyQuestProgressMetadata(
-      QuestPlate questPlate,
-      QuestProgressSnapshot? questProgressSnapshot)
-  {
-    if (questPlate == null)
-    {
-      return;
-    }
-
-    questPlate.GameVersion ??= GetGameVersion();
-    if (!questProgressSnapshot.HasValue)
-    {
-      return;
-    }
-
-    var questCanonicalData = QuestCanonicalData.Create(
-        questProgressSnapshot.Value,
-        questPlate.GameVersion ?? GetGameVersion());
-    questPlate.ApplyCanonicalPayload(questCanonicalData);
-  }
-
-  /// <summary>
-  ///     Persists canonical quest metadata into an existing JournalDetail row
-  ///     when the row was created before the sheet-first fields were populated.
-  /// </summary>
-  /// <param name="questPlate">The quest plate currently loaded from the DB.</param>
-  /// <param name="questProgressSnapshot">The resolved quest progress snapshot, if any.</param>
-  private void EnsureQuestPlateMetadataPersisted(
-      QuestPlate? questPlate,
-      QuestProgressSnapshot? questProgressSnapshot)
-  {
-    if (questPlate == null || !questProgressSnapshot.HasValue)
-    {
-      return;
-    }
-
-    var expectedQuestId = questProgressSnapshot.Value.QuestId.ToString();
-    var expectedSheetName = questProgressSnapshot.Value.QuestSheetName;
-    var expectedContentHash = questProgressSnapshot.Value.ContentHash;
-    if (string.Equals(
-            questPlate.QuestId,
-            expectedQuestId,
-            StringComparison.Ordinal) &&
-        string.Equals(
-            questPlate.QuestTextSheetName,
-            expectedSheetName,
-            StringComparison.Ordinal) &&
-        string.Equals(
-            questPlate.SourceContentHash,
-            expectedContentHash,
-            StringComparison.Ordinal))
-    {
-      return;
-    }
-
-    var questPlateToUpdate = questPlate.Clone();
-    this.ApplyQuestProgressMetadata(
-        questPlateToUpdate,
-        questProgressSnapshot);
-    questPlateToUpdate.UpdatedDate = DateTime.Now;
-    _ = this.UpdateQuestPlate(questPlateToUpdate);
-
-    this.ApplyQuestProgressMetadata(
-        questPlate,
-        questProgressSnapshot);
+    return builder.ToString();
   }
 
   /// <summary>
@@ -540,42 +232,6 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
     }
 
     return string.Join(Environment.NewLine + Environment.NewLine, lines);
-  }
-
-  /// <summary>
-  ///     Builds the visible JournalDetail summary block from the supplied
-  ///     ordered summary sections.
-  /// </summary>
-  /// <param name="sections">The summary sections to join.</param>
-  /// <returns>A deduplicated summary block for the JournalDetail body.</returns>
-  private static string BuildQuestPlateSummarySection(
-      IEnumerable<string?> sections)
-  {
-    List<string> summarySections = [];
-    HashSet<string> seenSections = new(StringComparer.Ordinal);
-
-    void AddSection(string? text)
-    {
-      if (string.IsNullOrWhiteSpace(text))
-      {
-        return;
-      }
-
-      var normalizedSection = text.Trim();
-      if (!seenSections.Add(normalizedSection))
-      {
-        return;
-      }
-
-      summarySections.Add(normalizedSection);
-    }
-
-    foreach (var section in sections)
-    {
-      AddSection(section);
-    }
-
-    return string.Join(Environment.NewLine + Environment.NewLine, summarySections);
   }
 
   /// <summary>
@@ -609,1550 +265,777 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
            Math.Abs(candidateTextX - summaryTextX) <= layoutTolerance &&
            Math.Abs(candidateTextY - summaryTextY) <= layoutTolerance;
   }
-
   /// <summary>
-  ///     Collects the visible JournalDetail supplemental summary nodes in their
-  ///     current display order.
+  ///     Resolves canonical TODO rows for a visible objective, including text
+  ///     wrapped by the game.
   /// </summary>
-  /// <param name="summaryBox">The live primary summary component.</param>
-  /// <param name="summaryNode">The live primary summary text node, if any.</param>
-  /// <returns>The visible supplemental summary text nodes.</returns>
-  private unsafe List<nint> CollectVisibleAdditionalSummaryNodes(
-      AtkResNode* summaryBox,
-      AtkTextNode* summaryNode)
-  {
-    List<nint> summaryNodes = [];
-    if (summaryBox == null || summaryNode == null)
-    {
-      return summaryNodes;
-    }
-
-    for (var node = summaryBox->NextSiblingNode;
-         node != null;
-         node = node->NextSiblingNode)
-    {
-      if (!node->IsVisible() || node->Type != summaryBox->Type)
-      {
-        continue;
-      }
-
-      var summaryItemNode = node->GetAsAtkComponentNode();
-      if (summaryItemNode == null || summaryItemNode->Component == null)
-      {
-        continue;
-      }
-
-      var summaryTextResNode =
-          summaryItemNode->Component->UldManager.SearchNodeById(2);
-      if (summaryTextResNode == null ||
-          summaryTextResNode->Type != NodeType.Text ||
-          !summaryTextResNode->IsVisible())
-      {
-        continue;
-      }
-
-      var summaryTextNode = summaryTextResNode->GetAsAtkTextNode();
-      if (summaryTextNode == null || summaryTextNode == summaryNode ||
-          !IsSupplementalSummaryNodeLayout(
-              summaryBox->X,
-              summaryBox->Width,
-              summaryNode->X,
-              summaryNode->Y,
-              node->X,
-              node->Width,
-              summaryTextNode->X,
-              summaryTextNode->Y))
-      {
-        continue;
-      }
-
-      summaryNodes.Add((nint)summaryTextNode);
-    }
-
-    summaryNodes.Sort(
-        (left, right) =>
-        {
-          var leftNode = (AtkTextNode*)left;
-          var rightNode = (AtkTextNode*)right;
-          var verticalComparison =
-              leftNode->ScreenY.CompareTo(rightNode->ScreenY);
-          return verticalComparison != 0
-              ? verticalComparison
-              : leftNode->ScreenX.CompareTo(rightNode->ScreenX);
-        });
-
-    return summaryNodes;
-  }
-
-  /// <summary>
-  ///     Reads the current visible text of the supplied text nodes in order.
-  /// </summary>
-  /// <param name="nodes">The visible text nodes.</param>
-  /// <returns>The current visible text for each node.</returns>
-  private static unsafe List<string> CaptureVisibleTextNodeTexts(
-      IEnumerable<nint> nodes)
-  {
-    List<string> visibleTexts = [];
-    foreach (var nodeAddress in nodes)
-    {
-      var node = (AtkTextNode*)nodeAddress;
-      if (node == null || node->NodeText.IsEmpty)
-      {
-        visibleTexts.Add(string.Empty);
-        continue;
-      }
-
-      visibleTexts.Add(
-          MemoryHelper.ReadSeStringAsString(
-              out _,
-              (nint)node->NodeText.StringPtr.Value));
-    }
-
-    return visibleTexts;
-  }
-
-  /// <summary>
-  ///     Resolves a translated summary row from the JournalDetail cache or the
-  ///     persisted quest plate.
-  /// </summary>
-  /// <param name="foundQuestPlate">The persisted quest plate, if any.</param>
-  /// <param name="journalDetailScopeKey">The current JournalDetail scope key.</param>
-  /// <param name="rowKey">The canonical summary row key.</param>
-  /// <param name="sourceText">The canonical summary row text.</param>
-  /// <param name="translatedText">The translated summary row text.</param>
-  /// <returns>True when the translated summary row is ready.</returns>
-  private bool TryResolveTranslatedSummaryText(
-      QuestPlate? foundQuestPlate,
-      string journalDetailScopeKey,
-      string rowKey,
-      string sourceText,
-      out string translatedText)
-  {
-    translatedText = sourceText;
-    if (string.IsNullOrWhiteSpace(sourceText))
-    {
-      return true;
-    }
-
-    if (this.TryGetJournalDetailCachedText(
-            journalDetailScopeKey,
-            sourceText,
-            out translatedText))
-    {
-      return true;
-    }
-
-    if (foundQuestPlate != null &&
-        foundQuestPlate.TryGetTranslatedSummaryText(
-            rowKey,
-            sourceText,
-            out translatedText))
-    {
-      this.RememberJournalDetailCachedText(
-          journalDetailScopeKey,
-          sourceText,
-          translatedText);
-      return true;
-    }
-
-    translatedText = sourceText;
-    return false;
-  }
-
-  /// <summary>
-  ///     Builds the canonical JournalDetail summary rows for the current quest
-  ///     phase using the quest sequence resolved from QuestManager.
-  /// </summary>
-  /// <param name="foundQuestPlate">The persisted quest plate, if any.</param>
-  /// <param name="questCanonicalData">The canonical quest payload, if any.</param>
-  /// <param name="journalDetailScopeKey">The current JournalDetail scope key.</param>
-  /// <returns>The ordered summary rows that should populate the detail panel.</returns>
-  private unsafe List<SummaryQuest> BuildCanonicalSummaryRows(
-      QuestPlate? foundQuestPlate,
+  /// <param name="questCanonicalData">The canonical quest payload.</param>
+  /// <param name="sourceText">The visible objective text.</param>
+  /// <returns>The matching TODO row keys in canonical order.</returns>
+  internal static IEnumerable<string> ResolveObjectiveRowKeysByVisibleText(
       QuestCanonicalData? questCanonicalData,
-      string journalDetailScopeKey)
+      string sourceText)
   {
-    List<SummaryQuest> summaries = [];
-    if (questCanonicalData == null)
-    {
-      return summaries;
-    }
-
-    foreach (var summaryEntry in questCanonicalData.GetSummaryEntriesBeforeCurrentSequence())
-    {
-      var translatedTextReady = this.TryResolveTranslatedSummaryText(
-          foundQuestPlate,
-          journalDetailScopeKey,
-          summaryEntry.KeyText,
-          summaryEntry.Text,
-          out var translatedText);
-      summaries.Add(
-          new SummaryQuest(
-              summaryEntry.Text,
-              translatedText,
-              null,
-              translatedTextReady));
-    }
-
-    return summaries;
+    return questCanonicalData?
+        .EnumerateObjectiveEntriesByVisibleText(sourceText)
+        .Select(static entry => entry.KeyText)
+        .Distinct(StringComparer.Ordinal) ?? [];
   }
 
-  /// <summary>
-  ///     Expands an existing quest-body hover rectangle to include a visible
-  ///     text node and some practical padding around it.
-  /// </summary>
-  /// <param name="topLeft">The current top-left coordinate.</param>
-  /// <param name="bottomRight">The current bottom-right coordinate.</param>
-  /// <param name="textNode">The text node to include.</param>
-  private static unsafe void ExpandQuestPlateHoverBoundsForTextNode(
-      ref Vector2 topLeft,
-      ref Vector2 bottomRight,
-      AtkTextNode* textNode)
+  /// <summary>Coalesces Journal selection and detail refreshes until the game has assigned its nodes.</summary>
+  private void OnJournalDetailEvent(AddonEvent type, AddonArgs args)
   {
-    if (textNode == null || !textNode->IsVisible())
+    if (args.AddonName is JournalAddonName or JournalDetailAddonName)
     {
-      return;
-    }
-
-    topLeft = new Vector2(
-        Math.Max(0f, Math.Min(topLeft.X, textNode->ScreenX - 20f)),
-        Math.Max(0f, Math.Min(topLeft.Y, textNode->ScreenY - 12f)));
-    bottomRight = new Vector2(
-        Math.Max(
-            bottomRight.X,
-            textNode->ScreenX + Math.Max(1f, textNode->GetWidth()) + 20f),
-        Math.Max(
-            bottomRight.Y,
-            textNode->ScreenY + Math.Max(1f, textNode->GetHeight()) + 16f));
-  }
-
-  /// <summary>
-  ///     Gets the bounds of the JournalCanvasComponentNode used as the quest
-  ///     plate hover trigger.
-  /// </summary>
-  /// <param name="questCanvasNode">The journal detail component.</param>
-  /// <param name="topLeft">The top-left screen coordinate of the node.</param>
-  /// <param name="bottomRight">The bottom-right screen coordinate of the node.</param>
-  /// <returns>True when the node is visible and the bounds are usable.</returns>
-  private unsafe bool TryGetQuestPlateHoverBounds(
-      AtkResNode* questCanvasNode,
-      out Vector2 topLeft,
-      out Vector2 bottomRight)
-  {
-    topLeft = default;
-    bottomRight = default;
-
-    if (questCanvasNode == null || !questCanvasNode->IsVisible())
-    {
-      return false;
-    }
-
-    const float hoverPaddingX = 48f;
-    const float hoverPaddingY = 28f;
-
-    topLeft = new Vector2(
-        Math.Max(0f, questCanvasNode->ScreenX - hoverPaddingX),
-        Math.Max(0f, questCanvasNode->ScreenY - hoverPaddingY));
-    bottomRight = new Vector2(
-        questCanvasNode->ScreenX +
-            Math.Max(1f, questCanvasNode->Width) +
-            hoverPaddingX,
-        questCanvasNode->ScreenY +
-            Math.Max(1f, questCanvasNode->Height) +
-            hoverPaddingY);
-
-    return true;
-  }
-
-  /// <summary>
-  ///     Applies translations to the active Journal detail box.
-  /// </summary>
-  /// <param name="journalDetail">The live JournalDetail addon.</param>
-  /// <param name="journalBox">The journal detail component.</param>
-  /// <param name="foundQuestPlate">The quest plate currently resolved from the DB.</param>
-  /// <param name="questProgressSnapshot">The Lumina-backed quest progress snapshot.</param>
-  /// <param name="questName">The quest name.</param>
-  /// <param name="questMessage">The quest message.</param>
-  /// <param name="objectiveText">The objective text.</param>
-  /// <param name="summaryText">The summary text.</param>
-  /// <param name="questNameNode">The quest-name text node.</param>
-  /// <param name="descriptionNode">The description text node.</param>
-  /// <param name="objectiveNode">The objective text node.</param>
-  /// <param name="summaryContainerNode">The summary container node, if any.</param>
-  /// <param name="summaryNode">The optional summary text node.</param>
-  /// <param name="hasPendingTranslations">
-  ///     Whether one or more translated payloads are still pending.
-  /// </param>
-  private unsafe void TranslateQuestOnJournalBox(
-      AtkUnitBase* journalDetail,
-      AtkComponentBase* journalBox,
-      QuestPlate? foundQuestPlate,
-      QuestProgressSnapshot? questProgressSnapshot,
-      string questName,
-      string questMessage,
-      string objectiveText,
-      string summaryText,
-      AtkTextNode* questNameNode,
-      AtkTextNode* descriptionNode,
-      AtkTextNode* objectiveNode,
-      AtkResNode* summaryContainerNode,
-      AtkTextNode* summaryNode,
-      out bool hasPendingTranslations)
-  {
-    hasPendingTranslations = false;
-    string translatedQuestName = questName;
-    string translatedQuestObjective = objectiveText;
-    var translatedQuestNameReady = false;
-    var translatedQuestObjectiveReady = string.IsNullOrWhiteSpace(objectiveText);
-    var journalDetailScopeKey = BuildJournalDetailScopeKey(
-        questProgressSnapshot,
-        questName,
-        questMessage);
-    var questCanonicalData = questProgressSnapshot.HasValue
-        ? QuestCanonicalData.Create(
-            questProgressSnapshot.Value,
-            GetGameVersion())
-        : null;
-    var objectiveRowKey = TryResolveObjectiveRowKeyByVisibleText(
-        questCanonicalData,
-        objectiveText,
-        out var resolvedObjectiveRowKey)
-        ? resolvedObjectiveRowKey
-        : string.Empty;
-    this.EnsureJournalDetailScope(journalDetailScopeKey);
-
-    var visibleAdditionalSummaryNodes =
-        this.CollectVisibleAdditionalSummaryNodes(
-            summaryContainerNode,
-            summaryNode);
-
-    if (!this.TryGetJournalDetailOriginalSnapshot(
-            journalDetailScopeKey,
-            out var originalSnapshot))
-    {
-      var capturedAdditionalSummaryTexts =
-          CaptureVisibleTextNodeTexts(visibleAdditionalSummaryNodes);
-      originalSnapshot = new JournalDetailOriginalSnapshot(
-          questName,
-          questMessage,
-          objectiveText,
-          summaryText,
-          visibleAdditionalSummaryNodes,
-          capturedAdditionalSummaryTexts,
-          summaryNode != null ? summaryNode->GetWidth() : (ushort)0,
-          summaryContainerNode != null ? summaryContainerNode->GetHeight() : (ushort)0,
-          summaryNode != null ? summaryNode->TextFlags : default,
-          summaryNode != null ? summaryNode->FontSize : (byte)0);
-      this.RememberJournalDetailOriginalSnapshot(
-          journalDetailScopeKey,
-          questName,
-          questMessage,
-          objectiveText,
-          summaryText,
-          summaryNode,
-          summaryContainerNode,
-          visibleAdditionalSummaryNodes,
-          capturedAdditionalSummaryTexts);
-    }
-
-    var originalQuestName = originalSnapshot.QuestName;
-    var originalQuestMessage = originalSnapshot.QuestMessage;
-    var originalObjectiveText = originalSnapshot.ObjectiveText;
-    var originalSummaryText = originalSnapshot.SummaryText;
-    var additionalSummaryNodeAddresses =
-        originalSnapshot.AdditionalSummaryNodeAddresses.Count != 0
-            ? originalSnapshot.AdditionalSummaryNodeAddresses
-            : visibleAdditionalSummaryNodes;
-    var originalAdditionalSummaryTexts =
-        originalSnapshot.AdditionalSummaryTexts;
-
-    var currentQuestSequenceText = questProgressSnapshot.HasValue
-        ? GetCurrentQuestSequenceText(questProgressSnapshot.Value)
-        : string.Empty;
-    var originalQuestDescription = !string.IsNullOrWhiteSpace(currentQuestSequenceText)
-        ? currentQuestSequenceText
-        : originalQuestMessage;
-    var translatedQuestDescription = originalQuestDescription;
-    var translatedQuestDescriptionReady =
-        string.IsNullOrWhiteSpace(originalQuestDescription);
-
-    var canonicalSummaryRows = this.BuildCanonicalSummaryRows(
-        foundQuestPlate,
-        questCanonicalData,
-        journalDetailScopeKey);
-    var primaryCanonicalSummary = canonicalSummaryRows.FirstOrDefault();
-    var additionalCanonicalSummaryRows = canonicalSummaryRows
-        .Skip(1)
-        .ToArray();
-
-    var originalPrimarySummaryText = primaryCanonicalSummary?.OriginalText ??
-                                     originalSummaryText;
-    var translatedPrimarySummaryText = primaryCanonicalSummary?.TranslatedText ??
-                                       originalPrimarySummaryText;
-    var translatedPrimarySummaryReady = primaryCanonicalSummary == null
-        ? string.IsNullOrWhiteSpace(originalPrimarySummaryText)
-        : primaryCanonicalSummary.IsTranslated;
-
-    if (foundQuestPlate != null)
-    {
-      if (!this.TryGetJournalDetailCachedText(
-              journalDetailScopeKey,
-              originalQuestName,
-              out translatedQuestName))
-      {
-        translatedQuestName = string.IsNullOrWhiteSpace(
-                foundQuestPlate.TranslatedQuestName)
-            ? originalQuestName
-            : foundQuestPlate.TranslatedQuestName;
-        translatedQuestNameReady = !string.IsNullOrWhiteSpace(
-            foundQuestPlate.TranslatedQuestName);
-      }
-      else
-      {
-        translatedQuestNameReady = true;
-      }
-
-      if (!string.IsNullOrWhiteSpace(currentQuestSequenceText) &&
-          questProgressSnapshot.HasValue)
-      {
-        translatedQuestDescription =
-            this.TranslateCurrentQuestSequenceText(
-                foundQuestPlate,
-                questProgressSnapshot.Value,
-                journalDetailScopeKey,
-                out translatedQuestDescriptionReady);
-      }
-      else if (this.TryGetJournalDetailCachedText(
-                   journalDetailScopeKey,
-                   originalQuestMessage,
-                   out translatedQuestDescription))
-      {
-        translatedQuestDescriptionReady = true;
-      }
-      else if (!string.IsNullOrWhiteSpace(foundQuestPlate.TranslatedQuestMessage))
-      {
-        translatedQuestDescription = foundQuestPlate.TranslatedQuestMessage;
-        translatedQuestDescriptionReady = true;
-      }
-
-      if (this.TryGetJournalDetailCachedText(
-              journalDetailScopeKey,
-              originalObjectiveText,
-              out translatedQuestObjective))
-      {
-        translatedQuestObjectiveReady = true;
-      }
-      else if (foundQuestPlate.TryGetTranslatedObjectiveText(
-                   objectiveRowKey,
-                   originalObjectiveText,
-                   out var storedObjectiveText))
-      {
-        translatedQuestObjective = storedObjectiveText;
-        translatedQuestObjectiveReady = true;
-      }
-      else
-      {
-        translatedQuestObjective = objectiveText;
-      }
-
-      if (primaryCanonicalSummary == null &&
-          originalSummaryText != string.Empty)
-      {
-        if (this.TryGetJournalDetailCachedText(
-                journalDetailScopeKey,
-                originalSummaryText,
-                out translatedPrimarySummaryText))
-        {
-          translatedPrimarySummaryReady = true;
-        }
-        else if (foundQuestPlate.TryGetTranslatedSummaryText(
-                     null,
-                     originalSummaryText,
-                     out var storedSummaryText))
-        {
-          translatedPrimarySummaryText = storedSummaryText;
-          translatedPrimarySummaryReady = true;
-        }
-        else
-        {
-          translatedPrimarySummaryText = originalSummaryText;
-        }
-      }
-    }
-    else
-    {
-      translatedQuestName = originalQuestName;
-      translatedQuestDescription = originalQuestDescription;
-      translatedQuestObjective = originalObjectiveText;
-      translatedPrimarySummaryText = originalPrimarySummaryText;
-    }
-
-    var originalSummarySections = canonicalSummaryRows.Count != 0
-        ? canonicalSummaryRows
-            .Select(summary => summary.OriginalText)
-            .ToArray()
-        : originalAdditionalSummaryTexts
-            .Prepend(originalPrimarySummaryText)
-            .Where(text => !string.IsNullOrWhiteSpace(text))
-            .ToArray();
-    var translatedSummarySections = canonicalSummaryRows.Count != 0
-        ? canonicalSummaryRows
-            .Select(summary => summary.TranslatedText)
-            .ToArray()
-        : originalAdditionalSummaryTexts
-            .Prepend(translatedPrimarySummaryText)
-            .Where(text => !string.IsNullOrWhiteSpace(text))
-            .ToArray();
-    var originalSummaryDisplayText = BuildQuestPlateSummarySection(
-        originalSummarySections);
-    var translatedSummaryDisplayText = BuildQuestPlateSummarySection(
-        translatedSummarySections);
-    var hasVisibleAdditionalSummaryText = originalAdditionalSummaryTexts.Any(
-        text => !string.IsNullOrWhiteSpace(text));
-    var additionalCanonicalSummariesReady =
-        additionalCanonicalSummaryRows.All(summary => summary.IsTranslated);
-    var translatedQuestSummaryReady = IsNativeSummaryTranslationReady(
-        translatedPrimarySummaryReady,
-        additionalCanonicalSummariesReady,
-        canonicalSummaryRows.Count,
-        hasVisibleAdditionalSummaryText);
-
-    if (this.JournalDetailShouldRemoveDiacritics)
-    {
-      translatedQuestName = this.NormalizeQuestText(
-          translatedQuestName ?? string.Empty);
-      translatedQuestDescription = this.NormalizeQuestText(
-          translatedQuestDescription ?? string.Empty);
-      translatedQuestObjective = this.NormalizeQuestText(
-          translatedQuestObjective ?? string.Empty);
-      translatedPrimarySummaryText = this.NormalizeQuestText(
-          translatedPrimarySummaryText ?? string.Empty);
-
-      for (var i = 0; i < translatedSummarySections.Length; i++)
-      {
-        translatedSummarySections[i] = this.NormalizeQuestText(
-            translatedSummarySections[i] ?? string.Empty);
-      }
-    }
-
-    var nativeTranslationReady =
-        translatedQuestNameReady &&
-        translatedQuestDescriptionReady &&
-        translatedQuestObjectiveReady &&
-        translatedQuestSummaryReady;
-    var nativeMutationAction = ResolveNativeMutationAction(
-        this.JournalDetailWritesNativeTranslation,
-        nativeTranslationReady,
-        this.ownsJournalDetailNativeMutation);
-    if (nativeMutationAction ==
-        JournalDetailNativeMutationAction.RestoreOriginal)
-    {
-      this.RestoreJournalDetailOriginals(journalDetail);
-    }
-
-    if (nativeMutationAction ==
-        JournalDetailNativeMutationAction.ApplyTranslation)
-    {
-      this.ownsJournalDetailNativeMutation = true;
-      questNameNode->SetText(translatedQuestName);
-      descriptionNode->SetText(translatedQuestDescription);
-      objectiveNode->SetText(translatedQuestObjective);
-      if (summaryNode != null)
-      {
-        if (originalSnapshot.SummaryNodeWidth != 0)
-        {
-          summaryNode->SetWidth(originalSnapshot.SummaryNodeWidth);
-        }
-
-        if (originalSnapshot.SummaryNodeFontSize != 0)
-        {
-          summaryNode->FontSize = originalSnapshot.SummaryNodeFontSize;
-        }
-
-        summaryNode->TextFlags =
-            originalSnapshot.SummaryNodeTextFlags |
-            TextFlags.WordWrap |
-            TextFlags.MultiLine |
-            TextFlags.AutoAdjustNodeSize;
-        summaryNode->SetText(translatedSummaryDisplayText ?? string.Empty);
-        summaryNode->ResizeNodeForCurrentText();
-
-        if (summaryContainerNode != null && originalSnapshot.SummaryContainerHeight != 0)
-        {
-          var desiredSummaryContainerHeight = (ushort)Math.Max(
-              originalSnapshot.SummaryContainerHeight,
-              summaryNode->GetHeight() + 12f);
-          summaryContainerNode->SetHeight(desiredSummaryContainerHeight);
-        }
-
-        foreach (var additionalSummaryNodeAddress in additionalSummaryNodeAddresses)
-        {
-          var additionalSummaryNode =
-              (AtkTextNode*)additionalSummaryNodeAddress;
-          additionalSummaryNode->SetText(string.Empty);
-          additionalSummaryNode->ResizeNodeForCurrentText();
-        }
-      }
-      else
-      {
-        for (var i = 0; i < additionalSummaryNodeAddresses.Count; i++)
-        {
-          var additionalSummaryNode =
-              (AtkTextNode*)additionalSummaryNodeAddresses[i];
-          if (i < additionalCanonicalSummaryRows.Length)
-          {
-            additionalSummaryNode->SetText(
-                additionalCanonicalSummaryRows[i].TranslatedText ?? string.Empty);
-          }
-          else
-          {
-            additionalSummaryNode->SetText(string.Empty);
-          }
-        }
-      }
-    }
-
-    if (translatedQuestNameReady)
-    {
-      this.RememberJournalDetailCachedText(
-          journalDetailScopeKey,
-          originalQuestName,
-          translatedQuestName);
-    }
-
-    if (translatedQuestDescriptionReady &&
-        !string.IsNullOrWhiteSpace(originalQuestDescription) &&
-        !string.IsNullOrWhiteSpace(translatedQuestDescription))
-    {
-      this.RememberJournalDetailCachedText(
-          journalDetailScopeKey,
-          originalQuestDescription,
-          translatedQuestDescription);
-    }
-
-    if (translatedQuestObjectiveReady)
-    {
-      this.RememberJournalDetailCachedText(
-          journalDetailScopeKey,
-          originalObjectiveText,
-          translatedQuestObjective);
-    }
-
-    if (primaryCanonicalSummary == null &&
-        originalSummaryText != string.Empty &&
-        translatedPrimarySummaryReady)
-    {
-      this.RememberJournalDetailCachedText(
-          journalDetailScopeKey,
-          originalSummaryText,
-          translatedPrimarySummaryText);
-    }
-
-    if (this.JournalDetailUsesHoverTooltips)
-    {
-      this.RegisterTranslatedHoverTooltip(
-          $"JournalDetail-QuestName-{(nint)questNameNode:X}",
-          questNameNode,
-          originalQuestName,
-          translatedQuestName,
-          translatedPayloadReady: this.CanRenderJournalDetailHoverTooltip(
-              translatedQuestNameReady),
-          swapEnabled: this.JournalDetailHoverShowsOriginal,
-          forceEnabled: true,
-          denseHitbox: true);
-      var translatedQuestBodyReady =
-          translatedQuestDescriptionReady &&
-          translatedQuestObjectiveReady &&
-          translatedQuestSummaryReady;
-      var originalQuestSummaryBody = originalSummaryDisplayText;
-      var translatedQuestSummaryBody = translatedSummaryDisplayText;
-      var originalQuestBody = BuildQuestPlateHoverBody(
-          originalQuestDescription,
-          originalObjectiveText,
-          originalQuestSummaryBody);
-      var translatedQuestBody = BuildQuestPlateHoverBody(
-          translatedQuestDescription,
-          translatedQuestObjective,
-          translatedQuestSummaryBody);
-
-      if (!string.IsNullOrWhiteSpace(originalQuestBody) ||
-          !string.IsNullOrWhiteSpace(translatedQuestBody))
-      {
-        var questCanvasNode = journalBox->UldManager.SearchNodeById(14);
-        var questBodyHoverKey = questCanvasNode != null
-            ? $"JournalDetail-QuestBody-{(nint)questCanvasNode:X}"
-            : $"JournalDetail-QuestBody-{(nint)descriptionNode:X}";
-        if (questCanvasNode != null &&
-            this.TryGetQuestPlateHoverBounds(
-                questCanvasNode,
-                out var bodyTopLeft,
-                out var bodyBottomRight))
-        {
-          ExpandQuestPlateHoverBoundsForTextNode(
-              ref bodyTopLeft,
-              ref bodyBottomRight,
-              descriptionNode);
-          ExpandQuestPlateHoverBoundsForTextNode(
-              ref bodyTopLeft,
-              ref bodyBottomRight,
-              objectiveNode);
-          ExpandQuestPlateHoverBoundsForTextNode(
-              ref bodyTopLeft,
-              ref bodyBottomRight,
-              summaryNode);
-          foreach (var additionalSummaryNode in visibleAdditionalSummaryNodes)
-          {
-            ExpandQuestPlateHoverBoundsForTextNode(
-                ref bodyTopLeft,
-                ref bodyBottomRight,
-                (AtkTextNode*)additionalSummaryNode);
-          }
-
-          this.RegisterTranslatedHoverTooltip(
-              questBodyHoverKey,
-              bodyTopLeft,
-              bodyBottomRight,
-              originalQuestBody,
-              translatedQuestBody,
-              translatedPayloadReady: this.CanRenderJournalDetailHoverTooltip(
-                  translatedQuestBodyReady),
-              swapEnabled: this.JournalDetailHoverShowsOriginal,
-              forceEnabled: true);
-        }
-        else
-        {
-          var bodyLeft = descriptionNode->ScreenX;
-          var bodyTop = descriptionNode->ScreenY;
-          var bodyRight =
-              bodyLeft + Math.Max(1f, descriptionNode->GetWidth());
-          var bodyBottom =
-              bodyTop + Math.Max(1f, descriptionNode->GetHeight());
-
-          void ExpandBodyBounds(AtkTextNode* node)
-          {
-            if (node == null || !node->IsVisible())
-            {
-              return;
-            }
-
-            bodyLeft = Math.Min(bodyLeft, node->ScreenX);
-            bodyTop = Math.Min(bodyTop, node->ScreenY);
-            bodyRight = Math.Max(
-                bodyRight,
-                node->ScreenX + Math.Max(1f, node->GetWidth()));
-            bodyBottom = Math.Max(
-                bodyBottom,
-                node->ScreenY + Math.Max(1f, node->GetHeight()));
-          }
-
-          ExpandBodyBounds(objectiveNode);
-          if (summaryNode != null)
-          {
-            ExpandBodyBounds(summaryNode);
-          }
-
-          foreach (var additionalSummaryNode in visibleAdditionalSummaryNodes)
-          {
-            ExpandBodyBounds((AtkTextNode*)additionalSummaryNode);
-          }
-
-          bodyLeft -= 28f;
-          bodyTop -= 18f;
-          bodyRight += 28f;
-          bodyBottom += 22f;
-
-          this.RegisterTranslatedHoverTooltip(
-              questBodyHoverKey,
-              new Vector2(bodyLeft, bodyTop),
-              new Vector2(bodyRight, bodyBottom),
-              originalQuestBody,
-              translatedQuestBody,
-              translatedPayloadReady: this.CanRenderJournalDetailHoverTooltip(
-                  translatedQuestBodyReady),
-              swapEnabled: this.JournalDetailHoverShowsOriginal,
-              forceEnabled: true);
-        }
-      }
-    }
-
-    hasPendingTranslations =
-        !translatedQuestNameReady ||
-        !translatedQuestDescriptionReady ||
-        !translatedQuestObjectiveReady ||
-        !translatedQuestSummaryReady;
-  }
-
-  /// <summary>
-  ///     Translates the active JournalDetail addon.
-  /// </summary>
-  /// <param name="sourceLanguage">
-  /// The operation-captured source identity, or no value for disabled cleanup.
-  /// </param>
-  private unsafe void TranslateJournalDetail(
-      SourceClientLanguage? sourceLanguage)
-  {
-    if (!TryGetVisibleJournalDetail(out var journalDetail))
-    {
-      return;
-    }
-
-    if (!this.configuration.TranslateJournalDetail ||
-        this.DisableTranslationAccordingToState())
-    {
-      this.RestoreJournalDetailOriginals(journalDetail);
-      this.ClearJournalDetailRuntimeState();
-      return;
-    }
-
-    if (!sourceLanguage.HasValue)
-    {
-      return;
-    }
-
-    var operationSourceLanguage = sourceLanguage.Value;
-
-    if (!this.JournalDetailWritesNativeTranslation &&
-        this.ownsJournalDetailNativeMutation)
-    {
-      this.RestoreJournalDetailOriginals(journalDetail);
-    }
-
-    if (!this.JournalDetailUsesHoverTooltips)
-    {
-      this.RemoveHoverTooltipsByPrefix(JournalDetailHoverPrefix);
-    }
-
-    var hasPendingTranslations = false;
-    if (!this.TranslateJournalBox(
-            journalDetail,
-            operationSourceLanguage,
-            out hasPendingTranslations))
-    {
-      this.TranslateCompletedQuest(
-          journalDetail,
-          operationSourceLanguage,
-          out hasPendingTranslations);
-    }
-
-    this.hasPendingJournalDetailTranslations = hasPendingTranslations;
-    this.nextJournalDetailRetryUtc = hasPendingTranslations
-        ? DateTime.UtcNow + JournalDetailRetryInterval
-        : DateTime.MinValue;
-    this.lastAppliedDisplayMode = this.Config.JournalDetailTranslationDisplayMode;
-  }
-
-  /// <summary>
-  ///     Translates a completed JournalDetail quest view.
-  /// </summary>
-  /// <param name="journalDetail">The journal detail addon.</param>
-  /// <param name="sourceLanguage">The operation-captured source identity.</param>
-  /// <param name="hasPendingTranslations">
-  ///     Whether one or more translated payloads are still pending.
-  /// </param>
-  private unsafe void TranslateCompletedQuest(
-      AtkUnitBase* journalDetail,
-      SourceClientLanguage sourceLanguage,
-      out bool hasPendingTranslations)
-  {
-    hasPendingTranslations = false;
-    try
-    {
-      var questNameNode = journalDetail->GetTextNodeById(38);
-      if (questNameNode == null || questNameNode->NodeText.IsEmpty)
-      {
-        return;
-      }
-
-      if (!journalDetail->GetNodeById(46)->IsVisible())
-      {
-        return;
-      }
-
-      var description = journalDetail->GetNodeById(46);
-      if (description == null || description->Type != NodeType.Text)
-      {
-        return;
-      }
-
-      var questName = MemoryHelper.ReadSeStringAsString(
-          out _,
-          (nint)questNameNode->NodeText.StringPtr.Value);
-      var descriptionNode = description->GetAsAtkTextNode();
-      var questMessage = MemoryHelper.ReadSeStringAsString(
-          out _,
-          (nint)descriptionNode->NodeText.StringPtr.Value);
-      var questPlate = this.CreateQuestPlate(
-          sourceLanguage,
-          questName,
-          questMessage,
-          string.Empty);
-      if (QuestProgressResolver.TryResolveQuestProgress(
-              questPlate,
-              out var resolvedCompletedSnapshot))
-      {
-        questPlate.SourceContentHash = resolvedCompletedSnapshot.ContentHash;
-      }
-
-      var foundQuestPlate = this.FindQuestPlate(questPlate);
-      if (foundQuestPlate != null &&
-          !string.Equals(
-              foundQuestPlate.GameVersion,
-              GetGameVersion(),
-              StringComparison.Ordinal))
-      {
-        this.UpdateQuestPlateGameVersion(
-            foundQuestPlate.Id,
-            GetGameVersion());
-      }
-
-      string translatedQuestName = questName;
-      string translatedQuestMessage = questMessage;
-      var translatedQuestNameReady = false;
-      var translatedQuestMessageReady = false;
-      var journalDetailScopeKey = BuildJournalDetailScopeKey(
-          resolvedCompletedSnapshot,
-          questName,
-          questMessage);
-      this.EnsureJournalDetailScope(journalDetailScopeKey);
-      if (!this.TryGetJournalDetailOriginalSnapshot(
-              journalDetailScopeKey,
-              out var originalSnapshot))
-      {
-        originalSnapshot = new JournalDetailOriginalSnapshot(
-            questName,
-            questMessage,
-            string.Empty,
-            string.Empty,
-            Array.Empty<nint>(),
-            Array.Empty<string>(),
-            0,
-            0,
-            default,
-            0);
-        this.RememberJournalDetailOriginalSnapshot(
-            journalDetailScopeKey,
-            questName,
-            questMessage,
-            string.Empty,
-            string.Empty,
-            null,
-            null,
-            Array.Empty<nint>(),
-            Array.Empty<string>());
-      }
-
-      var originalQuestName = originalSnapshot.QuestName;
-      var originalQuestMessage = originalSnapshot.QuestMessage;
-
-      if (this.TryGetJournalDetailCachedText(
-              journalDetailScopeKey,
-              originalQuestName,
-              out translatedQuestName) &&
-          this.TryGetJournalDetailCachedText(
-              journalDetailScopeKey,
-              originalQuestMessage,
-              out translatedQuestMessage))
-      {
-        translatedQuestNameReady = true;
-        translatedQuestMessageReady = true;
-      }
-      else if (foundQuestPlate != null)
-      {
-        translatedQuestName = string.IsNullOrWhiteSpace(
-                foundQuestPlate.TranslatedQuestName)
-            ? originalQuestName
-            : foundQuestPlate.TranslatedQuestName;
-        translatedQuestMessage = string.IsNullOrWhiteSpace(
-                foundQuestPlate.TranslatedQuestMessage)
-            ? originalQuestMessage
-            : foundQuestPlate.TranslatedQuestMessage;
-        translatedQuestNameReady = !string.IsNullOrWhiteSpace(
-            foundQuestPlate.TranslatedQuestName);
-        translatedQuestMessageReady = !string.IsNullOrWhiteSpace(
-            foundQuestPlate.TranslatedQuestMessage);
-      }
-
-      if (this.JournalDetailShouldRemoveDiacritics)
-      {
-        translatedQuestName = this.NormalizeQuestText(
-            translatedQuestName ?? string.Empty);
-        translatedQuestMessage = this.NormalizeQuestText(
-            translatedQuestMessage ?? string.Empty);
-      }
-
-      var nativeTranslationReady =
-          translatedQuestNameReady && translatedQuestMessageReady;
-      var nativeMutationAction = ResolveNativeMutationAction(
-          this.JournalDetailWritesNativeTranslation,
-          nativeTranslationReady,
-          this.ownsJournalDetailNativeMutation);
-      if (nativeMutationAction ==
-          JournalDetailNativeMutationAction.RestoreOriginal)
-      {
-        this.RestoreJournalDetailOriginals(journalDetail);
-      }
-
-      if (nativeMutationAction ==
-          JournalDetailNativeMutationAction.ApplyTranslation)
-      {
-        this.ownsJournalDetailNativeMutation = true;
-        questNameNode->SetText(translatedQuestName);
-        descriptionNode->SetText(translatedQuestMessage);
-      }
-
-      this.RememberJournalDetailCachedText(
-          journalDetailScopeKey,
-          originalQuestName,
-          translatedQuestName);
-      this.RememberJournalDetailCachedText(
-          journalDetailScopeKey,
-          originalQuestMessage,
-          translatedQuestMessage);
-
-      if (this.JournalDetailUsesHoverTooltips)
-      {
-        this.RegisterTranslatedHoverTooltip(
-            $"JournalDetail-CompletedQuestName-{(nint)questNameNode:X}",
-            questNameNode,
-            originalQuestName,
-            translatedQuestName,
-            translatedPayloadReady: this.CanRenderJournalDetailHoverTooltip(
-                translatedQuestNameReady),
-            swapEnabled: this.JournalDetailHoverShowsOriginal,
-            forceEnabled: true,
-            denseHitbox: true);
-        this.RegisterTranslatedHoverTooltip(
-            $"JournalDetail-CompletedQuestMessage-{(nint)descriptionNode:X}",
-            descriptionNode,
-            originalQuestMessage,
-            translatedQuestMessage,
-            translatedPayloadReady: this.CanRenderJournalDetailHoverTooltip(
-                translatedQuestMessageReady),
-            swapEnabled: this.JournalDetailHoverShowsOriginal,
-            forceEnabled: true,
-            denseHitbox: true);
-
-        var completedQuestBodyHoverKey =
-            $"JournalDetail-CompletedQuestBody-{(nint)descriptionNode:X}";
-        var questCanvasNode = journalDetail->GetNodeById(14);
-        if (this.TryGetQuestPlateHoverBounds(
-                questCanvasNode,
-                out var bodyTopLeft,
-                out var bodyBottomRight))
-        {
-          this.RegisterTranslatedHoverTooltip(
-              completedQuestBodyHoverKey,
-              bodyTopLeft,
-              bodyBottomRight,
-              originalQuestMessage,
-              translatedQuestMessage,
-              translatedPayloadReady: this.CanRenderJournalDetailHoverTooltip(
-                  translatedQuestMessageReady),
-              swapEnabled: this.JournalDetailHoverShowsOriginal,
-              forceEnabled: true);
-        }
-        else
-        {
-          var bodyLeft = descriptionNode->ScreenX;
-          var bodyTop = descriptionNode->ScreenY;
-          var bodyRight =
-              bodyLeft + Math.Max(1f, descriptionNode->GetWidth());
-          var bodyBottom =
-              bodyTop + Math.Max(1f, descriptionNode->GetHeight());
-          bodyLeft -= 28f;
-          bodyTop -= 18f;
-          bodyRight += 28f;
-          bodyBottom += 22f;
-
-          this.RegisterTranslatedHoverTooltip(
-              completedQuestBodyHoverKey,
-              new Vector2(bodyLeft, bodyTop),
-              new Vector2(bodyRight, bodyBottom),
-              originalQuestMessage,
-              translatedQuestMessage,
-              translatedPayloadReady: this.CanRenderJournalDetailHoverTooltip(
-                  translatedQuestMessageReady),
-              swapEnabled: this.JournalDetailHoverShowsOriginal,
-              forceEnabled: true);
-        }
-      }
-
-      hasPendingTranslations =
-          !translatedQuestNameReady ||
-          !translatedQuestMessageReady;
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Error($"Error in UiJournalDetailHandler: {e}");
+      this.checkSelection = true;
     }
   }
 
-  /// <summary>
-  ///     Translates the active JournalDetail detail view.
-  /// </summary>
-  /// <param name="journalDetail">The live JournalDetail addon.</param>
-  /// <param name="sourceLanguage">The operation-captured source identity.</param>
-  /// <param name="hasPendingTranslations">
-  ///     Whether one or more translated payloads are still pending.
-  /// </param>
-  /// <returns><c>true</c> when the active detail pane is the current-quest view.</returns>
-  private unsafe bool TranslateJournalBox(
-      AtkUnitBase* journalDetail,
-      SourceClientLanguage sourceLanguage,
-      out bool hasPendingTranslations)
-  {
-    hasPendingTranslations = false;
-    try
-    {
-      var questNameNode = journalDetail->GetTextNodeById(38);
-      if (questNameNode == null || questNameNode->NodeText.IsEmpty)
-      {
-        return false;
-      }
-
-      if (!journalDetail->GetNodeById(43)->IsVisible())
-      {
-        return false;
-      }
-
-      var journalBox = journalDetail->GetNodeById(43)->GetComponent();
-      var description = journalBox->UldManager.SearchNodeById(8);
-      if (description == null || description->Type != NodeType.Text)
-      {
-        return false;
-      }
-
-      var objectiveResNode =
-          journalBox->UldManager.SearchNodeById(12)->GetComponent()->
-              UldManager.SearchNodeById(3);
-      if (objectiveResNode == null ||
-          objectiveResNode->Type != NodeType.Text)
-      {
-        return true;
-      }
-
-      var summaryText = string.Empty;
-      AtkTextNode* summaryNode = null;
-      var summaryBox = journalBox->UldManager.SearchNodeById(52);
-      if (summaryBox != null && summaryBox->IsVisible())
-      {
-        var summaryResNode =
-            summaryBox->GetComponent()->UldManager.SearchNodeById(2);
-        if (summaryResNode != null &&
-            summaryResNode->Type == NodeType.Text)
-        {
-          summaryNode = summaryResNode->GetAsAtkTextNode();
-          summaryText = MemoryHelper.ReadSeStringAsString(
-              out _,
-              (nint)summaryNode->NodeText.StringPtr.Value);
-        }
-      }
-
-      var liveQuestName = MemoryHelper.ReadSeStringAsString(
-          out _,
-          (nint)questNameNode->NodeText.StringPtr.Value);
-      var descriptionNode = description->GetAsAtkTextNode();
-      var liveQuestMessage = MemoryHelper.ReadSeStringAsString(
-          out _,
-          (nint)descriptionNode->NodeText.StringPtr.Value);
-      var objectiveNode = objectiveResNode->GetAsAtkTextNode();
-      var liveObjectiveText = MemoryHelper.ReadSeStringAsString(
-          out _,
-          (nint)objectiveNode->NodeText.StringPtr.Value);
-      var questName = liveQuestName;
-      var questMessage = liveQuestMessage;
-      var objectiveText = liveObjectiveText;
-      var questPlate = this.CreateQuestPlate(
-          sourceLanguage,
-          questName,
-          questMessage,
-          string.Empty);
-
-      QuestProgressSnapshot? questProgressSnapshot = null;
-      if (QuestProgressResolver.TryResolveQuestProgress(
-              questPlate,
-              out var resolvedQuestProgressSnapshot))
-      {
-        questProgressSnapshot = resolvedQuestProgressSnapshot;
-        questPlate.SourceContentHash = resolvedQuestProgressSnapshot.ContentHash;
-      }
-      else if (this.TryGetJournalDetailOriginalSnapshot(
-                   this.currentJournalDetailScopeKey,
-                   out var originalSnapshot))
-      {
-        questName = originalSnapshot.QuestName;
-        questMessage = originalSnapshot.QuestMessage;
-        objectiveText = originalSnapshot.ObjectiveText;
-        summaryText = originalSnapshot.SummaryText;
-        questPlate = this.CreateQuestPlate(
-            sourceLanguage,
-            questName,
-            questMessage,
-            string.Empty);
-        if (QuestProgressResolver.TryResolveQuestProgress(
-                questPlate,
-                out resolvedQuestProgressSnapshot))
-        {
-          questProgressSnapshot = resolvedQuestProgressSnapshot;
-          questPlate.SourceContentHash = resolvedQuestProgressSnapshot.ContentHash;
-        }
-      }
-
-      var foundQuestPlate = this.FindQuestPlate(questPlate);
-      if (foundQuestPlate != null &&
-          !string.Equals(
-              foundQuestPlate.GameVersion,
-              GetGameVersion(),
-              StringComparison.Ordinal))
-      {
-        this.UpdateQuestPlateGameVersion(
-            foundQuestPlate.Id,
-            GetGameVersion());
-      }
-
-      this.EnsureQuestPlateMetadataPersisted(
-          foundQuestPlate,
-          questProgressSnapshot);
-
-      this.TranslateQuestOnJournalBox(
-          journalDetail,
-          journalBox,
-          foundQuestPlate,
-          questProgressSnapshot,
-          questName,
-          questMessage,
-          objectiveText,
-          summaryText,
-          questNameNode,
-          descriptionNode,
-          objectiveNode,
-          summaryBox,
-          summaryNode,
-          out hasPendingTranslations);
-
-      if (hasPendingTranslations && questProgressSnapshot.HasValue)
-      {
-        this.RequestAcceptedQuestPrefetch(
-            questProgressSnapshot.Value.QuestId);
-      }
-    }
-    catch (Exception e)
-    {
-      PluginRuntimeLog.Error($"Error in UIJournalDetailHandler: {e}");
-    }
-
-    return true;
-  }
-
-  /// <summary>
-  ///     Handles JournalDetail refresh events.
-  /// </summary>
-  /// <param name="type">The addon lifecycle event.</param>
-  /// <param name="args">The addon lifecycle arguments.</param>
-  private unsafe void OnJournalDetailEvent(AddonEvent type, AddonArgs args)
-  {
-    var isDirectJournalDetailEvent = string.Equals(
-        args.AddonName,
-        JournalDetailAddonName,
-        StringComparison.Ordinal);
-    var isJournalDrivenSelectionRefresh =
-        type == AddonEvent.PostRequestedUpdate &&
-        string.Equals(
-            args.AddonName,
-            JournalAddonName,
-            StringComparison.Ordinal);
-    if (!isDirectJournalDetailEvent && !isJournalDrivenSelectionRefresh)
-    {
-      return;
-    }
-
-    if (!this.configuration.TranslateJournalDetail ||
-        this.DisableTranslationAccordingToState())
-    {
-      this.TranslateJournalDetail(null);
-      return;
-    }
-
-    if (!RuntimeLanguageHelper.TryResolveCurrentSourceLanguage(
-            out var sourceLanguage))
-    {
-      return;
-    }
-
-    this.TranslateJournalDetail(sourceLanguage);
-  }
-
-  /// <summary>
-  ///     Retries JournalDetail application after delayed DB persistence and
-  ///     reacts to display-mode changes while the addon remains open.
-  /// </summary>
-  /// <param name="type">The addon lifecycle event.</param>
-  /// <param name="args">The addon lifecycle arguments.</param>
+  /// <summary>Reads the live detail instance only after the native update.</summary>
   private unsafe void OnJournalDetailPreDrawEvent(AddonEvent type, AddonArgs args)
   {
-    if (!string.Equals(
-            args.AddonName,
-            JournalDetailAddonName,
-            StringComparison.Ordinal))
+    if (args.AddonName == JournalDetailAddonName)
     {
-      return;
+      this.RefreshJournalDetail(
+          (AtkUnitBase*)args.Addon.Address,
+          ClientStateInterface.ClientLanguage,
+          Environment.TickCount64);
     }
-
-    if (!TryGetVisibleJournalDetail(out var journalDetail))
-    {
-      return;
-    }
-
-    if (!this.configuration.TranslateJournalDetail ||
-        this.DisableTranslationAccordingToState())
-    {
-      this.RestoreJournalDetailOriginals(journalDetail);
-      this.ClearJournalDetailRuntimeState();
-      return;
-    }
-
-    var shouldRefresh =
-        this.lastAppliedDisplayMode !=
-        this.Config.JournalDetailTranslationDisplayMode ||
-        (this.hasPendingJournalDetailTranslations &&
-         DateTime.UtcNow >= this.nextJournalDetailRetryUtc);
-    if (!shouldRefresh)
-    {
-      return;
-    }
-
-    if (!RuntimeLanguageHelper.TryResolveCurrentSourceLanguage(
-            out var sourceLanguage))
-    {
-      return;
-    }
-
-    this.TranslateJournalDetail(sourceLanguage);
   }
 
-  /// <summary>
-  ///     Clears JournalDetail hover registrations and runtime cache when the
-  ///     detail addon closes.
-  /// </summary>
-  /// <param name="type">The addon lifecycle event.</param>
-  /// <param name="args">The addon lifecycle arguments.</param>
+  /// <summary>Releases only the instance whose lifecycle is ending.</summary>
   private unsafe void OnJournalDetailCleanupEvent(AddonEvent type, AddonArgs args)
   {
-    if (!string.Equals(
-            args.AddonName,
-            JournalDetailAddonName,
-            StringComparison.Ordinal))
+    if (args.AddonName == JournalDetailAddonName &&
+        this.currentNodes?.Owner == args.Addon.Address)
     {
-      return;
+      this.ResetJournalDetail((AtkUnitBase*)args.Addon.Address);
     }
-
-    if (TryGetVisibleJournalDetail(out var journalDetail))
-    {
-      this.RestoreJournalDetailOriginals(journalDetail);
-    }
-
-    this.ClearJournalDetailRuntimeState();
   }
 
   /// <inheritdoc />
   public override unsafe void OnPluginUnload()
   {
-    if (TryGetVisibleJournalDetail(out var journalDetail))
+    if (this.currentNodes != null)
     {
-      this.RestoreJournalDetailOriginals(journalDetail);
+      this.ResetJournalDetail(GameGuiInterface.GetAddonByName<AtkUnitBase>(JournalDetailAddonName));
     }
-
-    this.ClearJournalDetailRuntimeState();
   }
 
-  /// <summary>
-  ///     Tries to resolve the visible JournalDetail addon.
-  /// </summary>
-  /// <param name="journalDetail">The visible JournalDetail addon.</param>
-  /// <returns>True when the addon is visible.</returns>
-  private static unsafe bool TryGetVisibleJournalDetail(
-      out AtkUnitBase* journalDetail)
+  /// <summary>Checks for a new quest, display mode or native repaint without redoing a warm lookup.</summary>
+  /// <param name="addon">The JournalDetail instance from this draw event.</param>
+  /// <param name="language">Current game language.</param>
+  /// <param name="now">Monotonic milliseconds.</param>
+  internal unsafe void RefreshJournalDetail(AtkUnitBase* addon, ClientLanguage language, long now)
   {
-    journalDetail = AtkStage.Instance()->RaptureAtkUnitManager->GetAddonByName(
-        JournalDetailAddonName);
-    return journalDetail != null && journalDetail->IsVisible;
-  }
-
-  /// <summary>
-  ///     Restores the original JournalDetail text snapshot for the currently
-  ///     visible quest scope.
-  /// </summary>
-  /// <param name="journalDetail">The live JournalDetail addon.</param>
-  private unsafe void RestoreJournalDetailOriginals(AtkUnitBase* journalDetail)
-  {
-    if (!this.ownsJournalDetailNativeMutation)
+    if (addon == null || !addon->IsReady || !addon->IsVisible)
     {
-      this.RemoveHoverTooltipsByPrefix(JournalDetailHoverPrefix);
       return;
     }
 
-    if (journalDetail == null ||
-        string.IsNullOrWhiteSpace(this.currentJournalDetailScopeKey) ||
-        !this.TryGetJournalDetailOriginalSnapshot(
-            this.currentJournalDetailScopeKey,
-            out var originalSnapshot))
+    if (this.currentNodes != null && this.currentNodes.Owner != (nint)addon)
     {
-      this.ownsJournalDetailNativeMutation = false;
-      this.RemoveHoverTooltipsByPrefix(JournalDetailHoverPrefix);
+      this.ClearJournalDetail();
+    }
+
+    if (!this.Config.TranslateJournalDetail || this.DisableTranslationAccordingToState())
+    {
+      if (this.currentNodes != null)
+      {
+        this.ResetJournalDetail(addon);
+      }
+
       return;
     }
 
-    var questNameNode = journalDetail->GetTextNodeById(38);
-    if (questNameNode != null)
+    var scope = (language, this.Config.Lang, this.Config.ChosenTransEngine, this.Config.TranslateAlreadyTranslatedTexts);
+    var mode = TranslationDisplayModeHelper.GetEffectiveDisplayMode(
+        this.Config.JournalDetailTranslationDisplayMode,
+        this.Config.OverlayOnlyLanguage);
+    var removeDiacritics = this.JournalDetailShouldRemoveDiacritics;
+    var changedMode = this.lastAppliedDisplayMode != mode || this.lastRemoveDiacritics != removeDiacritics;
+    if (now < this.nextCheck && (this.currentNodes == null || (this.currentScope == scope && !changedMode)))
     {
-      questNameNode->SetText(originalSnapshot.QuestName ?? string.Empty);
-    }
-
-    var currentQuestDetailNode = journalDetail->GetNodeById(43);
-    if (currentQuestDetailNode != null && currentQuestDetailNode->IsVisible())
-    {
-      var journalBox = currentQuestDetailNode->GetComponent();
-      if (journalBox != null)
+      if (!this.checkSelection)
       {
-        var descriptionResNode = journalBox->UldManager.SearchNodeById(8);
-        if (descriptionResNode != null && descriptionResNode->Type == NodeType.Text)
-        {
-          descriptionResNode->GetAsAtkTextNode()->SetText(
-              originalSnapshot.QuestMessage ?? string.Empty);
-        }
-
-        var objectiveComponentNode = journalBox->UldManager.SearchNodeById(12);
-        if (objectiveComponentNode != null &&
-            objectiveComponentNode->GetComponent() != null)
-        {
-          var objectiveResNode = objectiveComponentNode->GetComponent()->UldManager
-              .SearchNodeById(3);
-          if (objectiveResNode != null && objectiveResNode->Type == NodeType.Text)
-          {
-            objectiveResNode->GetAsAtkTextNode()->SetText(
-                originalSnapshot.ObjectiveText ?? string.Empty);
-          }
-        }
-
-        var summaryContainerNode = journalBox->UldManager.SearchNodeById(52);
-        if (summaryContainerNode != null && summaryContainerNode->IsVisible())
-        {
-          var summaryComponent = summaryContainerNode->GetComponent();
-          var summaryResNode = summaryComponent != null
-              ? summaryComponent->UldManager.SearchNodeById(2)
-              : null;
-          if (summaryResNode != null && summaryResNode->Type == NodeType.Text)
-          {
-            var summaryNode = summaryResNode->GetAsAtkTextNode();
-            if (summaryNode != null)
-            {
-              if (originalSnapshot.SummaryNodeWidth != 0)
-              {
-                summaryNode->SetWidth(originalSnapshot.SummaryNodeWidth);
-              }
-
-              if (originalSnapshot.SummaryNodeFontSize != 0)
-              {
-                summaryNode->FontSize = originalSnapshot.SummaryNodeFontSize;
-              }
-
-              summaryNode->TextFlags = originalSnapshot.SummaryNodeTextFlags;
-              summaryNode->SetText(originalSnapshot.SummaryText ?? string.Empty);
-              summaryNode->ResizeNodeForCurrentText();
-            }
-          }
-
-          if (originalSnapshot.SummaryContainerHeight != 0)
-          {
-            summaryContainerNode->SetHeight(originalSnapshot.SummaryContainerHeight);
-          }
-        }
-
-        for (var i = 0; i < originalSnapshot.AdditionalSummaryNodeAddresses.Count; i++)
-        {
-          var additionalSummaryNode =
-              (AtkTextNode*)originalSnapshot.AdditionalSummaryNodeAddresses[i];
-          if (additionalSummaryNode == null)
-          {
-            continue;
-          }
-
-          var originalAdditionalSummaryText = i < originalSnapshot.AdditionalSummaryTexts.Count
-              ? originalSnapshot.AdditionalSummaryTexts[i]
-              : string.Empty;
-          additionalSummaryNode->SetText(originalAdditionalSummaryText ?? string.Empty);
-          additionalSummaryNode->ResizeNodeForCurrentText();
-        }
+        return;
       }
-    }
-    else
-    {
-      var completedDescriptionNode = journalDetail->GetNodeById(46);
-      if (completedDescriptionNode != null &&
-          completedDescriptionNode->IsVisible() &&
-          completedDescriptionNode->Type == NodeType.Text)
+
+      this.checkSelection = false;
+      var title = GetTextNode(addon->GetNodeById(38));
+      if (title != null && this.currentNodes?.Title == (nint)title &&
+          this.fields[(nint)title].IsDisplayed(title))
       {
-        completedDescriptionNode->GetAsAtkTextNode()->SetText(
-            originalSnapshot.QuestMessage ?? string.Empty);
+        return;
       }
     }
 
-    this.ownsJournalDetailNativeMutation = false;
-    this.RemoveHoverTooltipsByPrefix(JournalDetailHoverPrefix);
+    this.checkSelection = false;
+    this.nextCheck = now + CheckIntervalMs;
+    var nodes = JournalDetailNodes.Capture(addon);
+    if (nodes == null)
+    {
+      // A transiently incomplete canvas must never select the hidden completed-quest copy.
+      if (this.currentNodes != null && (changedMode || this.currentScope != scope))
+      {
+        this.ResetJournalDetail(addon);
+      }
+
+      return;
+    }
+
+    if (this.currentScope != scope || !nodes.Matches(this.currentNodes) ||
+        !this.MatchesCurrentContent(nodes))
+    {
+      this.RestoreJournalDetailOriginals(addon);
+      this.ClearJournalDetail();
+      this.currentScope = scope;
+      this.currentNodes = nodes;
+      this.nextCheck = now + CheckIntervalMs;
+      foreach (var address in nodes.TextNodes())
+      {
+        this.fields.Add(address, new JournalDetailField((AtkTextNode*)address));
+      }
+    }
+    else if (changedMode)
+    {
+      // Native and swap share the very same text and geometry.
+      if (!this.JournalDetailWritesNativeTranslation || this.lastRemoveDiacritics != removeDiacritics)
+      {
+        this.RestoreJournalDetailOriginals(addon);
+      }
+
+      this.ClearHover();
+    }
+
+    this.lastAppliedDisplayMode = mode;
+    this.lastRemoveDiacritics = removeDiacritics;
+    if (this.translatedLayoutKey == null && now >= this.nextRetry)
+    {
+      if (!RuntimeLanguageHelper.TryResolveSourceLanguage(language, out var sourceLanguage))
+      {
+        return;
+      }
+
+      this.TranslateJournalBox(nodes, sourceLanguage);
+      this.nextHoverRenewal = 0;
+      this.nextRetry = now + RetryIntervalMs;
+    }
+
+    this.PresentJournalDetail(nodes, addon->Scale, now);
+  }
+
+  /// <summary>Detects node reuse, including an objective change within the same quest.</summary>
+  private unsafe bool MatchesCurrentContent(JournalDetailNodes nodes)
+  {
+    foreach (var address in nodes.TextNodes())
+    {
+      if (!this.fields[address].Matches((AtkTextNode*)address))
+      {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  /// <summary>Resolves a quest from its original title, even after a native replacement.</summary>
+  /// <param name="nodes">The live, verified detail fields.</param>
+  /// <param name="sourceLanguage">Source language captured for this lookup.</param>
+  private void TranslateJournalBox(JournalDetailNodes nodes, SourceClientLanguage sourceLanguage)
+  {
+    var title = this.fields[nodes.Title];
+    var description = this.fields[nodes.Description];
+    var lookup = this.CreateQuestPlate(sourceLanguage, title.Source, description.Source, string.Empty);
+    QuestCanonicalData? canonical = null;
+    if (QuestProgressResolver.TryResolveQuestProgress(lookup, out var progress))
+    {
+      if (nodes.Canvas != 0)
+      {
+        // Use the same unwrapped current SEQ and key as ToDoList, independent of HUD scale.
+        canonical = QuestCanonicalData.Create(progress, lookup.GameVersion ?? string.Empty);
+        lookup = canonical.ToQuestPlate(
+            sourceLanguage.PersistenceCode,
+            RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(this.Config.Lang),
+            this.Config.ChosenTransEngine,
+            DateTime.Now);
+      }
+      else
+      {
+        lookup.SourceContentHash = progress.ContentHash;
+      }
+    }
+
+    var plate = this.FindQuestPlateCacheFirst(lookup, sourceLanguage);
+    if (plate != null)
+    {
+      if (!string.Equals(plate.GameVersion, lookup.GameVersion, StringComparison.Ordinal))
+      {
+        this.UpdateQuestPlateGameVersion(plate.Id, lookup.GameVersion);
+      }
+
+      if (canonical != null)
+      {
+        this.EnsureQuestPlateMetadataPersisted(plate, canonical);
+      }
+
+      title.Translation = plate.TranslatedQuestName;
+      description.Translation = ResolveDescription(plate, canonical);
+      foreach (var address in nodes.Objectives)
+      {
+        var objective = this.fields[address];
+        objective.Translation = ResolveObjective(plate, canonical, objective.Source);
+      }
+
+      var summaries = canonical?.GetSummaryEntriesBeforeCurrentSequence() ?? [];
+      foreach (var address in nodes.Summaries)
+      {
+        var summary = this.fields[address];
+        summary.Translation = ResolveSummary(plate, summaries, summary.Source);
+      }
+    }
+
+    var key = BuildJournalDetailScopeKey(canonical?.QuestProgressSnapshot, title.Source, description.Source);
+    if (title.IsReady && this.IsBodyReady(nodes))
+    {
+      this.translatedLayoutKey = BuildJournalDetailNativeLayoutKey(
+          key,
+          nodes.TextNodes().Select(address => this.fields[address].Translation));
+    }
+    else if (canonical != null && this.requestedQuestScope != key)
+    {
+      this.RequestAcceptedQuestPrefetch(progress.QuestId);
+      this.requestedQuestScope = key;
+    }
+  }
+
+  /// <summary>Prefers the canonical current phase over the legacy message projection.</summary>
+  private static string? ResolveDescription(QuestPlate plate, QuestCanonicalData? canonical)
+  {
+    if (canonical != null && canonical.TryGetCurrentSequenceEntry(out var current) &&
+        plate.TryGetTranslatedSummaryText(current.KeyText, current.Text, out var translated))
+    {
+      return translated;
+    }
+
+    return plate.TranslatedQuestMessage;
+  }
+
+  /// <summary>Matches objectives to the same TODO keys as the tracker, including wrapped text.</summary>
+  private static string? ResolveObjective(QuestPlate plate, QuestCanonicalData? canonical, string source)
+  {
+    foreach (var key in ResolveObjectiveRowKeysByVisibleText(canonical, source))
+    {
+      if (plate.TryGetTranslatedObjectiveText(key, source, out var translated))
+      {
+        return translated;
+      }
+    }
+
+    return plate.TryGetTranslatedObjectiveText(null, source, out var fallback) ? fallback : null;
+  }
+
+  /// <summary>Matches populated summary rows to their SEQ entries without inserting the quest introduction.</summary>
+  private static string? ResolveSummary(
+      QuestPlate plate,
+      IReadOnlyList<QuestProgressEntry> entries,
+      string source)
+  {
+    var normalized = NormalizeJournalLineBreaks(source);
+    foreach (var entry in entries)
+    {
+      if (NormalizeJournalLineBreaks(entry.Text) == normalized &&
+          plate.TryGetTranslatedSummaryText(entry.KeyText, entry.Text, out var translated))
+      {
+        return translated;
+      }
+    }
+
+    return plate.TryGetTranslatedSummaryText(null, source, out var fallback) ? fallback : null;
   }
 
   /// <summary>
-  ///     Clears JournalDetail runtime state after the visible UI has been
-  ///     restored.
+  /// Ignores whitespace only for matching within this quest. A native soft break
+  /// can follow punctuation with no corresponding space in the sheet.
   /// </summary>
-  private void ClearJournalDetailRuntimeState()
+  private static string NormalizeJournalLineBreaks(string text) =>
+      System.Text.RegularExpressions.Regex.Replace(text, @"\s+", string.Empty);
+
+  /// <summary>Empty sections are optional. A populated row must have a corresponding translation.</summary>
+  private bool IsBodyReady(JournalDetailNodes nodes)
   {
-    this.journalDetailTextCache.Clear();
-    this.journalDetailOriginalCache.Clear();
-    this.currentJournalDetailScopeKey = string.Empty;
-    this.hasPendingJournalDetailTranslations = false;
-    this.ownsJournalDetailNativeMutation = false;
+    return this.fields[nodes.Description].IsReady &&
+           nodes.Objectives.All(address => this.fields[address].IsReady) &&
+           IsNativeSummaryTranslationReady(
+               nodes.Summaries.Count == 0 || this.fields[nodes.Summaries[0]].IsReady,
+               nodes.Summaries.Skip(1).All(address => this.fields[address].IsReady),
+               nodes.Summaries.Count(address => this.fields[address].IsReady),
+               nodes.Summaries.Count > 1);
+  }
+
+  /// <summary>Promotes a legacy row once using the same canonical data as the shared lookup.</summary>
+  private void EnsureQuestPlateMetadataPersisted(QuestPlate plate, QuestCanonicalData canonical)
+  {
+    var progress = canonical.QuestProgressSnapshot;
+    if (plate.QuestId == progress.QuestId.ToString(CultureInfo.InvariantCulture) &&
+        plate.QuestTextSheetName == progress.QuestSheetName &&
+        plate.SourceContentHash == progress.ContentHash)
+    {
+      return;
+    }
+
+    var updated = plate.Clone();
+    updated.ApplyCanonicalPayload(canonical);
+    updated.UpdatedDate = DateTime.Now;
+    _ = this.UpdateQuestPlate(updated);
+    plate.ApplyCanonicalPayload(canonical);
+  }
+
+  /// <summary>Applies a complete native payload once and publishes the matching hover for the selected mode.</summary>
+  private unsafe void PresentJournalDetail(JournalDetailNodes nodes, float scale, long now)
+  {
+    var action = ResolveNativeMutationAction(
+        this.JournalDetailWritesNativeTranslation,
+        this.translatedLayoutKey != null,
+        this.appliedLayoutKey != null);
+    if (action == JournalDetailNativeMutationAction.ApplyTranslation)
+    {
+      if (this.appliedLayoutKey != this.translatedLayoutKey)
+      {
+        this.RestoreJournalDetailOriginals((AtkUnitBase*)nodes.Owner);
+        this.appliedLayoutKey = this.translatedLayoutKey;
+        foreach (var address in nodes.TextNodes())
+        {
+          var field = this.fields[address];
+          var replacement = this.lastRemoveDiacritics
+              ? this.NormalizeQuestText(field.Translation!)
+              : field.Translation!;
+          field.Apply((AtkTextNode*)address, replacement, address != nodes.Title);
+        }
+
+        if (nodes.Canvas != 0)
+        {
+          this.bodyFlow.Apply(
+              (AtkResNode*)nodes.Canvas,
+              (AtkTextNode*)nodes.Description,
+              nodes.Objectives,
+              nodes.Summaries,
+              (AtkResNode*)nodes.Footer);
+        }
+      }
+      else
+      {
+        foreach (var address in nodes.TextNodes())
+        {
+          this.fields[address].Repair((AtkTextNode*)address);
+        }
+
+        this.bodyFlow.Synchronize(
+            (AtkResNode*)nodes.Canvas,
+            (AtkTextNode*)nodes.Description,
+            nodes.Objectives,
+            nodes.Summaries,
+            (AtkResNode*)nodes.Footer,
+            restore: false);
+      }
+    }
+    else if (action == JournalDetailNativeMutationAction.RestoreOriginal)
+    {
+      this.RestoreJournalDetailOriginals((AtkUnitBase*)nodes.Owner);
+    }
+
+    if (this.JournalDetailUsesHoverTooltips)
+    {
+      this.PublishHover(nodes, scale, now);
+    }
+  }
+
+  /// <summary>Uses the fixed viewport as the hit area even when the canvas scrolls beyond it.</summary>
+  private unsafe void PublishHover(JournalDetailNodes nodes, float scale, long now)
+  {
+    var titleNode = (AtkTextNode*)nodes.Title;
+    var body = nodes.Canvas != 0 ? (AtkResNode*)nodes.Canvas : (AtkResNode*)nodes.Description;
+    var viewport = body->ParentNode != null ? body->ParentNode : body;
+    var top = new Vector2(viewport->ScreenX, viewport->ScreenY);
+    var bottom = top + (new Vector2(viewport->Width, viewport->Height) * (scale > 0 ? scale : 1f));
+    var bounds = (top, bottom, titleNode->ScreenX, titleNode->ScreenY);
+    if (this.hoverBounds == bounds && now < this.nextHoverRenewal)
+    {
+      return;
+    }
+
+    this.hoverBounds = bounds;
+    this.nextHoverRenewal = now + HoverRenewalIntervalMs;
+    var title = this.fields[nodes.Title];
+    this.RegisterTranslatedHoverTooltip(
+        $"{JournalDetailHoverPrefix}QuestName",
+        titleNode,
+        title.Source,
+        title.Translation ?? title.Source,
+        translatedPayloadReady: this.CanRenderJournalDetailHoverTooltip(title.IsReady),
+        swapEnabled: this.JournalDetailHoverShowsOriginal,
+        forceEnabled: true,
+        denseHitbox: true);
+
+    string BuildBody(bool translated)
+    {
+      string Text(nint address)
+      {
+        var field = this.fields[address];
+        return translated ? field.Translation ?? field.Source : field.Source;
+      }
+
+      return BuildQuestPlateHoverBody(
+          Text(nodes.Description),
+          string.Join(Environment.NewLine, nodes.Objectives.Select(Text)),
+          string.Join(Environment.NewLine + Environment.NewLine, nodes.Summaries.Select(Text)));
+    }
+
+    this.RegisterTranslatedHoverTooltip(
+        $"{JournalDetailHoverPrefix}QuestBody",
+        top,
+        bottom,
+        BuildBody(false),
+        BuildBody(true),
+        translatedPayloadReady: this.CanRenderJournalDetailHoverTooltip(this.IsBodyReady(nodes)),
+        swapEnabled: this.JournalDetailHoverShowsOriginal,
+        forceEnabled: true);
+  }
+
+  /// <summary>Reacquires the live nodes before cleanup, including when the canvas is only partially populated.</summary>
+  private unsafe void ResetJournalDetail(AtkUnitBase* addon)
+  {
+    this.RestoreJournalDetailOriginals(addon);
+    this.ClearJournalDetail();
+  }
+
+  /// <summary>Restores only still-owned replacements from the live instance.</summary>
+  private unsafe void RestoreJournalDetailOriginals(AtkUnitBase* addon)
+  {
+    if (this.appliedLayoutKey == null || addon == null || !addon->IsReady ||
+        this.currentNodes?.Owner != (nint)addon)
+    {
+      return;
+    }
+
+    // The game may already have hidden the old panel when changing selection.
+    // Reacquire the panel we changed, even if the other one is now visible.
+    var nodes = JournalDetailNodes.Capture(addon, restoreCanvas: this.currentNodes.Canvas != 0);
+    if (nodes == null)
+    {
+      return;
+    }
+
+    foreach (var address in nodes.TextNodes())
+    {
+      if (this.fields.TryGetValue(address, out var field))
+      {
+        field.Restore((AtkTextNode*)address);
+      }
+    }
+
+    this.bodyFlow.Synchronize(
+        (AtkResNode*)nodes.Canvas,
+        (AtkTextNode*)nodes.Description,
+        nodes.Objectives,
+        nodes.Summaries,
+        (AtkResNode*)nodes.Footer,
+        restore: true);
+    this.appliedLayoutKey = null;
+  }
+
+  /// <summary>Forgets the previous selection without keeping pointers to a retired addon.</summary>
+  private void ClearJournalDetail()
+  {
+    this.ClearHover();
+    this.fields.Clear();
+    this.bodyFlow.Clear();
+    this.currentNodes = null;
+    this.currentScope = null;
     this.lastAppliedDisplayMode = null;
-    this.nextJournalDetailRetryUtc = DateTime.MinValue;
-    this.RemoveHoverTooltipsByPrefix(JournalDetailHoverPrefix);
+    this.requestedQuestScope = null;
+    this.translatedLayoutKey = null;
+    this.appliedLayoutKey = null;
+    this.nextCheck = 0;
+    this.nextRetry = 0;
   }
 
-  /// <summary>
-  ///     Stores the original JournalDetail texts for a single visible quest
-  ///     scope so mode changes can restore native UI state and drive swap
-  ///     tooltips from stable source text.
-  /// </summary>
-  /// <param name="QuestName">The original quest title.</param>
-  /// <param name="QuestMessage">The original quest description.</param>
-  /// <param name="ObjectiveText">The original visible objective text.</param>
-  /// <param name="SummaryText">The original visible summary text.</param>
-  /// <param name="AdditionalSummaryNodeAddresses">
-  ///     The supplemental summary text nodes captured for this scope.
-  /// </param>
-  /// <param name="AdditionalSummaryTexts">
-  ///     The original visible supplemental summary texts.
-  /// </param>
-  /// <param name="SummaryNodeWidth">The original primary summary node width.</param>
-  /// <param name="SummaryContainerHeight">
-  ///     The original summary container height.
-  /// </param>
-  /// <param name="SummaryNodeTextFlags">
-  ///     The original primary summary node text flags.
-  /// </param>
-  /// <param name="SummaryNodeFontSize">
-  ///     The original primary summary node font size.
-  /// </param>
-  private sealed record JournalDetailOriginalSnapshot(
-      string QuestName,
-      string QuestMessage,
-      string ObjectiveText,
-      string SummaryText,
-      IReadOnlyList<nint> AdditionalSummaryNodeAddresses,
-      IReadOnlyList<string> AdditionalSummaryTexts,
-      ushort SummaryNodeWidth,
-      ushort SummaryContainerHeight,
-      TextFlags SummaryNodeTextFlags,
-      byte SummaryNodeFontSize);
+  /// <summary>Removes hover entries once when the mode or the selection changes.</summary>
+  private void ClearHover()
+  {
+    if (this.hoverBounds != null)
+    {
+      this.RemoveHoverTooltipsByPrefix(JournalDetailHoverPrefix);
+      this.hoverBounds = null;
+    }
+  }
+
+  /// <summary>Returns a typed text node after validating the node kind.</summary>
+  private static unsafe AtkTextNode* GetTextNode(AtkResNode* node) =>
+      node != null && node->Type == NodeType.Text ? (AtkTextNode*)node : null;
+
+  /// <summary>Returns the component belonging to a live row or canvas.</summary>
+  private static unsafe AtkComponentBase* GetComponent(AtkResNode* node) =>
+      node != null && (ushort)node->Type >= 1000 ? ((AtkComponentNode*)node)->Component : null;
+
+  /// <summary>Captures the fields assigned by the journal, independent of scroll clipping.</summary>
+  private sealed record JournalDetailNodes(
+      nint Owner,
+      nint Title,
+      nint Canvas,
+      nint Description,
+      List<nint> Objectives,
+      List<nint> Summaries,
+      nint Footer)
+  {
+    /// <summary>Uses the active canvas whenever present. Node 46 belongs to a separate, often hidden panel.</summary>
+    internal static unsafe JournalDetailNodes? Capture(AtkUnitBase* addon, bool? restoreCanvas = null)
+    {
+      var restoring = restoreCanvas.HasValue;
+      var title = GetTextNode(addon->GetNodeById(38));
+      if (!restoring && (title == null || title->NodeText.AsSpan().IsEmpty))
+      {
+        return null;
+      }
+
+      var canvas = addon->GetNodeById(43);
+      if (restoreCanvas ?? (canvas != null && canvas->IsVisible()))
+      {
+        var journal = GetComponent(canvas);
+        var description = journal == null ? null : GetTextNode(journal->GetNodeById(8));
+        if (!restoring && (description == null || description->NodeText.AsSpan().IsEmpty))
+        {
+          return null;
+        }
+
+        return new JournalDetailNodes(
+            (nint)addon,
+            (nint)title,
+            (nint)canvas,
+            (nint)description,
+            CollectRows(journal, 12, 3),
+            CollectRows(journal, 52, 2),
+            journal == null ? 0 : (nint)journal->GetNodeById(53));
+      }
+
+      var completed = GetTextNode(addon->GetNodeById(46));
+      if (!restoring && (completed == null || completed->NodeText.AsSpan().IsEmpty ||
+          !completed->IsVisible() || completed->ParentNode == null || !completed->ParentNode->IsVisible()))
+      {
+        return null;
+      }
+
+      return new JournalDetailNodes((nint)addon, (nint)title, 0, (nint)completed, [], [], 0);
+    }
+
+    /// <summary>Identifies rebuilt rows even if the quest title has stayed the same.</summary>
+    internal bool Matches(JournalDetailNodes? previous) =>
+        previous != null && this.Owner == previous.Owner && this.Title == previous.Title &&
+        this.Canvas == previous.Canvas && this.Description == previous.Description && this.Footer == previous.Footer &&
+        this.Objectives.SequenceEqual(previous.Objectives) && this.Summaries.SequenceEqual(previous.Summaries);
+
+    /// <summary>Enumerates only the live text nodes in this instance.</summary>
+    internal IEnumerable<nint> TextNodes()
+    {
+      if (this.Title != 0)
+      {
+        yield return this.Title;
+      }
+
+      if (this.Description != 0)
+      {
+        yield return this.Description;
+      }
+
+      foreach (var address in this.Objectives)
+      {
+        yield return address;
+      }
+
+      foreach (var address in this.Summaries)
+      {
+        yield return address;
+      }
+    }
+
+    /// <summary>Finds populated row copies in local order, including copies clipped by the scroll viewport.</summary>
+    private static unsafe List<nint> CollectRows(AtkComponentBase* journal, uint rowId, uint textId)
+    {
+      List<nint> result = [];
+      var first = journal == null ? null : journal->GetNodeById(rowId);
+      var component = GetComponent(first);
+      if (component == null)
+      {
+        return result;
+      }
+
+      var template = GetTextNode(component->GetNodeById(textId));
+      if (template == null)
+      {
+        return result;
+      }
+
+      // The game parks unused clones on top of the first row. The populated rows
+      // retain their local offsets while their visible flags change with scrolling.
+      var remaining = (int)journal->UldManager.NodeListCount;
+      for (var row = first; row != null && row->ParentNode == first->ParentNode && remaining-- > 0;
+           row = row->NextSiblingNode)
+      {
+        if (row->Type != first->Type || (row != first && row->Y <= first->Y))
+        {
+          continue;
+        }
+
+        var owner = GetComponent(row);
+        var text = row == first ? template : owner == null ? null : GetTextNode(owner->GetNodeById(textId));
+        if (text == null || text->NodeText.AsSpan().IsEmpty || text->ParentNode != row ||
+            (rowId == 52 && row != first && !IsSupplementalSummaryNodeLayout(
+                first->X, first->Width, template->X, template->Y, row->X, row->Width, text->X, text->Y)))
+        {
+          continue;
+        }
+
+        result.Add((nint)text);
+      }
+
+      result.Sort(static (a, b) => ((AtkTextNode*)a)->ParentNode->Y.CompareTo(((AtkTextNode*)b)->ParentNode->Y));
+      return result;
+    }
+  }
+
+  /// <summary>Keeps original SeString bytes separate from the translated projection for one active field.</summary>
+  private sealed class JournalDetailField
+  {
+    private readonly byte[] original;
+    private readonly ushort width;
+    private readonly ushort height;
+    private readonly TextFlags flags;
+    private byte[]? applied;
+    private ushort appliedWidth;
+    private ushort appliedHeight;
+    private TextFlags appliedFlags;
+
+    /// <summary>Captures the unmodified native payload and the plain text used for quest matching.</summary>
+    internal unsafe JournalDetailField(AtkTextNode* node)
+    {
+      this.original = [.. node->NodeText.AsSpan(), 0];
+      this.Source = node->NodeText.StringPtr.AsReadOnlySeStringSpan().ExtractText();
+      this.width = node->Width;
+      this.height = node->Height;
+      this.flags = node->TextFlags;
+    }
+
+    /// <summary>Gets the original visible text.</summary>
+    internal string Source { get; }
+
+    /// <summary>Gets or sets the translated row from the shared quest projection.</summary>
+    internal string? Translation { get; set; }
+
+    /// <summary>Gets a value indicating whether the field has a usable translation.</summary>
+    internal bool IsReady => !string.IsNullOrWhiteSpace(this.Translation);
+
+    /// <summary>Checks the current display without decoding a managed string.</summary>
+    internal unsafe bool IsDisplayed(AtkTextNode* node) =>
+        node->NodeText.AsSpan().SequenceEqual((this.applied ?? this.original).AsSpan()[..^1]);
+
+    /// <summary>Accepts the original after a repaint, but never treats a new quest as our replacement.</summary>
+    internal unsafe bool Matches(AtkTextNode* node) =>
+        this.IsDisplayed(node) || node->NodeText.AsSpan().SequenceEqual(this.original.AsSpan()[..^1]);
+
+    /// <summary>Lets the game wrap and measure each replacement at its native width.</summary>
+    internal unsafe void Apply(AtkTextNode* node, string replacement, bool wrap)
+    {
+      if (replacement == this.Source)
+      {
+        return;
+      }
+
+      if (wrap)
+      {
+        var wrapWidth = this.width;
+        if (wrapWidth == 0 && node->ParentNode != null)
+        {
+          wrapWidth = (ushort)Math.Max(1, node->ParentNode->Width - node->X);
+        }
+
+        var measured = NativeTextNodeLayoutHelper.ApplyWrappedTextAndMeasure(node, replacement, wrapWidth);
+        if (measured.Height > node->Height)
+        {
+          node->SetHeight(measured.Height);
+        }
+      }
+      else
+      {
+        node->SetText(replacement);
+      }
+
+      this.applied = [.. node->NodeText.AsSpan(), 0];
+      this.appliedWidth = node->Width;
+      this.appliedHeight = node->Height;
+      this.appliedFlags = node->TextFlags;
+    }
+
+    /// <summary>Repairs a repaint using the last measured bounds without repeating the lookup or measurement.</summary>
+    internal unsafe void Repair(AtkTextNode* node)
+    {
+      if (this.applied == null)
+      {
+        return;
+      }
+
+      if (node->TextFlags == this.flags && this.flags != this.appliedFlags)
+      {
+        node->TextFlags = this.appliedFlags;
+      }
+
+      if (!this.IsDisplayed(node))
+      {
+        node->SetText(this.applied);
+      }
+
+      if (node->Width == this.width && this.width != this.appliedWidth)
+      {
+        node->SetWidth(this.appliedWidth);
+      }
+
+      if (node->Height == this.height && this.height != this.appliedHeight)
+      {
+        node->SetHeight(this.appliedHeight);
+      }
+    }
+
+    /// <summary>Restores the original payload and dimensions only while this field still belongs to us.</summary>
+    internal unsafe void Restore(AtkTextNode* node)
+    {
+      if (this.applied == null || !this.Matches(node))
+      {
+        return;
+      }
+
+      if (node->TextFlags == this.appliedFlags && this.flags != this.appliedFlags)
+      {
+        node->TextFlags = this.flags;
+      }
+
+      if (this.IsDisplayed(node))
+      {
+        node->SetText(this.original);
+      }
+
+      if (node->Width == this.appliedWidth && this.appliedWidth != this.width)
+      {
+        node->SetWidth(this.width);
+      }
+
+      if (node->Height == this.appliedHeight && this.appliedHeight != this.height)
+      {
+        node->SetHeight(this.height);
+      }
+
+      this.applied = null;
+    }
+  }
+
 }
 
 /// <summary>

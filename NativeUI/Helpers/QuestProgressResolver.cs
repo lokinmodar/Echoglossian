@@ -22,8 +22,14 @@ namespace Echoglossian;
 /// </summary>
 internal static class QuestProgressResolver
 {
-    private static readonly ConcurrentDictionary<string, QuestProgressSnapshot> QuestProgressCache =
-        new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<QuestProgressCapture, QuestProgressSnapshot> QuestProgressCache = new();
+
+    /// <summary>Reads an existing snapshot without loading or enumerating a quest sheet on the HUD thread.</summary>
+    /// <param name="capture">The canonical row ID, live sequence and client language.</param>
+    /// <param name="snapshot">The snapshot populated by prefetch or a quest consumer.</param>
+    /// <returns>True when this exact quest is already available.</returns>
+    internal static bool TryGetCachedQuestProgress(QuestProgressCapture capture, out QuestProgressSnapshot snapshot) =>
+        QuestProgressCache.TryGetValue(capture, out snapshot);
 
     /// <summary>
     ///     Clears cached quest progression lookups.
@@ -248,8 +254,8 @@ internal static class QuestProgressResolver
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var cacheKey = $"{resolvedQuestRowId}:{capture.QuestSequence}";
-        if (QuestProgressCache.TryGetValue(cacheKey, out snapshot))
+        var cacheKey = capture with { QuestId = resolvedQuestRowId };
+        if (TryGetCachedQuestProgress(cacheKey, out snapshot))
         {
             return true;
         }
