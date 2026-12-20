@@ -23,6 +23,38 @@ This log tracks regressions and fixes for the `Journal` and `JournalDetail` ques
 - Apply translated text in native nodes.
 - Register hover tooltips showing original source text.
 
+## 2026-12-20 · Changing quests with JournalDetail open
+
+The December 19 probe captured quest 69495 with two objectives and four
+unused summaries from other quests. A hidden row can also belong to the
+current quest and be outside the viewport. Match the populated rows against
+the shared quest's TODO and SEQ entries before checking translation readiness.
+Keep the capture in sibling order for repaint detection. Order the selected
+rows by their local Y for layout and hover text.
+
+The first objective shrank from 368 to 48 units as the game reused the row.
+It even split the name `Julchiezain`. Use the row's available width when
+auto-adjust has replaced the original width with a glyph measurement. Let the
+game measure the translation, then suspend auto-adjust for the next assignment.
+Retain the original SeString bytes, flags and dimensions for cleanup.
+
+For quest 67011 the canvas grew to 1,157 units inside a 438-unit viewport.
+The scrollbar still stopped at 655, leaving the last 64 units unreachable.
+Rebind the same canvas and collision node 47 through `SetContentNode` when
+the height changes. Preserve the scroll position within the new range and
+leave the viewport fixed.
+
+- `JournalDetail_ReusedCanvasIgnoresRetiredRows` alternates quests 69431 and
+  69495 on the same controls. It checks the three summaries, both objectives,
+  native width, hover contents, last paragraph and cleanup.
+- `JournalDetail_ScrollRangeFollowsReflowAndRedraw` checks the 655 to 719
+  change, the first unit of overflow, dragging, redraw and restoration.
+
+These tests use simulated text metrics and scrollbar calls. In game, keep
+the Journal open while alternating the two quests, scroll to the last line
+with the wheel and the thumb, then disable translation while scrolled down.
+Verify the last line clears the footer and the original text returns.
+
 ## 2026-12-16 · JournalDetail in [PR #320](https://github.com/lokinmodar/Echoglossian/pull/320)
 
 The probe for quest 66974 at sequence 3 showed a 1,255-unit canvas inside a

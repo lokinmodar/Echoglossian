@@ -11,12 +11,14 @@ using System.Threading.Tasks;
 
 using Dalamud.Game;
 
+using Echoglossian.EFCoreSqlite.Models.Journal;
 using Echoglossian.Mock.Hosting;
 using Echoglossian.Mock.Scenarios;
 using Echoglossian.NativeUI.AddonHandlers.Quest;
 using Echoglossian.NativeUI.Helpers;
 
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 
 using Xunit;
@@ -33,6 +35,7 @@ public sealed partial class NativeHudLayoutTests
     private const string Objective = "Localize a Lâmina de Bronze desaparecida.";
     private const string FirstSummary = "Diário do Inspetor";
     private const string SecondSummary = "Seu interrogatório de Guguremu";
+    private static int scrollBindings;
     private string? titleHover;
     private string? bodyHover;
     private Vector2 bodyTop;
@@ -49,7 +52,7 @@ public sealed partial class NativeHudLayoutTests
         Assert.Equal("The Business of Betrothal", progress.QuestName);
         Assert.StartsWith("If Inspector Briardien", progress.QuestSeqTexts[3].Text);
         Assert.Equal("Track down the missing Brass Blade.", progress.QuestSteps[2].Text);
-        this.WithJournalStubs(progress, pending: false);
+        this.WithJournalStubs(() => this.ReplayJournal(progress, pending: false));
     }
 
     /// <summary>Delays cache publication and checks cleanup on disable, reuse and unload.</summary>
@@ -60,11 +63,82 @@ public sealed partial class NativeHudLayoutTests
         await using var session = await HostedPreviewPluginSessionFactory.StartAsync(fixture.Options);
         Assert.True(QuestProgressResolver.TryResolveQuestProgress(
             new QuestProgressCapture(66974, 3, ClientLanguage.English), CancellationToken.None, out var progress));
-        this.WithJournalStubs(progress, pending: true);
+        this.WithJournalStubs(() => this.ReplayJournal(progress, pending: true));
+    }
+
+    /// <summary>Reuses the same native rows for two quests, as in the December 19 probe.</summary>
+    [Fact]
+    public async Task JournalDetail_ReusedCanvasIgnoresRetiredRows()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create();
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(fixture.Options);
+        Assert.True(QuestProgressResolver.TryResolveQuestProgress(
+            new QuestProgressCapture(69431, 4, ClientLanguage.English), CancellationToken.None, out var sapphire));
+        Assert.True(QuestProgressResolver.TryResolveQuestProgress(
+            new QuestProgressCapture(69495, 2, ClientLanguage.English), CancellationToken.None, out var friendship));
+        Assert.Equal("Sleep Now in Sapphire", sapphire.QuestName);
+        Assert.Equal("Speak with Gaius again.", sapphire.QuestSteps[3].Text);
+        Assert.StartsWith("You discuss the latest findings", sapphire.QuestSeqTexts[3].Text);
+        Assert.Equal("Speak with Lycelle.", friendship.QuestSteps[2].Text);
+        this.WithJournalStubs(() => this.ReplaySelections(sapphire, friendship));
+    }
+
+    /// <summary>Replays 64 units of growth, including the last scroll position observed for quest 67011.</summary>
+    [Theory]
+    [InlineData(1093, 655, 719)]
+    [InlineData(375, 0, 1)]
+    [InlineData(374, 0, 0)]
+    public void JournalDetail_ScrollRangeFollowsReflowAndRedraw(ushort height, int originalLimit, int translatedLimit)
+    {
+        this.WithJournalStubs(() => ReplayScrollRange(height, originalLimit, translatedLimit));
+    }
+
+    /// <summary>Drives the actual flow helper with a dragged thumb, a native redraw and a restore.</summary>
+    private static unsafe void ReplayScrollRange(ushort height, int originalLimit, int translatedLimit)
+    {
+        var flow = new JournalDetailNativeBodyFlowHelper();
+        var viewport = new AtkResNode { NodeId = 40, Height = 438 };
+        var collision = new AtkCollisionNode { NodeId = 47, ParentNode = &viewport, Height = 438 };
+        var canvas = new AtkResNode { NodeId = 43, ParentNode = &viewport, Height = height, Y = -originalLimit };
+        var body = new AtkResNode { NodeId = 5, ParentNode = &canvas, Height = (ushort)(height - 29) };
+        var text = new AtkTextNode { NodeId = 8, ParentNode = &body, Height = (ushort)(body.Height + 64) };
+        var footer = new AtkResNode { NodeId = 53, ParentNode = &canvas, Y = body.Height, Height = 29 };
+        var scroll = new AtkComponentScrollBar
+        {
+            ContentNode = &canvas, ContentCollisionNode = &collision, IsVertical = true, IsBeingDragged = true,
+            ScrollPosition = originalLimit, PendingScrollPosition = originalLimit,
+            ScrollMaxPosition = originalLimit, ContentNodeOffScreenLength = (short)originalLimit,
+        };
+        flow.Apply(&canvas, &text, [], [], &footer, &scroll);
+        Assert.Equal(height + 64, canvas.Height);
+        Assert.Equal(0, scrollBindings);
+        Assert.Equal(originalLimit, scroll.ScrollMaxPosition);
+        scroll.IsBeingDragged = false;
+        flow.Synchronize(&canvas, &text, [], [], &footer, &scroll, restore: false);
+        Assert.Equal(originalLimit, scroll.ScrollPosition);
+        Assert.Equal(-originalLimit, canvas.Y);
+        Assert.Equal(translatedLimit, scroll.ScrollMaxPosition);
+        Assert.Equal(translatedLimit > 0 ? 1 : 0, scrollBindings);
+
+        // The game can reset the binding independently of the translated text.
+        scroll.ScrollMaxPosition = originalLimit;
+        scroll.ContentNodeOffScreenLength = (short)originalLimit;
+        flow.Synchronize(&canvas, &text, [], [], &footer, &scroll, restore: false);
+        Assert.Equal(translatedLimit, scroll.ContentNodeOffScreenLength);
+        scroll.SetScrollPosition(translatedLimit);
+        Assert.Equal(438, canvas.Y + footer.Y + footer.Height);
+        Assert.Equal(438, viewport.Height);
+        Assert.Equal(438, collision.Height);
+        flow.Synchronize(&canvas, &text, [], [], &footer, &scroll, restore: true);
+        Assert.Equal(height, canvas.Height);
+        Assert.Equal(originalLimit, scroll.ContentNodeOffScreenLength);
+        Assert.Equal(originalLimit, scroll.PendingScrollPosition);
+        Assert.Equal(-originalLimit, canvas.Y);
+        Assert.Equal(translatedLimit > 0 ? 3 : 0, scrollBindings);
     }
 
     /// <summary>Installs renderer calls for this synchronous replay in the serial Mock assembly.</summary>
-    private unsafe void WithJournalStubs(QuestProgressSnapshot progress, bool pending)
+    private unsafe void WithJournalStubs(Action replay)
     {
         var gameGui = PluginEntry.GameGuiInterface;
         var find = AtkUnitBase.Addresses.GetNodeById.Value;
@@ -74,6 +148,8 @@ public sealed partial class NativeHudLayoutTests
         var height = AtkResNode.Addresses.GetHeight.Value;
         var setHeight = AtkResNode.Addresses.SetHeight.Value;
         var setY = AtkResNode.Addresses.SetYFloat.Value;
+        var setContent = AtkComponentScrollBar.Addresses.SetContentNode.Value;
+        var setPosition = AtkComponentScrollBar.Addresses.SetScrollPosition.Value;
         var sequence = QuestManager.Addresses.GetQuestSequence.Value;
         try
         {
@@ -85,10 +161,15 @@ public sealed partial class NativeHudLayoutTests
             AtkResNode.Addresses.GetHeight.Value = (nint)(delegate* unmanaged<AtkResNode*, ushort>)&JournalHeight;
             AtkResNode.Addresses.SetHeight.Value = (nint)(delegate* unmanaged<AtkResNode*, ushort, void>)&JournalSetHeight;
             AtkResNode.Addresses.SetYFloat.Value = (nint)(delegate* unmanaged<AtkResNode*, float, void>)&JournalSetY;
+            AtkComponentScrollBar.Addresses.SetContentNode.Value =
+                (nint)(delegate* unmanaged<AtkComponentScrollBar*, AtkResNode*, AtkCollisionNode*, ushort, void>)&JournalBindContent;
+            AtkComponentScrollBar.Addresses.SetScrollPosition.Value =
+                (nint)(delegate* unmanaged<AtkComponentScrollBar*, int, byte, byte, void>)&JournalSetScrollPosition;
+            scrollBindings = 0;
             QuestManager.Addresses.GetQuestSequence.Value = (nint)(delegate* unmanaged<ushort, byte>)&JournalSequence;
             titleWrites = 0;
             sequenceReads = 0;
-            this.ReplayJournal(progress, pending);
+            replay();
         }
         finally
         {
@@ -100,6 +181,8 @@ public sealed partial class NativeHudLayoutTests
             AtkResNode.Addresses.GetHeight.Value = height;
             AtkResNode.Addresses.SetHeight.Value = setHeight;
             AtkResNode.Addresses.SetYFloat.Value = setY;
+            AtkComponentScrollBar.Addresses.SetContentNode.Value = setContent;
+            AtkComponentScrollBar.Addresses.SetScrollPosition.Value = setPosition;
             QuestManager.Addresses.GetQuestSequence.Value = sequence;
         }
     }
@@ -124,61 +207,17 @@ public sealed partial class NativeHudLayoutTests
         var seq = progress.QuestSeqTexts;
         var todo = progress.QuestSteps[2];
         plate.SetTranslatedSummaryText(seq[1].KeyText, seq[1].Text, FirstSummary);
-        plate.SetTranslatedSummaryText(seq[2].KeyText, seq[2].Text, SecondSummary);
         plate.SetTranslatedSummaryText(seq[3].KeyText, seq[3].Text, Description);
         plate.SetTranslatedObjectiveText(todo.KeyText, todo.Text, Objective);
+        var partialPlate = plate.Clone();
+        plate.SetTranslatedSummaryText(seq[2].KeyText, seq[2].Text, SecondSummary);
         var key = QuestPlateRuntimeCache.CreateKey(plate, scope);
         if (!pending)
         {
             Assert.True(cache.Publish(key, cache.Generation, plate));
         }
 
-        var handler = new JournalDetailHandler(new QuestAddonHandlerDependencies
-        {
-            Config = config,
-            TranslationService = null!,
-            DisableTranslationAccordingToState = () => false,
-            NormalizeText = text => text,
-            FindQuestPlateCacheFirst = (lookup, source) =>
-            {
-                this.reads++;
-                Assert.Equal("en", source.PersistenceCode);
-                Assert.Equal(key, QuestPlateRuntimeCache.CreateKey(lookup, scope));
-                return cache.TryGet(lookup, scope, out var found) ? found : null;
-            },
-            FindQuestPlateByName = _ => throw new InvalidOperationException("Unexpected title lookup."),
-            FindQuestPlate = _ => throw new InvalidOperationException("Unexpected lookup by wrapped message."),
-            RequestAcceptedQuestPrefetch = (id, _) =>
-            {
-                Assert.Equal(66974u, id);
-                this.requests++;
-            },
-            RegisterTranslatedHoverTooltipTextNode = (_, _, source, translated, ready, swap, _, _) =>
-            {
-                this.titleHover = ready ? swap == true ? source : translated : null;
-                this.hoverCalls++;
-            },
-            RegisterTranslatedHoverTooltipBounds = (_, top, bottom, source, translated, ready, swap, _) =>
-            {
-                this.bodyHover = ready ? swap == true ? source : translated : null;
-                this.bodyTop = top;
-                this.bodyBottom = bottom;
-                this.hoverCalls++;
-            },
-            RemoveHoverTooltipByPrefix = _ => this.bodyHover = this.titleHover = null,
-            RegisterTranslatedHoverTooltipAddon = null!,
-            RegisterTranslatedHoverTooltipResNode = null!,
-            RegisterTranslatedHoverTooltipTextNodeBounds = null!,
-            LogPopupBodyHoverGeometryDecision = null!,
-            FindQuestPopupText = null!,
-            InsertQuestPlate = null!,
-            InsertQuestPopupTextAsync = null!,
-            UpdateQuestPlate = null!,
-            UpdateQuestPlateGameVersion = null!,
-            TryGetQueuedTranslation = null!,
-            QueueTranslation = null!,
-            QueueTranslationBatch = null!,
-        });
+        var handler = this.CreateJournalHandler(config, cache, scope, key);
 
         // The panel clips entire section wrappers, but the child text remains populated.
         var viewport = new AtkResNode { NodeId = 40, Width = 480, Height = 438, ScreenX = 776, ScreenY = 393 };
@@ -198,8 +237,15 @@ public sealed partial class NativeHudLayoutTests
         {
             NodeId = 520701, Type = (NodeType)1009, ParentNode = &summaryBox, Y = 469, Height = 110, Width = 390, NodeFlags = NodeFlags.Visible,
         };
+        // A retained clone is between the second row's original and translated
+        // positions. Moving the active row past it must not trigger a new lookup.
+        var retired = new AtkComponentNode
+        {
+            NodeId = 520702, Type = (NodeType)1009, ParentNode = &summaryBox, Y = 471, Height = 110, Width = 390,
+        };
         first.NextSiblingNode = (AtkResNode*)&second;
-        var buffers = stackalloc byte[6 * 4096];
+        second.NextSiblingNode = (AtkResNode*)&retired;
+        var buffers = stackalloc byte[7 * 4096];
         var title = JournalText(38, null, buffers, progress.QuestName);
         var message = seq[3].Text.Replace("then the", "then \u0002\u0010\u0001\u0003the", StringComparison.Ordinal);
         var description = JournalText(8, &descriptionBox, buffers + 4096, message);
@@ -211,24 +257,35 @@ public sealed partial class NativeHudLayoutTests
         Assert.NotEqual(seq[2].Text, wrappedSummary);
         var summary2 = JournalText(2, (AtkResNode*)&second, buffers + 16384, wrappedSummary);
         var completed = JournalText(46, &completedBox, buffers + 20480, message);
+        var oldSummary = JournalText(2, (AtkResNode*)&retired, buffers + 24576, "For all Lady Laniaitte's disdain...");
         var objectiveList = stackalloc AtkResNode*[] { (AtkResNode*)&objective };
         var firstList = stackalloc AtkResNode*[] { (AtkResNode*)&summary1 };
         var secondList = stackalloc AtkResNode*[] { (AtkResNode*)&summary2 };
+        var retiredList = stackalloc AtkResNode*[] { (AtkResNode*)&oldSummary };
         var objectiveComponent = JournalComponent(&objectiveRow, objectiveList, 1);
         var firstComponent = JournalComponent(&first, firstList, 1);
         var secondComponent = JournalComponent(&second, secondList, 1);
+        var retiredComponent = JournalComponent(&retired, retiredList, 1);
         objectiveRow.Component = &objectiveComponent;
         first.Component = &firstComponent;
         second.Component = &secondComponent;
+        retired.Component = &retiredComponent;
         var canvasList = stackalloc AtkResNode*[]
         {
             &footer, &summaryBox, (AtkResNode*)&first, (AtkResNode*)&second, &objectiveBox, (AtkResNode*)&objectiveRow,
-            &descriptionBox, (AtkResNode*)&description,
+            &descriptionBox, (AtkResNode*)&description, (AtkResNode*)&retired,
         };
-        var journal = JournalComponent(&canvas, canvasList, 8);
+        var journal = JournalComponent(&canvas, canvasList, 9);
         canvas.Component = &journal;
         var addonList = stackalloc AtkResNode*[] { (AtkResNode*)&title, (AtkResNode*)&canvas, (AtkResNode*)&completed };
-        var addon = new AtkUnitBase { IsVisible = true, Flags1A1 = 1, Scale = 1.5f };
+        var addon = new AddonJournalDetail { IsVisible = true, Flags1A1 = 1, Scale = 1.5f };
+        var collision = new AtkCollisionNode { NodeId = 47, ParentNode = &viewport, Height = 438 };
+        var scroll = new AtkComponentScrollBar
+        {
+            ContentNode = (AtkResNode*)&canvas, ContentCollisionNode = &collision, IsVertical = true,
+            ScrollMaxPosition = 817, ContentNodeOffScreenLength = 817, ScrollPosition = 817, PendingScrollPosition = 817,
+        };
+        addon.ScrollBarNode = &scroll;
         addon.UldManager.NodeList = addonList;
         addon.UldManager.NodeListCount = 3;
         var gameGui = new ScenarioGameGui();
@@ -240,6 +297,8 @@ public sealed partial class NativeHudLayoutTests
         Assert.Equal(0, titleWrites);
         Assert.Equal(0, measurements);
         Assert.Equal(0, writes);
+        Assert.Equal(0, scrollBindings);
+        Assert.Equal(817, scroll.ScrollMaxPosition);
         Assert.Equal(progress.QuestName, title.NodeText.ToString());
         Assert.Equal(message, description.NodeText.ToString());
         Assert.Equal(todo.Text, objective.NodeText.ToString());
@@ -249,6 +308,7 @@ public sealed partial class NativeHudLayoutTests
         {
             Assert.Equal(1, this.requests);
             Assert.Null(this.bodyHover);
+            Assert.True(cache.Publish(key, cache.Generation, partialPlate));
             for (var i = 1; i <= 200; i++)
             {
                 handler.RefreshJournalDetail(&addon, ClientLanguage.English, i * 10);
@@ -285,8 +345,15 @@ public sealed partial class NativeHudLayoutTests
         Assert.Equal(80, objectiveBox.Height);
         Assert.Equal(606, summaryBox.Y);
         Assert.Equal(534, second.Y);
+        Assert.Equal(471, retired.Y);
+        Assert.Equal("For all Lady Laniaitte's disdain...", oldSummary.NodeText.ToString());
         Assert.Equal(1389, footer.Y);
         Assert.Equal(1418, canvas.Height);
+        Assert.Equal(980, scroll.ScrollMaxPosition);
+        Assert.Equal(980, scroll.ContentNodeOffScreenLength);
+        Assert.Equal(817, scroll.ScrollPosition);
+        Assert.Equal(0, scroll.ContentNodeOffset);
+        Assert.Equal(1, scrollBindings);
         if (pending)
         {
             Assert.Null(this.titleHover);
@@ -319,6 +386,7 @@ public sealed partial class NativeHudLayoutTests
         Assert.Equal(registrations, this.hoverCalls);
         Assert.Equal(priorSequences, sequenceReads);
         Assert.InRange(componentReads - priorReads, 1, 40);
+        Assert.Equal(1, scrollBindings);
 
         config.JournalDetailTranslationDisplayMode = pending
             ? JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips
@@ -331,7 +399,13 @@ public sealed partial class NativeHudLayoutTests
         Assert.Equal(pending ? progress.QuestName : null, this.titleHover);
 
         // Scrolling changes section visibility and may reset just one field.
-        canvas.Y = 0;
+        scroll.SetScrollPosition(pending ? 980 : 0);
+        Assert.Equal(pending ? -980 : 0, canvas.Y);
+        if (pending)
+        {
+            Assert.Equal(438, footer.Y + footer.Height + canvas.Y);
+        }
+
         second.NodeFlags = 0;
         first.NodeFlags = NodeFlags.Visible;
         SetVisibleTitle(&objective, todo.Text);
@@ -364,7 +438,10 @@ public sealed partial class NativeHudLayoutTests
         Assert.Equal(469, second.Y);
         Assert.Equal(1226, footer.Y);
         Assert.Equal(1255, canvas.Height);
-        Assert.Equal(0, canvas.Y);
+        Assert.Equal(pending ? -817 : 0, canvas.Y);
+        Assert.Equal(817, scroll.ScrollMaxPosition);
+        Assert.Equal(pending ? 817 : 0, scroll.ScrollPosition);
+        Assert.Equal(2, scrollBindings);
         Assert.Equal(11, titleWrites);
         if (!pending)
         {
@@ -389,6 +466,8 @@ public sealed partial class NativeHudLayoutTests
         Assert.Equal(pending ? "New objective from the game." : todo.Text, objective.NodeText.ToString());
         Assert.Equal(1255, canvas.Height);
         Assert.Equal(1226, footer.Y);
+        Assert.Equal(817, scroll.ScrollMaxPosition);
+        Assert.Equal(4, scrollBindings);
         var afterUnload = titleWrites;
         handler.OnPluginUnload();
         Assert.Equal(afterUnload, titleWrites);
@@ -414,6 +493,8 @@ public sealed partial class NativeHudLayoutTests
             // Selecting a completed quest hides the active panel first. It must
             // be restored before its text can be captured on a later selection.
             canvas.NodeFlags = 0;
+            scroll.ContentNode = &completedBox;
+            var previousBindings = scrollBindings;
             completedBox.NodeFlags = NodeFlags.Visible;
             SetVisibleTitle(&completed, seq[3].Text);
             plate.TranslatedQuestMessage = Description;
@@ -423,6 +504,8 @@ public sealed partial class NativeHudLayoutTests
             Assert.Equal(todo.Text, objective.NodeText.ToString());
             Assert.Equal(1255, canvas.Height);
             Assert.Equal(Description, completed.NodeText.ToString());
+            Assert.Equal(previousBindings, scrollBindings);
+            Assert.True(scroll.ContentNode == &completedBox);
             Assert.Equal(JournalTitle, title.NodeText.ToString());
             handler.RefreshJournalDetail(&addon, ClientLanguage.English, 6600);
             config.TranslateJournalDetail = false;
@@ -440,6 +523,258 @@ public sealed partial class NativeHudLayoutTests
             Assert.Equal("A new quest in the same window", title.NodeText.ToString());
             Assert.Equal(message, description.NodeText.ToString());
         }
+    }
+
+    /// <summary>Alternates a quest with history and one with two objectives without closing the window.</summary>
+    private unsafe void ReplaySelections(QuestProgressSnapshot sapphire, QuestProgressSnapshot friendship)
+    {
+        var config = new Config { Lang = 28, TranslateJournalDetail = true };
+        var target = RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(config.Lang);
+        var scope = new TranslationReuseScope("en", target, config.ChosenTransEngine, config.TranslateAlreadyTranslatedTexts);
+        var cache = new QuestPlateRuntimeCache();
+        var handler = this.CreateJournalHandler(config, cache, scope);
+        var version = PluginEntry.GetGameVersion()!;
+        var first = QuestCanonicalData.Create(sapphire, version).ToQuestPlate("en", target, config.ChosenTransEngine, DateTime.UtcNow);
+        var second = QuestCanonicalData.Create(friendship, version).ToQuestPlate("en", target, config.ChosenTransEngine, DateTime.UtcNow);
+        var history = sapphire.QuestSeqTexts;
+        var task = sapphire.QuestSteps[3];
+        var julchiezain = friendship.QuestSteps[1];
+        var lycelle = friendship.QuestSteps[2];
+        const string lastParagraph = "Você decide consultar Gaius e planejar o próximo passo.";
+        first.TranslatedQuestName = "Durma agora em Safira";
+        first.SetTranslatedSummaryText(history[4].KeyText, history[4].Text, "Valdeaulin relata a missão.");
+        first.SetTranslatedSummaryText(history[1].KeyText, history[1].Text, "As tropas de Porta Praetoria.");
+        first.SetTranslatedSummaryText(history[2].KeyText, history[2].Text, "O Quartel-General da Aliança.");
+        first.SetTranslatedSummaryText(history[3].KeyText, history[3].Text, lastParagraph);
+        first.SetTranslatedObjectiveText(task.KeyText, task.Text, "Fale com Gaius novamente.");
+        second.TranslatedQuestName = "Uma amizade elegante";
+        second.SetTranslatedSummaryText(friendship.QuestSeqTexts[0].KeyText, friendship.QuestSeqTexts[0].Text, "Peyraquile parece animado.");
+        second.SetTranslatedObjectiveText(julchiezain.KeyText, julchiezain.Text, "Fale com Julchiezain.");
+        second.SetTranslatedObjectiveText(lycelle.KeyText, lycelle.Text, "Fale com Lycelle.");
+        Assert.True(cache.Publish(QuestPlateRuntimeCache.CreateKey(first, scope), cache.Generation, first));
+        Assert.True(cache.Publish(QuestPlateRuntimeCache.CreateKey(second, scope), cache.Generation, second));
+
+        var viewport = new AtkResNode { NodeId = 40, Width = 480, Height = 438 };
+        var canvas = new AtkComponentNode
+        {
+            NodeId = 43, Type = (NodeType)1010, NodeFlags = NodeFlags.Visible, ParentNode = &viewport, Width = 394,
+        };
+        var body = new AtkResNode { NodeId = 5, ParentNode = (AtkResNode*)&canvas, Width = 391 };
+        var tasks = new AtkResNode { NodeId = 9, ParentNode = (AtkResNode*)&canvas };
+        var summaries = new AtkResNode { NodeId = 49, ParentNode = (AtkResNode*)&canvas, Width = 390 };
+        var footer = new AtkResNode { NodeId = 53, ParentNode = (AtkResNode*)&canvas, Height = 29 };
+        var row = new AtkComponentNode { NodeId = 12, Type = (NodeType)1017, ParentNode = &tasks, Width = 388, Y = 38 };
+        var clone = new AtkComponentNode { NodeId = 120601, Type = (NodeType)1017, ParentNode = &tasks, Width = 388 };
+        row.NextSiblingNode = (AtkResNode*)&clone;
+        var buffers = stackalloc byte[7 * 4096];
+        var title = JournalText(38, null, buffers, string.Empty);
+        var description = JournalText(8, &body, buffers + 4096, string.Empty);
+        description.X = 19;
+        description.Width = 372;
+        var objective = JournalText(3, (AtkResNode*)&row, buffers + 8192, string.Empty);
+        var other = JournalText(3, (AtkResNode*)&clone, buffers + 12288, lycelle.Text);
+        objective.X = other.X = 20;
+        objective.Y = other.Y = 2;
+        var rowList = stackalloc AtkResNode*[] { (AtkResNode*)&objective };
+        var cloneList = stackalloc AtkResNode*[] { (AtkResNode*)&other };
+        var rowComponent = JournalComponent(&row, rowList, 1);
+        var cloneComponent = JournalComponent(&clone, cloneList, 1);
+        row.Component = &rowComponent;
+        clone.Component = &cloneComponent;
+        var summaryRows = stackalloc AtkComponentNode[3];
+        var summaryTexts = stackalloc AtkTextNode[3];
+        var summaryList = stackalloc AtkResNode*[3];
+        var components = stackalloc AtkComponentBase[3];
+        for (var j = 0; j < 3; j++)
+        {
+            summaryRows[j] = new AtkComponentNode
+            {
+                NodeId = j == 0 ? 52u : (uint)(520700 + j), Type = (NodeType)1009,
+                ParentNode = &summaries, Width = 390, Height = 110, Y = 28 + (j * 130),
+                NextSiblingNode = j == 2 ? null : (AtkResNode*)&summaryRows[j + 1],
+            };
+            summaryTexts[j] = JournalText(2, (AtkResNode*)&summaryRows[j], buffers + ((4 + j) * 4096), history[j + 1].Text);
+            summaryList[j] = (AtkResNode*)&summaryTexts[j];
+            components[j] = JournalComponent(&summaryRows[j], &summaryList[j], 1);
+            summaryRows[j].Component = &components[j];
+        }
+
+        var canvasList = stackalloc AtkResNode*[]
+        {
+            &footer, (AtkResNode*)&summaryRows[0], (AtkResNode*)&summaryRows[1], (AtkResNode*)&summaryRows[2],
+            (AtkResNode*)&row, (AtkResNode*)&clone, (AtkResNode*)&description,
+        };
+        var journal = JournalComponent(&canvas, canvasList, 7);
+        canvas.Component = &journal;
+        var addonList = stackalloc AtkResNode*[] { (AtkResNode*)&title, (AtkResNode*)&canvas };
+        var addon = new AddonJournalDetail { IsVisible = true, Flags1A1 = 1, Scale = 1.5f };
+        addon.UldManager.NodeList = addonList;
+        addon.UldManager.NodeListCount = 2;
+        var collision = new AtkCollisionNode { NodeId = 47, ParentNode = &viewport, Height = 438 };
+        var scroll = new AtkComponentScrollBar { ContentNode = (AtkResNode*)&canvas, ContentCollisionNode = &collision, IsVertical = true };
+        addon.ScrollBarNode = &scroll;
+        var separator = Environment.NewLine + Environment.NewLine;
+        const string softBreak = "\u0002\u0010\u0001\u0003";
+        const string wrappedTask = "Speak " + softBreak + "with " + softBreak + "Julchiez" + softBreak + "ain.";
+        Assert.Equal("Speak with Julchiezain.", julchiezain.Text);
+        for (var i = 0; i < 6; i++)
+        {
+            var hasHistory = i % 2 == 0;
+            var selected = hasHistory ? sapphire : friendship;
+            var source = hasHistory ? history[4].Text : friendship.QuestSeqTexts[0].Text;
+            var currentTask = hasHistory ? task.Text : wrappedTask;
+            SetVisibleTitle(&title, selected.QuestName);
+            SetVisibleTitle(&description, source);
+            SetVisibleTitle(&objective, currentTask);
+            if (!hasHistory)
+            {
+                // The probe ends with glyph-sized nodes left by a previous auto-adjust.
+                objective.Width = 48;
+                description.Width = 242;
+                objective.TextFlags = description.TextFlags =
+                    TextFlags.AutoAdjustNodeSize | TextFlags.WordWrap | TextFlags.MultiLine;
+            }
+
+            // The game retains text on hidden clones, including their nonzero local Y.
+            body.Y = hasHistory ? 192 : 72;
+            body.Height = (ushort)(hasHistory ? 377 : 77);
+            tasks.Y = body.Y + body.Height;
+            tasks.Height = (ushort)(hasHistory ? 115 : 122);
+            clone.Y = hasHistory ? 73 : 101;
+            if (hasHistory)
+            {
+                summaries.Y = 684;
+                summaries.Height = 441;
+                for (var j = 0; j < 3; j++)
+                {
+                    SetVisibleTitle(&summaryTexts[j], history[j + 1].Text);
+                }
+            }
+            else
+            {
+                SetVisibleTitle(&other, lycelle.Text);
+            }
+
+            footer.Y = hasHistory ? 1125 : 271;
+            canvas.Height = (ushort)(footer.Y + footer.Height);
+            canvas.Y = 0;
+            scroll.ScrollPosition = scroll.PendingScrollPosition = 0;
+            scroll.ScrollMaxPosition = Math.Max(0, canvas.Height - viewport.Height);
+            scroll.ContentNodeOffScreenLength = (short)scroll.ScrollMaxPosition;
+            config.JournalDetailTranslationDisplayMode = i < 2
+                ? JournalTranslationDisplayMode.TooltipTranslation
+                : JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips;
+            handler.RefreshJournalDetail(&addon, ClientLanguage.English, i * 500);
+            Assert.Equal(0, this.requests);
+            Assert.Equal(i + 1, this.reads);
+            if (i < 2)
+            {
+                Assert.Equal(0, titleWrites);
+                Assert.Equal(0, measurements);
+                Assert.Equal(0, writes);
+                Assert.Equal(hasHistory ? 368 : 48, objective.Width);
+                Assert.Equal(currentTask, objective.NodeText.ToString());
+                Assert.Equal(hasHistory
+                    ? string.Join(separator, "Valdeaulin relata a missão.", "Fale com Gaius novamente.",
+                        "As tropas de Porta Praetoria.", "O Quartel-General da Aliança.", lastParagraph)
+                    : "Peyraquile parece animado." + separator + "Fale com Julchiezain." + Environment.NewLine + "Fale com Lycelle.", this.bodyHover);
+                continue;
+            }
+
+            Assert.Equal(hasHistory ? "Durma agora em Safira" : "Uma amizade elegante", title.NodeText.ToString());
+            Assert.Equal(hasHistory ? "Valdeaulin relata a missão." : "Peyraquile parece animado.", description.NodeText.ToString());
+            Assert.Equal(hasHistory ? "Fale com Gaius novamente." : "Fale com Julchiezain.", objective.NodeText.ToString());
+            Assert.Equal(0, (int)(objective.TextFlags & TextFlags.AutoAdjustNodeSize));
+            Assert.Equal(368, objective.Width);
+            Assert.Equal(372, description.Width);
+            Assert.Equal(hasHistory ? lycelle.Text : "Fale com Lycelle.", other.NodeText.ToString());
+            Assert.Equal(hasHistory ? lastParagraph : history[3].Text, summaryTexts[2].NodeText.ToString());
+            Assert.Equal(hasHistory
+                ? string.Join(separator, source, currentTask, history[1].Text, history[2].Text, history[3].Text)
+                : source + separator + wrappedTask.Replace(softBreak, Environment.NewLine, StringComparison.Ordinal)
+                    + Environment.NewLine + lycelle.Text, this.bodyHover);
+            if (hasHistory)
+            {
+                scroll.SetScrollPosition(scroll.ScrollMaxPosition);
+                var lastLine = canvas.Y + summaries.Y + summaryRows[2].Y + summaryTexts[2].Y + summaryTexts[2].Height;
+                Assert.InRange(lastLine, 1, viewport.Height - footer.Height);
+                Assert.Equal(438, canvas.Y + footer.Y + footer.Height);
+            }
+
+            handler.RefreshJournalDetail(&addon, ClientLanguage.English, (i * 500) + 250);
+            Assert.Equal(i + 1, this.reads);
+        }
+
+        config.TranslateJournalDetail = false;
+        handler.RefreshJournalDetail(&addon, ClientLanguage.English, 2800);
+        Assert.Equal(wrappedTask, objective.NodeText.ToString());
+        Assert.Equal(48, objective.Width);
+        Assert.Equal(242, description.Width);
+        Assert.Equal(TextFlags.AutoAdjustNodeSize | TextFlags.WordWrap | TextFlags.MultiLine, objective.TextFlags);
+        Assert.Null(this.bodyHover);
+    }
+
+    /// <summary>Routes selections through the same cache and records native and hover work.</summary>
+    private unsafe JournalDetailHandler CreateJournalHandler(
+        Config config,
+        QuestPlateRuntimeCache cache,
+        TranslationReuseScope scope,
+        QuestPlateRuntimeKey? expectedKey = null)
+    {
+        return new JournalDetailHandler(new QuestAddonHandlerDependencies
+        {
+            Config = config,
+            TranslationService = null!,
+            DisableTranslationAccordingToState = () => false,
+            NormalizeText = text => text,
+            FindQuestPlateCacheFirst = (lookup, source) =>
+            {
+                this.reads++;
+                Assert.Equal("en", source.PersistenceCode);
+                if (expectedKey.HasValue)
+                {
+                    Assert.Equal(expectedKey.Value, QuestPlateRuntimeCache.CreateKey(lookup, scope));
+                }
+
+                return cache.TryGet(lookup, scope, out var found) ? found : null;
+            },
+            FindQuestPlateByName = _ => throw new InvalidOperationException("Unexpected title lookup."),
+            FindQuestPlate = _ => throw new InvalidOperationException("Unexpected lookup by wrapped message."),
+            RequestAcceptedQuestPrefetch = (id, _) =>
+            {
+                if (expectedKey.HasValue)
+                {
+                    Assert.Equal(66974u, id);
+                }
+
+                this.requests++;
+            },
+            RegisterTranslatedHoverTooltipTextNode = (_, _, source, translated, ready, swap, _, _) =>
+            {
+                this.titleHover = ready ? swap == true ? source : translated : null;
+                this.hoverCalls++;
+            },
+            RegisterTranslatedHoverTooltipBounds = (_, top, bottom, source, translated, ready, swap, _) =>
+            {
+                this.bodyHover = ready ? swap == true ? source : translated : null;
+                this.bodyTop = top;
+                this.bodyBottom = bottom;
+                this.hoverCalls++;
+            },
+            RemoveHoverTooltipByPrefix = _ => this.bodyHover = this.titleHover = null,
+            RegisterTranslatedHoverTooltipAddon = null!,
+            RegisterTranslatedHoverTooltipResNode = null!,
+            RegisterTranslatedHoverTooltipTextNodeBounds = null!,
+            LogPopupBodyHoverGeometryDecision = null!,
+            FindQuestPopupText = null!,
+            InsertQuestPlate = null!,
+            InsertQuestPopupTextAsync = null!,
+            UpdateQuestPlate = null!,
+            UpdateQuestPlateGameVersion = null!,
+            TryGetQueuedTranslation = null!,
+            QueueTranslation = null!,
+            QueueTranslationBatch = null!,
+        });
     }
 
     /// <summary>Builds a real native text buffer with the original wrap flag.</summary>
@@ -518,11 +853,43 @@ public sealed partial class NativeHudLayoutTests
         node->Y = y;
     }
 
+    /// <summary>Models the native binding that records the current Y as the unscrolled origin.</summary>
+    [UnmanagedCallersOnly]
+    private static unsafe void JournalBindContent(
+        AtkComponentScrollBar* scroll, AtkResNode* content, AtkCollisionNode* collision, ushort height)
+    {
+        scrollBindings++;
+        scroll->ContentNode = content;
+        scroll->ContentCollisionNode = collision;
+        scroll->ContentNodeOffset = (short)content->Y;
+        scroll->ScrollMaxPosition = Math.Max(0, content->Height - (height == 0 ? collision->Height : height));
+        scroll->ContentNodeOffScreenLength = (short)scroll->ScrollMaxPosition;
+    }
+
+    /// <summary>Models the scroll thumb, pending position and scrolled content as one native operation.</summary>
+    [UnmanagedCallersOnly]
+    private static unsafe void JournalSetScrollPosition(AtkComponentScrollBar* scroll, int position, byte current, byte pending)
+    {
+        var clamped = Math.Clamp(position, 0, scroll->ScrollMaxPosition);
+        if (current != 0)
+        {
+            scroll->ScrollPosition = clamped;
+        }
+
+        if (pending != 0)
+        {
+            scroll->PendingScrollPosition = clamped;
+        }
+
+        scroll->ContentNode->Y = scroll->ContentNodeOffset - scroll->PendingScrollPosition;
+        writes++;
+    }
+
     /// <summary>Returns the observed phase for the runtime quest identifier.</summary>
     [UnmanagedCallersOnly]
     private static byte JournalSequence(ushort id)
     {
         sequenceReads++;
-        return (byte)(id == 1438 ? 3 : 0);
+        return (byte)(id switch { 1438 => 3, 3895 => 4, 3959 => 2, _ => 0 });
     }
 }

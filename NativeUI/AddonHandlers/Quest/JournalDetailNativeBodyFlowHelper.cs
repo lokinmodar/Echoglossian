@@ -23,7 +23,8 @@ internal sealed unsafe class JournalDetailNativeBodyFlowHelper
       AtkTextNode* description,
       IReadOnlyList<nint> objectives,
       IReadOnlyList<nint> summaries,
-      AtkResNode* footer)
+      AtkResNode* footer,
+      AtkComponentScrollBar* scrollBar)
   {
     List<JournalDetailNativeBodyFlowBlockSnapshot> sections = [];
     Dictionary<nint, ushort> heights = [];
@@ -110,6 +111,7 @@ internal sealed unsafe class JournalDetailNativeBodyFlowHelper
     }
 
     this.SetLayout(canvas, canvas->Y, plan.ContainerPlans[0].Height);
+    this.SynchronizeScrollBar(canvas, scrollBar, restore: false);
   }
 
   /// <summary>Records only coordinates and extents that the plugin actually changes.</summary>
@@ -133,6 +135,7 @@ internal sealed unsafe class JournalDetailNativeBodyFlowHelper
       IReadOnlyList<nint> objectives,
       IReadOnlyList<nint> summaries,
       AtkResNode* footer,
+      AtkComponentScrollBar* scrollBar,
       bool restore)
   {
     void Update(AtkResNode* node)
@@ -166,11 +169,56 @@ internal sealed unsafe class JournalDetailNativeBodyFlowHelper
       UpdateRows(objectives);
       UpdateRows(summaries);
       Update(footer);
+      this.SynchronizeScrollBar(canvas, scrollBar, restore);
     }
 
     if (restore)
     {
       this.Clear();
+    }
+  }
+
+  /// <summary>
+  /// Rebinds the live canvas the same way JournalDetail does on refresh. The
+  /// game calculates the thumb, scroll limit and wheel events from node 47.
+  /// </summary>
+  private void SynchronizeScrollBar(AtkResNode* canvas, AtkComponentScrollBar* scrollBar, bool restore)
+  {
+    if (scrollBar == null || !scrollBar->IsVertical || scrollBar->ContentNode != canvas ||
+        (!restore && scrollBar->IsBeingDragged) ||
+        !this.changes.TryGetValue((nint)canvas, out var change) ||
+        canvas->Height != (restore ? change.Height : change.NewHeight))
+    {
+      return;
+    }
+
+    var viewport = scrollBar->ContentCollisionNode;
+    if (viewport == null || viewport->NodeId != 47 || viewport->ParentNode != canvas->ParentNode ||
+        viewport->Height == 0)
+    {
+      return;
+    }
+
+    var previousHeight = restore ? change.NewHeight : change.Height;
+    var previousRange = Math.Max(0, previousHeight - viewport->Height);
+    if (scrollBar->ContentNodeOffScreenLength != previousRange ||
+        previousRange == Math.Max(0, canvas->Height - viewport->Height))
+    {
+      return;
+    }
+
+    // SetContentNode takes the live Y as its origin. Rewind first so that
+    // repeated reflows cannot accumulate the reader's current scroll offset.
+    var position = scrollBar->IsBeingDragged ? scrollBar->PendingScrollPosition : scrollBar->ScrollPosition;
+    if (scrollBar->ScrollPosition != 0 || scrollBar->PendingScrollPosition != 0)
+    {
+      scrollBar->SetScrollPosition(0);
+    }
+
+    scrollBar->SetContentNode(canvas, viewport);
+    if (position > 0 && scrollBar->ContentNodeOffScreenLength > 0)
+    {
+      scrollBar->SetScrollPosition(position);
     }
   }
 

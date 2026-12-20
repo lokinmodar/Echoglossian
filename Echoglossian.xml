@@ -21756,7 +21756,7 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.OnPluginUnload">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.RefreshJournalDetail(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Dalamud.Game.ClientLanguage,System.Int64)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.RefreshJournalDetail(FFXIVClientStructs.FFXIV.Client.UI.AddonJournalDetail*,Dalamud.Game.ClientLanguage,System.Int64)">
             <summary>Checks for a new quest, display mode or native repaint without redoing a warm lookup.</summary>
             <param name="addon">The JournalDetail instance from this draw event.</param>
             <param name="language">Current game language.</param>
@@ -21773,11 +21773,11 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ResolveDescription(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestCanonicalData)">
             <summary>Prefers the canonical current phase over the legacy message projection.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ResolveObjective(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestCanonicalData,System.String)">
-            <summary>Matches objectives to the same TODO keys as the tracker, including wrapped text.</summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ResolveObjective(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestCanonicalData,Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailField)">
+            <summary>Retains matching TODO rows even while their translation is pending.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ResolveSummary(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.Collections.Generic.IReadOnlyList{Echoglossian.QuestProgressEntry},System.String)">
-            <summary>Matches populated summary rows to their SEQ entries without inserting the quest introduction.</summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ResolveSummary(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.Collections.Generic.IReadOnlyList{Echoglossian.QuestProgressEntry},Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailField)">
+            <summary>Matches the current quest's history, independent of the visible scroll region.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.NormalizeJournalLineBreaks(System.String)">
             <summary>
@@ -21791,16 +21791,16 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.EnsureQuestPlateMetadataPersisted(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestCanonicalData)">
             <summary>Promotes a legacy row once using the same canonical data as the shared lookup.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.PresentJournalDetail(Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes,System.Single,System.Int64)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.PresentJournalDetail(Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes,FFXIVClientStructs.FFXIV.Client.UI.AddonJournalDetail*,System.Int64)">
             <summary>Applies a complete native payload once and publishes the matching hover for the selected mode.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.PublishHover(Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes,System.Single,System.Int64)">
             <summary>Uses the fixed viewport as the hit area even when the canvas scrolls beyond it.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ResetJournalDetail(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ResetJournalDetail(FFXIVClientStructs.FFXIV.Client.UI.AddonJournalDetail*)">
             <summary>Reacquires the live nodes before cleanup, including when the canvas is only partially populated.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.RestoreJournalDetailOriginals(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.RestoreJournalDetailOriginals(FFXIVClientStructs.FFXIV.Client.UI.AddonJournalDetail*)">
             <summary>Restores only still-owned replacements from the live instance.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.ClearJournalDetail">
@@ -21821,7 +21821,7 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes.#ctor(System.IntPtr,System.IntPtr,System.IntPtr,System.IntPtr,System.Collections.Generic.List{System.IntPtr},System.Collections.Generic.List{System.IntPtr},System.IntPtr)">
             <summary>Captures the fields assigned by the journal, independent of scroll clipping.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes.Capture(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Nullable{System.Boolean})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes.Capture(FFXIVClientStructs.FFXIV.Client.UI.AddonJournalDetail*,System.Nullable{System.Boolean})">
             <summary>Uses the active canvas whenever present. Node 46 belongs to a separate, often hidden panel.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes.Matches(Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes)">
@@ -21830,8 +21830,11 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes.TextNodes">
             <summary>Enumerates only the live text nodes in this instance.</summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes.SortForDisplay">
+            <summary>Orders only the selected rows. Reflow may move them past retired siblings.</summary>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailNodes.CollectRows(FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentBase*,System.UInt32,System.UInt32)">
-            <summary>Finds populated row copies in local order, including copies clipped by the scroll viewport.</summary>
+            <summary>Captures populated rows in stable sibling order, including rows clipped by scrolling.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailHandler.JournalDetailField">
             <summary>Keeps original SeString bytes separate from the translated projection for one active field.</summary>
@@ -21890,7 +21893,7 @@
                 original English layout budget.
             </summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.Apply(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.Collections.Generic.IReadOnlyList{System.IntPtr},System.Collections.Generic.IReadOnlyList{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.Apply(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.Collections.Generic.IReadOnlyList{System.IntPtr},System.Collections.Generic.IReadOnlyList{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentScrollBar*)">
             <summary>
             Reflows measured rows inside their own sections, then moves the sections
             inside the canvas. The ULD root is the footer, not the scroll container.
@@ -21899,8 +21902,14 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.SetLayout(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Single,System.Int32)">
             <summary>Records only coordinates and extents that the plugin actually changes.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.Synchronize(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.Collections.Generic.IReadOnlyList{System.IntPtr},System.Collections.Generic.IReadOnlyList{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.Boolean)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.Synchronize(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.Collections.Generic.IReadOnlyList{System.IntPtr},System.Collections.Generic.IReadOnlyList{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentScrollBar*,System.Boolean)">
             <summary>Visits only parents reacquired from the current addon, never a cached pointer.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.SynchronizeScrollBar(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkComponentScrollBar*,System.Boolean)">
+            <summary>
+            Rebinds the live canvas the same way JournalDetail does on refresh. The
+            game calculates the thumb, scroll limit and wheel events from node 47.
+            </summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalDetailNativeBodyFlowHelper.Clear">
             <summary>Drops retired geometry when the game replaces the addon.</summary>

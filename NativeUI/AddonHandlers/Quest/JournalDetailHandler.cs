@@ -23,7 +23,8 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
 
   private readonly JournalDetailNativeBodyFlowHelper bodyFlow = new();
   private readonly Dictionary<nint, JournalDetailField> fields = [];
-  private JournalDetailNodes? currentNodes;
+  private JournalDetailNodes? capturedNodes;
+  private JournalDetailNodes? selectedNodes;
   private (ClientLanguage Source, int Target, int Engine, bool MatchEngine)? currentScope;
   private JournalTranslationDisplayMode? lastAppliedDisplayMode;
   private bool lastRemoveDiacritics;
@@ -276,10 +277,25 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
       QuestCanonicalData? questCanonicalData,
       string sourceText)
   {
-    return questCanonicalData?
-        .EnumerateObjectiveEntriesByVisibleText(sourceText)
+    if (questCanonicalData == null)
+    {
+      return [];
+    }
+
+    var matches = questCanonicalData.EnumerateObjectiveEntriesByVisibleText(sourceText);
+    if (sourceText.AsSpan().ContainsAny('\r', '\n'))
+    {
+      // Prefer the shared word-boundary match. The journal can also split
+      // a name in the middle, as it did for Julchiezain in quest 69495.
+      var wrapped = matches.ToArray();
+      matches = wrapped.Length > 0
+          ? wrapped
+          : questCanonicalData.EnumerateObjectiveEntriesByVisibleText(sourceText.ReplaceLineEndings(string.Empty));
+    }
+
+    return matches
         .Select(static entry => entry.KeyText)
-        .Distinct(StringComparer.Ordinal) ?? [];
+        .Distinct(StringComparer.Ordinal);
   }
 
   /// <summary>Coalesces Journal selection and detail refreshes until the game has assigned its nodes.</summary>
@@ -297,7 +313,7 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
     if (args.AddonName == JournalDetailAddonName)
     {
       this.RefreshJournalDetail(
-          (AtkUnitBase*)args.Addon.Address,
+          (AddonJournalDetail*)args.Addon.Address,
           ClientStateInterface.ClientLanguage,
           Environment.TickCount64);
     }
@@ -307,18 +323,18 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
   private unsafe void OnJournalDetailCleanupEvent(AddonEvent type, AddonArgs args)
   {
     if (args.AddonName == JournalDetailAddonName &&
-        this.currentNodes?.Owner == args.Addon.Address)
+        this.capturedNodes?.Owner == args.Addon.Address)
     {
-      this.ResetJournalDetail((AtkUnitBase*)args.Addon.Address);
+      this.ResetJournalDetail((AddonJournalDetail*)args.Addon.Address);
     }
   }
 
   /// <inheritdoc />
   public override unsafe void OnPluginUnload()
   {
-    if (this.currentNodes != null)
+    if (this.capturedNodes != null)
     {
-      this.ResetJournalDetail(GameGuiInterface.GetAddonByName<AtkUnitBase>(JournalDetailAddonName));
+      this.ResetJournalDetail(GameGuiInterface.GetAddonByName<AddonJournalDetail>(JournalDetailAddonName));
     }
   }
 
@@ -326,21 +342,21 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
   /// <param name="addon">The JournalDetail instance from this draw event.</param>
   /// <param name="language">Current game language.</param>
   /// <param name="now">Monotonic milliseconds.</param>
-  internal unsafe void RefreshJournalDetail(AtkUnitBase* addon, ClientLanguage language, long now)
+  internal unsafe void RefreshJournalDetail(AddonJournalDetail* addon, ClientLanguage language, long now)
   {
     if (addon == null || !addon->IsReady || !addon->IsVisible)
     {
       return;
     }
 
-    if (this.currentNodes != null && this.currentNodes.Owner != (nint)addon)
+    if (this.capturedNodes != null && this.capturedNodes.Owner != (nint)addon)
     {
       this.ClearJournalDetail();
     }
 
     if (!this.Config.TranslateJournalDetail || this.DisableTranslationAccordingToState())
     {
-      if (this.currentNodes != null)
+      if (this.capturedNodes != null)
       {
         this.ResetJournalDetail(addon);
       }
@@ -354,7 +370,7 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
         this.Config.OverlayOnlyLanguage);
     var removeDiacritics = this.JournalDetailShouldRemoveDiacritics;
     var changedMode = this.lastAppliedDisplayMode != mode || this.lastRemoveDiacritics != removeDiacritics;
-    if (now < this.nextCheck && (this.currentNodes == null || (this.currentScope == scope && !changedMode)))
+    if (now < this.nextCheck && (this.capturedNodes == null || (this.currentScope == scope && !changedMode)))
     {
       if (!this.checkSelection)
       {
@@ -363,7 +379,7 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
 
       this.checkSelection = false;
       var title = GetTextNode(addon->GetNodeById(38));
-      if (title != null && this.currentNodes?.Title == (nint)title &&
+      if (title != null && this.capturedNodes?.Title == (nint)title &&
           this.fields[(nint)title].IsDisplayed(title))
       {
         return;
@@ -376,7 +392,7 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
     if (nodes == null)
     {
       // A transiently incomplete canvas must never select the hidden completed-quest copy.
-      if (this.currentNodes != null && (changedMode || this.currentScope != scope))
+      if (this.capturedNodes != null && (changedMode || this.currentScope != scope))
       {
         this.ResetJournalDetail(addon);
       }
@@ -384,13 +400,13 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
       return;
     }
 
-    if (this.currentScope != scope || !nodes.Matches(this.currentNodes) ||
+    if (this.currentScope != scope || !nodes.Matches(this.capturedNodes) ||
         !this.MatchesCurrentContent(nodes))
     {
       this.RestoreJournalDetailOriginals(addon);
       this.ClearJournalDetail();
       this.currentScope = scope;
-      this.currentNodes = nodes;
+      this.capturedNodes = nodes;
       this.nextCheck = now + CheckIntervalMs;
       foreach (var address in nodes.TextNodes())
       {
@@ -422,7 +438,7 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
       this.nextRetry = now + RetryIntervalMs;
     }
 
-    this.PresentJournalDetail(nodes, addon->Scale, now);
+    this.PresentJournalDetail(this.selectedNodes ?? nodes, addon, now);
   }
 
   /// <summary>Detects node reuse, including an objective change within the same quest.</summary>
@@ -481,18 +497,30 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
 
       title.Translation = plate.TranslatedQuestName;
       description.Translation = ResolveDescription(plate, canonical);
+      // Hidden clones retain both text and Y from other quests. Keep the full
+      // capture for repaint detection and cleanup, but present only rows of
+      // this quest. Scrolling can hide a legitimate row as well.
+      var summaries = canonical?.GetSummaryEntriesBeforeCurrentSequence();
+      var selected = nodes with { Objectives = [], Summaries = [] };
       foreach (var address in nodes.Objectives)
       {
-        var objective = this.fields[address];
-        objective.Translation = ResolveObjective(plate, canonical, objective.Source);
+        if (ResolveObjective(plate, canonical, this.fields[address]))
+        {
+          selected.Objectives.Add(address);
+        }
       }
 
-      var summaries = canonical?.GetSummaryEntriesBeforeCurrentSequence() ?? [];
       foreach (var address in nodes.Summaries)
       {
-        var summary = this.fields[address];
-        summary.Translation = ResolveSummary(plate, summaries, summary.Source);
+        if (ResolveSummary(plate, summaries, this.fields[address]))
+        {
+          selected.Summaries.Add(address);
+        }
       }
+
+      selected.SortForDisplay();
+      this.selectedNodes = selected;
+      nodes = selected;
     }
 
     var key = BuildJournalDetailScopeKey(canonical?.QuestProgressSnapshot, title.Source, description.Source);
@@ -521,37 +549,49 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
     return plate.TranslatedQuestMessage;
   }
 
-  /// <summary>Matches objectives to the same TODO keys as the tracker, including wrapped text.</summary>
-  private static string? ResolveObjective(QuestPlate plate, QuestCanonicalData? canonical, string source)
+  /// <summary>Retains matching TODO rows even while their translation is pending.</summary>
+  private static bool ResolveObjective(QuestPlate plate, QuestCanonicalData? canonical, JournalDetailField field)
   {
-    foreach (var key in ResolveObjectiveRowKeysByVisibleText(canonical, source))
+    var belongsToQuest = canonical == null;
+    foreach (var key in ResolveObjectiveRowKeysByVisibleText(canonical, field.Source))
     {
-      if (plate.TryGetTranslatedObjectiveText(key, source, out var translated))
+      belongsToQuest = true;
+      if (plate.TryGetTranslatedObjectiveText(key, field.Source, out var translated))
       {
-        return translated;
+        field.Translation = translated;
+        return true;
       }
     }
 
-    return plate.TryGetTranslatedObjectiveText(null, source, out var fallback) ? fallback : null;
+    field.Translation = plate.TryGetTranslatedObjectiveText(null, field.Source, out var fallback) ? fallback : null;
+    return belongsToQuest || field.IsReady;
   }
 
-  /// <summary>Matches populated summary rows to their SEQ entries without inserting the quest introduction.</summary>
-  private static string? ResolveSummary(
+  /// <summary>Matches the current quest's history, independent of the visible scroll region.</summary>
+  private static bool ResolveSummary(
       QuestPlate plate,
-      IReadOnlyList<QuestProgressEntry> entries,
-      string source)
+      IReadOnlyList<QuestProgressEntry>? entries,
+      JournalDetailField field)
   {
-    var normalized = NormalizeJournalLineBreaks(source);
-    foreach (var entry in entries)
+    var normalized = NormalizeJournalLineBreaks(field.Source);
+    var belongsToQuest = entries == null;
+    foreach (var entry in entries ?? [])
     {
-      if (NormalizeJournalLineBreaks(entry.Text) == normalized &&
-          plate.TryGetTranslatedSummaryText(entry.KeyText, entry.Text, out var translated))
+      if (NormalizeJournalLineBreaks(entry.Text) != normalized)
       {
-        return translated;
+        continue;
+      }
+
+      belongsToQuest = true;
+      if (plate.TryGetTranslatedSummaryText(entry.KeyText, entry.Text, out var translated))
+      {
+        field.Translation = translated;
+        return true;
       }
     }
 
-    return plate.TryGetTranslatedSummaryText(null, source, out var fallback) ? fallback : null;
+    field.Translation = plate.TryGetTranslatedSummaryText(null, field.Source, out var fallback) ? fallback : null;
+    return belongsToQuest || field.IsReady;
   }
 
   /// <summary>
@@ -592,7 +632,7 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
   }
 
   /// <summary>Applies a complete native payload once and publishes the matching hover for the selected mode.</summary>
-  private unsafe void PresentJournalDetail(JournalDetailNodes nodes, float scale, long now)
+  private unsafe void PresentJournalDetail(JournalDetailNodes nodes, AddonJournalDetail* addon, long now)
   {
     var action = ResolveNativeMutationAction(
         this.JournalDetailWritesNativeTranslation,
@@ -602,7 +642,7 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
     {
       if (this.appliedLayoutKey != this.translatedLayoutKey)
       {
-        this.RestoreJournalDetailOriginals((AtkUnitBase*)nodes.Owner);
+        this.RestoreJournalDetailOriginals(addon);
         this.appliedLayoutKey = this.translatedLayoutKey;
         foreach (var address in nodes.TextNodes())
         {
@@ -620,7 +660,8 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
               (AtkTextNode*)nodes.Description,
               nodes.Objectives,
               nodes.Summaries,
-              (AtkResNode*)nodes.Footer);
+              (AtkResNode*)nodes.Footer,
+              addon->ScrollBarNode);
         }
       }
       else
@@ -636,17 +677,18 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
             nodes.Objectives,
             nodes.Summaries,
             (AtkResNode*)nodes.Footer,
+            addon->ScrollBarNode,
             restore: false);
       }
     }
     else if (action == JournalDetailNativeMutationAction.RestoreOriginal)
     {
-      this.RestoreJournalDetailOriginals((AtkUnitBase*)nodes.Owner);
+      this.RestoreJournalDetailOriginals(addon);
     }
 
     if (this.JournalDetailUsesHoverTooltips)
     {
-      this.PublishHover(nodes, scale, now);
+      this.PublishHover(nodes, addon->Scale, now);
     }
   }
 
@@ -703,24 +745,24 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
   }
 
   /// <summary>Reacquires the live nodes before cleanup, including when the canvas is only partially populated.</summary>
-  private unsafe void ResetJournalDetail(AtkUnitBase* addon)
+  private unsafe void ResetJournalDetail(AddonJournalDetail* addon)
   {
     this.RestoreJournalDetailOriginals(addon);
     this.ClearJournalDetail();
   }
 
   /// <summary>Restores only still-owned replacements from the live instance.</summary>
-  private unsafe void RestoreJournalDetailOriginals(AtkUnitBase* addon)
+  private unsafe void RestoreJournalDetailOriginals(AddonJournalDetail* addon)
   {
     if (this.appliedLayoutKey == null || addon == null || !addon->IsReady ||
-        this.currentNodes?.Owner != (nint)addon)
+        this.capturedNodes?.Owner != (nint)addon)
     {
       return;
     }
 
     // The game may already have hidden the old panel when changing selection.
     // Reacquire the panel we changed, even if the other one is now visible.
-    var nodes = JournalDetailNodes.Capture(addon, restoreCanvas: this.currentNodes.Canvas != 0);
+    var nodes = JournalDetailNodes.Capture(addon, restoreCanvas: this.capturedNodes.Canvas != 0);
     if (nodes == null)
     {
       return;
@@ -740,6 +782,7 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
         nodes.Objectives,
         nodes.Summaries,
         (AtkResNode*)nodes.Footer,
+        addon->ScrollBarNode,
         restore: true);
     this.appliedLayoutKey = null;
   }
@@ -750,7 +793,8 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
     this.ClearHover();
     this.fields.Clear();
     this.bodyFlow.Clear();
-    this.currentNodes = null;
+    this.capturedNodes = null;
+    this.selectedNodes = null;
     this.currentScope = null;
     this.lastAppliedDisplayMode = null;
     this.requestedQuestScope = null;
@@ -789,7 +833,7 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
       nint Footer)
   {
     /// <summary>Uses the active canvas whenever present. Node 46 belongs to a separate, often hidden panel.</summary>
-    internal static unsafe JournalDetailNodes? Capture(AtkUnitBase* addon, bool? restoreCanvas = null)
+    internal static unsafe JournalDetailNodes? Capture(AddonJournalDetail* addon, bool? restoreCanvas = null)
     {
       var restoring = restoreCanvas.HasValue;
       var title = GetTextNode(addon->GetNodeById(38));
@@ -858,7 +902,17 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
       }
     }
 
-    /// <summary>Finds populated row copies in local order, including copies clipped by the scroll viewport.</summary>
+    /// <summary>Orders only the selected rows. Reflow may move them past retired siblings.</summary>
+    internal unsafe void SortForDisplay()
+    {
+      static int CompareRows(nint a, nint b) =>
+          ((AtkTextNode*)a)->ParentNode->Y.CompareTo(((AtkTextNode*)b)->ParentNode->Y);
+
+      this.Objectives.Sort(CompareRows);
+      this.Summaries.Sort(CompareRows);
+    }
+
+    /// <summary>Captures populated rows in stable sibling order, including rows clipped by scrolling.</summary>
     private static unsafe List<nint> CollectRows(AtkComponentBase* journal, uint rowId, uint textId)
     {
       List<nint> result = [];
@@ -875,8 +929,8 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
         return result;
       }
 
-      // The game parks unused clones on top of the first row. The populated rows
-      // retain their local offsets while their visible flags change with scrolling.
+      // A parked clone can also retain an old Y and string. These are only
+      // candidates until they have been matched to the current quest.
       var remaining = (int)journal->UldManager.NodeListCount;
       for (var row = first; row != null && row->ParentNode == first->ParentNode && remaining-- > 0;
            row = row->NextSiblingNode)
@@ -898,7 +952,6 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
         result.Add((nint)text);
       }
 
-      result.Sort(static (a, b) => ((AtkTextNode*)a)->ParentNode->Y.CompareTo(((AtkTextNode*)b)->ParentNode->Y));
       return result;
     }
   }
@@ -953,12 +1006,17 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
       if (wrap)
       {
         var wrapWidth = this.width;
-        if (wrapWidth == 0 && node->ParentNode != null)
+        // After auto-adjust, Width is the last string's extent. The row
+        // still exposes the full space allocated by the journal.
+        if ((wrapWidth == 0 || (this.flags & TextFlags.AutoAdjustNodeSize) != 0) &&
+            node->ParentNode != null && node->X >= 0 && node->ParentNode->Width > node->X)
         {
-          wrapWidth = (ushort)Math.Max(1, node->ParentNode->Width - node->X);
+          wrapWidth = (ushort)(node->ParentNode->Width - node->X);
         }
 
         var measured = NativeTextNodeLayoutHelper.ApplyWrappedTextAndMeasure(node, replacement, wrapWidth);
+        // Keep that wrap width when the game assigns the next quest.
+        node->TextFlags = NativeTextNodeLayoutHelper.ResolveSuspendedAutoAdjustTextFlags(node->TextFlags);
         if (measured.Height > node->Height)
         {
           node->SetHeight(measured.Height);
@@ -1007,7 +1065,7 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
     /// <summary>Restores the original payload and dimensions only while this field still belongs to us.</summary>
     internal unsafe void Restore(AtkTextNode* node)
     {
-      if (this.applied == null || !this.Matches(node))
+      if (this.applied == null)
       {
         return;
       }
@@ -1015,6 +1073,11 @@ internal sealed class JournalDetailHandler : QuestAddonHandlerBase
       if (node->TextFlags == this.appliedFlags && this.flags != this.appliedFlags)
       {
         node->TextFlags = this.flags;
+      }
+
+      if (!this.Matches(node))
+      {
+        return;
       }
 
       if (this.IsDisplayed(node))

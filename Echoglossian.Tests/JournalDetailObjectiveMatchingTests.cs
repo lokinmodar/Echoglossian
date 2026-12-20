@@ -29,6 +29,22 @@ public class JournalDetailObjectiveMatchingTests
         Assert.Equal("_TODO_01", Assert.Single(rowKeys));
     }
 
+    /// <summary>Joins a word split by the journal without accepting unrelated changes to word boundaries.</summary>
+    [Fact]
+    public void ResolveObjectiveRowKeysByVisibleText_OnlyJoinsNativeLineBreaks()
+    {
+        var quest = this.CreateCanonicalData();
+        var splitWord = JournalDetailHandler.ResolveObjectiveRowKeysByVisibleText(
+            quest,
+            "Wait at the desig\r\nnated location.");
+        var mergedWords = JournalDetailHandler.ResolveObjectiveRowKeysByVisibleText(
+            quest,
+            "Wait at thedesignated location.");
+
+        Assert.Equal("_TODO_00", Assert.Single(splitWord));
+        Assert.Empty(mergedWords);
+    }
+
     /// <summary>
     /// Creates canonical data that reproduces the active Yedlihmad Hunt TODO
     /// rows involved in the JournalDetail mismatch.
