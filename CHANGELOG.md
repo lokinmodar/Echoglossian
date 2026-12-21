@@ -7,7 +7,23 @@ This changelog is curated from two sources:
 
 It is intentionally high-signal rather than a verbatim dump of every commit.
 
-## Release `v4.2601.1213.0019`
+## Release `v4.2601.1221.0006`
+
+- Keep translated FATE notifications centered and size map tooltips to fit their text. Keep FATE timers and progress current.
+- Translate duty and FATE objectives in the tracker as they advance. Keep the level sync control inside the right edge of the HUD.
+- Keep quest descriptions, objectives, and summaries translated when switching quests in the open journal. Scroll through the full translated history and restore the original text when translation stops.
+- Reuse cached quest titles for the main scenario guide. Keep long titles inside the button after teleporting and restore the original title when translation stops.
+
+See [PR #320](https://github.com/lokinmodar/Echoglossian/pull/320) for
+[#319](https://github.com/lokinmodar/Echoglossian/issues/319),
+[#282](https://github.com/lokinmodar/Echoglossian/issues/282), and
+[#181](https://github.com/lokinmodar/Echoglossian/issues/181).
+
+## Published Release `v4.2601.1213.0019`
+
+Published in `DalamudPluginsD17` via
+[PR #9689](https://github.com/goatcorp/DalamudPluginsD17/pull/9689) on
+2026-12-13.
 
 This release includes the native font, setup, and documentation work from
 [PR #321](https://github.com/lokinmodar/Echoglossian/pull/321).
