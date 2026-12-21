@@ -445,6 +445,13 @@ public partial class Echoglossian
       this.registeredAddonHandlers.Add(
           (AddonName: "_ToDoList",
               Handler: new ToDoListHandler(questAddonDependencies)));
+      this.registeredAddonHandlers.Add(
+          (AddonName: "_ToDoList",
+              Handler: new ToDoListDutyAndFateHandler(
+                  this.configuration,
+                  this.hoverTooltipManager,
+                  TranslationService,
+                  this.DisableTranslationAccordingToState)));
     }
 
     if (this.configuration.TranslateToDo)

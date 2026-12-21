@@ -124,7 +124,8 @@ public partial class Echoglossian
     return this.FindQuestPlateCacheFirst(
         questPlate,
         sourceLanguage,
-        onCompleted: null);
+        onCompleted: null,
+        out _);
   }
 
   /// <summary>
@@ -137,13 +138,16 @@ public partial class Echoglossian
   ///     The consumer refresh action to run on the framework thread after a
   ///     current-generation row is published.
   /// </param>
+  /// <param name="completedWithoutTitle">Whether the canonical read completed without a translated title.</param>
   /// <returns>A committed cloned projection when present; otherwise null.</returns>
   private QuestPlate? FindQuestPlateCacheFirst(
       QuestPlate questPlate,
       SourceClientLanguage sourceLanguage,
-      Action? onCompleted)
+      Action? onCompleted,
+      out bool completedWithoutTitle)
   {
     ArgumentNullException.ThrowIfNull(questPlate);
+    completedWithoutTitle = false;
     var targetLanguage = RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(
         this.configuration.Lang);
     if (string.IsNullOrWhiteSpace(targetLanguage))
@@ -159,6 +163,7 @@ public partial class Echoglossian
 
     if (this.questPlateRuntimeCache.TryGet(questPlate, scope, out var cached))
     {
+      completedWithoutTitle = string.IsNullOrWhiteSpace(cached.TranslatedQuestName);
       return cached;
     }
 
@@ -174,7 +179,11 @@ public partial class Echoglossian
         scope,
         PersistencePriority.Interactive,
         out var completion);
-    if (onCompleted is not null)
+    var completed = completion.IsCompletedSuccessfully;
+    completedWithoutTitle = completed &&
+        completion.Result.Status == PersistenceCompletionStatus.Succeeded &&
+        string.IsNullOrWhiteSpace(completion.Result.Value?.TranslatedQuestName);
+    if (onCompleted is not null && !completed)
     {
       _ = this.RequestQuestPlateConsumerRefreshAsync(
           completion,
@@ -212,7 +221,7 @@ public partial class Echoglossian
       return;
     }
 
-    if (result.Value is null ||
+    if (result.Status != PersistenceCompletionStatus.Succeeded ||
         operationGeneration != this.questPlateRuntimeCache.Generation ||
         !ReferenceEquals(activeInstance, this))
     {
@@ -275,10 +284,13 @@ public partial class Echoglossian
     var stored = this.FindQuestPlateCacheFirst(
         lookup,
         sourceLanguage,
-        onCompleted);
+        onCompleted,
+        out var completedWithoutTitle);
     if (string.IsNullOrWhiteSpace(stored?.TranslatedQuestName))
     {
-      return QuestTooltipTextResolution.Pending;
+      return completedWithoutTitle
+          ? QuestTooltipTextResolution.Missing
+          : QuestTooltipTextResolution.Pending;
     }
 
     return QuestTooltipTextResolution.Resolved(

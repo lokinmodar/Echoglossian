@@ -41,20 +41,20 @@ only the questlines that the in-game scenario tree UI lists.
 
 ### What the ScenarioTree addon renders
 
-The in-game `ScenarioTree` UI renders the **active TODO row** (objective text) of each
-quest in the list, using live quest manager state to determine which `_TODO_NN` slot
-is currently active. The tab/chapter header text comes from `ScenarioTree.Addon`
-(a localized string from the Addon sheet).
+The main `ScenarioTree` HUD button displays the **quest title**. In the probe for
+quest 69966, value 7 held the complete name while component 13, text node 6,
+displayed a clipped translation after a zone change. Both represent the same
+quest. The header and the job quest are separate fields.
 
 ### Lookup strategy
 
-When the `ScenarioTree` addon is open and we know the visible quest RowId:
-
-1. Look up `ScenarioTree.RowId` → confirms membership in the scenario list.
-2. Read the quest's TODO rows from the quest text sheet (already in `QuestProgressSnapshot.QuestSteps`).
-3. Render the active TODO row for that quest in the overlay.
-4. The chapter header text (`Addon` field) is a second translation source if chapter
-   header translation is ever needed.
+1. Read the selected quest ID from `AgentScenarioTree` and capture the source in value 7.
+2. Reuse the cached progress for the quest ID, sequence and client language.
+   The canonical `QuestPlate` lookup uses the same key as `ToDoList`.
+3. Show `TranslatedQuestName` for the title. Only use an objective, summary or
+   system row when the live source matches that row.
+4. On a miss, use the shared asynchronous lookup and quest prefetch. See the
+   [HUD lifecycle](journal-quest-data-model-and-flow.md#scenariotree).
 
 ---
 
@@ -71,7 +71,7 @@ Example: `AktKmb114_04393` → `quest/043/AktKmb114_04393`
 | Key pattern              | Type     | Count (typical) | Shown where                                              |
 |--------------------------|----------|-----------------|----------------------------------------------------------|
 | `_SEQ_NN`                | SEQ      | 1–10+           | `JournalDetail` body (one per quest phase/journal entry) |
-| `_TODO_NN`               | TODO     | 1–8+ (padded)   | `ToDoList`, `ScenarioTree` objectives                    |
+| `_TODO_NN`               | TODO     | 1–8+ (padded)   | `ToDoList` objectives                                    |
 | `_SYSTEM_NNN_NNN`        | SYSTEM   | 0–10+           | Cinematic NPC captions                                   |
 | `NPC_NAME_NNN_NNN` etc.  | DIALOG   | 20–100+         | NPC/character dialog lines                               |
 | *(empty value)*          | EMPTY    | many            | Padding slots - safe to skip                             |
@@ -148,7 +148,7 @@ when the plugin detects the sequence advanced.
 
 Translate each type separately and in priority order:
 
-1. **TODO rows** (highest priority - visible in `ToDoList`/`ScenarioTree` immediately)
+1. **TODO rows** (highest priority for visible `ToDoList` objectives)
 2. **SEQ rows** (shown in `JournalDetail` body - translate one per phase advance)
 3. **SYSTEM rows** (cinematic - translate on demand when the cinematic fires)
 4. **DIALOG rows** - future / opt-in; not translated in this iteration
@@ -183,7 +183,7 @@ Each addon renders a specific subset of the classified data:
 |--------------------|------------------------|-----------------------|
 | `JournalDetail`    | SEQ row for current phase | Overlay or native  |
 | `ToDoList`         | TODO rows              | Overlay or native     |
-| `ScenarioTree`     | TODO rows              | Overlay or native     |
+| `ScenarioTree`     | Quest title            | Hover or native       |
 | `JournalAccept`    | TODO rows (preview)    | Overlay or native     |
 | `JournalResult`    | SEQ row for last phase | Overlay or native     |
 | Future dialog UI   | DIALOG rows            | Overlay only          |
@@ -252,7 +252,7 @@ flowchart TD
     B[QuestLuminaResolver: RowId → Quest.Id → sheet path] --> C
     C[DataManager.GameData: mount raw quest text sheet] --> D
     D[ReadQuestTextRows: classify SEQ / TODO / SYSTEM / DIALOG] --> E
-    E[QuestProgressSnapshot: SEQ + TODO + SYSTEM lists cached at questId:sequence] --> F
+    E[QuestProgressSnapshot cached by quest ID, sequence and client language] --> F
     F{Already translated?}
     F -- Yes --> I
     F -- No --> G
@@ -261,7 +261,8 @@ flowchart TD
     I[DB upsert: QuestPlate keyed by QuestId + Lang + Engine + GameVersion] --> J
     J{Which addon?}
     J -- JournalDetail / JournalResult --> K[Render SEQ row for current phase]
-    J -- ToDoList / ScenarioTree --> L[Render TODO rows for current sequence]
+    J -- ToDoList --> L[Render TODO rows for current sequence]
+    J -- ScenarioTree --> N[Render the quest title]
     J -- Cinematic / SYSTEM trigger --> M[Render SYSTEM row]
 ```
 

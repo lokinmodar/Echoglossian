@@ -4,11 +4,14 @@
 // </copyright>
 
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 using Dalamud.Game.Text.SeStringHandling;
+using Dalamud.Plugin.Services;
 
 using Echoglossian.EFCoreSqlite.Models;
+using Echoglossian.LanguagesHandling;
 using Echoglossian.NativeUI.AddonHandlers.Common;
 using Echoglossian.NativeUI.Helpers;
 using Echoglossian.Persistence;
@@ -16,6 +19,8 @@ using Echoglossian.Persistence;
 using Lumina.Text.ReadOnly;
 
 using Xunit;
+
+using PluginEntry = Echoglossian.Echoglossian;
 
 namespace Echoglossian.Tests;
 
@@ -128,6 +133,88 @@ public sealed class QuestTooltipTextHelperTests
             originalPayload,
             out _));
         Assert.False(InvokeShouldQueue(handler, originalPayload));
+    }
+
+    /// <summary>Checks that a completed canonical miss can use the normal Tooltip translation path.</summary>
+    [Fact]
+    public void TooltipHandler_MissingQuestTitleCanUseGenericLookupAndQueue()
+    {
+        var genericLookups = 0;
+        var handler = CreateHandler(
+            static (_, _, _) => QuestTooltipTextResolution.Missing,
+            _ =>
+            {
+                genericLookups++;
+                return null;
+            });
+        var originalPayload = CreatePayload("Lv. 15 Keyward Bound");
+
+        WithGameData(() =>
+        {
+            Assert.False(InvokeSupplementalResolution(handler, originalPayload, out _));
+            Assert.Equal(1, genericLookups);
+            Assert.True(InvokeShouldQueue(handler, originalPayload));
+        });
+    }
+
+    /// <summary>Checks that two timer ticks use the same stored translation with different live values.</summary>
+    [Fact]
+    public void TooltipHandler_ReusesFateTranslationWhileTheTimerAdvances()
+    {
+        var hashes = new List<string?>();
+        var handler = CreateHandler(
+            static (_, _, _) => QuestTooltipTextResolution.NotQuestMarker,
+            lookup =>
+            {
+                hashes.Add(lookup.SourceContentHash);
+                return new TooltipText
+                {
+                    TranslatedTextsAsText = """["Coisas Revenantes\nTempo restante: 0:00\nProgresso: 0%"]""",
+                };
+            });
+        WithGameData(() =>
+        {
+            var first = CreatePayload("Revenant Things\nTime Remaining: 9:54\nProgress: 0%");
+            var second = CreatePayload("Revenant Things\nTime Remaining: 9:53\nProgress: 33%");
+
+            Assert.True(InvokeSupplementalResolution(handler, first, out var firstTranslation));
+            Assert.True(InvokeSupplementalResolution(handler, second, out var secondTranslation));
+            Assert.Equal(2, hashes.Count);
+            Assert.Equal(hashes[0], hashes[1]);
+            Assert.EndsWith("Tempo restante: 9:54\nProgresso: 0%", firstTranslation.TextNodes["2:0"]);
+            Assert.EndsWith("Tempo restante: 9:53\nProgresso: 33%", secondTranslation.TextNodes["2:0"]);
+        });
+    }
+
+    /// <summary>Runs a tooltip lookup with the Dalamud and language services installed.</summary>
+    /// <param name="action">The lookup to execute.</param>
+    private static void WithGameData(Action action)
+    {
+        var previousLanguages = PluginEntry.LangDict;
+        var previousDataManager = PluginEntry.DManager;
+        try
+        {
+            PluginEntry.LangDict = new Dictionary<int, LanguageInfo>();
+            PluginEntry.DManager = DispatchProxy.Create<IDataManager, DataManagerProxy>();
+            action();
+        }
+        finally
+        {
+            PluginEntry.LangDict = previousLanguages;
+            PluginEntry.DManager = previousDataManager;
+        }
+    }
+
+    /// <summary>Supplies a game data container to the tooltip lookup without requiring a game installation.</summary>
+    private class DataManagerProxy : DispatchProxy
+    {
+        /// <inheritdoc />
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            return targetMethod?.Name == "get_GameData"
+                ? RuntimeHelpers.GetUninitializedObject(typeof(Lumina.GameData))
+                : throw new NotSupportedException(targetMethod?.Name);
+        }
     }
 
     /// <summary>

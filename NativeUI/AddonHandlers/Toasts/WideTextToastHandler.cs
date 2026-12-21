@@ -70,4 +70,16 @@ internal sealed class WideTextToastHandler : AddonTextToastHandler
           isToastCachePreloaded)
   {
   }
+
+  /// <inheritdoc />
+  protected override unsafe NativeTextNodeLayoutSnapshot? ApplyNativeReplacement(
+      AtkUnitBase* addon,
+      AtkTextNode* textNode,
+      string replacementText)
+  {
+    return NativeTextNodeLayoutHelper.ApplyCenteredBannerText(
+        addon,
+        textNode,
+        replacementText);
+  }
 }

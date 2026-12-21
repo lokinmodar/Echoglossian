@@ -16,22 +16,34 @@ namespace Echoglossian.Tests;
 public class NativeTextNodeLayoutHelperTests
 {
     /// <summary>
-    ///     Ensures releasing Tooltip reflow removes only flags introduced by
-    ///     the helper and preserves flags that were native before replacement.
+    ///     Ensures releasing Tooltip reflow restores the game's sizing flags
+    ///     while those flags are still owned by the helper.
     /// </summary>
     [Fact]
-    public void ResolveReleasedTextReflowFlags_RemovesOnlyHelperOwnedFlags()
+    public void ResolveReleasedTextReflowFlags_RestoresSuspendedAutomaticSizing()
     {
-        var originalFlags = TextFlags.WordWrap;
+        var originalFlags = TextFlags.AutoAdjustNodeSize | TextFlags.MultiLine;
         var currentFlags = TextFlags.WordWrap |
                            TextFlags.MultiLine |
-                           TextFlags.AutoAdjustNodeSize;
+                           TextFlags.Edge;
 
         var resolved = NativeTextNodeLayoutHelper.ResolveReleasedTextReflowFlags(
             currentFlags,
             originalFlags);
 
-        Assert.Equal(TextFlags.WordWrap, resolved);
+        Assert.Equal(originalFlags | TextFlags.Edge, resolved);
+    }
+
+    /// <summary>Checks that a freshly repainted native tooltip can own a new set of sizing flags.</summary>
+    [Fact]
+    public void ResolveReleasedTextReflowFlags_PreservesNativeRepaint()
+    {
+        var currentFlags = TextFlags.AutoAdjustNodeSize | TextFlags.WordWrap | TextFlags.MultiLine;
+        var resolved = NativeTextNodeLayoutHelper.ResolveReleasedTextReflowFlags(
+            currentFlags,
+            TextFlags.AutoAdjustNodeSize);
+
+        Assert.Equal(currentFlags, resolved);
     }
 
     /// <summary>
@@ -622,5 +634,91 @@ public class NativeTextNodeLayoutHelperTests
                 minimumTrailingPadding: 5);
 
         Assert.Equal((ushort)24, resolved);
+    }
+
+    /// <summary>
+    ///     Checks that alternating tooltip content is measured independently of
+    ///     narrow, oversized, and invalid recycled widths.
+    /// </summary>
+    [Theory]
+    [InlineData(238, 2, 254)]
+    [InlineData(52, 238, 68)]
+    [InlineData(238, 65503, 254)]
+    [InlineData(65503, 52, 68)]
+    public void TooltipWidth_UsesCurrentMeasurementAndAddsPaddingOnce(
+        ushort measuredWidth,
+        ushort recycledWidth,
+        ushort expectedBackgroundWidth)
+    {
+        var textWidth = NativeTextNodeLayoutHelper.ResolveMeasuredWrapWidth(
+            measuredWidth,
+            recycledWidth);
+        var backgroundWidth = NativeTextNodeLayoutHelper.ResolveExactDetachedContainerExtent(
+            textWidth,
+            leadingInset: 8,
+            minimumTrailingPadding: 8);
+
+        Assert.Equal(expectedBackgroundWidth, backgroundWidth);
+    }
+
+    /// <summary>Checks that two invalid native widths cannot create an oversized window.</summary>
+    [Fact]
+    public void ResolveMeasuredWrapWidth_RejectsBothInvalidWidths()
+    {
+        Assert.Equal(
+            (ushort)0,
+            NativeTextNodeLayoutHelper.ResolveMeasuredWrapWidth(65503, 65534));
+    }
+
+    /// <summary>
+    ///     Checks that longer toast text wraps inside the existing banner
+    ///     width and grows around the original center.
+    /// </summary>
+    [Theory]
+    [InlineData(150, 220, 390)]
+    [InlineData(320, 320, 340)]
+    [InlineData(600, 500, 250)]
+    public void WideToastWidth_FitsExistingBannerAndPreservesCenter(
+        ushort measuredWidth,
+        ushort expectedTextWidth,
+        short expectedTextX)
+    {
+        const ushort OriginalTextWidth = 220;
+        const ushort AvailableBannerWidth = 500;
+        const short OriginalTextX = 390;
+
+        var textWidth = NativeTextNodeLayoutHelper.ResolveBannerTextWidth(
+            measuredWidth,
+            OriginalTextWidth,
+            AvailableBannerWidth);
+        var textX = NativeTextNodeLayoutHelper.ResolveCenteredTextX(
+            OriginalTextX,
+            OriginalTextWidth,
+            textWidth);
+
+        Assert.Equal(expectedTextWidth, textWidth);
+        Assert.Equal(expectedTextX, textX);
+    }
+
+    /// <summary>Checks that a reused oversized text box cannot exceed the active toast banner.</summary>
+    [Fact]
+    public void WideToastWidth_ClampsOversizedNativeTextSlot()
+    {
+        Assert.Equal((ushort)300, NativeTextNodeLayoutHelper.ResolveBannerTextWidth(210, 500, 300));
+    }
+
+    /// <summary>Checks that single-line controls grow by exactly the overflow measured by the game.</summary>
+    /// <param name="drawWidth">The unwrapped width measured in the live font.</param>
+    /// <param name="capacity">The width remaining after the control's padding.</param>
+    /// <param name="expected">The amount by which to grow the control.</param>
+    [Theory]
+    [InlineData(250, 250, 0)]
+    [InlineData(175, 250, 0)]
+    [InlineData(325, 250, 75)]
+    [InlineData(192, 146, 46)]
+    [InlineData(65512, 146, 0)]
+    public void NativeLabelWidth_GrowsByMeasuredOverflow(ushort drawWidth, int capacity, int expected)
+    {
+        Assert.Equal(expected, NativeTextWidthReflow.ResolveGrowth(drawWidth, capacity));
     }
 }

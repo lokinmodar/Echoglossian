@@ -164,6 +164,37 @@ public class ReferenceTextPrefetchRuntimeTests
         Assert.Equal("Acoes", harness.Cache.TryFindCanonicalMatch(12, Harness.Scope, "7.3", harness.Probe.SourceContentHash!)!.TranslatedName);
     }
 
+    /// <summary>Checks that cached failures consume no broker work and do not block a usable sibling field.</summary>
+    /// <param name="blockDescription">Whether the description also has a cached failure.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CachedFieldFailures_SkipAdmissionAndKeepOtherFieldsEligible(bool blockDescription)
+    {
+        await using var harness = await Harness.CreateAsync();
+        var calls = 0;
+        var result = await harness.Start(Harness.Payload(), (fields, _, _, _, _) =>
+        {
+            calls++;
+            Assert.Equal("Description", Assert.Single(fields).Name);
+            return Task.FromResult(new TranslationFieldBatchResult([new("Description", "Abre acoes.")], false));
+        }, hasCachedFailure: text => text == "Actions" || blockDescription);
+
+        Assert.True(result);
+        Assert.Equal(blockDescription ? 0 : 1, calls);
+        await using var context = await harness.Factory.CreateDbContextAsync();
+        var persisted = await context.MainCommandTexts.SingleOrDefaultAsync();
+        if (blockDescription)
+        {
+            Assert.Null(persisted);
+        }
+        else
+        {
+            Assert.True(string.IsNullOrWhiteSpace(persisted!.TranslatedName));
+            Assert.Equal("Abre acoes.", persisted.TranslatedDescription);
+        }
+    }
+
     /// <summary>Complete rows, including unchanged text, require neither translation nor another write.</summary>
     [Theory]
     [InlineData(false, "Acoes", "Abre acoes.")]
@@ -1561,11 +1592,12 @@ public class ReferenceTextPrefetchRuntimeTests
         /// <summary>Admits one captured request through the production operation.</summary>
         internal Task<bool> Start(ReferenceTextCanonicalPayload payload,
             Func<IReadOnlyList<TranslationField>, SourceClientLanguage, string, string?, CancellationToken, Task<TranslationFieldBatchResult>>? translate = null,
-            CancellationToken cancellationToken = default, PersistencePriority priority = PersistencePriority.Background)
+            CancellationToken cancellationToken = default, PersistencePriority priority = PersistencePriority.Background,
+            Func<string, bool>? hasCachedFailure = null)
         {
             return ReferenceTextPrefetchOperation.Start(this.Writer, this.Broker, this.Cache,
                 static context => context.MainCommandTexts, Row, payload, "7.3", new SourceClientLanguage("en", "en"), Scope,
-                "ReferenceText/MainCommand/" + payload.ReferenceId, translate ?? ((fields, _, _, _, _) => Task.FromResult(Translate(fields))), cancellationToken, priority);
+                "ReferenceText/MainCommand/" + payload.ReferenceId, translate ?? ((fields, _, _, _, _) => Task.FromResult(Translate(fields))), cancellationToken, priority, hasCachedFailure);
         }
 
         /// <summary>

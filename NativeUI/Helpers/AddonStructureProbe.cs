@@ -3,6 +3,8 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.NativeUI.AddonHandlers.Quest;
+
 namespace Echoglossian.NativeUI.Helpers;
 
 /// <summary>
@@ -514,9 +516,21 @@ internal static unsafe class AddonStructureProbe
       }
 
       var subscriberIds = ReadSubscriberIds(stringArrayData->SubscribedAddons, stringArrayData->SubscribedAddonsCount);
-      var valueSample = BuildStringArrayValueSample(stringArrayData);
+      var isToDoListArray = snapshot.AddonName == "_ToDoList" &&
+                           arrayIndex == (int)StringArrayType.ToDoList;
+      var valueSample = BuildStringArrayValueSample(stringArrayData, isToDoListArray);
       var subscriptionSummary =
           $"stringArrayIndex={arrayIndex} size={stringArrayData->Size} subscribers=[{string.Join(", ", subscriberIds)}] subscriberNames=[{ResolveSubscriberNames(subscriberIds, addonNamesById)}] sampleValues=[{valueSample}]";
+      if (isToDoListArray)
+      {
+        var sections = ToDoListDutyAndFateHandler.GetLiveSections(AtkStage.Instance());
+        if (sections != null)
+        {
+          subscriptionSummary +=
+              $" dutyState={sections->DutyState} hideDuty={sections->HideDutyList} dutyEnabled={sections->DutySectionEnable} dutyObjectives={sections->DutyObjectiveCount} showFate={sections->ShowFateUI} fateObjectives={sections->FateObjectiveCount}";
+        }
+      }
+
       snapshot.StringArraySubscriptions.Add(subscriptionSummary);
       snapshot.StringArraySubscriptionCount++;
       PluginRuntimeLog.Information(
@@ -530,9 +544,11 @@ internal static unsafe class AddonStructureProbe
   /// <see cref="StringArrayData" />.
   /// </summary>
   /// <param name="stringArrayData">The native string-array data.</param>
+  /// <param name="includeToDoListContent">Whether to include the duty and FATE text slots.</param>
   /// <returns>A compact sample of indexed string values.</returns>
   private static string BuildStringArrayValueSample(
-      StringArrayData* stringArrayData)
+      StringArrayData* stringArrayData,
+      bool includeToDoListContent)
   {
     if (stringArrayData == null ||
         stringArrayData->StringArray == null ||
@@ -553,9 +569,32 @@ internal static unsafe class AddonStructureProbe
       samples.Add($"{index}:'{normalizedText}'");
     }
 
-    if (stringArrayData->Size > sampleSize)
+    var sampledCount = sampleSize;
+    if (includeToDoListContent)
     {
-      samples.Add($"...+{stringArrayData->Size - sampleSize}");
+      for (var index = sampleSize; index < stringArrayData->Size; index++)
+      {
+        if (!ToDoListDutyAndFateHandler.IsActiveTextSlot(
+                index, true, int.MaxValue, true, int.MaxValue))
+        {
+          continue;
+        }
+
+        var value = stringArrayData->StringArray[index].AsReadOnlySeStringSpan();
+        var text = value.ExtractText();
+        var normalizedText = NormalizeForLog(text, StringArraySampleMaxTextLength);
+        if (normalizedText != null)
+        {
+          var format = ToDoListDutyAndFateHandler.IsPlainText(value) ? string.Empty : "(SeString)";
+          samples.Add($"{index}{format}:'{normalizedText}'");
+          sampledCount++;
+        }
+      }
+    }
+
+    if (stringArrayData->Size > sampledCount)
+    {
+      samples.Add($"...+{stringArrayData->Size - sampledCount}");
     }
 
     return string.Join(", ", samples);
@@ -704,8 +743,15 @@ internal static unsafe class AddonStructureProbe
     var textMetadata = textNode == null
         ? string.Empty
         : $" textId={textNode->TextId} textFlags={textNode->TextFlags} fontSize={textNode->FontSize}";
+    var parentAddress = node->ParentNode == null
+        ? "0x0"
+        : $"0x{(ulong)(nint)node->ParentNode:X}";
+    var effectiveWidth = node->GetWidth();
+    var effectiveHeight = node->GetHeight();
+    var right = node->ScreenX + effectiveWidth;
+    var bottom = node->ScreenY + effectiveHeight;
     return
-        $"addr=0x{(ulong)(nint)node:X} type={node->Type} nodeId={node->NodeId} visible={node->IsVisible()} x={node->X} y={node->Y} width={node->Width} height={node->Height} scale=({node->ScaleX},{node->ScaleY}) depth={node->Depth} flags={node->NodeFlags} drawFlags={node->DrawFlags}{textMetadata} text='{shortText}'";
+        $"addr=0x{(ulong)(nint)node:X} parent={parentAddress} type={node->Type} nodeId={node->NodeId} visible={node->IsVisible()} local=({node->X},{node->Y}) screen=({node->ScreenX:0.##},{node->ScreenY:0.##}) size=({node->Width},{node->Height}) effectiveSize=({effectiveWidth},{effectiveHeight}) bounds=({node->ScreenX:0.##},{node->ScreenY:0.##})-({right:0.##},{bottom:0.##}) scale=({node->ScaleX},{node->ScaleY}) depth={node->Depth} flags={node->NodeFlags} drawFlags={node->DrawFlags}{textMetadata} text='{shortText}'";
   }
 
   /// <summary>

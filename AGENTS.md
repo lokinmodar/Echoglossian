@@ -49,6 +49,8 @@ Do not restore or touch native state unless that code path actually mutated it.
 
 For dense or frequently repainted windows, prefer shared in-memory state and avoid retranslating already-applied text.
 
+Use [dalamud-ui-performance](.agents/skills/dalamud-ui-performance/SKILL.md) when changing repaint-heavy handlers or investigating FPS loss. Verify both idle callback cost and recovery after the game redraws a translated control.
+
 ## Tooling
 
 For inspection, validation, repo analysis, log parsing, repo-wide search, auditing, or other repeatable workflows:

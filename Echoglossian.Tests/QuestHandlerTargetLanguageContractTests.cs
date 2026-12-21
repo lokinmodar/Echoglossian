@@ -5,7 +5,13 @@
 
 using System.IO;
 
+using Echoglossian.LanguagesHandling;
+using Echoglossian.NativeUI.AddonHandlers.Quest;
+using Echoglossian.NativeUI.Helpers;
+
 using Xunit;
+
+using PluginEntry = Echoglossian.Echoglossian;
 
 namespace Echoglossian.Tests;
 
@@ -38,12 +44,49 @@ public sealed class QuestHandlerTargetLanguageContractTests
     [Fact]
     public void ScenarioTree_uses_normalized_configured_target_language_for_canonical_quest_lookup()
     {
-        AssertCanonicalQuestProjectionUsesNormalizedTargetLanguage(
-            Path.Combine(
-                "NativeUI",
-                "AddonHandlers",
-                "Quest",
-                "ScenarioTreeHandler.cs"));
+        var previousManager = PluginEntry.DManager;
+        var previousLanguages = PluginEntry.LangDict;
+        try
+        {
+            PluginEntry.DManager = QuestAddonHandlerLifecycleTests.CreateDataManager();
+            PluginEntry.LangDict = new Dictionary<int, LanguageInfo>
+            {
+                [28] = new("pt", "Portuguese", string.Empty, string.Empty, []),
+            };
+            var progress = new QuestProgressSnapshot(
+                69966, 3, "A Past, Not Yet Come to Pass", "quest/044/AktKme112_04430", [],
+                [new QuestProgressEntry(default, default, "SEQ_00", "The current summary.")], [], "source-hash");
+            var row = QuestCanonicalData.Create(progress, "test-version")
+                .ToQuestPlate("en", "pt-BR", 4, DateTime.UtcNow);
+            row.TranslatedQuestName = "Um passado que ainda não se concretizou.";
+            var cache = new QuestPlateRuntimeCache();
+            var scope = new TranslationReuseScope("en", "pt-BR", 4, true);
+            Assert.True(cache.Publish(QuestPlateRuntimeCache.CreateKey(row, scope), cache.Generation, row));
+
+            var dependencies = QuestAddonHandlerLifecycleTests.CreateDependencies(
+                findQuestPlateCacheFirst: (probe, source) =>
+                {
+                    Assert.Equal("en", source.PersistenceCode);
+                    Assert.Equal("pt-BR", probe.TranslationLang);
+                    Assert.Equal(4, probe.TranslationEngine);
+                    return cache.TryGet(probe, scope, out var cached) ? cached : null;
+                });
+            dependencies.Config.Lang = 28;
+            dependencies.Config.ChosenTransEngine = 4;
+            var handler = new ScenarioTreeHandler(dependencies);
+            var language = new SourceClientLanguage("en", "en");
+
+            var result = handler.FindScenarioTreeQuestPlate(progress, language);
+
+            Assert.Equal("Um passado que ainda não se concretizou.", result?.TranslatedQuestName);
+            Assert.Null(handler.FindScenarioTreeQuestPlate(progress with { QuestId = 69967 }, language));
+            Assert.Null(handler.FindScenarioTreeQuestPlate(progress with { ContentHash = "changed" }, language));
+        }
+        finally
+        {
+            PluginEntry.LangDict = previousLanguages;
+            PluginEntry.DManager = previousManager;
+        }
     }
 
     /// <summary>

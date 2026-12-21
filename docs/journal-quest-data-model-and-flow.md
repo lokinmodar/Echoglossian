@@ -246,62 +246,73 @@ This helps avoid:
 - mixing adjacent quest steps
 - showing stale tooltips when the quest text repaints
 
-### Future backlog: instance-content duty objectives
+### Duty and FATE objectives
 
-Status: future investigation candidate tracked by
-[GitHub issue #282](https://github.com/lokinmodar/Echoglossian/issues/282);
-no runtime change is included yet.
+`_ToDoList` receives the active duty and FATE text in `ToDoListStringArray`.
+`ToDoListNumberArray` identifies the visible sections and their objective counts.
+The handler resolves supported text slots through the shared DB-first
+translation flow with the `_ToDoList` display mode. The game still renders
+numeric progress, timers, and layout from the live payload. At a stage change
+or mode change the handler restores only slots still showing its replacement.
+Slots with SeString control payloads are skipped to preserve formatting.
+The Holminster Switch probe showed translated Duty strings in the array while
+the visible title and objective still had the original text. A Duty text write
+now requests a full redraw for the next native addon update. The handler
+releases the request after that update while the game owns node assignment
+and layout.
+The accepted-quest collector skips the duty and FATE components before it
+groups objectives. The probe places the FATE title in component `73001`
+and the description in `63101`. Component `21001` is the objective below
+accepted quest title `70010`. Recheck the outer component ID when applying
+or restoring a captured quest row because the game reuses its list positions.
 
-When the player enters a dungeon or another duty, the duty objectives shown at
-the bottom of `_ToDoList` are not translated reliably. Treat these rows as
-instance-content objectives, not as ordinary accepted-quest rows, so future
-work does not force them through quest-name or quest-id resolution.
+In the Holminster Switch probe for [#282](https://github.com/lokinmodar/Echoglossian/issues/282),
+`_ToDoList` displayed `Arrive at the Wound: 0/1`. The duty's
+`ContentFinderCondition` row 676 points to `InstanceContent` 72, whose
+`ContentTodo` row 6 includes subrow 0 for `InstanceContentTextData` 22100,
+`Arrive at the Wound`. The sheet identifies the static objective. The live
+array also covers objectives assembled at runtime and supplies the current
+presentation text. [ContentTodo](https://xiviewer.app/sheet/ContentTodo)
 
-The investigation clue supplied with this backlog item is
-`InstanceContentDirector.GetDirectorTodos()`. The current FFXIVClientStructs
-metadata exposes that inherited method with a `StdVector<DirectorTodo>*` return
-type. Echoglossian already obtains the active instance-content director in
-`Utils.IsInInstance()`, while `QuestTodoProgressResolver` currently derives its
-state from quest progress plus `ToDoListNumberArray`. Before implementation,
-verify in game that the returned director todos correspond to the visible duty
-objective rows and identify which fields provide stable source text, identity,
-completion state, and progress.
+For other content surfaces, `ContentFinderCondition` links the duty name to
+its content record. `PublicContent` and `PartyContent` expose text-data ranges,
+and `Fate` has named fields for the description, objective, and status text.
+Match those entries by game identity when investigating a new surface.
+[ContentFinderCondition](https://xiviewer.app/sheet/ContentFinderCondition)
+[Fate](https://xiviewer.app/sheet/Fate)
 
-Minimum future investigation checklist:
-
-1. Capture the active director todos on duty entry and on objective-progress
-   changes, without polling or retranslating unchanged rows every frame.
-2. Keep duty objectives separate from canonical quest rows and quest
-   persistence unless a stable game-owned identity proves that reuse is safe.
-3. Route captured source text through the shared translation service, caches,
-   and existing `_ToDoList` presentation path; do not create another
-   translation queue or cache.
-4. Preserve overlay-only, native, and swap ownership rules, including not
-   restoring native state that this path did not mutate.
-5. Invalidate duty-only state on director changes, duty exit, and recycled
-   `_ToDoList` rows so objectives from the previous instance cannot leak.
-6. Validate ordinary dungeons, multi-stage objective changes, counter updates,
-   duty completion, and duty exit. Use DalaMock only if it can drive the actual
-   instance director and native todo payload; otherwise keep explicit in-game
-   verification as the acceptance gate.
+Compare objective text and progress through stage changes and duty exit,
+and confirm FATE text and objective updates in the field. The
+`/egloaddonprobe _ToDoList` command samples the relevant string slots,
+marks formatted SeString entries, and reports the active sections and
+objective counts.
 
 ### ScenarioTree
 
-ScenarioTree uses the quest name plus live progression state to stabilize translation and hover behavior.
+The main title belongs to button 13, text node 6. Match it to value 7 and the
+selected quest in `AgentScenarioTree`. A zone change can replace just the
+background, reset the label width or leave an abbreviated copy of the translation.
+Use the complete source for lookup and swap hover. Keep the job quest in value 2 separate.
 
-This is important because the same quest name can appear in multiple progression contexts.
+Coalesce update events before draw. For an unchanged title, reuse the active
+translation and native measurement. Check the live slot, image and hit area at
+bounded intervals. On disable or unload, reacquire the button and restore only
+the plugin's replacement and widths. Check the live source before restoring a
+clipped translation copied into a new node.
 
 ### Recommended flow
 
 ```mermaid
 flowchart TD
-    A[ToDoList or ScenarioTree node] --> B[Read visible quest text]
+    A[ToDoList node] --> B[Read visible quest text]
     B --> C[Resolve quest id with Lumina]
     C --> D[Resolve live todo/progress snapshot]
     D --> E[Build stable cache key]
+    J[ScenarioTree agent ID and full title] --> K[Reuse cached quest progress]
+    K --> E
     E --> F{DB or cache hit?}
     F -->|Yes| G[Reuse translation and hover state]
-    F -->|No| H[Queue translation]
+    F -->|No| H[Request shared quest prefetch]
     H --> I[Persist merged quest snapshot]
     I --> G
 ```
