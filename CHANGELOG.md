@@ -7,7 +7,11 @@ This changelog is curated from two sources:
 
 It is intentionally high-signal rather than a verbatim dump of every commit.
 
-## Release `v4.2601.1221.0006`
+## Published Release `v4.2601.1221.0006`
+
+Published in the Dalamud stable feed via
+[PR #9743](https://github.com/goatcorp/DalamudPluginsD17/pull/9743) on
+2026-12-22.
 
 - Keep translated FATE notifications centered and size map tooltips to fit their text. Keep FATE timers and progress current.
 - Translate duty and FATE objectives in the tracker as they advance. Keep the level sync control inside the right edge of the HUD.
