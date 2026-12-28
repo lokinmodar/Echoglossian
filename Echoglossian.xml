@@ -31647,26 +31647,11 @@
             <param name="sourceLanguage">The source language.</param>
             <param name="targetLanguage">The target language.</param>
             <param name="service">The translation service.</param>
+            <param name="translatorResolution">The captured translator for this operation.</param>
             <returns>
             One translated payload when coverage is complete; otherwise
             <see langword="null" />.
             </returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.GenericAddonHandlerHelper.TranslateMissingEntriesIndividuallyAsync(Echoglossian.Translators.TranslationService,System.Collections.Generic.IDictionary{System.Int32,System.String},System.Collections.Generic.IDictionary{System.Int32,System.String},System.Collections.Generic.IDictionary{System.String,System.String},System.Collections.Generic.IReadOnlyDictionary{System.Int32,System.String},System.Collections.Generic.IReadOnlyDictionary{System.Int32,System.String},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},Echoglossian.SourceClientLanguage,System.String,System.Nullable{Echoglossian.Translators.TranslationService.TranslatorResolution})">
-            <summary>
-                Translates any entries that were missing from the batched response one
-                by one so sparse parser failures do not discard an otherwise valid
-                payload.
-            </summary>
-            <param name="service">The translation service.</param>
-            <param name="translatedAtkValues">The translated ATK values map to fill.</param>
-            <param name="translatedStringArrayValues">
-                The translated StringArrayData map to fill.
-            </param>
-            <param name="originalAtkSnapshot">The original ATK snapshot.</param>
-            <param name="originalArraySnapshot">The original StringArrayData snapshot.</param>
-            <param name="sourceLanguage">The source language.</param>
-            <param name="targetLanguage">The target language.</param>
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.HoverTooltipEntry">
             <summary>
@@ -46485,6 +46470,14 @@
             <param name="cancellationToken">The cancellation token for the operation.</param>
             <param name="translatorResolution">The optional previously resolved translator.</param>
             <returns>A task containing the translated or sanitized source text.</returns>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.TranslateAcceptedTextAsync(System.String,Echoglossian.SourceClientLanguage,System.String,System.Nullable{Echoglossian.Translators.TranslationService.TranslatorResolution})">
+            <summary>Returns only accepted text so a source fallback cannot fill a missing payload field.</summary>
+            <param name="text">The source text or batch.</param>
+            <param name="sourceLanguage">The captured source language.</param>
+            <param name="targetLanguage">The captured target language.</param>
+            <param name="translatorResolution">The translator captured for this operation.</param>
+            <returns>The accepted text, or null when translation failed.</returns>
         </member>
         <member name="M:Echoglossian.Translators.TranslationService.TranslateAsyncAcceptedCore(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},Echoglossian.Translators.TranslationSurfaceGroup,System.Nullable{Echoglossian.SourceClientLanguage},System.String,System.String,System.String,System.Threading.CancellationToken,System.Nullable{Echoglossian.Translators.TranslationService.TranslatorResolution})">
             <summary>Runs the normal async translation path while preserving its acceptance outcome for structured callers.</summary>
