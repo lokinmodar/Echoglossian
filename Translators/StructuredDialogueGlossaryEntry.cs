@@ -26,4 +26,13 @@ public readonly record struct StructuredDialogueGlossaryEntry(
     [property: JsonPropertyName("source_language")]
     string? SourceLanguage = null,
     [property: JsonPropertyName("target_language")]
-    string? TargetLanguage = null);
+    string? TargetLanguage = null)
+{
+    /// <summary>
+    ///     Gets the literal to match in local non-LLM output instead of the
+    ///     source term. This field is never included in provider requests.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public string? OutputMatch { get; init; }
+}
