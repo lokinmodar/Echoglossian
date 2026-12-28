@@ -4202,6 +4202,14 @@ namespace Echoglossian.Properties
             }
         }
         
+        /// <summary>Gets the toggle label for The Unending Journey list.</summary>
+        public static string TranslateReplayListToggle =>
+            ResourceManager.GetString("TranslateReplayListToggle", resourceCulture);
+
+        /// <summary>Gets the toggle label for The Unending Journey details.</summary>
+        public static string TranslateReplayDetailToggle =>
+            ResourceManager.GetString("TranslateReplayDetailToggle", resourceCulture);
+
         /// <summary>
         ///     Pesquisa uma cadeia de caracteres localizada semelhante a Translate JournalDetail.
         /// </summary>

@@ -293,6 +293,8 @@ public partial class Echoglossian
           configuration.TranslateJournalDetail,
           configuration.TranslateJournalAccept,
           configuration.TranslateJournalResult,
+          configuration.TranslateReplayList,
+          configuration.TranslateReplayDetail,
           configuration.TranslateRecommendList,
           configuration.TranslateAreaMap,
           configuration.TranslateAethernetWindow,

@@ -2282,6 +2282,18 @@
         <member name="F:Echoglossian.Config.JournalDetailTranslationDisplayMode">
             <summary>Display mode for JournalDetail quest entries.</summary>
         </member>
+        <member name="F:Echoglossian.Config.TranslateReplayList">
+            <summary>Enables translation of The Unending Journey list.</summary>
+        </member>
+        <member name="F:Echoglossian.Config.ReplayListTranslationDisplayMode">
+            <summary>Display mode for The Unending Journey list.</summary>
+        </member>
+        <member name="F:Echoglossian.Config.TranslateReplayDetail">
+            <summary>Enables translation of The Unending Journey details.</summary>
+        </member>
+        <member name="F:Echoglossian.Config.ReplayDetailTranslationDisplayMode">
+            <summary>Display mode for The Unending Journey details.</summary>
+        </member>
         <member name="F:Echoglossian.Config.JournalAcceptTranslationDisplayMode">
             <summary>Display mode for JournalAccept quest entries.</summary>
         </member>
@@ -4059,6 +4071,9 @@
         </member>
         <member name="M:Echoglossian.Echoglossian.FindQuestPlateAsync(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.Boolean)">
             <summary>Awaits the committed QuestPlate lookup under the requested fallback policy.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.FindScopedQuestPlateAsync(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope,System.Boolean)">
+            <summary>Looks up an already scoped quest without rereading configuration on a worker.</summary>
         </member>
         <member name="M:Echoglossian.Echoglossian.TryPrepareQuestLookup(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope@)">
             <summary>Captures the legacy quest lookup scope and resolves the canonical identity.</summary>
@@ -17969,6 +17984,12 @@
                 hooks can reuse the canonical pipeline without recreating services.
             </summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.IsCurrentOperation(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstSourceOperation)">
+            <summary>Checks operation ownership after asynchronous lookups and before calling the provider.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.GetHoverBody(System.String)">
+            <summary>Converts native markup to readable hover text while retaining the stored original.</summary>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.GetOperationTranslationEngineId">
             <summary>
                 Resolves the effective engine identifier used by a captured
@@ -24272,6 +24293,54 @@
         </member>
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.RecommendListHandler.RecommendListHoverEntry.TranslatedText">
             <summary>The translated quest name.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler">
+            <summary>Translates the visible replay rows and selected entry independently.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.#ctor(System.String,Echoglossian.Config,Echoglossian.NativeUI.Helpers.HoverTooltipManager,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.TranslationReuseScope,System.Boolean,System.Threading.Tasks.Task{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate}})">
+            <summary>Initializes a handler for one replay window and its own display mode.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.TryProjectUpdatedLivePayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowRuntimeState,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.OnLifecycleEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.OnPreDrawEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.ShouldReuseCompatiblePayloads">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.ShouldRestoreStaleTranslatedTextNodesOnPayloadChange">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.ResolveTextNodeAddresses(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.ResolveReplayNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.Boolean)">
+            <summary>Reads rendered categories from the list without touching the shared category bank.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.ShouldCaptureTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.IsReplayText(System.String)">
+            <summary>Rejects placeholders and unsupported macros instead of sending control bytes to a provider.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.Readable(System.String)">
+            <summary>Normalizes the SeString newline macro for lookup while retaining the original for restoration.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.GetHoverBody(System.String)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.TranslateAndPersistGameWindowPayloadAsync(Echoglossian.TranslationReuseScope,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstSourceOperation,Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.ReuseReplayLabels(Echoglossian.TranslationReuseScope,System.String,System.Collections.Generic.Dictionary{System.String,System.String},System.Collections.Generic.SortedDictionary{System.String,System.String})">
+            <summary>Reuses unchanged labels and titles across pages, never a different selection's summary.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.ReplayWindowHandler.ReuseQuest(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.String,System.Collections.Generic.Dictionary{System.String,System.String},System.Collections.Generic.SortedDictionary{System.String,System.String})">
+            <summary>Reuses exact quest text without overwriting the journal with replay-specific prose.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.ScenarioTreeHandler">
             <summary>
@@ -41647,6 +41716,12 @@
             <summary>
                 Pesquisa uma cadeia de caracteres localizada semelhante a Translate JournalAccept.
             </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.TranslateReplayListToggle">
+            <summary>Gets the toggle label for The Unending Journey list.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.TranslateReplayDetailToggle">
+            <summary>Gets the toggle label for The Unending Journey details.</summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.TranslateJournalDetailToggle">
             <summary>

@@ -102,6 +102,8 @@ public partial class Echoglossian
         Native(config.TranslateScenarioTree, config.ScenarioTreeTranslationDisplayMode) ||
         Native(config.TranslateToDoList, config.ToDoListTranslationDisplayMode) ||
         Native(config.TranslateToDo, config.ToDoTranslationDisplayMode) ||
+        Native(config.TranslateReplayList, config.ReplayListTranslationDisplayMode) ||
+        Native(config.TranslateReplayDetail, config.ReplayDetailTranslationDisplayMode) ||
         Native(config.TranslateRecommendList, config.RecommendListTranslationDisplayMode) ||
         Native(config.TranslateCharacterWindow, config.CharacterWindowTranslationDisplayMode) ||
         Native(config.TranslateMainCommandWindow, config.MainCommandWindowTranslationDisplayMode) ||

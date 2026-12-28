@@ -115,6 +115,13 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     private protected TranslationService HandlerTranslationService =>
         this.translationService;
 
+    /// <summary>Checks operation ownership after asynchronous lookups and before calling the provider.</summary>
+    private protected bool IsCurrentOperation(DbFirstSourceOperation operation) =>
+        this.retryGate.TryRunIfCurrent(operation, static () => { }, clearRetry: false);
+
+    /// <summary>Converts native markup to readable hover text while retaining the stored original.</summary>
+    private protected virtual string GetHoverBody(string text) => text;
+
     /// <summary>
     ///     Resolves the effective engine identifier used by a captured
     ///     GameWindow operation. The configuration fallback is only for
@@ -3040,7 +3047,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
                     textNode->ScreenX + width + 12f,
                     textNode->ScreenY + height + 8f),
                 string.Empty,
-                tooltipBody,
+                this.GetHoverBody(tooltipBody),
                 true);
             registeredCount++;
         }
