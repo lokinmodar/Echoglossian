@@ -18,6 +18,36 @@ namespace Echoglossian.Tests;
 public sealed class PromptAndGlossarySaveContractTests
 {
     /// <summary>
+    ///     Ensures existing configurations opt out and each glossary option
+    ///     persists independently with the shared file path.
+    /// </summary>
+    /// <param name="inject">Whether dialogue requests include glossary data.</param>
+    /// <param name="replace">Whether non-LLM results use local replacements.</param>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void SaveConfig_PreservesIndependentGlossaryOptions(bool inject, bool replace)
+    {
+        var config = new Config();
+        Assert.False(config.EnableLocalGlossaryReplacements);
+        Config? captured = null;
+        using var scope = PluginConfigSaveScope.Push(
+            saved => captured = saved.CreatePersistenceSnapshot());
+
+        config.EnableDialogueGlossaryInjection = inject;
+        config.EnableLocalGlossaryReplacements = replace;
+        config.DialogueGlossaryFilePath = "terms.json";
+        Echoglossian.SaveConfig(config);
+
+        Assert.NotNull(captured);
+        Assert.Equal(inject, captured!.EnableDialogueGlossaryInjection);
+        Assert.Equal(replace, captured.EnableLocalGlossaryReplacements);
+        Assert.Equal("terms.json", captured.DialogueGlossaryFilePath);
+    }
+
+    /// <summary>
     ///     Ensures prompt and glossary saves preserve the existing
     ///     retranslation toggle instead of silently flipping it.
     /// </summary>

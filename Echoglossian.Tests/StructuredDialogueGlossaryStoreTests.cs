@@ -66,6 +66,58 @@ public class StructuredDialogueGlossaryStoreTests
     }
 
     /// <summary>
+    ///     Checks independent consumers, the shared language filters and
+    ///     invalidation of a previously compiled local dictionary.
+    /// </summary>
+    [Fact]
+    public async Task RefreshAsync_LocalOnly_IsolatesRequestsAndFiltersOutput()
+    {
+        var entries = new StructuredDialogueGlossaryLoadResult(
+            true,
+            [
+                new("Gate", "Wrong source", SourceLanguage: "de"),
+                new("Gate", "Wrong target", TargetLanguage: "fr"),
+                new("Gate", "Portão", SourceLanguage: "en", TargetLanguage: "pt-BR"),
+            ],
+            0,
+            null);
+        var pending = new TaskCompletionSource<StructuredDialogueGlossaryLoadResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        StructuredDialogueGlossaryStore.ResetForTests(
+            (path, _) => Path.GetFileName(path) == "local.json"
+                ? pending.Task
+                : Task.FromResult(entries));
+        try
+        {
+            var token = CancellationToken.None;
+            Assert.True(await StructuredDialogueGlossaryStore.RefreshAsync("both.json", token, true, true));
+            Assert.Single(StructuredDialogueGlossaryStore.GetEntries("en", "pt-BR"));
+            var first = StructuredDialogueGlossaryStore.GetLocalMatcher("en", "pt-BR", out var firstRevision);
+            Assert.Equal("Portão", first!.Apply("Gate"));
+
+            var reload = StructuredDialogueGlossaryStore.RefreshAsync("local.json", token, false, true);
+            Assert.Empty(StructuredDialogueGlossaryStore.GetEntries("en", "pt-BR"));
+            pending.SetResult(entries);
+            Assert.True(await reload);
+            Assert.Empty(StructuredDialogueGlossaryStore.GetEntries("en", "pt-BR"));
+            var local = StructuredDialogueGlossaryStore.GetLocalMatcher("en", "pt-BR", out var revision);
+            Assert.NotEqual(firstRevision, revision);
+            Assert.Equal("Portão", local!.Apply("Gate"));
+            Assert.Same(local, StructuredDialogueGlossaryStore.GetLocalMatcher("en", "pt-BR", out _));
+            Assert.Equal("Gate", StructuredDialogueGlossaryStore.GetLocalMatcher("ja", "es", out _)!.Apply("Gate"));
+
+            Assert.True(await StructuredDialogueGlossaryStore.RefreshAsync("llm.json", token));
+            Assert.Single(StructuredDialogueGlossaryStore.GetEntries("en", "pt-BR"));
+            Assert.Null(StructuredDialogueGlossaryStore.GetLocalMatcher("en", "pt-BR", out _));
+            Assert.Equal(0, StructuredDialogueGlossaryStore.LocalRevision);
+        }
+        finally
+        {
+            StructuredDialogueGlossaryStore.ResetForTests();
+        }
+    }
+
+    /// <summary>
     ///     Ensures a newer refresh result stays published even if an older
     ///     in-flight refresh completes afterward.
     /// </summary>

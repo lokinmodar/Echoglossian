@@ -563,7 +563,10 @@ public sealed class TranslatorMetricsWindow
                 ? Resources.TranslatorDebuggerEnabled
                 : Resources.TranslatorDebuggerDisabled,
             snapshot.EntryCount,
-            snapshot.SkippedEntryCount));
+            snapshot.SkippedEntryCount,
+            this.config.EnableLocalGlossaryReplacements
+                ? Resources.TranslatorDebuggerEnabled
+                : Resources.TranslatorDebuggerDisabled));
     ImGui.TextWrapped(
         string.Format(
             CultureInfo.CurrentCulture,
@@ -592,7 +595,9 @@ public sealed class TranslatorMetricsWindow
     {
       _ = StructuredDialogueGlossaryStore.RefreshAsync(
           this.config.DialogueGlossaryFilePath,
-          CancellationToken.None);
+          CancellationToken.None,
+          this.config.EnableDialogueGlossaryInjection,
+          this.config.EnableLocalGlossaryReplacements);
     }
 
     if (!this.runtimeActionsAvailable &&

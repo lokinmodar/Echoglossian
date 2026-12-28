@@ -24,8 +24,10 @@ internal sealed class OutputGlossaryMatcher
     foreach (var entry in entries)
     {
       var term = entry.OutputMatch ?? entry.SourceText;
+      // Do not insert terminators or SeString payload delimiters into native text.
       if (string.IsNullOrWhiteSpace(term) ||
         string.IsNullOrWhiteSpace(entry.TargetText) ||
+        entry.TargetText.AsSpan().ContainsAny('\0', '\u0002', '\u0003') ||
         !seen.Add(term))
       {
         continue;

@@ -3,6 +3,8 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using System.Text.Json;
+
 using Echoglossian.Translators;
 using Echoglossian.Translators.Helpers;
 using FluentAssertions;
@@ -148,11 +150,16 @@ public class StructuredDialogueGlossaryLoaderTests
             TranslationSurfaceGroup.Dialogue,
             glossary: result.Entries);
         var payload = StructuredDialogueOpenAiToolHelper.SerializeRequestPayload(request);
-        payload.Should().Contain("\"source_text\":\"Crystal\"");
-        payload.Should().Contain("\"target_text\":\"Aetheryte\"");
-        payload.Should().NotContain("aether crystal");
-        payload.Should().NotContain("output_match");
-        payload.Should().NotContain("OutputMatch");
+        using var actual = JsonDocument.Parse(payload);
+        using var expected = JsonDocument.Parse(
+            """
+            [
+              {"source_text":"Crystal","target_text":"Aetheryte","comment":null,"source_language":null,"target_language":null},
+              {"source_text":"Gate","target_text":"Portal","comment":null,"source_language":null,"target_language":null}
+            ]
+            """);
+        Assert.True(JsonElement.DeepEquals(
+            expected.RootElement, actual.RootElement.GetProperty("glossary")));
     }
 
     /// <summary>

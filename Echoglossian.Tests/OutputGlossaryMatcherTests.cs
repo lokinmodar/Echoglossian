@@ -79,6 +79,23 @@ public class OutputGlossaryMatcherTests
   }
 
   /// <summary>
+  ///     Replacement text must not terminate a native string or start a payload.
+  /// </summary>
+  [Fact]
+  public void Apply_ShouldRejectNativeControlBytes()
+  {
+    var matcher = new OutputGlossaryMatcher(
+      [
+        new("A", "a\0b"),
+        new("B", "b\u0002c"),
+        new("C", "c\u0003d"),
+        new("D", "safe"),
+      ]);
+
+    matcher.Apply("A B C D").Should().Be("A B C safe");
+  }
+
+  /// <summary>
   ///     Checks word boundaries on both sides of each candidate, including
   ///     supplementary characters and decomposed accents.
   /// </summary>

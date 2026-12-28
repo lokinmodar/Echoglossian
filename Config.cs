@@ -133,8 +133,13 @@ public class Config : IPluginConfiguration
   [DefaultValue(false)] public bool EnableDialogueGlossaryInjection = false;
 
   /// <summary>
-  ///     Operator-managed file path for the structured dialogue glossary
-  ///     document.
+  ///     Applies local glossary terms when displaying non-LLM translations.
+  /// </summary>
+  [DefaultValue(false)] public bool EnableLocalGlossaryReplacements = false;
+
+  /// <summary>
+  ///     Path to the JSON glossary shared by dialogue injection and local
+  ///     replacements.
   /// </summary>
   [DefaultValue("")] public string DialogueGlossaryFilePath = string.Empty;
 

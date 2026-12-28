@@ -1361,7 +1361,7 @@
     <value>Use the exact model id exposed by your OpenAI-compatible provider when live model listing is unavailable or disabled.</value>
   </data>
   <data name="DialogueGlossarySectionLabel" xml:space="preserve">
-    <value>Dialogue glossary</value>
+    <value>Glossary</value>
   </data>
   <data name="DialogueGlossaryDescription" xml:space="preserve">
     <value>Inject a structured glossary into dialogue-family LLM requests using an operator-managed JSON file.</value>
@@ -1372,11 +1372,17 @@
   <data name="EnableDialogueGlossaryInjectionLabel" xml:space="preserve">
     <value>Enable dialogue glossary injection</value>
   </data>
+  <data name="EnableLocalGlossaryReplacementsLabel" xml:space="preserve">
+    <value>Apply local glossary replacements for non-LLM engines</value>
+  </data>
+  <data name="LocalGlossaryReplacementsDescription" xml:space="preserve">
+    <value>Apply JSON terms to translated names and lines in Talk and BattleTalk. Stored translations stay unchanged.</value>
+  </data>
   <data name="DialogueGlossaryFilePathLabel" xml:space="preserve">
-    <value>Dialogue glossary file path</value>
+    <value>Glossary JSON file path</value>
   </data>
   <data name="ReloadDialogueGlossaryButtonLabel" xml:space="preserve">
-    <value>Reload dialogue glossary</value>
+    <value>Reload glossary</value>
   </data>
   <data name="ClearDialogueGlossaryButtonLabel" xml:space="preserve">
     <value>Clear loaded glossary</value>
@@ -1499,7 +1505,7 @@
     <value>Last Observed UTC</value>
   </data>
   <data name="TranslatorDebuggerDialogueGlossarySummary" xml:space="preserve">
-    <value>Dialogue glossary enabled: {0}  |  Entries: {1}  |  Skipped rows: {2}</value>
+    <value>Dialogue injection: {0}  |  Local replacements: {3}  |  Entries: {1}  |  Skipped rows: {2}</value>
   </data>
   <data name="TranslatorDebuggerDialogueGlossaryPath" xml:space="preserve">
     <value>Configured file path: {0}</value>
@@ -1508,7 +1514,7 @@
     <value>Last glossary load: {0}  |  Last load UTC: {1}</value>
   </data>
   <data name="TranslatorDebuggerReloadDialogueGlossary" xml:space="preserve">
-    <value>Reload Dialogue Glossary</value>
+    <value>Reload Glossary</value>
   </data>
   <data name="TranslatorDebuggerClearDialogueGlossary" xml:space="preserve">
     <value>Clear Loaded Glossary</value>
