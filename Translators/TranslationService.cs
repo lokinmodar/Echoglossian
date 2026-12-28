@@ -1417,6 +1417,25 @@ public class TranslationService
     return result.Text;
   }
 
+  /// <summary>Returns only accepted text so a source fallback cannot fill a missing payload field.</summary>
+  /// <param name="text">The source text or batch.</param>
+  /// <param name="sourceLanguage">The captured source language.</param>
+  /// <param name="targetLanguage">The captured target language.</param>
+  /// <param name="translatorResolution">The translator captured for this operation.</param>
+  /// <returns>The accepted text, or null when translation failed.</returns>
+  internal async Task<string?> TranslateAcceptedTextAsync(
+      string text,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      TranslatorResolution? translatorResolution)
+  {
+    var result = await this.TranslateAsyncAcceptedCore(
+        text, sourceLanguage.ProviderCode, targetLanguage, null,
+        TranslationSurfaceGroup.Default, sourceLanguage, null,
+        string.Empty, string.Empty, CancellationToken.None, translatorResolution).ConfigureAwait(false);
+    return result.Succeeded ? result.Text : null;
+  }
+
   /// <summary>Runs the normal async translation path while preserving its acceptance outcome for structured callers.</summary>
   /// <param name="text">The requested source text.</param>
   /// <param name="sourceLanguage">The requested provider source code.</param>

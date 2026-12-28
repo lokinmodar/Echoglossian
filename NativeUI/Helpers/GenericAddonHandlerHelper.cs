@@ -27,6 +27,7 @@ public static class GenericAddonHandlerHelper
   /// <param name="sourceLanguage">The source language.</param>
   /// <param name="targetLanguage">The target language.</param>
   /// <param name="service">The translation service.</param>
+  /// <param name="translatorResolution">The captured translator for this operation.</param>
   /// <returns>
   /// One translated payload when coverage is complete; otherwise
   /// <see langword="null" />.
@@ -43,26 +44,27 @@ public static class GenericAddonHandlerHelper
       TranslationService service,
       TranslationService.TranslatorResolution? translatorResolution = null)
   {
-    var allPairs = new List<string>();
-    allPairs.AddRange(atkValues.Select(kvp => $"a{kvp.Key}|{kvp.Value}"));
-    allPairs.AddRange(stringArray.Select(kvp => $"s{kvp.Key}|{kvp.Value}"));
-    allPairs.AddRange(textNodes.Select(kvp => $"t{kvp.Key}|{kvp.Value}"));
-
+    var fields = atkValues.Select(pair => new TranslationField($"a{pair.Key}", pair.Value))
+        .Concat(stringArray.Select(pair => new TranslationField($"s{pair.Key}", pair.Value)))
+        .Concat(textNodes.Select(pair => new TranslationField($"t{pair.Key}", pair.Value)));
     var builder = new StringBuilder();
-    var translatedMap = new Dictionary<string, string>();
+    var chunk = new Dictionary<string, string>(StringComparer.Ordinal);
+    var translated = new Dictionary<string, string>(StringComparer.Ordinal);
 
-    foreach (var pair in allPairs)
+    foreach (var field in fields)
     {
-      if (builder.Length + pair.Length + 1 > MaxChunkLength)
+      // Literal separators cannot be represented safely by this batch format.
+      var length = field.Name.Length + 1 + field.Text.Length;
+      if (length > MaxChunkLength || field.Name.Contains('|') || field.Text.Contains('|'))
       {
-        await TranslateAndMergeAsync(
-            service,
-            builder.ToString(),
-            translatedMap,
-            sourceLanguage,
-            targetLanguage,
-            translatorResolution);
+        continue;
+      }
+
+      if (builder.Length > 0 && builder.Length + 1 + length > MaxChunkLength)
+      {
+        await TranslateChunkAsync();
         builder.Clear();
+        chunk.Clear();
       }
 
       if (builder.Length > 0)
@@ -70,262 +72,93 @@ public static class GenericAddonHandlerHelper
         builder.Append('|');
       }
 
-      builder.Append(pair);
+      builder.Append(field.Name).Append('|').Append(field.Text);
+      chunk.Add(field.Name, field.Text);
     }
 
     if (builder.Length > 0)
     {
-      await TranslateAndMergeAsync(
-          service,
-          builder.ToString(),
-          translatedMap,
-          sourceLanguage,
-          targetLanguage,
-          translatorResolution);
+      await TranslateChunkAsync();
     }
 
-    var updatedAtk = new Dictionary<int, string>();
-    var updatedArray = new Dictionary<int, string>();
-    var updatedTextNodes = new Dictionary<string, string>(
-        StringComparer.Ordinal);
-
-    foreach (var (key, val) in translatedMap)
-    {
-      if (key.StartsWith('a') && int.TryParse(key[1..], out var a))
-      {
-        updatedAtk[a] = val;
-      }
-      else if (key.StartsWith('s') && int.TryParse(key[1..], out var s))
-      {
-        updatedArray[s] = val;
-      }
-      else if (key.StartsWith('t'))
-      {
-        updatedTextNodes[key[1..]] = val;
-      }
-    }
-
-    if (!HasCompleteTranslationCoverage(
-            updatedAtk,
-            updatedArray,
-            updatedTextNodes,
-            originalAtkSnapshot,
-            originalArraySnapshot,
-            originalTextNodeSnapshot))
-    {
-      await TranslateMissingEntriesIndividuallyAsync(
-          service,
-          updatedAtk,
-          updatedArray,
-          updatedTextNodes,
-          originalAtkSnapshot,
-          originalArraySnapshot,
-          originalTextNodeSnapshot,
-          sourceLanguage,
-          targetLanguage,
-          translatorResolution);
-    }
-
-    if (!HasCompleteTranslationCoverage(
-            updatedAtk,
-            updatedArray,
-            updatedTextNodes,
-            originalAtkSnapshot,
-            originalArraySnapshot,
-            originalTextNodeSnapshot))
+    var atk = new SortedDictionary<int, string>();
+    var array = new SortedDictionary<int, string>();
+    var nodes = new SortedDictionary<string, string>(StringComparer.Ordinal);
+    var changed = false;
+    if (!await CompleteAsync('a', originalAtkSnapshot, atk) ||
+        !await CompleteAsync('s', originalArraySnapshot, array) ||
+        !await CompleteAsync('t', originalTextNodeSnapshot, nodes) ||
+        !changed)
     {
       return null;
     }
 
-    return new DbFirstGameWindowPayload(
-        new SortedDictionary<int, string>(updatedAtk),
-        new SortedDictionary<int, string>(updatedArray),
-        new SortedDictionary<string, string>(
-            updatedTextNodes,
-            StringComparer.Ordinal));
-  }
+    return new DbFirstGameWindowPayload(atk, array, nodes);
 
-  private static async Task TranslateAndMergeAsync(
-      TranslationService service,
-      string chunk,
-      Dictionary<string, string> result,
-      SourceClientLanguage sourceLanguage,
-      string targetLang,
-      TranslationService.TranslatorResolution? translatorResolution)
-  {
-    PluginRuntimeLog.Debug($"Translating chunk of length {chunk.Length} characters.");
-    var translated = translatorResolution.HasValue
-        ? await service.TranslateAsync(
-            chunk,
-            sourceLanguage,
-            targetLang,
-            TranslationSurfaceGroup.Default,
-            translatorResolution.Value)
-        : await service.TranslateAsync(chunk, sourceLanguage, targetLang);
-    if (string.IsNullOrWhiteSpace(translated) ||
-        string.Equals(
-            translated,
-            chunk,
-            StringComparison.Ordinal))
+    /// <summary>Accepts only unambiguous translations belonging to this chunk.</summary>
+    async Task TranslateChunkAsync()
     {
-      return;
-    }
-
-    var parts = translated.Split('|');
-    for (int i = 0; i < parts.Length - 1; i += 2)
-    {
-      var key = parts[i];
-      var val = parts[i + 1];
-      result[key] = val;
-    }
-  }
-
-  private static bool HasCompleteTranslationCoverage(
-      IReadOnlyDictionary<int, string> translatedAtkValues,
-      IReadOnlyDictionary<int, string> translatedStringArrayValues,
-      IReadOnlyDictionary<string, string> translatedTextNodes,
-      IReadOnlyDictionary<int, string> originalAtkSnapshot,
-      IReadOnlyDictionary<int, string> originalArraySnapshot,
-      IReadOnlyDictionary<string, string> originalTextNodeSnapshot)
-  {
-    if (translatedAtkValues.Count == 0 &&
-        translatedStringArrayValues.Count == 0 &&
-        translatedTextNodes.Count == 0)
-    {
-      return false;
-    }
-
-    foreach (var key in originalAtkSnapshot.Keys)
-    {
-      if (!translatedAtkValues.ContainsKey(key))
+      var response = await service.TranslateAcceptedTextAsync(
+          builder.ToString(), sourceLanguage, targetLanguage, translatorResolution);
+      if (response == null)
       {
-        return false;
+        return;
+      }
+
+      var parts = response.Split('|');
+      if (parts.Length % 2 != 0)
+      {
+        return;
+      }
+
+      var seen = new HashSet<string>(StringComparer.Ordinal);
+      for (var i = 0; i < parts.Length; i += 2)
+      {
+        var key = parts[i];
+        if (!chunk.TryGetValue(key, out var original))
+        {
+          continue;
+        }
+
+        if (!seen.Add(key))
+        {
+          translated.Remove(key);
+          continue;
+        }
+
+        var value = parts[i + 1];
+        if (TranslationResultGuard.IsPersistableTranslation(value) &&
+            !string.Equals(value.Trim(), original.Trim(), StringComparison.Ordinal))
+        {
+          translated.Add(key, value);
+        }
       }
     }
 
-    foreach (var key in originalArraySnapshot.Keys)
+    /// <summary>Fills snapshot keys only, preserving accepted labels that legitimately stay unchanged.</summary>
+    async Task<bool> CompleteAsync<TKey>(
+        char prefix,
+        IReadOnlyDictionary<TKey, string> snapshot,
+        SortedDictionary<TKey, string> destination)
+        where TKey : notnull
     {
-      if (!translatedStringArrayValues.ContainsKey(key))
+      foreach (var (key, original) in snapshot)
       {
-        return false;
-      }
-    }
+        if (!translated.TryGetValue($"{prefix}{key}", out var value))
+        {
+          value = await service.TranslateAcceptedTextAsync(
+              original, sourceLanguage, targetLanguage, translatorResolution);
+          if (string.IsNullOrWhiteSpace(value))
+          {
+            return false;
+          }
+        }
 
-    foreach (var key in originalTextNodeSnapshot.Keys)
-    {
-      if (!translatedTextNodes.ContainsKey(key))
-      {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  /// <summary>
-  ///     Translates any entries that were missing from the batched response one
-  ///     by one so sparse parser failures do not discard an otherwise valid
-  ///     payload.
-  /// </summary>
-  /// <param name="service">The translation service.</param>
-  /// <param name="translatedAtkValues">The translated ATK values map to fill.</param>
-  /// <param name="translatedStringArrayValues">
-  ///     The translated StringArrayData map to fill.
-  /// </param>
-  /// <param name="originalAtkSnapshot">The original ATK snapshot.</param>
-  /// <param name="originalArraySnapshot">The original StringArrayData snapshot.</param>
-  /// <param name="sourceLanguage">The source language.</param>
-  /// <param name="targetLanguage">The target language.</param>
-  private static async Task TranslateMissingEntriesIndividuallyAsync(
-      TranslationService service,
-      IDictionary<int, string> translatedAtkValues,
-      IDictionary<int, string> translatedStringArrayValues,
-      IDictionary<string, string> translatedTextNodes,
-      IReadOnlyDictionary<int, string> originalAtkSnapshot,
-      IReadOnlyDictionary<int, string> originalArraySnapshot,
-      IReadOnlyDictionary<string, string> originalTextNodeSnapshot,
-      SourceClientLanguage sourceLanguage,
-      string targetLanguage,
-      TranslationService.TranslatorResolution? translatorResolution)
-  {
-    foreach (var (index, originalText) in originalAtkSnapshot)
-    {
-      if (translatedAtkValues.ContainsKey(index))
-      {
-        continue;
+        destination.Add(key, value);
+        changed |= !string.Equals(value.Trim(), original.Trim(), StringComparison.Ordinal);
       }
 
-      var translatedText = translatorResolution.HasValue
-          ? await service.TranslateAsync(
-              originalText,
-              sourceLanguage,
-              targetLanguage,
-              TranslationSurfaceGroup.Default,
-              translatorResolution.Value)
-          : await service.TranslateAsync(
-              originalText,
-              sourceLanguage,
-              targetLanguage);
-      if (string.IsNullOrWhiteSpace(translatedText))
-      {
-        continue;
-      }
-
-      translatedAtkValues[index] = translatedText;
-    }
-
-    foreach (var (index, originalText) in originalArraySnapshot)
-    {
-      if (translatedStringArrayValues.ContainsKey(index))
-      {
-        continue;
-      }
-
-      var translatedText = translatorResolution.HasValue
-          ? await service.TranslateAsync(
-              originalText,
-              sourceLanguage,
-              targetLanguage,
-              TranslationSurfaceGroup.Default,
-              translatorResolution.Value)
-          : await service.TranslateAsync(
-              originalText,
-              sourceLanguage,
-              targetLanguage);
-      if (string.IsNullOrWhiteSpace(translatedText))
-      {
-        continue;
-      }
-
-      translatedStringArrayValues[index] = translatedText;
-    }
-
-    foreach (var (key, originalText) in originalTextNodeSnapshot)
-    {
-      if (translatedTextNodes.ContainsKey(key))
-      {
-        continue;
-      }
-
-      var translatedText = translatorResolution.HasValue
-          ? await service.TranslateAsync(
-              originalText,
-              sourceLanguage,
-              targetLanguage,
-              TranslationSurfaceGroup.Default,
-              translatorResolution.Value)
-          : await service.TranslateAsync(
-              originalText,
-              sourceLanguage,
-              targetLanguage);
-      if (string.IsNullOrWhiteSpace(translatedText))
-      {
-        continue;
-      }
-
-      translatedTextNodes[key] = translatedText;
+      return true;
     }
   }
 }
-
-
