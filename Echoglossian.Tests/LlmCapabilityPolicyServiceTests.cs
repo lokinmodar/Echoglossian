@@ -37,6 +37,33 @@ namespace Echoglossian.Tests;
 [Collection(CapabilityRuntimeCollection.Name)]
 public sealed class LlmCapabilityPolicyServiceTests
 {
+    /// <summary>Checks the bounded context in a request serialized by the OpenAI SDK.</summary>
+    [Fact]
+    public async Task ChatGptTranslator_SendsBoundedHistoryThroughSdk()
+    {
+        var config = new Config { ChatGptApiKey = "synthetic", OpenAILlmModel = "test-model" };
+        var translator = new ChatGPTTranslator(new NoOpPluginLog(), config);
+        var response = new StructuredDialogueResponseHandler(
+            """
+            {"id":"chatcmpl-test","created":1,"model":"test-model","object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{\"text_translated\":\"Fique perto.\"}"}}]}
+            """);
+        using var http = new HttpClient(response);
+        var options = new global::OpenAI.OpenAIClientOptions
+        {
+            Endpoint = new Uri("https://openai.example/v1"),
+            Transport = new System.ClientModel.Primitives.HttpClientPipelineTransport(http),
+        };
+        var client = new ChatClient("test-model", new System.ClientModel.ApiKeyCredential("synthetic"), options);
+        typeof(ChatGPTTranslator).GetField("chatClient",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(translator, client);
+
+        var translated = await translator.TranslateAsync("Stay close.", "English", "Portuguese", CreateBoundedContext());
+        translated.Should().Be("Fique perto.");
+        response.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
+        response.RequestBody.Should().Contain("tool_choice");
+    }
+
     /// <summary>
     ///     Ensures unknown capability scopes omit temperature from both plain
     ///     and structured OpenAI-compatible request payloads.
@@ -157,18 +184,14 @@ public sealed class LlmCapabilityPolicyServiceTests
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext(
-                "Talk",
-                "quest-1",
-                "Krile",
-                [],
-                SpeakerGenderHint: "female"));
+            CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
         responseHandler.RequestMethod.Should().Be(HttpMethod.Post);
         responseHandler.RequestUri.Should().Be("https://openrouter.example/v1/chat/completions");
         responseHandler.RequestBody.Should().Contain("\"model\":\"test-model\"");
         responseHandler.RequestBody.Should().Contain("\"tool_choice\"");
+        responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
@@ -199,22 +222,22 @@ public sealed class LlmCapabilityPolicyServiceTests
                 OpenRouterBaseUrl = "https://openrouter.example/v1",
                 OpenRouterModel = "test-model",
             });
+        var responseHandler = new StructuredDialogueResponseHandler(
+            """
+            {"choices":[{"message":{"content":"{}"}}]}
+            """);
         this.ReplaceHttpClient(
             translator,
-            new HttpClient(new StructuredDialogueResponseHandler(
-                """
-                {"choices":[{"message":{"content":"{}"}}]}
-                """))
-            {
-                BaseAddress = new Uri("https://openrouter.example/v1/"),
-            });
+            new HttpClient(responseHandler) { BaseAddress = new Uri("https://openrouter.example/v1/") });
 
         await translator.TranslateAsync(
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
+        responseHandler.RequestBody.Should().Contain("[1] Krile: RecentTurn")
+            .And.NotContain("DiscardedTurn").And.NotContain("tool_choice");
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-fallback", StringComparison.Ordinal) &&
                 message.Contains("stage=validation", StringComparison.Ordinal) &&
@@ -294,12 +317,13 @@ public sealed class LlmCapabilityPolicyServiceTests
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
         responseHandler.RequestMethod.Should().Be(HttpMethod.Post);
         responseHandler.RequestUri.Should().Be("https://deepseek.example/v1/chat/completions");
         responseHandler.RequestBody.Should().Contain("\"tool_choice\"");
+        responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
@@ -339,10 +363,11 @@ public sealed class LlmCapabilityPolicyServiceTests
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
         responseHandler.RequestUri.Should().Contain("v1beta/models/test-model:generateContent");
+        responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
@@ -389,10 +414,11 @@ public sealed class LlmCapabilityPolicyServiceTests
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
         responseHandler.RequestUri.Should().Be("https://claude.example/v1/messages");
+        responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
@@ -436,7 +462,7 @@ public sealed class LlmCapabilityPolicyServiceTests
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-fallback", StringComparison.Ordinal) &&
@@ -477,10 +503,11 @@ public sealed class LlmCapabilityPolicyServiceTests
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
         responseHandler.RequestUri.Should().Be("http://ollama.example/api/generate");
+        responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
@@ -523,10 +550,11 @@ public sealed class LlmCapabilityPolicyServiceTests
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
         responseHandler.RequestUri.Should().Be("http://lmstudio.example/v1/chat/completions");
+        responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
@@ -1055,6 +1083,18 @@ public sealed class LlmCapabilityPolicyServiceTests
         typeof(TTranslator)
             .GetField("httpClient", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .SetValue(translator, httpClient);
+    }
+
+    /// <summary>Builds a context whose token budget admits exactly the newest synthetic line.</summary>
+    private static DialogueTranslationContext CreateBoundedContext()
+    {
+        var session = Guid.NewGuid().ToString();
+        var ttl = TimeSpan.FromSeconds(30);
+        DialogueTranslationSessionStore.BuildContext("Talk", session, "Krile", "DiscardedTurn", 3, ttl);
+        DialogueTranslationSessionStore.BuildContext("Talk", session, "Krile", "RecentTurn", 3, ttl);
+        return DialogueTranslationSessionStore.BuildContext(
+            "Talk", session, "Krile", "Stay close.", 3, ttl, 20, CancellationToken.None,
+            interlocutorHints: new DialogueInterlocutorHints(null, "female", null, null, null, null, null));
     }
 
     private sealed class StructuredDialogueResponseHandler : HttpMessageHandler
