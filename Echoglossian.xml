@@ -43341,7 +43341,7 @@
         <member name="M:Echoglossian.Translators.ChatGPTTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <summary>
                 Attempts the first live structured dialogue path for OpenAI-family
-                providers by forcing one tool call that returns JSON arguments.
+                providers using a strict response schema or a forced tool call.
                 Any failure falls back to the existing plain-text path.
             </summary>
             <param name="text">The visible source text.</param>

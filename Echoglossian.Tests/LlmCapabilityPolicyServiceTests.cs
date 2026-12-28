@@ -37,11 +37,14 @@ namespace Echoglossian.Tests;
 [Collection(CapabilityRuntimeCollection.Name)]
 public sealed class LlmCapabilityPolicyServiceTests
 {
-    /// <summary>Checks the bounded context in a request serialized by the OpenAI SDK.</summary>
-    [Fact]
-    public async Task ChatGptTranslator_SendsBoundedHistoryThroughSdk()
+    /// <summary>Verifies the structured request serialized by the SDK for each model and endpoint.</summary>
+    [Theory]
+    [InlineData("gpt-6.2-sol", "https://api.openai.com/v1/", true)]
+    [InlineData("gpt-6.2-sol", "https://proxy.example/v1", false)]
+    [InlineData("test-model", "https://api.openai.com/v1", false)]
+    public async Task ChatGptTranslator_SendsBoundedHistoryThroughSdk(string model, string endpoint, bool useResponseSchema)
     {
-        var config = new Config { ChatGptApiKey = "synthetic", OpenAILlmModel = "test-model" };
+        var config = new Config { ChatGptApiKey = "synthetic", OpenAILlmModel = model, ChatGPTBaseUrl = endpoint };
         var translator = new ChatGPTTranslator(new NoOpPluginLog(), config);
         var response = new StructuredDialogueResponseHandler(
             """
@@ -50,10 +53,10 @@ public sealed class LlmCapabilityPolicyServiceTests
         using var http = new HttpClient(response);
         var options = new global::OpenAI.OpenAIClientOptions
         {
-            Endpoint = new Uri("https://openai.example/v1"),
+            Endpoint = new Uri(endpoint),
             Transport = new System.ClientModel.Primitives.HttpClientPipelineTransport(http),
         };
-        var client = new ChatClient("test-model", new System.ClientModel.ApiKeyCredential("synthetic"), options);
+        var client = new ChatClient(model, new System.ClientModel.ApiKeyCredential("synthetic"), options);
         typeof(ChatGPTTranslator).GetField("chatClient",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .SetValue(translator, client);
@@ -61,7 +64,21 @@ public sealed class LlmCapabilityPolicyServiceTests
         var translated = await translator.TranslateAsync("Stay close.", "English", "Portuguese", CreateBoundedContext());
         translated.Should().Be("Fique perto.");
         response.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
-        response.RequestBody.Should().Contain("tool_choice");
+        using var document = System.Text.Json.JsonDocument.Parse(response.RequestBody);
+        var body = document.RootElement;
+        body.TryGetProperty("tool_choice", out _).Should().Be(!useResponseSchema);
+        body.TryGetProperty("tools", out _).Should().Be(!useResponseSchema);
+        body.TryGetProperty("response_format", out var format).Should().Be(useResponseSchema);
+        if (useResponseSchema)
+        {
+            format.GetProperty("type").GetString().Should().Be("json_schema");
+            var spec = format.GetProperty("json_schema");
+            spec.GetProperty("strict").GetBoolean().Should().BeTrue();
+            spec.GetProperty("schema").GetProperty("required").EnumerateArray()
+                .Select(field => field.GetString()).Should().BeEquivalentTo("speaker_translated", "text_translated");
+            body.TryGetProperty("reasoning_effort", out _).Should().BeFalse();
+            response.RequestBody.Should().NotContain("calling the translation tool");
+        }
     }
 
     /// <summary>

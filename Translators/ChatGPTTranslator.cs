@@ -298,7 +298,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
 
     /// <summary>
     ///     Attempts the first live structured dialogue path for OpenAI-family
-    ///     providers by forcing one tool call that returns JSON arguments.
+    ///     providers using a strict response schema or a forced tool call.
     ///     Any failure falls back to the existing plain-text path.
     /// </summary>
     /// <param name="text">The visible source text.</param>
@@ -340,31 +340,32 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
                 TranslationSurfaceGroup.Dialogue,
                 dialogueContext,
                 glossaryEntries);
-            var structuredPrompt =
-                StructuredDialogueOpenAiToolHelper.BuildUserPrompt(
-                    PromptTemplateManager.RenderPrompt(
-                        this.promptTemplate,
-                        normalizedText,
-                        sourceLanguage,
-                        targetLanguage),
-                    structuredRequest);
-
-            var structuredTool = ChatTool.CreateFunctionTool(
-                StructuredDialogueOpenAiToolHelper.ToolFunctionName,
-                StructuredDialogueOpenAiToolHelper.ToolFunctionDescription,
-                BinaryData.FromString(
-                    StructuredDialogueOpenAiToolHelper.BuildFunctionParametersSchemaJson()),
-                true);
-
-            var chatCompletionOptions = new ChatCompletionOptions
+            var basePrompt = PromptTemplateManager.RenderPrompt(
+                this.promptTemplate, normalizedText, sourceLanguage, targetLanguage);
+            var schema = BinaryData.FromString(StructuredDialogueOpenAiToolHelper.BuildFunctionParametersSchemaJson());
+            var schemaName = StructuredDialogueOpenAiToolHelper.ToolFunctionName;
+            var chatCompletionOptions = new ChatCompletionOptions();
+            string structuredPrompt;
+            // This model rejects forced functions with its default reasoning effort on Chat Completions.
+            if (this.capabilityScope is { ProviderScope: "OpenAI", ModelId: "gpt-6.2-sol" } &&
+                string.Equals(this.capabilityScope.EndpointScope, "https://api.openai.com/v1", StringComparison.OrdinalIgnoreCase))
             {
-                ToolChoice = ChatToolChoice.CreateFunctionChoice(
-                    StructuredDialogueOpenAiToolHelper.ToolFunctionName),
-            };
+                chatCompletionOptions.ResponseFormat = ChatResponseFormat.CreateJsonSchemaFormat(
+                    schemaName, schema, jsonSchemaIsStrict: true);
+                structuredPrompt = $"{basePrompt}\n\nReturn only JSON matching the response schema.\n\n" +
+                    "Structured dialogue request JSON:\n" +
+                    StructuredDialogueOpenAiToolHelper.SerializeRequestPayload(structuredRequest);
+            }
+            else
+            {
+                chatCompletionOptions.Tools.Add(ChatTool.CreateFunctionTool(
+                    schemaName, StructuredDialogueOpenAiToolHelper.ToolFunctionDescription, schema, true));
+                chatCompletionOptions.ToolChoice = ChatToolChoice.CreateFunctionChoice(schemaName);
+                reasoningEffortWasSent = this.ApplyStructuredReasoningEffortPolicy(chatCompletionOptions);
+                structuredPrompt = StructuredDialogueOpenAiToolHelper.BuildUserPrompt(basePrompt, structuredRequest);
+            }
+
             temperatureWasSent = this.ApplyTemperaturePolicy(chatCompletionOptions);
-            reasoningEffortWasSent = this.ApplyStructuredReasoningEffortPolicy(
-                chatCompletionOptions);
-            chatCompletionOptions.Tools.Add(structuredTool);
 
             var capabilitySnapshot = LlmCapabilityPolicyService.GetSnapshot(
                 this.capabilityScope);
