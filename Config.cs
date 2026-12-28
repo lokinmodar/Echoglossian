@@ -3,6 +3,7 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using System.Collections.Immutable;
 using System.ComponentModel;
 
 using Dalamud.Configuration;
@@ -125,6 +126,33 @@ public class Config : IPluginConfiguration
   ///     changes.
   /// </summary>
   [DefaultValue("ChatGPT")] public string DialogueLlmEngineKey = "ChatGPT";
+
+  /// <summary>Gets per-engine dialogue history overrides shared safely by save snapshots.</summary>
+  [JsonProperty]
+  public ImmutableDictionary<int, DialogueHistoryLimits> DialogueHistoryByEngine { get; private set; } =
+      ImmutableDictionary<int, DialogueHistoryLimits>.Empty;
+
+  /// <summary>Resolves normalized limits for the engine captured by a dialogue operation.</summary>
+  internal DialogueHistoryLimits GetDialogueHistoryLimits(int engineId)
+  {
+    if (LlmSurfaceGroupRoutingPolicy.IsLlmEngine((Echoglossian.TransEngines)engineId) &&
+        this.DialogueHistoryByEngine?.TryGetValue(engineId, out var limits) == true &&
+        limits is not null)
+    {
+      return limits;
+    }
+
+    return DialogueHistoryLimits.Default;
+  }
+
+  /// <summary>Replaces one engine's limits without mutating pending save snapshots.</summary>
+  internal void SetDialogueHistoryLimits(int engineId, DialogueHistoryLimits limits)
+  {
+    var settings = this.DialogueHistoryByEngine ?? ImmutableDictionary<int, DialogueHistoryLimits>.Empty;
+    this.DialogueHistoryByEngine = limits == DialogueHistoryLimits.Default
+        ? settings.Remove(engineId)
+        : settings.SetItem(engineId, limits);
+  }
 
   /// <summary>
   ///     Enables structured dialogue glossary injection for dialogue-family
