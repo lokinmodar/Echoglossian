@@ -8,6 +8,7 @@ using System.ComponentModel;
 
 using Dalamud.Configuration;
 
+using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.LibreTranslate;
 
 using Newtonsoft.Json;
@@ -126,6 +127,41 @@ public class Config : IPluginConfiguration
   ///     changes.
   /// </summary>
   [DefaultValue("ChatGPT")] public string DialogueLlmEngineKey = "ChatGPT";
+
+  /// <summary>Gets explicit reasoning-effort choices by provider, endpoint and model.</summary>
+  [JsonProperty]
+  public ImmutableDictionary<string, string> ReasoningEffortByModel { get; private set; } =
+      ImmutableDictionary<string, string>.Empty;
+
+  /// <summary>Gets an explicit supported level or the provider default.</summary>
+  internal string? GetReasoningEffort(LlmCapabilityScope scope, LlmCapabilitySnapshot? snapshot = null)
+  {
+    return this.ReasoningEffortByModel?.TryGetValue(GetReasoningEffortKey(scope), out var value) == true &&
+        LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope, snapshot).Contains(value)
+        ? value
+        : null;
+  }
+
+  /// <summary>Updates one supported level while preserving pending configuration snapshots.</summary>
+  internal void SetReasoningEffort(LlmCapabilityScope scope, string? level)
+  {
+    var settings = this.ReasoningEffortByModel ?? ImmutableDictionary<string, string>.Empty;
+    var key = GetReasoningEffortKey(scope);
+    if (level is null)
+    {
+      this.ReasoningEffortByModel = settings.Remove(key);
+    }
+    else if (LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope).Contains(level))
+    {
+      this.ReasoningEffortByModel = settings.SetItem(key, level);
+    }
+  }
+
+  /// <summary>Identifies one model selection on the normalized provider endpoint.</summary>
+  private static string GetReasoningEffortKey(LlmCapabilityScope scope)
+  {
+    return $"{scope.Engine}|{scope.ProviderScope}|{scope.EndpointScope.ToLowerInvariant()}|{scope.ModelId}";
+  }
 
   /// <summary>Gets per-engine dialogue history overrides shared safely by save snapshots.</summary>
   [JsonProperty]

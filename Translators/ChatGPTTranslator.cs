@@ -4,6 +4,7 @@
 // </copyright>
 
 using System.ClientModel;
+using System.ClientModel.Primitives;
 using System.Text;
 using Echoglossian.PluginUI.Helpers;
 using Echoglossian.Translators.Capabilities;
@@ -19,6 +20,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly LlmCapabilityScope capabilityScope;
     private readonly ChatClient? chatClient;
     private readonly string model;
+    private readonly string? reasoningEffort;
     private readonly IPluginLog pluginLog;
     private readonly string promptTemplate;
     private readonly float temperature;
@@ -31,6 +33,12 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="pluginLog"></param>
     /// <param name="config">The active plugin configuration.</param>
     public ChatGPTTranslator(IPluginLog pluginLog, Config config)
+        : this(pluginLog, config, null)
+    {
+    }
+
+    /// <summary>Creates a translator with an optional SDK transport.</summary>
+    internal ChatGPTTranslator(IPluginLog pluginLog, Config config, PipelineTransport? transport)
     {
         this.pluginLog = pluginLog;
         this.temperature = config.ChatGptTemperature;
@@ -48,6 +56,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             providerSettings.ProviderName,
             baseUrl,
             this.model);
+        this.reasoningEffort = config.GetReasoningEffort(this.capabilityScope);
         this.unavailableMessage =
             OpenAiProviderVariantHelper.ResolveUnavailableMessage(
                 providerSettings.Variant);
@@ -68,12 +77,17 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             {
                 PluginRuntimeLog.Debug(
                     this.pluginLog,
-                    $"ChatGPTTranslator: provider={providerSettings.ProviderName}, {baseUrl}, {MaskApiKeyForDebugLog(apiKey)}, {this.temperature}");
+                    $"ChatGPTTranslator: provider={providerSettings.ProviderName}, model={this.model}, temperature={this.temperature}");
 
                 var clientOptions = new OpenAIClientOptions
                 {
                     Endpoint = new Uri(baseUrl),
+                    RetryPolicy = new ClientRetryPolicy(0),
                 };
+                if (transport is not null)
+                {
+                    clientOptions.Transport = transport;
+                }
 
                 PluginRuntimeLog.Debug(
                     this.pluginLog,
@@ -92,29 +106,6 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
                 this.chatClient = null;
             }
         }
-    }
-
-    /// <summary>
-    ///     Masks an API key for debug logging without assuming a minimum key
-    ///     length.
-    /// </summary>
-    /// <param name="apiKey">The API key to mask.</param>
-    /// <returns>A masked representation safe for debug logs.</returns>
-    private static string MaskApiKeyForDebugLog(string apiKey)
-    {
-        if (string.IsNullOrEmpty(apiKey))
-        {
-            return "<empty>";
-        }
-
-        if (apiKey.Length <= 8)
-        {
-            return $"{apiKey[0]}***{apiKey[^1]}";
-        }
-
-        var prefixLength = Math.Min(20, Math.Max(1, apiKey.Length - 5));
-        var suffixLength = Math.Min(5, Math.Max(1, apiKey.Length - prefixLength));
-        return $"{apiKey[..prefixLength]}***{apiKey[^suffixLength..]}";
     }
 
     /// <summary>
@@ -252,10 +243,12 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             dialogueContext);
 
         var temperatureWasSent = false;
+        var reasoningEffortWasSent = false;
         try
         {
             var chatCompletionOptions = new ChatCompletionOptions();
             temperatureWasSent = this.ApplyTemperaturePolicy(chatCompletionOptions);
+            reasoningEffortWasSent = this.ApplyConfiguredReasoningEffort(chatCompletionOptions);
 
             var messages = new List<ChatMessage>
             {
@@ -284,6 +277,11 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
         }
         catch (Exception ex)
         {
+            if (reasoningEffortWasSent)
+            {
+                await this.LearnReasoningEffortFailureAsync(ex).ConfigureAwait(false);
+            }
+
             if (temperatureWasSent)
             {
                 await this.LearnTemperatureFailureAsync(ex).ConfigureAwait(false);
@@ -347,9 +345,9 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             var chatCompletionOptions = new ChatCompletionOptions();
             string structuredPrompt;
             // This model rejects forced functions with its default reasoning effort on Chat Completions.
-            if (this.capabilityScope is { ProviderScope: "OpenAI", ModelId: "gpt-6.2-sol" } &&
-                string.Equals(this.capabilityScope.EndpointScope, "https://api.openai.com/v1", StringComparison.OrdinalIgnoreCase))
+            if (LlmCapabilityStaticCatalog.UsesOpenAiResponseSchema(this.capabilityScope))
             {
+                reasoningEffortWasSent = this.ApplyConfiguredReasoningEffort(chatCompletionOptions);
                 chatCompletionOptions.ResponseFormat = ChatResponseFormat.CreateJsonSchemaFormat(
                     schemaName, schema, jsonSchemaIsStrict: true);
                 structuredPrompt = $"{basePrompt}\n\nReturn only JSON matching the response schema.\n\n" +
@@ -535,6 +533,14 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             var responseExcerpt = ex is ClientResultException responseException
                 ? responseException.GetRawResponse()?.Content?.ToString()
                 : ex.Message;
+            if (ex is not ClientResultException providerError ||
+                !OpenAiCompatibleTranslationClient.IsUnsupportedFormat(providerError))
+            {
+                var failure = statusCode is > 0 ? $"HTTP {statusCode}" : ex.GetType().Name;
+                PluginRuntimeLog.Error(this.pluginLog, $"OpenAI structured translation failed ({failure}).");
+                return $"[{Resources.TranslationError} {failure}]";
+            }
+
             PluginRuntimeLog.Debug(
                 this.pluginLog,
                 StructuredDialogueDiagnosticsHelper.FormatStructuredFallbackMessage(
@@ -608,6 +614,21 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
         }
 
         options.Temperature = sanitizedTemperature;
+        return true;
+    }
+
+    /// <summary>Applies the explicit value only while this route and model support it.</summary>
+    private bool ApplyConfiguredReasoningEffort(ChatCompletionOptions options)
+    {
+        if (this.reasoningEffort is null ||
+            !LlmCapabilityStaticCatalog.GetReasoningEffortLevels(this.capabilityScope).Contains(this.reasoningEffort))
+        {
+            return false;
+        }
+
+#pragma warning disable OPENAI001
+        options.ReasoningEffortLevel = new ChatReasoningEffortLevel(this.reasoningEffort);
+#pragma warning restore OPENAI001
         return true;
     }
 

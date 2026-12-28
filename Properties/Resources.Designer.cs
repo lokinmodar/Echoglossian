@@ -1172,6 +1172,72 @@ namespace Echoglossian.Properties
         }
         
         /// <summary>
+        ///     Gets the localized text for Reasoning effort
+        /// </summary>
+        public static string ReasoningEffortLabel
+        {
+            get
+            {
+                return ResourceManager.GetString("ReasoningEffortLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Default
+        /// </summary>
+        public static string ReasoningEffortDefault
+        {
+            get
+            {
+                return ResourceManager.GetString("ReasoningEffortDefault", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Low
+        /// </summary>
+        public static string ReasoningEffortLow
+        {
+            get
+            {
+                return ResourceManager.GetString("ReasoningEffortLow", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Medium
+        /// </summary>
+        public static string ReasoningEffortMedium
+        {
+            get
+            {
+                return ResourceManager.GetString("ReasoningEffortMedium", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for High
+        /// </summary>
+        public static string ReasoningEffortHigh
+        {
+            get
+            {
+                return ResourceManager.GetString("ReasoningEffortHigh", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Extra high
+        /// </summary>
+        public static string ReasoningEffortExtraHigh
+        {
+            get
+            {
+                return ResourceManager.GetString("ReasoningEffortExtraHigh", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///     Gets the localized text for History budget (estimated tokens)
         /// </summary>
         public static string DialogueHistoryBudget

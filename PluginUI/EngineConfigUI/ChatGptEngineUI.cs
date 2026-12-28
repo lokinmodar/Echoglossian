@@ -3,6 +3,7 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.Cache;
 using Echoglossian.PluginUI.Components;
 using Echoglossian.PluginUI.Helpers;
 using Echoglossian.Translators.Capabilities;
@@ -16,6 +17,11 @@ public static class ChatGPTEngineUI
     private const string OfficialLiveModelRefreshScope = "OpenAI";
     private static OpenAiProviderVariant lastRenderedVariant =
         OpenAiProviderVariant.OfficialOpenAI;
+
+    // The ImGui thread owns this projection. Publishing new immutable rules invalidates it.
+    private static LlmCapabilityScope lastScope;
+    private static IReadOnlyList<LlmCapabilityRuleDefinition>? lastRules;
+    private static LlmCapabilitySnapshot? lastSnapshot;
 
     private static bool customLiveModelFetchAttempted;
     private static bool customLiveModelFetchSucceeded;
@@ -78,8 +84,16 @@ public static class ChatGPTEngineUI
             settings.ProviderName,
             settings.BaseUrl,
             settings.Model);
+        var rules = LlmCapabilityCacheManager.GetRuleDefinitions();
+        if (lastSnapshot == null || scope != lastScope || !ReferenceEquals(rules, lastRules))
+        {
+            lastSnapshot = LlmCapabilityResolver.Resolve(scope, rules);
+            lastScope = scope;
+            lastRules = rules;
+        }
+
         var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
-            scope,
+            lastSnapshot.GetDecision(LlmCapabilityParameterName.Temperature),
             0.1f,
             1.0f);
         var temp = config.ChatGptTemperature;
@@ -102,6 +116,7 @@ public static class ChatGPTEngineUI
             ImGui.SetTooltip(sliderState.TooltipText);
         }
 
+        changed |= DrawReasoningEffort(config, scope, lastSnapshot);
         changed |= PromptEditorUI.Draw(
             promptManager,
             Echoglossian.PromptType.ChatGPT,
@@ -114,6 +129,53 @@ public static class ChatGPTEngineUI
         }
 
         return changed;
+    }
+
+    /// <summary>Shows the levels accepted by the selected endpoint, model and request modes.</summary>
+    private static bool DrawReasoningEffort(Config config, LlmCapabilityScope scope, LlmCapabilitySnapshot snapshot)
+    {
+        var levels = LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope, snapshot);
+        if (levels.IsEmpty)
+        {
+            return false;
+        }
+
+        var selected = config.GetReasoningEffort(scope, snapshot);
+        using var combo = ImRaii.Combo(Resources.ReasoningEffortLabel, GetReasoningEffortLabel(selected));
+        if (!combo)
+        {
+            return false;
+        }
+
+        var changed = ImGui.Selectable(Resources.ReasoningEffortDefault, selected is null);
+        if (changed)
+        {
+            config.SetReasoningEffort(scope, null);
+        }
+
+        foreach (var level in levels)
+        {
+            if (ImGui.Selectable(GetReasoningEffortLabel(level), selected == level))
+            {
+                config.SetReasoningEffort(scope, level);
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>Gets the localized label for a reasoning-effort wire value.</summary>
+    private static string GetReasoningEffortLabel(string? level)
+    {
+        return level switch
+        {
+            "low" => Resources.ReasoningEffortLow,
+            "medium" => Resources.ReasoningEffortMedium,
+            "high" => Resources.ReasoningEffortHigh,
+            "xhigh" => Resources.ReasoningEffortExtraHigh,
+            _ => Resources.ReasoningEffortDefault,
+        };
     }
 
     /// <summary>

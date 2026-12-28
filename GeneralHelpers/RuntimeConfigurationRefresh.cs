@@ -139,6 +139,7 @@ public partial class Echoglossian
           this.configuration.OpenAiProviderVariant,
           this.configuration.OpenAILlmModel,
           this.configuration.ChatGptTemperature,
+          this.configuration.ReasoningEffortByModel,
           this.configuration.ChatGptPrompt,
           this.configuration.UseLiveOpenAIModelList,
           this.configuration.CustomOpenAiCompatibleApiKey,

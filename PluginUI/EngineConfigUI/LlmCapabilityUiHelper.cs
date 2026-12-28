@@ -28,6 +28,15 @@ public static class LlmCapabilityUiHelper
     {
         var decision = LlmCapabilityPolicyService.GetSnapshot(scope)
             .GetDecision(LlmCapabilityParameterName.Temperature);
+        return GetTemperatureSliderState(decision, fallbackMin, fallbackMax);
+    }
+
+    /// <summary>Builds the slider from the same snapshot as other controls drawn for this model.</summary>
+    internal static LlmCapabilitySliderState GetTemperatureSliderState(
+        LlmCapabilityParameterDecision decision,
+        float fallbackMin,
+        float fallbackMax)
+    {
         var minValue = decision.MinValue ?? fallbackMin;
         var maxValue = decision.MaxValue ?? fallbackMax;
 
