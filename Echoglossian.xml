@@ -2201,6 +2201,15 @@
                 changes.
             </summary>
         </member>
+        <member name="P:Echoglossian.Config.DialogueHistoryByEngine">
+            <summary>Gets per-engine dialogue history overrides shared safely by save snapshots.</summary>
+        </member>
+        <member name="M:Echoglossian.Config.GetDialogueHistoryLimits(System.Int32)">
+            <summary>Resolves normalized limits for the engine captured by a dialogue operation.</summary>
+        </member>
+        <member name="M:Echoglossian.Config.SetDialogueHistoryLimits(System.Int32,Echoglossian.Translators.DialogueHistoryLimits)">
+            <summary>Replaces one engine's limits without mutating pending save snapshots.</summary>
+        </member>
         <member name="F:Echoglossian.Config.EnableDialogueGlossaryInjection">
             <summary>
                 Enables structured dialogue glossary injection for dialogue-family
@@ -27217,7 +27226,7 @@
             <param name="sourceLanguage">The resolved source language.</param>
             <returns>The immutable dialogue operation scope.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.BattleTalkHandler.ResolveTranslationAsync(System.String,System.String,System.Int32,Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.SourcePublicationOperation,System.Threading.CancellationToken)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.BattleTalkHandler.ResolveTranslationAsync(System.String,System.String,System.Int32,Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.SourcePublicationOperation,Echoglossian.Translators.DialogueHistoryLimits,System.Threading.CancellationToken)">
             <summary>
                 Resolves a BattleTalk translation from cache or external translation and
                 stores the result as the current translation state.
@@ -27229,6 +27238,7 @@
             </param>
             <param name="sourceLanguage">The resolved source language.</param>
             <param name="sourceOperation">The source generation captured when queued.</param>
+            <param name="historyLimits">The effective engine limits captured when queued.</param>
             <param name="operationToken">The token owned by the queued operation.</param>
             <returns>A task that completes when the translation state has been updated.</returns>
         </member>
@@ -27811,7 +27821,7 @@
                 otherwise, <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.ResolveTranslationAsync(System.String,System.String,System.Int32,Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.SourcePublicationOperation,System.Threading.CancellationToken)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.ResolveTranslationAsync(System.String,System.String,System.Int32,Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.SourcePublicationOperation,Echoglossian.Translators.DialogueHistoryLimits,System.Threading.CancellationToken)">
             <summary>
                 Resolves a Talk translation from cache or external translation and stores
                 the result as the current translation state.
@@ -27821,6 +27831,7 @@
             <param name="requestId">The request identifier used to reject stale results.</param>
             <param name="sourceLanguage">The resolved source language.</param>
             <param name="sourceOperation">The source generation captured when queued.</param>
+            <param name="historyLimits">The effective engine limits captured when queued.</param>
             <param name="operationToken">The token owned by the queued operation.</param>
             <returns>A task that completes when the translation state has been updated.</returns>
         </member>
@@ -39521,6 +39532,9 @@
             </param>
             <returns><see langword="true" /> when the configuration changed.</returns>
         </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.TranslationEnginesTab.DrawDialogueHistorySettings(Echoglossian.Config,Echoglossian.Echoglossian.TransEngines)">
+            <summary>Edits the history used by Talk and BattleTalk on the effective dialogue engine.</summary>
+        </member>
         <member name="M:Echoglossian.PluginUI.Tabs.TranslationEnginesTab.DrawDialogueGlossarySection(Echoglossian.Config,System.Boolean)">
             <summary>
                 Draws the operator-facing structured dialogue glossary settings used
@@ -40286,6 +40300,26 @@
         <member name="P:Echoglossian.Properties.Resources.DialogueLlmOverrideNeedsConfigurationText">
             <summary>
                 Pesquisa uma cadeia de caracteres localizada semelhante a The selected dialogue LLM override is not fully configured yet. Dialogue-family surfaces will keep using the primary engine until the override is ready..
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.DialogueHistoryBudget">
+            <summary>
+                Gets the localized text for History budget (estimated tokens)
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.DialogueHistoryHeading">
+            <summary>
+                Gets the localized text for Dialogue history ({0})
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.DialogueHistoryHelp">
+            <summary>
+                Gets the localized text for Talk and BattleTalk use the most recent complete turns. Choose 0 turns to omit history. Enter a budget from 0 to 4096 and press Enter to apply. A budget of 0 keeps only the turn limit.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.DialogueHistoryTurns">
+            <summary>
+                Gets the localized text for Previous dialogue turns
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.DialogueLlmOverrideSectionLabel">
@@ -43644,6 +43678,24 @@
             <param name="cancellationToken">The token that cancels capability persistence.</param>
             <returns>A task completed after capability persistence reaches a terminal state.</returns>
         </member>
+        <member name="T:Echoglossian.Translators.DialogueHistoryLimits">
+            <summary>Immutable limits for the prior turns sent to one dialogue engine.</summary>
+        </member>
+        <member name="F:Echoglossian.Translators.DialogueHistoryLimits.MaxTurns">
+            <summary>Largest number of prior turns retained by the dialogue handlers.</summary>
+        </member>
+        <member name="F:Echoglossian.Translators.DialogueHistoryLimits.MaxBudget">
+            <summary>Largest configurable estimate for the history portion of a request.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.DialogueHistoryLimits.Default">
+            <summary>Gets the original three-turn behavior with no token budget.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.DialogueHistoryLimits.MaxPriorTurns">
+            <summary>Gets the number of prior turns to keep, including zero.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.DialogueHistoryLimits.EstimatedTokenBudget">
+            <summary>Gets the estimated history token budget. Zero disables the budget.</summary>
+        </member>
         <member name="T:Echoglossian.Translators.DialogueTranslationContext">
             <summary>
                 Holds runtime-only short-lived dialogue session context for one live
@@ -43766,6 +43818,12 @@
             <param name="observedAtUtc">Optional explicit observation time for tests.</param>
             <param name="interlocutorHints">Optional resolved hints for only the current request.</param>
             <returns>The current runtime-only dialogue context.</returns>
+        </member>
+        <member name="M:Echoglossian.Translators.DialogueTranslationSessionStore.BuildContext(System.String,System.String,System.String,System.String,System.Int32,System.TimeSpan,System.Int32,System.Threading.CancellationToken,System.Nullable{System.DateTime},System.Nullable{Echoglossian.DialogueInterlocutorHints})">
+            <summary>Captures the newest complete turns within the operation's history limits.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.DialogueTranslationSessionStore.TrimToTokenBudget(System.Collections.Generic.List{Echoglossian.Translators.DialogueTranslationTurn},System.Int32)">
+            <summary>Fits a contiguous suffix into four serialized UTF-8 bytes per estimated token.</summary>
         </member>
         <member name="M:Echoglossian.Translators.DialogueTranslationSessionStore.Clear">
             <summary>
