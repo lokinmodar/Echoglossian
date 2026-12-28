@@ -359,7 +359,7 @@ public sealed class LlmCapabilityPolicyServiceTests
         var pluginLog = new CapturingPluginLog();
         var responseHandler = new StructuredDialogueResponseHandler(
             """
-            {"candidates":[{"content":{"parts":[{"text":"{\"text_translated\":\"Fique perto.\"}"}]}}]}
+            {"candidates":[{"content":{"parts":[{"thought":true,"text":"Synthetic thought."},{"text":"{\"text_translated\":\"Fique perto.\"}"}]}}]}
             """,
             () => pluginLog.DebugMessages.Any(
                 message => message.Contains("structured-start", StringComparison.Ordinal)));
@@ -369,8 +369,8 @@ public sealed class LlmCapabilityPolicyServiceTests
             {
                 GeminiTranslatorApiKey = new string('k', 25),
                 GeminiModel = "test-model",
-            });
-        this.ReplaceHttpClient(translator, new HttpClient(responseHandler));
+            },
+            new Google.GenAI.Types.ClientOptions { HttpClientFactory = () => new HttpClient(responseHandler) });
 
         var translated = await translator.TranslateAsync(
             "Stay close.",
@@ -381,13 +381,18 @@ public sealed class LlmCapabilityPolicyServiceTests
         translated.Should().Be("Fique perto.");
         responseHandler.RequestUri.Should().Contain("v1beta/models/test-model:generateContent");
         responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
+        using var document = System.Text.Json.JsonDocument.Parse(responseHandler.RequestBody);
+        var generation = document.RootElement.GetProperty("generationConfig");
+        generation.GetProperty("responseMimeType").GetString().Should().Be("application/json");
+        generation.GetProperty("responseJsonSchema").GetProperty("required").EnumerateArray()
+            .Select(field => field.GetString()).Should().BeEquivalentTo("text_translated", "speaker_translated");
+        generation.TryGetProperty("temperature", out _).Should().BeFalse();
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
                 message.Contains("provider=Gemini", StringComparison.Ordinal) &&
                 message.Contains("route=v1beta-models-test-model-generatecontent", StringComparison.Ordinal) &&
-                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal) &&
-                message.Contains($"requestJsonLength={responseHandler.RequestBody.Length}", StringComparison.Ordinal));
+                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal));
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-success", StringComparison.Ordinal) &&
                 message.Contains("provider=Gemini", StringComparison.Ordinal) &&

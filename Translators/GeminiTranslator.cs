@@ -6,15 +6,15 @@
 using Echoglossian.Translators.Helpers;
 using Echoglossian.PluginUI.Helpers;
 using Echoglossian.Translators.Capabilities;
+using Google.GenAI;
+using Google.GenAI.Types;
 
 namespace Echoglossian.Translators;
 
+/// <summary>Translates text and structured dialogue using the Gemini Developer API.</summary>
 public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
 {
-    private readonly string apiKey;
-    private readonly HttpClient? httpClient;
-    private readonly TimeSpan initialBackoff = TimeSpan.FromSeconds(1);
-    private readonly int maxRetries = 3;
+    private readonly Client? client;
     private readonly string model;
     private readonly IPluginLog pluginLog;
     private readonly string promptTemplate;
@@ -22,9 +22,15 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly float temperature = 0.1f;
     private readonly ConcurrentTranslationRequestCache translationCache = new();
 
+    /// <summary>Creates a translator for the configured Gemini model.</summary>
     public GeminiTranslator(IPluginLog pluginLog, Config config)
+        : this(pluginLog, config, null)
     {
-        this.apiKey = config.GeminiTranslatorApiKey ?? string.Empty;
+    }
+
+    /// <summary>Creates a translator with optional SDK transport options.</summary>
+    internal GeminiTranslator(IPluginLog pluginLog, Config config, ClientOptions? clientOptions)
+    {
         this.model = config.GeminiModel ?? "gemini-2.5-flash";
         this.capabilityScope = LlmCapabilityPolicyService.CreateScope(
             Echoglossian.TransEngines.Gemini,
@@ -37,36 +43,27 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
             : config.GeminiPrompt;
         this.pluginLog = pluginLog;
 
-        if (string.IsNullOrWhiteSpace(this.apiKey))
+        if (string.IsNullOrWhiteSpace(config.GeminiTranslatorApiKey))
         {
             PluginRuntimeLog.Warning(
                 this.pluginLog,
-                Resources
-                    .APIKeyIsEmptyOrInvalidGeminiTranslationWillNotBeAvailable);
-            this.httpClient = null;
+                Resources.APIKeyIsEmptyOrInvalidGeminiTranslationWillNotBeAvailable);
+            return;
         }
-        else
-        {
-            try
-            {
-                PluginRuntimeLog.Debug(
-                    pluginLog,
-                    $"GeminiTranslator: {this.model}, {this.apiKey[..20]}***{this.apiKey[^5..]}, {this.temperature}");
 
-                this.httpClient = new HttpClient();
-                this.httpClient.DefaultRequestHeaders.Accept.Add(
-                    new MediaTypeWithQualityHeaderValue("application/json"));
-            }
-            catch (Exception ex)
+        this.client = new Client(
+            enterprise: false,
+            apiKey: config.GeminiTranslatorApiKey,
+            httpOptions: new HttpOptions
             {
-                PluginRuntimeLog.Error(
-                    this.pluginLog,
-                    $"Failed to initialize Gemini HTTP client: {ex.Message}");
-                this.httpClient = null;
-            }
-        }
+                BaseUrl = this.capabilityScope.EndpointScope,
+                ApiVersion = "v1beta",
+                RetryOptions = new HttpRetryOptions { Attempts = 1 },
+            },
+            clientOptions: clientOptions);
     }
 
+    /// <inheritdoc />
     public string Translate(
         string text,
         string sourceLanguage,
@@ -76,12 +73,13 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
             .GetAwaiter().GetResult() ?? string.Empty;
     }
 
+    /// <inheritdoc />
     public async Task<string?> TranslateAsync(
         string text,
         string sourceLanguage,
         string targetLanguage)
     {
-        if (this.httpClient == null)
+        if (this.client is null)
         {
             return Resources.GeminiTranslationUnavailablePleaseCheckYourAPIKey;
         }
@@ -110,7 +108,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
         string targetLanguage,
         DialogueTranslationContext dialogueContext)
     {
-        if (this.httpClient == null)
+        if (this.client is null)
         {
             return Resources.GeminiTranslationUnavailablePleaseCheckYourAPIKey;
         }
@@ -160,147 +158,44 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
         string cacheKey,
         DialogueTranslationContext? dialogueContext = null)
     {
-        if (dialogueContext.HasValue)
+        try
         {
-            var structuredTranslation =
-                await this.TryTranslateStructuredDialogueAsync(
+            if (dialogueContext.HasValue)
+            {
+                var structuredTranslation = await this.TryTranslateStructuredDialogueAsync(
                     text,
                     sourceLanguage,
                     targetLanguage,
                     cacheKey,
                     dialogueContext.Value).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(structuredTranslation))
-            {
-                return structuredTranslation;
+                if (!string.IsNullOrWhiteSpace(structuredTranslation))
+                {
+                    return structuredTranslation;
+                }
             }
+
+            var prompt = this.BuildPrompt(text, sourceLanguage, targetLanguage, dialogueContext);
+            var response = await this.GenerateAsync(prompt, this.CreateGenerationConfig(out _)).ConfigureAwait(false);
+            var translatedText = ReadVisibleText(response).Trim();
+            if (string.IsNullOrEmpty(translatedText))
+            {
+                PluginRuntimeLog.Error(this.pluginLog, "Gemini API returned an empty translated text.");
+                return $"[{Resources.TranslationError} Gemini API returned an empty translated text.]";
+            }
+
+            translatedText = FixText(translatedText.Trim('"'));
+            if (TranslationResultGuard.IsPersistableTranslation(translatedText))
+            {
+                this.translationCache.Remember(cacheKey, translatedText);
+            }
+
+            return translatedText;
         }
-
-        var prompt = this.BuildPrompt(
-            text,
-            sourceLanguage,
-            targetLanguage,
-            dialogueContext);
-
-        for (var retry = 0; retry <= this.maxRetries; retry++)
+        catch (Exception ex)
         {
-            try
-            {
-                var generationConfig = new Dictionary<string, object>();
-                var temperatureWasSent = LlmCapabilityRequestPayloadSanitizer.TryAddTemperature(
-                    generationConfig,
-                    this.capabilityScope,
-                    this.temperature);
-                var requestData = new Dictionary<string, object>
-                {
-                    ["contents"] = new[]
-                    {
-                        new
-                        {
-                            parts = new[]
-                            {
-                                new
-                                {
-                                    text = prompt
-                                }
-                            },
-                        },
-                    },
-                    ["generationConfig"] = generationConfig,
-                };
-
-                var jsonContent = JsonConvert.SerializeObject(requestData);
-                var httpContent = new StringContent(
-                    jsonContent,
-                    Encoding.UTF8,
-                    "application/json");
-
-                var baseUrl =
-                    $"https://generativelanguage.googleapis.com/v1beta/models/{this.model}:generateContent?key={this.apiKey}";
-
-                var response =
-                    await this.httpClient.PostAsync(baseUrl, httpContent);
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    await this.LearnTemperatureFailureAsync(response, temperatureWasSent).ConfigureAwait(false);
-                    if (retry < this.maxRetries)
-                    {
-                        var backoff = this.initialBackoff * Math.Pow(2, retry);
-                        PluginRuntimeLog.Warning(
-                            this.pluginLog,
-                            $"Gemini API request failed with status code {response.StatusCode}. Retrying in {backoff.TotalSeconds} seconds...");
-                        await Task.Delay(backoff);
-                        continue; // Retry
-                    }
-
-                    PluginRuntimeLog.Error(
-                        this.pluginLog,
-                        $"Gemini API request failed after {this.maxRetries} retries with status code {response.StatusCode}.");
-                    return
-                        $"[{Resources.TranslationError} Gemini API request failed with status code {response.StatusCode}]";
-                }
-
-                var responseString = await response.Content.ReadAsStringAsync();
-                var responseObject = JObject.Parse(responseString);
-
-                var translatedText =
-                    responseObject["candidates"]?[0]?["content"]?["parts"]?[0]?
-                        ["text"]?.ToString().Trim();
-
-                if (!string.IsNullOrEmpty(translatedText))
-                {
-                    translatedText = FixText(translatedText.Trim('"'));
-                    if (TranslationResultGuard.IsPersistableTranslation(translatedText))
-                    {
-                        this.translationCache.Remember(cacheKey, translatedText);
-                    }
-
-                    return translatedText;
-                }
-
-                PluginRuntimeLog.Error(
-                    this.pluginLog,
-                    "Gemini API returned an empty translated text.");
-                return
-                    $"[{Resources.TranslationError} Gemini API returned an empty translated text.]";
-            }
-            catch (HttpRequestException httpEx)
-            {
-                if (retry < this.maxRetries)
-                {
-                    var backoff = this.initialBackoff * Math.Pow(2, retry);
-                    PluginRuntimeLog.Warning(
-                        this.pluginLog,
-                        $"HTTP Error: {httpEx.Message}. Retrying in {backoff.TotalSeconds} seconds...");
-                    await Task.Delay(backoff);
-                }
-                else
-                {
-                    PluginRuntimeLog.Error(
-                        this.pluginLog,
-                        $"{Resources.TranslationError} HTTP Error: {httpEx.Message}");
-                    return
-                        $"[{Resources.TranslationError} HTTP Error: {httpEx.Message}]";
-                }
-            }
-            catch (JsonException jsonEx)
-            {
-                PluginRuntimeLog.Error(
-                    this.pluginLog,
-                    $"{Resources.TranslationError} JSON Error: {jsonEx.Message}");
-                return
-                    $"[{Resources.TranslationError} JSON Error: {jsonEx.Message}]";
-            }
-            catch (Exception ex)
-            {
-                PluginRuntimeLog.Error(
-                    this.pluginLog,
-                    $"{Resources.TranslationError} {ex.Message}");
-                return $"[{Resources.TranslationError} {ex.Message}]";
-            }
+            PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} {ex.Message}");
+            return $"[{Resources.TranslationError} {ex.Message}]";
         }
-
-        return string.Empty;
     }
 
     /// <summary>
@@ -359,31 +254,18 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                 "Structured dialogue request JSON:\n" +
                 StructuredDialogueOpenAiToolHelper.SerializeRequestPayload(
                     structuredRequest);
-            var generationConfig = new Dictionary<string, object>
+            var generationConfig = this.CreateGenerationConfig(out var temperatureDecision);
+            generationConfig = generationConfig with
             {
-                ["responseFormat"] = new
-                {
-                    text = new
-                    {
-                        mimeType = "application/json",
-                        schema = JObject.Parse(
-                            StructuredDialogueOpenAiToolHelper.BuildFunctionParametersSchemaJson()),
-                    },
-                },
+                ResponseMimeType = "application/json",
+                ResponseJsonSchema = StructuredDialogueOpenAiCompatiblePayloadHelper.BuildFunctionParametersJsonElement(),
             };
-            var temperatureWasSent = LlmCapabilityRequestPayloadSanitizer.TryAddTemperature(
-                generationConfig,
-                this.capabilityScope,
-                this.temperature);
-            var temperatureDecision = LlmCapabilityPolicyService.GetSnapshot(
-                    this.capabilityScope)
-                .GetDecision(LlmCapabilityParameterName.Temperature);
             capabilityDecisionTokens =
             [
                 StructuredDialogueCapabilityDecisionLogFormatter.Format(
                     LlmCapabilityParameterName.Temperature,
                     temperatureDecision,
-                    temperatureWasSent
+                    generationConfig.Temperature.HasValue
                         ? StructuredDialogueCapabilityEmissionMode.SentConfigured
                         : temperatureDecision.OmitWhenDefaultOnly
                             ? StructuredDialogueCapabilityEmissionMode.OmittedDefaultOnly
@@ -391,32 +273,6 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                                 ? StructuredDialogueCapabilityEmissionMode.OmittedUnsupported
                                 : StructuredDialogueCapabilityEmissionMode.OmittedUnknown),
             ];
-            var requestData = new Dictionary<string, object>
-            {
-                ["contents"] = new[]
-                {
-                    new
-                    {
-                        parts = new[]
-                        {
-                            new
-                            {
-                                text = structuredPrompt,
-                            },
-                        },
-                    },
-                },
-                ["generationConfig"] = generationConfig,
-            };
-
-            var jsonContent = JsonConvert.SerializeObject(requestData);
-            var httpContent = new StringContent(
-                jsonContent,
-                Encoding.UTF8,
-                "application/json");
-            var baseUrl =
-                $"https://generativelanguage.googleapis.com/{route}?key={this.apiKey}";
-
             PluginRuntimeLog.Debug(
                 this.pluginLog,
                 StructuredDialogueDiagnosticsHelper.FormatStructuredStartMessage(
@@ -429,23 +285,13 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                     !string.IsNullOrWhiteSpace(dialogueContext.SpeakerName),
                     !string.IsNullOrWhiteSpace(dialogueContext.AddresseeHint),
                     structuredPrompt.Length,
-                    jsonContent.Length,
+                    null,
                     structuredPrompt,
                     normalizedText,
                     capabilityDecisionTokens));
 
-            var response =
-                await this.httpClient!.PostAsync(baseUrl, httpContent)
-                    .ConfigureAwait(false);
-            await this.LearnTemperatureFailureAsync(response, temperatureWasSent).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            var responseString =
-                await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-            var responseObject = JObject.Parse(responseString);
-            var rawStructuredPayload =
-                responseObject["candidates"]?[0]?["content"]?["parts"]?[0]?
-                    ["text"]?.ToString();
+            var response = await this.GenerateAsync(structuredPrompt, generationConfig).ConfigureAwait(false);
+            var rawStructuredPayload = ReadVisibleText(response);
             var structuredValidation =
                 StructuredDialogueTranslationResponseValidator.ParseAndValidate(
                     rawStructuredPayload);
@@ -521,7 +367,9 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                     responseExcerpt: rawStructuredPayload));
             return null;
         }
-        catch (Exception ex)
+        catch (ApiException ex) when (ex.StatusCode is 400 or 422 &&
+            (ex.Message.Contains("schema", StringComparison.OrdinalIgnoreCase) ||
+             ex.Message.Contains("mime", StringComparison.OrdinalIgnoreCase)))
         {
             TranslatorMetricsCollector.RecordStructuredAttempt(
                 (int)Echoglossian.TransEngines.Gemini,
@@ -536,10 +384,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                     StructuredDialogueProviderCapability.JsonSchema,
                     "exception",
                     ex.Message,
-                    ex is HttpRequestException httpRequestException &&
-                    httpRequestException.StatusCode.HasValue
-                        ? (int)httpRequestException.StatusCode.Value
-                        : null,
+                    ex.StatusCode,
                     ex.Message,
                     this.capabilityScope.EndpointScope,
                     route,
@@ -549,6 +394,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
         }
     }
 
+    /// <summary>Builds the configured text prompt with the selected dialogue context.</summary>
     private string BuildPrompt(
         string text,
         string sourceLanguage,
@@ -572,29 +418,33 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
             FixText);
     }
 
-    /// <summary>
-    ///     Records a sanitized exact-model temperature observation from a
-    ///     failed Gemini request that included temperature.
-    /// </summary>
-    /// <param name="response">The provider response associated with the request.</param>
-    /// <param name="temperatureWasSent">Whether the request included temperature.</param>
-    private async Task LearnTemperatureFailureAsync(
-        HttpResponseMessage response,
-        bool temperatureWasSent)
+    /// <summary>Reads the first candidate's answer while excluding separate thought parts.</summary>
+    private static string ReadVisibleText(GenerateContentResponse response)
     {
-        if (response.IsSuccessStatusCode || !temperatureWasSent)
-        {
-            return;
-        }
+        return string.Concat(response.Parts?.Where(part => part.Thought != true).Select(part => part.Text) ?? []);
+    }
 
-        var responseText = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-        var learning = await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
-            this.capabilityScope,
-            LlmCapabilityParameterName.Temperature,
-            (int)response.StatusCode,
-            responseText);
-        PluginRuntimeLog.Debug(
-            this.pluginLog,
-            $"Capability learning: promoted={learning.RulePromoted}, kind={learning.FailureKind}");
+    /// <summary>Applies the effective temperature policy to the SDK generation options.</summary>
+    private GenerateContentConfig CreateGenerationConfig(out LlmCapabilityParameterDecision decision)
+    {
+        var sendTemperature = LlmCapabilityPolicyService.TryResolveTemperature(
+            this.capabilityScope, this.temperature, out var temperature, out decision);
+        return new GenerateContentConfig { Temperature = sendTemperature ? temperature : null };
+    }
+
+    /// <summary>Generates one response and records provider feedback on the temperature parameter.</summary>
+    private async Task<GenerateContentResponse> GenerateAsync(string prompt, GenerateContentConfig config)
+    {
+        try
+        {
+            return await this.client!.Models.GenerateContentAsync(this.model, prompt, config).ConfigureAwait(false);
+        }
+        catch (ApiException ex) when (config.Temperature.HasValue)
+        {
+            var learning = await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
+                this.capabilityScope, LlmCapabilityParameterName.Temperature, ex.StatusCode, ex.Message).ConfigureAwait(false);
+            PluginRuntimeLog.Debug(this.pluginLog, $"Capability learning: promoted={learning.RulePromoted}, kind={learning.FailureKind}");
+            throw;
+        }
     }
 }
