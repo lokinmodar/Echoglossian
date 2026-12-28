@@ -4,6 +4,8 @@
 // </copyright>
 
 using Echoglossian.Translators;
+using Echoglossian.Translators.Helpers;
+using System.Threading;
 using Xunit;
 
 namespace Echoglossian.Tests;
@@ -153,6 +155,76 @@ public class DialogueTranslationSessionStoreTests
 
     var retainedPriorTurn = Assert.Single(context.PriorTurns);
     Assert.Equal("Third line.", retainedPriorTurn.SourceText);
+  }
+
+  /// <summary>Limits affect only the recent complete turns in both request formats and the cache key.</summary>
+  [Theory]
+  [InlineData(0, 0, "")]
+  [InlineData(1, 0, "B")]
+  [InlineData(2, 0, "AB")]
+  [InlineData(3, 0, "ZAB")]
+  [InlineData(3, 10, "")]
+  [InlineData(3, 11, "B")]
+  [InlineData(3, 22, "B")]
+  [InlineData(3, 23, "AB")]
+  public void BuildContext_FiltersBothPromptsAndCache(int turns, int budget, string expected)
+  {
+    DialogueTranslationSessionStore.Clear();
+    var ttl = TimeSpan.FromSeconds(30);
+    foreach (var line in new[] { "Z", "A", "B" })
+    {
+      DialogueTranslationSessionStore.BuildContext("Talk", "session", "K", line, 3, ttl);
+    }
+
+    // Each of these one-letter wire objects is 44 UTF-8 bytes. A pair needs its comma.
+    var current = new string('x', 500);
+    var hints = new DialogueInterlocutorHints("npc", "female", "You", null, null, null, null);
+    var context = DialogueTranslationSessionStore.BuildContext(
+        "Talk", "session", "K", current, turns, ttl, budget, CancellationToken.None,
+        interlocutorHints: hints);
+    var request = StructuredDialogueTranslationRequestBuilder.Build(
+        current, "en", "pt-BR", TranslationSurfaceGroup.Dialogue, context);
+    Assert.Equal(current, request.TextOriginal);
+    Assert.Equal("female", request.Metadata.SpeakerGenderHint);
+    Assert.Equal(expected, string.Concat(request.DialogueContext.Select(turn => turn.TextOriginal)));
+    Assert.Equal("K", request.SpeakerOriginal);
+
+    var textPrompt = DialogueContextPromptHelper.AppendDialogueContext(current, context, static s => s);
+    foreach (var line in "ZAB")
+    {
+      Assert.Equal(expected.Contains(line), textPrompt.Contains($"K: {line}"));
+    }
+
+    var equivalent = context with
+    {
+      PriorTurns = expected.Select(c => new DialogueTranslationTurn("K", c.ToString(), default)).ToList(),
+    };
+    Assert.Equal(
+        DialogueContextPromptHelper.BuildDialogueContextCacheKey(current, "en", "pt-BR", equivalent),
+        DialogueContextPromptHelper.BuildDialogueContextCacheKey(current, "en", "pt-BR", context));
+  }
+
+  /// <summary>Escaped speaker and source bytes count and an oversized newest turn ends selection.</summary>
+  [Fact]
+  public void BuildContext_StopsAtOversizedMultilingualTurn()
+  {
+    DialogueTranslationSessionStore.Clear();
+    var ttl = TimeSpan.FromSeconds(30);
+    DialogueTranslationSessionStore.BuildContext("Talk", "session", "K", "A", 3, ttl);
+    DialogueTranslationSessionStore.BuildContext("Talk", "session", "猫", "旅\\n\\\"光\\\"", 3, ttl);
+    var context = DialogueTranslationSessionStore.BuildContext(
+        "Talk", "session", "K", "Now", 3, ttl, 14, CancellationToken.None);
+    Assert.Empty(context.PriorTurns);
+  }
+
+  /// <summary>A retired operation cannot add old content to a cleared session.</summary>
+  [Fact]
+  public void BuildContext_CancelledOperationCannotRepopulateSession()
+  {
+    DialogueTranslationSessionStore.Clear();
+    Assert.Throws<OperationCanceledException>(() => DialogueTranslationSessionStore.BuildContext(
+        "Talk", "old", "K", "stale", 3, TimeSpan.FromSeconds(30), 32, new CancellationToken(true)));
+    Assert.Empty(DialogueTranslationSessionStore.GetSnapshots());
   }
 
   /// <summary>

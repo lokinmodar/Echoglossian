@@ -52,6 +52,24 @@ public static class DialogueTranslationSessionStore
       DateTime? observedAtUtc = null,
       DialogueInterlocutorHints? interlocutorHints = null)
   {
+    return BuildContext(
+        sessionNamespace, sessionKey, speakerName, sourceText, historyLimit, ttl,
+        0, CancellationToken.None, observedAtUtc, interlocutorHints);
+  }
+
+  /// <summary>Captures the newest complete turns within the operation's history limits.</summary>
+  internal static DialogueTranslationContext BuildContext(
+      string sessionNamespace,
+      string sessionKey,
+      string speakerName,
+      string sourceText,
+      int historyLimit,
+      TimeSpan ttl,
+      int estimatedTokenBudget,
+      CancellationToken cancellationToken,
+      DateTime? observedAtUtc = null,
+      DialogueInterlocutorHints? interlocutorHints = null)
+  {
     var now = observedAtUtc ?? DateTime.UtcNow;
     var normalizedNamespace = sessionNamespace ?? string.Empty;
     var normalizedKey = sessionKey ?? string.Empty;
@@ -59,8 +77,11 @@ public static class DialogueTranslationSessionStore
     var normalizedSourceText = sourceText ?? string.Empty;
     var composedKey = ComposeSessionMapKey(normalizedNamespace, normalizedKey);
 
+    List<DialogueTranslationTurn> priorTurns;
     lock (SyncRoot)
     {
+      // Runtime reset cancels handler operations before clearing sessions under this lock.
+      cancellationToken.ThrowIfCancellationRequested();
       PruneExpiredSessions(now, ttl);
 
       if (!Sessions.TryGetValue(composedKey, out var entry))
@@ -71,26 +92,55 @@ public static class DialogueTranslationSessionStore
 
       entry.LastObservedAtUtc = now;
       TrimToHistoryLimit(entry.Turns, historyLimit);
-      var priorTurns = entry.Turns.ToList();
+      priorTurns = entry.Turns.ToList();
 
       entry.Turns.Add(new DialogueTranslationTurn(
           normalizedSpeakerName,
           normalizedSourceText,
           now));
       TrimToHistoryLimit(entry.Turns, historyLimit);
+    }
 
-      return new DialogueTranslationContext(
-          normalizedNamespace,
-          normalizedKey,
-          normalizedSpeakerName,
-          priorTurns,
-          interlocutorHints?.SpeakerRoleHint,
-          interlocutorHints?.SpeakerGenderHint,
-          interlocutorHints?.AddresseeHint,
-          interlocutorHints?.AddresseeRoleHint,
-          interlocutorHints?.AddresseeGenderHint,
-          interlocutorHints?.MetadataProvenance,
-          interlocutorHints?.MetadataConfidenceTier);
+    if (estimatedTokenBudget > 0)
+    {
+      TrimToTokenBudget(priorTurns, estimatedTokenBudget);
+    }
+
+    return new DialogueTranslationContext(
+        normalizedNamespace,
+        normalizedKey,
+        normalizedSpeakerName,
+        priorTurns,
+        interlocutorHints?.SpeakerRoleHint,
+        interlocutorHints?.SpeakerGenderHint,
+        interlocutorHints?.AddresseeHint,
+        interlocutorHints?.AddresseeRoleHint,
+        interlocutorHints?.AddresseeGenderHint,
+        interlocutorHints?.MetadataProvenance,
+        interlocutorHints?.MetadataConfidenceTier);
+  }
+
+  /// <summary>Fits a contiguous suffix into four serialized UTF-8 bytes per estimated token.</summary>
+  private static void TrimToTokenBudget(List<DialogueTranslationTurn> turns, int estimatedTokenBudget)
+  {
+    // Only the additional bytes inside dialogue_context count. Its empty array is always present.
+    long remainingBytes = 4L * estimatedTokenBudget;
+    for (var index = turns.Count - 1; index >= 0; index--)
+    {
+      var turn = turns[index];
+      var wireTurn = new StructuredDialogueContextTurn(turn.SpeakerName, turn.SourceText);
+      var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(wireTurn).Length;
+      remainingBytes -= bytes;
+      if (index < turns.Count - 1)
+      {
+        remainingBytes--; // Comma between turns.
+      }
+
+      if (remainingBytes < 0)
+      {
+        turns.RemoveRange(0, index + 1);
+        break;
+      }
     }
   }
 
