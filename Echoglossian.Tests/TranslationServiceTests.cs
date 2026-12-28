@@ -24,6 +24,39 @@ namespace Echoglossian.Tests;
 /// </summary>
 public class TranslationServiceTests
 {
+    /// <summary>Checks the captured Dalamud language at the plain and contextual translator boundaries.</summary>
+    [Theory]
+    [InlineData(ClientLanguage.English, "en")]
+    [InlineData(ClientLanguage.Japanese, "ja")]
+    [InlineData(ClientLanguage.German, "de")]
+    [InlineData(ClientLanguage.French, "fr")]
+    public async Task Translate_CapturedClientLanguage_ReachesPlainAndContextualTranslators(ClientLanguage language, string expected)
+    {
+        var previousClient = Echoglossian.ClientStateInterface;
+        SourceClientLanguage source;
+        try
+        {
+            Echoglossian.ClientStateInterface = TranslationReuseScopeTests.CreateClientState(language);
+            Assert.True(RuntimeLanguageHelper.TryResolveCurrentSourceLanguage(out source));
+        }
+        finally
+        {
+            Echoglossian.ClientStateInterface = previousClient;
+        }
+
+        var translator = new ContextAwareRecordingTranslator { SyncResult = "Olá", AsyncResult = "Olá" };
+        var service = new TranslationService(text => text, translator);
+        var dialogue = new DialogueTranslationContext("Talk", "session", "Krile", []);
+
+        service.Translate("Greeting", source, "pt-BR");
+        await service.TranslateAsync("Greeting", source, "pt-BR");
+        await service.TranslateAsync("Greeting", source, "pt-BR", dialogue, TranslationSurfaceGroup.Dialogue);
+
+        Assert.Equal([expected], translator.SyncSourceLanguages);
+        Assert.Equal([expected], translator.AsyncSourceLanguages);
+        Assert.Equal([expected], translator.ContextAwareSourceLanguages);
+    }
+
     /// <summary>
     ///     Ensures translation-service request diagnostics include the
     ///     surface or element context as a square-bracketed prefix.
