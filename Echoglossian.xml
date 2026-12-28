@@ -2201,6 +2201,18 @@
                 changes.
             </summary>
         </member>
+        <member name="P:Echoglossian.Config.ReasoningEffortByModel">
+            <summary>Gets explicit reasoning-effort choices by provider, endpoint and model.</summary>
+        </member>
+        <member name="M:Echoglossian.Config.GetReasoningEffort(Echoglossian.Translators.Capabilities.LlmCapabilityScope,Echoglossian.Translators.Capabilities.LlmCapabilitySnapshot)">
+            <summary>Gets an explicit supported level or the provider default.</summary>
+        </member>
+        <member name="M:Echoglossian.Config.SetReasoningEffort(Echoglossian.Translators.Capabilities.LlmCapabilityScope,System.String)">
+            <summary>Updates one supported level while preserving pending configuration snapshots.</summary>
+        </member>
+        <member name="M:Echoglossian.Config.GetReasoningEffortKey(Echoglossian.Translators.Capabilities.LlmCapabilityScope)">
+            <summary>Identifies one model selection on the normalized provider endpoint.</summary>
+        </member>
         <member name="P:Echoglossian.Config.DialogueHistoryByEngine">
             <summary>Gets per-engine dialogue history overrides shared safely by save snapshots.</summary>
         </member>
@@ -27512,7 +27524,7 @@
                 translated output for the active source; otherwise, <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.BattleTalkHandler.ApplyTranslatedNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.String,System.String,System.String,System.String,System.String)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.BattleTalkHandler.ApplyTranslatedNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.String,System.String,System.String,System.String,System.String,Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming)">
             <summary>
                 Applies translated values directly to the visible BattleTalk addon when
                 replacement mode is enabled.
@@ -27525,6 +27537,7 @@
             <param name="replacementText">
                 The translated BattleTalk text already normalized for native replacement.
             </param>
+            <param name="timing">The debugger sample for the captured request, when active.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.BattleTalkHandler.IsCurrentRequest(System.Int32,Echoglossian.SourceClientLanguage)">
             <summary>
@@ -27537,6 +27550,24 @@
                 <see langword="true" /> when the request remains current; otherwise,
                 <see langword="false" />.
             </returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming">
+            <summary>Measures one captured dialogue request while its debugger session remains open.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.#ctor(System.Object,System.Int32)">
+            <summary>Starts a monotonic measurement for an accepted capture.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.SetDebuggerOpen(System.Boolean)">
+            <summary>Starts or ends a debugger session, invalidating older measurements.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.Capture(System.Int32)">
+            <summary>Captures a request only when the translator debugger is recording.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.GetElapsedMilliseconds(System.Int32,System.Boolean)">
+            <summary>Samples this request at overlay publication or its first successful native application.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.Record(System.String,System.Int32,System.Boolean)">
+            <summary>Emits a content-free sample for the debugger, keyed by addon and request generation.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Talk.IVisibleDialogueRetranslationHandler">
             <summary>
@@ -38132,6 +38163,12 @@
             <param name="promptManager">The prompt-template manager.</param>
             <returns><see langword="true" /> when the UI changed the config.</returns>
         </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.ChatGPTEngineUI.DrawReasoningEffort(Echoglossian.Config,Echoglossian.Translators.Capabilities.LlmCapabilityScope,Echoglossian.Translators.Capabilities.LlmCapabilitySnapshot)">
+            <summary>Shows the levels accepted by the selected endpoint, model and request modes.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.ChatGPTEngineUI.GetReasoningEffortLabel(System.String)">
+            <summary>Gets the localized label for a reasoning-effort wire value.</summary>
+        </member>
         <member name="M:Echoglossian.PluginUI.EngineConfigUI.ChatGPTEngineUI.DrawProviderVariantSelector(Echoglossian.Config)">
             <summary>
             Draws the provider-variant selector.
@@ -38478,6 +38515,9 @@
             <param name="fallbackMin">The engine-specific default minimum value.</param>
             <param name="fallbackMax">The engine-specific default maximum value.</param>
             <returns>The effective slider state and disabled-control explanation.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LlmCapabilityUiHelper.GetTemperatureSliderState(Echoglossian.Translators.Capabilities.LlmCapabilityParameterDecision,System.Single,System.Single)">
+            <summary>Builds the slider from the same snapshot as other controls drawn for this model.</summary>
         </member>
         <member name="T:Echoglossian.PluginUI.EngineConfigUI.LlmCapabilitySliderState">
             <summary>
@@ -40300,6 +40340,36 @@
         <member name="P:Echoglossian.Properties.Resources.DialogueLlmOverrideNeedsConfigurationText">
             <summary>
                 Pesquisa uma cadeia de caracteres localizada semelhante a The selected dialogue LLM override is not fully configured yet. Dialogue-family surfaces will keep using the primary engine until the override is ready..
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.ReasoningEffortLabel">
+            <summary>
+                Gets the localized text for Reasoning effort
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.ReasoningEffortDefault">
+            <summary>
+                Gets the localized text for Default
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.ReasoningEffortLow">
+            <summary>
+                Gets the localized text for Low
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.ReasoningEffortMedium">
+            <summary>
+                Gets the localized text for Medium
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.ReasoningEffortHigh">
+            <summary>
+                Gets the localized text for High
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.ReasoningEffortExtraHigh">
+            <summary>
+                Gets the localized text for Extra high
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.DialogueHistoryBudget">
@@ -43258,6 +43328,12 @@
                 Provides committed conservative capability defaults by LLM engine.
             </summary>
         </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityStaticCatalog.UsesOpenAiResponseSchema(Echoglossian.Translators.Capabilities.LlmCapabilityScope)">
+            <summary>Identifies the OpenAI model and route verified with native response schemas.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityStaticCatalog.GetReasoningEffortLevels(Echoglossian.Translators.Capabilities.LlmCapabilityScope,Echoglossian.Translators.Capabilities.LlmCapabilitySnapshot)">
+            <summary>Gets the wire values verified for both plain and structured Chat Completions.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityStaticCatalog.GetDefinitions(Echoglossian.Echoglossian.TransEngines)">
             <summary>
                 Gets the static capability definitions for an engine.
@@ -43292,13 +43368,8 @@
             <param name="pluginLog"></param>
             <param name="config">The active plugin configuration.</param>
         </member>
-        <member name="M:Echoglossian.Translators.ChatGPTTranslator.MaskApiKeyForDebugLog(System.String)">
-            <summary>
-                Masks an API key for debug logging without assuming a minimum key
-                length.
-            </summary>
-            <param name="apiKey">The API key to mask.</param>
-            <returns>A masked representation safe for debug logs.</returns>
+        <member name="M:Echoglossian.Translators.ChatGPTTranslator.#ctor(Dalamud.Plugin.Services.IPluginLog,Echoglossian.Config,System.ClientModel.Primitives.PipelineTransport)">
+            <summary>Creates a translator with an optional SDK transport.</summary>
         </member>
         <member name="M:Echoglossian.Translators.ChatGPTTranslator.Translate(System.String,System.String,System.String)">
             <summary>
@@ -43373,6 +43444,9 @@
                 <see langword="false" />.
             </returns>
         </member>
+        <member name="M:Echoglossian.Translators.ChatGPTTranslator.ApplyConfiguredReasoningEffort(OpenAI.Chat.ChatCompletionOptions)">
+            <summary>Applies the explicit value only while this route and model support it.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.ChatGPTTranslator.ApplyStructuredReasoningEffortPolicy(OpenAI.Chat.ChatCompletionOptions)">
             <summary>
                 Applies the effective structured reasoning-effort capability policy
@@ -43411,6 +43485,9 @@
             <param name="pluginLog">The plugin log instance for diagnostics.</param>
             <param name="config">The active plugin configuration.</param>
         </member>
+        <member name="M:Echoglossian.Translators.ClaudeTranslator.#ctor(Dalamud.Plugin.Services.IPluginLog,Echoglossian.Config,System.Net.Http.HttpClient)">
+            <summary>Creates the SDK client with an optional caller-owned HTTP transport.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.ClaudeTranslator.Translate(System.String,System.String,System.String)">
             <inheritdoc/>
         </member>
@@ -43446,13 +43523,11 @@
                 <see langword="null" /> so the legacy path can run.
             </returns>
         </member>
-        <member name="M:Echoglossian.Translators.ClaudeTranslator.LearnTemperatureFailureAsync(System.Net.Http.HttpResponseMessage,System.Boolean)">
-            <summary>
-                Records a sanitized exact-model temperature observation from a
-                failed Anthropic request that included temperature.
-            </summary>
-            <param name="response">The provider response associated with the request.</param>
-            <param name="temperatureWasSent">Whether the request included temperature.</param>
+        <member name="M:Echoglossian.Translators.ClaudeTranslator.BuildRequest(System.String,System.Boolean)">
+            <summary>Builds one Messages request with the configured model and eligible options.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.ClaudeTranslator.SendMessageAsync(Anthropic.Models.Messages.MessageCreateParams)">
+            <summary>Dispatches once and records a rejected temperature for this model and endpoint.</summary>
         </member>
         <member name="T:Echoglossian.Translators.Claude.ClaudeModelManager">
             <summary>
@@ -43605,6 +43680,9 @@
             <param name="pluginLog">The plugin log instance for logging purposes.</param>
             <param name="config">The configuration settings for the DeepSeekTranslator.</param>
         </member>
+        <member name="M:Echoglossian.Translators.DeepSeekTranslator.#ctor(Dalamud.Plugin.Services.IPluginLog,Echoglossian.Config,System.Net.Http.HttpClient)">
+            <summary>Creates the provider with an optional HTTP transport.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.DeepSeekTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc />
         </member>
@@ -43617,30 +43695,6 @@
             <param name="targetLanguage">The target language for the translation.</param>
             <param name="cacheKey">The normalized cache key for this request.</param>
             <returns>The translated text or an error placeholder.</returns>
-        </member>
-        <member name="M:Echoglossian.Translators.DeepSeekTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
-            <summary>
-                Attempts the OpenAI-compatible structured dialogue path for
-                DeepSeek and falls back to the legacy plain-text request on any
-                incompatibility or malformed provider output.
-            </summary>
-            <param name="text">The visible source text.</param>
-            <param name="sourceLanguage">The source language.</param>
-            <param name="targetLanguage">The target language.</param>
-            <param name="cacheKey">The normalized request cache key.</param>
-            <param name="dialogueContext">The runtime-only dialogue context.</param>
-            <returns>
-                The structured translated text when successful; otherwise
-                <see langword="null" /> so the legacy path can run.
-            </returns>
-        </member>
-        <member name="M:Echoglossian.Translators.DeepSeekTranslator.LearnTemperatureFailureAsync(System.Net.Http.HttpResponseMessage,System.Boolean)">
-            <summary>
-                Records a sanitized exact-model temperature observation from a
-                failed DeepSeek request that included temperature.
-            </summary>
-            <param name="response">The provider response associated with the request.</param>
-            <param name="temperatureWasSent">Whether the request included temperature.</param>
         </member>
         <member name="T:Echoglossian.Translators.DeepSeek.DeepSeekModelManager">
             <summary>
@@ -43864,6 +43918,21 @@
         <member name="P:Echoglossian.Translators.DialogueTranslationTurn.ObservedAtUtc">
             <summary>The UTC time when the turn was observed.</summary>
         </member>
+        <member name="T:Echoglossian.Translators.GeminiTranslator">
+            <summary>Translates text and structured dialogue using the Gemini Developer API.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.GeminiTranslator.#ctor(Dalamud.Plugin.Services.IPluginLog,Echoglossian.Config)">
+            <summary>Creates a translator for the configured Gemini model.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.GeminiTranslator.#ctor(Dalamud.Plugin.Services.IPluginLog,Echoglossian.Config,Google.GenAI.Types.ClientOptions)">
+            <summary>Creates a translator with optional SDK transport options.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.GeminiTranslator.Translate(System.String,System.String,System.String)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateAsync(System.String,System.String,System.String)">
+            <inheritdoc />
+        </member>
         <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc />
         </member>
@@ -43893,13 +43962,17 @@
                 <see langword="null" /> so the legacy path can run.
             </returns>
         </member>
-        <member name="M:Echoglossian.Translators.GeminiTranslator.LearnTemperatureFailureAsync(System.Net.Http.HttpResponseMessage,System.Boolean)">
-            <summary>
-                Records a sanitized exact-model temperature observation from a
-                failed Gemini request that included temperature.
-            </summary>
-            <param name="response">The provider response associated with the request.</param>
-            <param name="temperatureWasSent">Whether the request included temperature.</param>
+        <member name="M:Echoglossian.Translators.GeminiTranslator.BuildPrompt(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+            <summary>Builds the configured text prompt with the selected dialogue context.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.GeminiTranslator.ReadVisibleText(Google.GenAI.Types.GenerateContentResponse)">
+            <summary>Reads the first candidate's answer while excluding separate thought parts.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.GeminiTranslator.CreateGenerationConfig(Echoglossian.Translators.Capabilities.LlmCapabilityParameterDecision@)">
+            <summary>Applies the effective temperature policy to the SDK generation options.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.GeminiTranslator.GenerateAsync(System.String,Google.GenAI.Types.GenerateContentConfig)">
+            <summary>Generates one response and records provider feedback on the temperature parameter.</summary>
         </member>
         <member name="T:Echoglossian.Translators.GoogleTranslator">
             <summary>
@@ -45055,6 +45128,9 @@
             <param name="pluginLog">Plugin log for diagnostic output.</param>
             <param name="config">User configuration containing model and credentials.</param>
         </member>
+        <member name="M:Echoglossian.Translators.LmStudioTranslator.#ctor(Dalamud.Plugin.Services.IPluginLog,Echoglossian.Config,System.Net.Http.HttpClient)">
+            <summary>Creates the provider with an optional HTTP transport.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.LmStudioTranslator.Translate(System.String,System.String,System.String)">
             <inheritdoc />
         </member>
@@ -45073,30 +45149,6 @@
             <param name="targetLanguage">The target language for the translation.</param>
             <param name="cacheKey">The normalized cache key for this request.</param>
             <returns>The translated text or an error placeholder.</returns>
-        </member>
-        <member name="M:Echoglossian.Translators.LmStudioTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
-            <summary>
-                Attempts the OpenAI-compatible structured dialogue path for LM
-                Studio and falls back to the legacy plain-text request on any
-                incompatibility or malformed provider output.
-            </summary>
-            <param name="text">The visible source text.</param>
-            <param name="sourceLanguage">The source language.</param>
-            <param name="targetLanguage">The target language.</param>
-            <param name="cacheKey">The normalized request cache key.</param>
-            <param name="dialogueContext">The runtime-only dialogue context.</param>
-            <returns>
-                The structured translated text when successful; otherwise
-                <see langword="null" /> so the legacy path can run.
-            </returns>
-        </member>
-        <member name="M:Echoglossian.Translators.LmStudioTranslator.LearnTemperatureFailureAsync(System.Net.Http.HttpResponseMessage,System.Boolean)">
-            <summary>
-                Records a sanitized exact-model temperature observation from a
-                failed LM Studio request that included temperature.
-            </summary>
-            <param name="response">The provider response associated with the request.</param>
-            <param name="temperatureWasSent">Whether the request included temperature.</param>
         </member>
         <member name="T:Echoglossian.Translators.LmStudio.LmStudioModelManager">
             <summary>
@@ -45142,6 +45194,12 @@
             <param name="cacheKey">The normalized cache key for this request.</param>
             <returns>The translated text or an error placeholder.</returns>
         </member>
+        <member name="M:Echoglossian.Translators.OllamaTranslator.#ctor(Dalamud.Plugin.Services.IPluginLog,Echoglossian.Config)">
+            <summary>Creates an Ollama translator for the configured server and model.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OllamaTranslator.#ctor(Dalamud.Plugin.Services.IPluginLog,Echoglossian.Config,System.Net.Http.HttpClient)">
+            <summary>Creates both Ollama transports over the same HTTP client.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.OllamaTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc />
         </member>
@@ -45171,13 +45229,50 @@
                 <see langword="null" /> so the legacy path can run.
             </returns>
         </member>
-        <member name="M:Echoglossian.Translators.OllamaTranslator.LearnTemperatureFailureAsync(System.Net.Http.HttpResponseMessage,System.Boolean)">
-            <summary>
-                Records a sanitized exact-model temperature observation from a
-                failed Ollama request that included temperature.
-            </summary>
-            <param name="response">The provider response associated with the request.</param>
-            <param name="temperatureWasSent">Whether the request included temperature.</param>
+        <member name="M:Echoglossian.Translators.OllamaTranslator.GetTemperature">
+            <summary>Gets the temperature permitted by the model's active capability policy.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OllamaTranslator.SendRequestAsync(System.String,System.Boolean,System.Nullable{System.Single},System.Action{System.String,System.Nullable{System.Int32}},System.Boolean)">
+            <summary>Sends the request through Chat Completions or the native Ollama generate endpoint.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OllamaTranslator.LearnTemperatureFailureAsync(System.Int32,System.String)">
+            <summary>Records a sanitized provider failure for a request that included temperature.</summary>
+        </member>
+        <member name="T:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient">
+            <summary>Issues typed Chat Completions with the structured format supported by each compatible endpoint.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.#ctor(System.Net.Http.HttpClient,System.String,Echoglossian.Translators.Capabilities.LlmCapabilityScope,System.Single,Dalamud.Plugin.Services.IPluginLog)">
+            <summary>Creates a client for one resolved provider and model.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.CreateClient(System.Net.Http.HttpClient,System.String,System.String)">
+            <summary>Creates a reusable SDK client that preserves the configured URL and transport headers.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.TranslateAsync(System.String)">
+            <summary>Requests a plain translation using the effective temperature policy.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.TranslatePlainFallbackAsync(System.String)">
+            <summary>Recovers from an incompatible structured response using the provider's plain HTTP contract once.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.TryTranslateStructuredAsync(System.String,System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+            <summary>Returns null when a plain text fallback can recover a rejected format or invalid translation.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.IsUnsupportedFormat(System.ClientModel.ClientResultException)">
+            <summary>Identifies provider rejections specific to the structured request.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.CreateOptions(System.String@)">
+            <summary>Applies only supported generation parameters and formats the diagnostic decision.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.CompleteAsync(System.String,OpenAI.Chat.ChatCompletionOptions)">
+            <summary>Dispatches once and records provider evidence when a supplied temperature fails.</summary>
+        </member>
+        <member name="T:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.AnonymousAuthenticationPolicy">
+            <summary>Forwards local unauthenticated requests without adding a credential.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.AnonymousAuthenticationPolicy.Process(System.ClientModel.Primitives.PipelineMessage,System.Collections.Generic.IReadOnlyList{System.ClientModel.Primitives.PipelinePolicy},System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.AnonymousAuthenticationPolicy.ProcessAsync(System.ClientModel.Primitives.PipelineMessage,System.Collections.Generic.IReadOnlyList{System.ClientModel.Primitives.PipelinePolicy},System.Int32)">
+            <inheritdoc/>
         </member>
         <member name="T:Echoglossian.Translators.OpenAI.OpenAIModelManager.OpenAiModelRefreshSnapshot">
             <summary>
@@ -45439,6 +45534,9 @@
             <param name="variant">The selected provider variant.</param>
             <returns>The localized configuration warning message.</returns>
         </member>
+        <member name="M:Echoglossian.Translators.OpenRouterTranslator.#ctor(Dalamud.Plugin.Services.IPluginLog,Echoglossian.Config,System.Net.Http.HttpClient)">
+            <summary>Creates the provider with an optional HTTP transport.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.OpenRouterTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc />
         </member>
@@ -45451,30 +45549,6 @@
             <param name="targetLanguage">The target language for the translation.</param>
             <param name="cacheKey">The normalized cache key for this request.</param>
             <returns>The translated text or an error placeholder.</returns>
-        </member>
-        <member name="M:Echoglossian.Translators.OpenRouterTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
-            <summary>
-                Attempts the first OpenAI-compatible structured dialogue path for
-                OpenRouter and falls back to the legacy plain-text request on any
-                incompatibility or malformed provider output.
-            </summary>
-            <param name="text">The visible source text.</param>
-            <param name="sourceLanguage">The source language.</param>
-            <param name="targetLanguage">The target language.</param>
-            <param name="cacheKey">The normalized request cache key.</param>
-            <param name="dialogueContext">The runtime-only dialogue context.</param>
-            <returns>
-                The structured translated text when successful; otherwise
-                <see langword="null" /> so the legacy path can run.
-            </returns>
-        </member>
-        <member name="M:Echoglossian.Translators.OpenRouterTranslator.LearnTemperatureFailureAsync(System.Net.Http.HttpResponseMessage,System.Boolean)">
-            <summary>
-                Records a sanitized exact-model temperature observation from a
-                failed OpenRouter request that included temperature.
-            </summary>
-            <param name="response">The provider response associated with the request.</param>
-            <param name="temperatureWasSent">Whether the request included temperature.</param>
         </member>
         <member name="T:Echoglossian.Translators.StructuredDialogueContextTurn">
             <summary>

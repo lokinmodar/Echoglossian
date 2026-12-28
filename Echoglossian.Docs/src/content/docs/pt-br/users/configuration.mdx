@@ -28,6 +28,16 @@ Role a aba para ativar ou desativar a tradução manualmente, mostrar o botão d
 
 <ConfigScreenshot page="advanced" alt="Configuração avançada com as famílias de fontes do jogo, o seletor de mecanismo e a opção de ativação manual" />
 
+### Modelo e glossário de diálogo
+
+Nas configurações do ChatGPT, **Esforço de raciocínio** aparece para o modelo `gpt-6.2-sol` no endpoint oficial da OpenAI. **Padrão** deixa o modelo escolher o esforço. Os níveis verificados são **Low**, **Medium**, **High** e **Extra high**. Para testar um tempo de resposta menor, experimente **Low** e compare traduções de falas inéditas. O plugin salva a escolha por provedor, endpoint e modelo. Se você usa um mecanismo dedicado para diálogos, ajuste o modelo selecionado nele.
+
+Em **Dialogue glossary**, ative o glossário e selecione seu arquivo JSON. Coloque em `source_text` o termo presente na fala original e em `target_text` a grafia exata que você quer na tradução. O pedido estruturado instrui o modelo a copiar essa grafia literalmente quando o termo ocorrer. Depois de editar o arquivo, clique em **Reload dialogue glossary**, confira quantas entradas foram carregadas e teste uma fala inédita que contenha o termo.
+
+Para conferir uma solicitação real, abra `/eglotranslatordebugger`, veja o **Effective dialogue engine** e avance por várias falas inéditas do mesmo NPC. No log de depuração do plugin, `structured-start` indica o provedor, o modelo, a rota e `priorTurns`. Com zero turnos anteriores, a contagem deve continuar em zero. Com limite de três e orçamento ilimitado, ela pode chegar a três conforme você avança. Procure `structured-success` ou `structured-fallback` no mesmo horário. Ao compartilhar o resultado, copie apenas o horário e esses campos. As linhas completas do log podem incluir trechos do prompt e das falas. [Depurador de tradução](../translator-debugger/)
+
+Mantenha o debugger aberto para medir quando a tradução de uma nova fala fica disponível. Cada linha `[DialogueTiming]` contém o addon, o identificador da solicitação e `captureToStageMs`. O estágio `published` mede o tempo da captura até a publicação. No modo nativo, `native-applied` mede o tempo até a primeira escrita no texto do jogo. Use o addon e o identificador para associar os eventos da mesma fala.
+
 ### Fontes personalizadas
 
 Marque **Usar fontes personalizadas** para um idioma compatível com tradução nativa. Na linha de uma família, como Axis ou Jupiter, clique em **Fontes do sistema** ou **Escolher arquivo TTF/OTF**. A escolha é salva por idioma de destino e família de fonte e vale enquanto a tradução nativa estiver ativa. O plugin completa os caracteres ausentes com as fontes incluídas no pacote e preserva os ícones e glifos especiais do jogo. Sem escolha manual, a família usa a fonte do jogo ou a fonte automática para o idioma, conforme o caso.

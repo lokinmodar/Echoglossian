@@ -75,71 +75,23 @@ When adding a new engine, update all of these surfaces together.
 
 ## Engine Families
 
-### 1. OpenAI-style Chat Completions Engines
+### LLM providers
 
-This family currently includes:
+`TranslationService` selects the effective engine for each request. For Talk and BattleTalk, that engine's history settings determine the previous turns passed to the adapter. Each adapter reuses the common structured request builder and validates the translated response before caching it.
 
-- ChatGPT / OpenAI
-- OpenRouter
-- DeepSeek
-- LM Studio
+| Engine | Client and endpoint | Structured dialogue contract |
+| --- | --- | --- |
+| ChatGPT | OpenAI .NET SDK, Chat Completions | The official `gpt-6.2-sol` route uses strict JSON schema output. Other supported routes request a translation function call. |
+| DeepSeek | OpenAI .NET SDK, Chat Completions | The stable API receives `response_format.type=json_object` and the expected field names in the prompt. |
+| OpenRouter | OpenAI .NET SDK, Chat Completions | The plug-in specifies the translation function and validates the returned arguments. Actual tool support depends on the route and model. |
+| LM Studio | OpenAI .NET SDK, Chat Completions | The local server receives the response JSON schema. |
+| Ollama | OpenAI .NET SDK, Chat Completions, with native `/api/generate` compatibility | Chat Completions receives a JSON schema in `response_format`. The native endpoint receives its schema in `format` and returns text in `response`. |
+| Gemini | Google.GenAI SDK, `v1beta/models/{model}:generateContent` | `generationConfig` requests JSON with the response schema. The adapter reads the first candidate's visible text parts and skips thought parts. |
+| Claude | Anthropic SDK, `/v1/messages` | The request selects the translation tool. The adapter extracts its `tool_use` input from the response content blocks. |
 
-They all follow the same broad request pattern: a single prompt is packed into one user message and sent to a chat-completions-like endpoint.
+The compatible DeepSeek, OpenRouter and LM Studio adapters can send a plain Chat Completions request over HTTP when the structured format is rejected or the structured result fails validation. Authentication failures, quota errors and timeouts terminate the request to avoid duplicate inference.
 
-```mermaid
-flowchart TD
-    A[Config fields: API key, base URL, model, prompt, temperature] --> B[Concrete translator constructor]
-    B --> C[Build prompt text]
-    C --> D[POST chat completions style endpoint]
-    D --> E[Parse first assistant message text]
-    E --> F[Trim quotes, normalize text]
-    F --> G[Per-translator in-memory cache]
-```
-
-### 2. Gemini GenerateContent Engine
-
-Gemini does not use OpenAI-style chat completions.
-
-```mermaid
-flowchart TD
-    A[Config fields: API key, model, prompt, temperature] --> B[GeminiTranslator]
-    B --> C[Build prompt text]
-    C --> D[POST v1beta models/{model}:generateContent]
-    D --> E[Parse candidates[0].content.parts[0].text]
-    E --> F[Trim quotes, normalize text]
-    F --> G[Per-translator in-memory cache]
-```
-
-### 3. Ollama Local Generate Engine
-
-Ollama is local and uses its own generate endpoint.
-
-```mermaid
-flowchart TD
-    A[Config fields: local URL, model, prompt, temperature] --> B[OllamaTranslator]
-    B --> C[Build prompt text]
-    C --> D[POST /api/generate]
-    D --> E[Parse response field]
-    E --> F[Normalize text]
-    F --> G[Per-translator in-memory cache]
-```
-
-### 4. Claude Messages Engine
-
-Claude is its own family.
-
-```mermaid
-flowchart TD
-    A[Config fields: API key, base URL, model, prompt, temperature] --> B[ClaudeTranslator]
-    B --> C[Build prompt text from template placeholders]
-    C --> D[POST /v1/messages]
-    D --> E[Headers: x-api-key + anthropic-version]
-    E --> F[Parse content[] text blocks]
-    F --> G[Trim quotes, normalize text]
-    G --> H[Per-translator in-memory cache]
-```
-
-### 5. Non-LLM Vendor Translation Engines
+### Non-LLM vendor translation engines
 
 This family includes:
 

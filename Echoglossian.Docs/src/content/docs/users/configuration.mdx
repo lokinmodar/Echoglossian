@@ -28,6 +28,16 @@ Scroll down to turn translation on or off manually and set options such as the t
 
 <ConfigScreenshot page="advanced" alt="Advanced setup with game font families, translation engine selection and the manual translation checkbox" />
 
+### Dialogue model and glossary
+
+In the ChatGPT engine settings, **Reasoning effort** appears for the official OpenAI endpoint with `gpt-6.2-sol`. **Default** leaves the effort up to the model. The verified levels are **Low**, **Medium**, **High** and **Extra high**. Start with **Low** to try a shorter response time and compare translations of new dialogue lines. Echoglossian saves the choice for the provider, endpoint and model. If you use a dedicated dialogue engine, change the settings for the model selected there.
+
+Under **Dialogue glossary**, enable glossary injection and select your JSON file. Use `source_text` for the term in the original dialogue and `target_text` for the exact wording you want in the translation. The structured prompt asks the model to copy that wording verbatim when the term occurs. After editing the file, click **Reload dialogue glossary**, check the loaded entry count and test a new line containing the term.
+
+To check a live request, open `/eglotranslatordebugger`, confirm the **Effective dialogue engine** and advance through several new lines from the same NPC. In the plugin debug log, `structured-start` shows the provider, model, route and `priorTurns`. With zero previous turns, that count should stay at zero. With a limit of three and an unlimited budget, it can rise to three as you advance. Look for `structured-success` or `structured-fallback` at the same time. When sharing results, copy the timestamp and those fields only. Full log lines can include previews of the prompt and dialogue. [Translator debugger](../translator-debugger/)
+
+Keep the debugger open to measure when a new Talk or BattleTalk translation becomes available. Each `[DialogueTiming]` line contains an addon, a request ID and `captureToStageMs`. The `published` stage measures time from capture to publication. In native mode, `native-applied` measures time to the first write to the game text node. Use the request ID and addon to pair these events.
+
 ### Custom fonts
 
 Enable **Use custom fonts** for a language that supports native translation. On the row for a game font, such as Axis or Jupiter, pick **System fonts** or **Choose TTF/OTF file**. Choices are saved per target language and game font family, and apply while native translation is active. The plugin fills missing characters from its bundled fallback fonts and preserves game icons and special glyphs. A family without a custom selection uses the applicable game or automatic language font.
