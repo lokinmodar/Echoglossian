@@ -23,6 +23,10 @@ public partial class Echoglossian
         this.RebuildTranslationServiceSafely,
         this.configuration.PluginVersion)
     {
+      Examples = new ConfigurationExamples(
+          this.talkImage,
+          this.choiceImage,
+          this.cutsceneChoiceImage),
       PushGeneralFont = () =>
           this.uiFontRuntime.Push(PluginUI.Runtime.UiFontKind.General),
       TranslationActivationCoordinator = this.translationActivationCoordinator,

@@ -27,6 +27,9 @@ public sealed record PluginConfigWindowContext(
     Action RebuildTranslationService,
     string PluginVersion)
 {
+    /// <summary>Gets the examples borrowed from the plugin for this frame.</summary>
+    internal ConfigurationExamples Examples { get; init; }
+
     /// <summary>
     /// Gets a value indicating whether logo and QR imagery can be rendered.
     /// </summary>

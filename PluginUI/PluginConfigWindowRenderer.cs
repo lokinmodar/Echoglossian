@@ -73,7 +73,8 @@ public sealed class PluginConfigWindowRenderer
                         changed |= OverlayTab.Draw(
                             context.Configuration,
                             this.CapturePage?.Surface,
-                            this.CapturePage?.Toast);
+                            this.CapturePage?.Toast,
+                            context.ImagesAvailable ? context.Examples : default);
                     }
                 }
 
