@@ -18,6 +18,7 @@ public unsafe class CharacterStatusSubWindowHandler
 {
     private const int MinimumChangedSectionSlots = 3;
 
+    private bool? refinedPanel;
     private bool frameworkUpdateRegistered;
     private DateTime nextRequestedUpdateUtc = DateTime.MinValue;
     private bool requestedUpdatePending;
@@ -42,6 +43,38 @@ public unsafe class CharacterStatusSubWindowHandler
             stringArrayType: StringArrayType.Character,
             useAtkValues: true)
     {
+    }
+
+    /// <inheritdoc />
+    private protected override bool ShouldHandleEvent(AddonEvent evt)
+    {
+        // CharacterPanelRefined clones nodes at PostSetup. Unloading it does
+        // not rebuild those nodes, so keep ownership until the next setup.
+        if (evt == AddonEvent.PreSetup || !this.refinedPanel.HasValue)
+        {
+            this.refinedPanel = this.GetInstalledPlugins().Any(plugin =>
+                plugin.IsLoaded && string.Equals(
+                    plugin.InternalName, "CharacterPanelRefined",
+                    StringComparison.Ordinal));
+            if (this.refinedPanel.Value)
+            {
+                this.RemoveFrameworkUpdateRegistration();
+                this.requestedUpdatePending = false;
+                this.DiscardResolvedState();
+            }
+        }
+
+        return !this.refinedPanel.Value;
+    }
+
+    /// <summary>
+    ///     Enumerates installed plugins only when identifying a new status panel.
+    /// </summary>
+    /// <returns>The internal names and load states reported by Dalamud.</returns>
+    internal virtual IEnumerable<(string InternalName, bool IsLoaded)> GetInstalledPlugins()
+    {
+        return Echoglossian.PluginInterface.InstalledPlugins
+            .Select(plugin => (plugin.InternalName, plugin.IsLoaded));
     }
 
     /// <inheritdoc />

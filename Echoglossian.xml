@@ -17601,6 +17601,15 @@
             <param name="hoverTooltipManager">The shared hover-tooltip manager.</param>
             <param name="translationService">The service used for translating text.</param>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Character.CharacterStatusSubWindowHandler.ShouldHandleEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Character.CharacterStatusSubWindowHandler.GetInstalledPlugins">
+            <summary>
+                Enumerates installed plugins only when identifying a new status panel.
+            </summary>
+            <returns>The internal names and load states reported by Dalamud.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Character.CharacterStatusSubWindowHandler.ShouldCaptureTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
             <inheritdoc />
         </member>
@@ -18014,6 +18023,13 @@
                 Gets the registered addon lifecycle handlers.
             </summary>
             <returns>The handler map.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ShouldHandleEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent)">
+            <summary>
+                Checks addon ownership before dispatching any lifecycle callback.
+            </summary>
+            <param name="evt">The incoming lifecycle event.</param>
+            <returns>Whether this handler can access the addon.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.RegisterHandler(Dalamud.Game.Addon.Lifecycle.AddonEvent,Echoglossian.NativeUI.Handlers.LocalAddonHandlerDelegate)">
             <summary>
@@ -18566,6 +18582,11 @@
             <summary>
                 Clears all resolved runtime state and hover registrations for this
                 addon handler.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.DiscardResolvedState">
+            <summary>
+                Retires managed state without restoring fields into a replacement addon.
             </summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.InvalidateResolvedStateForSource(System.Nullable{Echoglossian.SourceClientLanguage})">

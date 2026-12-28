@@ -80,6 +80,15 @@ These surfaces react automatically, but only through addon lifecycle:
 This is automatic enough for the migrated windows, but it is not a global
 watcher on every native setter call.
 
+### Character Panel Refined compatibility
+
+Keep the Character translation option enabled. When Character Panel Refined
+is loaded at setup or first observation, Echoglossian leaves `CharacterStatus`
+to that plugin in all display modes. The root panel and the class, profile
+and reputation tabs keep their usual translation behavior. After disabling
+Character Panel Refined, close and reopen the panel so the game can create
+a fresh `CharacterStatus` instance.
+
 ### Current caveat for `Character*`
 
 For the `Character*` surfaces specifically, original recovery can still be
