@@ -20,7 +20,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly string promptTemplate;
     private readonly LlmCapabilityScope capabilityScope;
     private readonly float temperature = 0.1f;
-    private readonly ConcurrentTranslationRequestCache translationCache = new();
+    private readonly ConcurrentTranslationRequestCache<StructuredDialogueTranslationResponse?> translationCache = new();
 
     /// <summary>Creates a translator for the configured Gemini model.</summary>
     public GeminiTranslator(IPluginLog pluginLog, Config config)
@@ -74,73 +74,64 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
     }
 
     /// <inheritdoc />
-    public async Task<string?> TranslateAsync(
-        string text,
-        string sourceLanguage,
-        string targetLanguage)
+    public async Task<string?> TranslateAsync(string text, string sourceLanguage, string targetLanguage)
     {
-        if (this.client is null)
-        {
-            return Resources.GeminiTranslationUnavailablePleaseCheckYourAPIKey;
-        }
-
-        var cacheKey = $"{text}_{sourceLanguage}_{targetLanguage}";
-        if (this.translationCache.TryGetValue(
-                cacheKey,
-                out var cachedTranslation))
-        {
-            return cachedTranslation;
-        }
-
-        return await this.translationCache.GetOrAddAsync(
-            cacheKey,
-            () => this.TranslateCoreAsync(
-                text,
-                sourceLanguage,
-                targetLanguage,
-                cacheKey)).ConfigureAwait(false);
+        var response = await this.TranslateCachedAsync(text, sourceLanguage, targetLanguage, null).ConfigureAwait(false);
+        return response?.TextTranslated;
     }
 
-    /// <inheritdoc />
+    /// <inheritdoc/>
     public async Task<string?> TranslateAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
         DialogueTranslationContext dialogueContext)
     {
+        var response = await this.TranslateDialogueAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
+        return response?.TextTranslated;
+    }
+
+    /// <inheritdoc/>
+    public Task<StructuredDialogueTranslationResponse?> TranslateDialogueAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        DialogueTranslationContext dialogueContext)
+    {
+        return this.TranslateCachedAsync(text, sourceLanguage, targetLanguage,
+            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null);
+    }
+
+    /// <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
+    private async Task<StructuredDialogueTranslationResponse?> TranslateCachedAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        DialogueTranslationContext? dialogueContext)
+    {
         if (this.client is null)
         {
-            return Resources.GeminiTranslationUnavailablePleaseCheckYourAPIKey;
+            return new StructuredDialogueTranslationResponse(string.Empty, Resources.GeminiTranslationUnavailablePleaseCheckYourAPIKey);
         }
 
-        if (!DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext))
+        var cacheKey = dialogueContext is { } context
+            ? DialogueContextPromptHelper.BuildDialogueContextCacheKey(text, sourceLanguage, targetLanguage, context)
+            : $"{text}_{sourceLanguage}_{targetLanguage}";
+        if (this.translationCache.TryGetValue(cacheKey, out var cached))
         {
-            return await this.TranslateAsync(
-                text,
-                sourceLanguage,
-                targetLanguage).ConfigureAwait(false);
+            return cached;
         }
 
-        var cacheKey = DialogueContextPromptHelper.BuildDialogueContextCacheKey(
-            text,
-            sourceLanguage,
-            targetLanguage,
-            dialogueContext);
-        if (this.translationCache.TryGetValue(
-                cacheKey,
-                out var cachedTranslation))
+        return await this.translationCache.GetOrAddAsync(cacheKey, async () =>
         {
-            return cachedTranslation;
-        }
+            var response = await this.TranslateCoreAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
+            if (response is { } result && TranslationResultGuard.IsPersistableTranslation(result.TextTranslated))
+            {
+                this.translationCache.Remember(cacheKey, result);
+            }
 
-        return await this.translationCache.GetOrAddAsync(
-            cacheKey,
-            () => this.TranslateCoreAsync(
-                text,
-                sourceLanguage,
-                targetLanguage,
-                cacheKey,
-                dialogueContext)).ConfigureAwait(false);
+            return response;
+        }).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -149,13 +140,12 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="text">The text to translate.</param>
     /// <param name="sourceLanguage">The source language of the text.</param>
     /// <param name="targetLanguage">The target language for the translation.</param>
-    /// <param name="cacheKey">The normalized cache key for this request.</param>
-    /// <returns>The translated text or an error placeholder.</returns>
-    private async Task<string?> TranslateCoreAsync(
+    /// <param name="dialogueContext">The optional captured dialogue context.</param>
+    /// <returns>The translated fields or a text-only error placeholder.</returns>
+    private async Task<StructuredDialogueTranslationResponse?> TranslateCoreAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
-        string cacheKey,
         DialogueTranslationContext? dialogueContext = null)
     {
         try
@@ -166,9 +156,8 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                     text,
                     sourceLanguage,
                     targetLanguage,
-                    cacheKey,
                     dialogueContext.Value).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(structuredTranslation))
+                if (structuredTranslation.HasValue)
                 {
                     return structuredTranslation;
                 }
@@ -180,21 +169,17 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
             if (string.IsNullOrEmpty(translatedText))
             {
                 PluginRuntimeLog.Error(this.pluginLog, "Gemini API returned an empty translated text.");
-                return $"[{Resources.TranslationError} Gemini API returned an empty translated text.]";
+                return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} Gemini API returned an empty translated text.]");
             }
 
             translatedText = FixText(translatedText.Trim('"'));
-            if (TranslationResultGuard.IsPersistableTranslation(translatedText))
-            {
-                this.translationCache.Remember(cacheKey, translatedText);
-            }
 
-            return translatedText;
+            return new StructuredDialogueTranslationResponse(string.Empty, translatedText);
         }
         catch (Exception ex)
         {
             PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} {ex.Message}");
-            return $"[{Resources.TranslationError} {ex.Message}]";
+            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {ex.Message}]");
         }
     }
 
@@ -206,17 +191,15 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="text">The visible source text.</param>
     /// <param name="sourceLanguage">The source language.</param>
     /// <param name="targetLanguage">The target language.</param>
-    /// <param name="cacheKey">The normalized request cache key.</param>
     /// <param name="dialogueContext">The runtime-only dialogue context.</param>
     /// <returns>
     ///     The structured translated text when successful; otherwise
     ///     <see langword="null" /> so the legacy path can run.
     /// </returns>
-    private async Task<string?> TryTranslateStructuredDialogueAsync(
+    private async Task<StructuredDialogueTranslationResponse?> TryTranslateStructuredDialogueAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
-        string cacheKey,
         DialogueTranslationContext dialogueContext)
     {
         if (StructuredDialogueCapabilityHelper.GetPreferredCapability(
@@ -330,9 +313,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                     (int)Echoglossian.TransEngines.Gemini,
                     true,
                     usedGlossary);
-                this.translationCache.Remember(
-                    cacheKey,
-                    translatedText);
+
                 PluginRuntimeLog.Debug(
                     this.pluginLog,
                     StructuredDialogueDiagnosticsHelper.FormatStructuredSuccessMessage(
@@ -344,7 +325,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                         translatedText.Length,
                         rawStructuredPayload ?? string.Empty,
                         translatedText));
-                return translatedText;
+                return structuredValidation.Response.Value with { TextTranslated = translatedText };
             }
 
             TranslatorMetricsCollector.RecordStructuredAttempt(

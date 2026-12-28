@@ -76,6 +76,24 @@ public sealed class OpenAiReasoningEffortTests
         Assert.Equal(1, handler.Count);
     }
 
+    /// <summary>Checks that returning both translated fields and projecting just the line share one SDK completion.</summary>
+    [Fact]
+    public async Task TranslateDialogue_CachedResultRetainsSpeakerAndLine()
+    {
+        var config = new Config { ChatGptApiKey = "synthetic", OpenAILlmModel = SolModel };
+        var handler = new CaptureCompletion(true);
+        using var http = new HttpClient(handler);
+        var translator = new ChatGPTTranslator(new NoOpPluginLog(), config, new System.ClientModel.Primitives.HttpClientPipelineTransport(http));
+        var context = new DialogueTranslationContext("BattleTalk", "battle-1", "The guard", []);
+
+        var line = await translator.TranslateAsync("Stay.", "en", "pt-BR", context);
+        var fields = await translator.TranslateDialogueAsync("Stay.", "en", "pt-BR", context);
+
+        Assert.Equal("Fique.", line);
+        Assert.Equal(new StructuredDialogueTranslationResponse("Guarda", "Fique."), fields);
+        Assert.Equal(1, handler.Count);
+    }
+
     /// <summary>Captures the request to Chat Completions and returns one valid translation.</summary>
     private sealed class CaptureCompletion(bool dialogue) : HttpMessageHandler
     {
@@ -91,7 +109,7 @@ public sealed class OpenAiReasoningEffortTests
             this.Count++;
             using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
             this.Effort = json.RootElement.TryGetProperty("reasoning_effort", out var value) ? value.GetString() : null;
-            var content = dialogue ? """{"speaker_translated":"Krile","text_translated":"Fique."}""" : "Fique.";
+            var content = dialogue ? """{"speaker_translated":"Guarda","text_translated":"Fique."}""" : "Fique.";
             var response = new
             {
                 id = "chatcmpl-test",

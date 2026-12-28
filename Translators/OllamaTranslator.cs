@@ -24,7 +24,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly string promptTemplate;
     private readonly LlmCapabilityScope capabilityScope;
     private readonly float temperature;
-    private readonly ConcurrentTranslationRequestCache translationCache = new();
+    private readonly ConcurrentTranslationRequestCache<StructuredDialogueTranslationResponse?> translationCache = new();
     private volatile bool nativeOnly;
     private volatile bool nativeForSchema;
 
@@ -67,59 +67,59 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
             .GetAwaiter().GetResult() ?? string.Empty;
     }
 
-    public async Task<string?> TranslateAsync(
-        string text,
-        string sourceLanguage,
-        string targetLanguage)
+    public async Task<string?> TranslateAsync(string text, string sourceLanguage, string targetLanguage)
     {
-        var cacheKey = $"{text}_{sourceLanguage}_{targetLanguage}";
-        if (this.translationCache.TryGetValue(cacheKey, out var cached))
-        {
-            return cached;
-        }
-
-        return await this.translationCache.GetOrAddAsync(
-            cacheKey,
-            () => this.TranslateCoreAsync(
-                text,
-                sourceLanguage,
-                targetLanguage,
-                cacheKey)).ConfigureAwait(false);
+        var response = await this.TranslateCachedAsync(text, sourceLanguage, targetLanguage, null).ConfigureAwait(false);
+        return response?.TextTranslated;
     }
 
-    /// <inheritdoc />
+    /// <inheritdoc/>
     public async Task<string?> TranslateAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
         DialogueTranslationContext dialogueContext)
     {
-        if (!DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext))
-        {
-            return await this.TranslateAsync(
-                text,
-                sourceLanguage,
-                targetLanguage).ConfigureAwait(false);
-        }
+        var response = await this.TranslateDialogueAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
+        return response?.TextTranslated;
+    }
 
-        var cacheKey = DialogueContextPromptHelper.BuildDialogueContextCacheKey(
-            text,
-            sourceLanguage,
-            targetLanguage,
-            dialogueContext);
+    /// <inheritdoc/>
+    public Task<StructuredDialogueTranslationResponse?> TranslateDialogueAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        DialogueTranslationContext dialogueContext)
+    {
+        return this.TranslateCachedAsync(text, sourceLanguage, targetLanguage,
+            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null);
+    }
+
+    /// <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
+    private async Task<StructuredDialogueTranslationResponse?> TranslateCachedAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        DialogueTranslationContext? dialogueContext)
+    {
+        var cacheKey = dialogueContext is { } context
+            ? DialogueContextPromptHelper.BuildDialogueContextCacheKey(text, sourceLanguage, targetLanguage, context)
+            : $"{text}_{sourceLanguage}_{targetLanguage}";
         if (this.translationCache.TryGetValue(cacheKey, out var cached))
         {
             return cached;
         }
 
-        return await this.translationCache.GetOrAddAsync(
-            cacheKey,
-            () => this.TranslateCoreAsync(
-                text,
-                sourceLanguage,
-                targetLanguage,
-                cacheKey,
-                dialogueContext)).ConfigureAwait(false);
+        return await this.translationCache.GetOrAddAsync(cacheKey, async () =>
+        {
+            var response = await this.TranslateCoreAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
+            if (response is { } result && TranslationResultGuard.IsPersistableTranslation(result.TextTranslated))
+            {
+                this.translationCache.Remember(cacheKey, result);
+            }
+
+            return response;
+        }).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -128,13 +128,12 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="text">The text to translate.</param>
     /// <param name="sourceLanguage">The source language of the text.</param>
     /// <param name="targetLanguage">The target language for the translation.</param>
-    /// <param name="cacheKey">The normalized cache key for this request.</param>
-    /// <returns>The translated text or an error placeholder.</returns>
-    private async Task<string?> TranslateCoreAsync(
+    /// <param name="dialogueContext">The optional captured dialogue context.</param>
+    /// <returns>The translated fields or a text-only error placeholder.</returns>
+    private async Task<StructuredDialogueTranslationResponse?> TranslateCoreAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
-        string cacheKey,
         DialogueTranslationContext? dialogueContext = null)
     {
         if (dialogueContext.HasValue)
@@ -144,9 +143,8 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                     text,
                     sourceLanguage,
                     targetLanguage,
-                    cacheKey,
                     dialogueContext.Value).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(structuredTranslation))
+            if (structuredTranslation.HasValue)
             {
                 return structuredTranslation;
             }
@@ -167,22 +165,17 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
             if (!string.IsNullOrWhiteSpace(output))
             {
                 var cleaned = FixText(output.Trim('"'));
-                if (TranslationResultGuard.IsPersistableTranslation(cleaned))
-                {
-                    this.translationCache.Remember(cacheKey, cleaned);
-                }
 
-                return cleaned;
+                return new StructuredDialogueTranslationResponse(string.Empty, cleaned);
             }
 
             PluginRuntimeLog.Warning(this.pluginLog, "OllamaTranslator: No output returned.");
-            return
-                $"[{Resources.TranslationError} No translation received from Ollama]";
+            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} No translation received from Ollama]");
         }
         catch (Exception ex)
         {
             PluginRuntimeLog.Error(this.pluginLog, $"OllamaTranslator failed: {ex.Message}");
-            return $"[{Resources.TranslationError} Ollama error: {ex.Message}]";
+            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} Ollama error: {ex.Message}]");
         }
     }
 
@@ -194,17 +187,15 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="text">The visible source text.</param>
     /// <param name="sourceLanguage">The source language.</param>
     /// <param name="targetLanguage">The target language.</param>
-    /// <param name="cacheKey">The normalized request cache key.</param>
     /// <param name="dialogueContext">The runtime-only dialogue context.</param>
     /// <returns>
     ///     The structured translated text when successful; otherwise
     ///     <see langword="null" /> so the legacy path can run.
     /// </returns>
-    private async Task<string?> TryTranslateStructuredDialogueAsync(
+    private async Task<StructuredDialogueTranslationResponse?> TryTranslateStructuredDialogueAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
-        string cacheKey,
         DialogueTranslationContext dialogueContext)
     {
         if (StructuredDialogueCapabilityHelper.GetPreferredCapability(
@@ -306,7 +297,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                         capabilityDecisionTokens: capabilityDecisionTokens,
                         glossaryApplied: usedGlossary,
                         responseExcerpt: rawStructuredPayload));
-                return reply.UsedFallback ? $"[{Resources.TranslationError} Invalid structured Ollama response]" : null;
+                return reply.UsedFallback ? new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} Invalid structured Ollama response]") : null;
             }
 
             var translatedText =
@@ -317,7 +308,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                     (int)Echoglossian.TransEngines.Ollama,
                     true,
                     usedGlossary);
-                this.translationCache.Remember(cacheKey, translatedText);
+
                 PluginRuntimeLog.Debug(
                     this.pluginLog,
                     StructuredDialogueDiagnosticsHelper.FormatStructuredSuccessMessage(
@@ -329,7 +320,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                         translatedText.Length,
                         rawStructuredPayload ?? string.Empty,
                         translatedText));
-                return translatedText;
+                return structuredValidation.Response.Value with { TextTranslated = translatedText };
             }
 
             TranslatorMetricsCollector.RecordStructuredAttempt(
@@ -350,7 +341,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                     capabilityDecisionTokens: capabilityDecisionTokens,
                     glossaryApplied: usedGlossary,
                     responseExcerpt: rawStructuredPayload));
-            return reply.UsedFallback ? $"[{Resources.TranslationError} Invalid structured Ollama response]" : null;
+            return reply.UsedFallback ? new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} Invalid structured Ollama response]") : null;
         }
         catch (Exception ex)
         {
@@ -373,7 +364,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                     route,
                     capabilityDecisionTokens,
                     usedGlossary));
-            return $"[{Resources.TranslationError} Ollama error: {ex.Message}]";
+            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} Ollama error: {ex.Message}]");
         }
     }
 

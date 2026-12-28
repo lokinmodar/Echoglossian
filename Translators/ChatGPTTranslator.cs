@@ -24,7 +24,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly IPluginLog pluginLog;
     private readonly string promptTemplate;
     private readonly float temperature;
-    private readonly ConcurrentTranslationRequestCache translationCache = new();
+    private readonly ConcurrentTranslationRequestCache<StructuredDialogueTranslationResponse?> translationCache = new();
     private readonly string unavailableMessage;
 
     /// <summary>
@@ -136,31 +136,10 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
     ///     A task that represents the asynchronous translation operation. The
     ///     task result contains the translated text.
     /// </returns>
-    public async Task<string?> TranslateAsync(
-        string text,
-        string sourceLanguage,
-        string targetLanguage)
+    public async Task<string?> TranslateAsync(string text, string sourceLanguage, string targetLanguage)
     {
-        if (this.chatClient == null)
-        {
-            return this.unavailableMessage;
-        }
-
-        var cacheKey = $"{text}_{sourceLanguage}_{targetLanguage}";
-        if (this.translationCache.TryGetValue(
-                cacheKey,
-                out var cachedTranslation))
-        {
-            return cachedTranslation;
-        }
-
-        return await this.translationCache.GetOrAddAsync(
-            cacheKey,
-            () => this.TranslateCoreAsync(
-                text,
-                sourceLanguage,
-                targetLanguage,
-                cacheKey)).ConfigureAwait(false);
+        var response = await this.TranslateCachedAsync(text, sourceLanguage, targetLanguage, null).ConfigureAwait(false);
+        return response?.TextTranslated;
     }
 
     /// <inheritdoc/>
@@ -170,39 +149,51 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
         string targetLanguage,
         DialogueTranslationContext dialogueContext)
     {
-        if (!DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext))
-        {
-            return await this.TranslateAsync(
-                text,
-                sourceLanguage,
-                targetLanguage).ConfigureAwait(false);
-        }
+        var response = await this.TranslateDialogueAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
+        return response?.TextTranslated;
+    }
 
+    /// <inheritdoc/>
+    public Task<StructuredDialogueTranslationResponse?> TranslateDialogueAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        DialogueTranslationContext dialogueContext)
+    {
+        return this.TranslateCachedAsync(text, sourceLanguage, targetLanguage,
+            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null);
+    }
+
+    /// <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
+    private async Task<StructuredDialogueTranslationResponse?> TranslateCachedAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        DialogueTranslationContext? dialogueContext)
+    {
         if (this.chatClient == null)
         {
-            return this.unavailableMessage;
+            return new StructuredDialogueTranslationResponse(string.Empty, this.unavailableMessage);
         }
 
-        var cacheKey = DialogueContextPromptHelper.BuildDialogueContextCacheKey(
-            text,
-            sourceLanguage,
-            targetLanguage,
-            dialogueContext);
-        if (this.translationCache.TryGetValue(
-                cacheKey,
-                out var cachedTranslation))
+        var cacheKey = dialogueContext is { } context
+            ? DialogueContextPromptHelper.BuildDialogueContextCacheKey(text, sourceLanguage, targetLanguage, context)
+            : $"{text}_{sourceLanguage}_{targetLanguage}";
+        if (this.translationCache.TryGetValue(cacheKey, out var cached))
         {
-            return cachedTranslation;
+            return cached;
         }
 
-        return await this.translationCache.GetOrAddAsync(
-            cacheKey,
-            () => this.TranslateCoreAsync(
-                text,
-                sourceLanguage,
-                targetLanguage,
-                cacheKey,
-                dialogueContext)).ConfigureAwait(false);
+        return await this.translationCache.GetOrAddAsync(cacheKey, async () =>
+        {
+            var response = await this.TranslateCoreAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
+            if (response is { } result && TranslationResultGuard.IsPersistableTranslation(result.TextTranslated))
+            {
+                this.translationCache.Remember(cacheKey, result);
+            }
+
+            return response;
+        }).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -213,13 +204,12 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="text">The text to translate.</param>
     /// <param name="sourceLanguage">The source language of the text.</param>
     /// <param name="targetLanguage">The target language for the translation.</param>
-    /// <param name="cacheKey">The normalized cache key for this request.</param>
-    /// <returns>The translated text, or a synthetic error placeholder.</returns>
-    private async Task<string?> TranslateCoreAsync(
+    /// <param name="dialogueContext">The optional captured dialogue context.</param>
+    /// <returns>The translated fields or a text-only error placeholder.</returns>
+    private async Task<StructuredDialogueTranslationResponse?> TranslateCoreAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
-        string cacheKey,
         DialogueTranslationContext? dialogueContext = null)
     {
         if (dialogueContext.HasValue)
@@ -228,9 +218,8 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
                 text,
                 sourceLanguage,
                 targetLanguage,
-                cacheKey,
                 dialogueContext.Value).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(structuredTranslation))
+            if (structuredTranslation.HasValue)
             {
                 return structuredTranslation;
             }
@@ -267,12 +256,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
 
             if (!string.IsNullOrEmpty(translatedText))
             {
-                if (TranslationResultGuard.IsPersistableTranslation(translatedText))
-                {
-                    this.translationCache.Remember(cacheKey, translatedText);
-                }
-
-                return translatedText;
+                return new StructuredDialogueTranslationResponse(string.Empty, translatedText);
             }
         }
         catch (Exception ex)
@@ -288,10 +272,10 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             }
 
             PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} {ex.Message}");
-            return $"[{Resources.TranslationError} {ex.Message}]";
+            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {ex.Message}]");
         }
 
-        return string.Empty;
+        return new StructuredDialogueTranslationResponse(string.Empty, string.Empty);
     }
 
     /// <summary>
@@ -302,17 +286,15 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="text">The visible source text.</param>
     /// <param name="sourceLanguage">The source language.</param>
     /// <param name="targetLanguage">The target language.</param>
-    /// <param name="cacheKey">The cache key for this request.</param>
     /// <param name="dialogueContext">The runtime-only dialogue context.</param>
     /// <returns>
     ///     The structured translated text when successful; otherwise
     ///     <see langword="null" /> so the caller can use the plain-text path.
     /// </returns>
-    private async Task<string?> TryTranslateStructuredDialogueAsync(
+    private async Task<StructuredDialogueTranslationResponse?> TryTranslateStructuredDialogueAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
-        string cacheKey,
         DialogueTranslationContext dialogueContext)
     {
         if (StructuredDialogueCapabilityHelper.GetPreferredCapability(
@@ -470,9 +452,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
                     (int)Echoglossian.TransEngines.ChatGPT,
                     true,
                     usedGlossary);
-                this.translationCache.Remember(
-                    cacheKey,
-                    translatedText);
+
                 PluginRuntimeLog.Debug(
                     this.pluginLog,
                     StructuredDialogueDiagnosticsHelper.FormatStructuredSuccessMessage(
@@ -484,7 +464,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
                         translatedText.Length,
                         rawStructuredPayload,
                         translatedText));
-                return translatedText;
+                return structuredValidation.Response.Value with { TextTranslated = translatedText };
             }
 
             TranslatorMetricsCollector.RecordStructuredAttempt(
@@ -538,7 +518,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             {
                 var failure = statusCode is > 0 ? $"HTTP {statusCode}" : ex.GetType().Name;
                 PluginRuntimeLog.Error(this.pluginLog, $"OpenAI structured translation failed ({failure}).");
-                return $"[{Resources.TranslationError} {failure}]";
+                return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {failure}]");
             }
 
             PluginRuntimeLog.Debug(

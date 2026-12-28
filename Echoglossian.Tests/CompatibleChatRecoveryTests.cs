@@ -15,6 +15,46 @@ namespace Echoglossian.Tests;
 [Collection(CapabilityRuntimeCollection.Name)]
 public sealed class CompatibleChatRecoveryTests
 {
+    /// <summary>Checks that both projections use one provider request and preserve the speaker from that response.</summary>
+    [Theory]
+    [InlineData(Echoglossian.TransEngines.DeepSeek)]
+    [InlineData(Echoglossian.TransEngines.OpenRouter)]
+    [InlineData(Echoglossian.TransEngines.LmStudio)]
+    public async Task DialogueResult_ProjectsTextAndSpeakerFromOneCompletion(Echoglossian.TransEngines engine)
+    {
+        var handler = new ScriptedServer(HttpStatusCode.OK, string.Empty);
+        using var transport = new HttpClient(handler) { BaseAddress = new Uri("https://example.invalid/proxy/v1/") };
+        var config = new Config
+        {
+            DeepSeekBaseUrl = transport.BaseAddress.AbsoluteUri,
+            DeepSeekModel = "example",
+            DeepSeekTranslatorApiKey = "synthetic",
+            OpenRouterBaseUrl = transport.BaseAddress.AbsoluteUri,
+            OpenRouterModel = "example",
+            OpenRouterApiKey = "synthetic",
+            LmStudioBaseUrl = transport.BaseAddress.AbsoluteUri,
+            LmStudioModel = "example",
+        };
+        var log = new NoOpPluginLog();
+        IDialogueContextAwareTranslator translator = engine switch
+        {
+            Echoglossian.TransEngines.DeepSeek => new DeepSeekTranslator(log, config, transport),
+            Echoglossian.TransEngines.OpenRouter => new OpenRouterTranslator(log, config, transport),
+            Echoglossian.TransEngines.LmStudio => new LmStudioTranslator(log, config, transport),
+            _ => throw new ArgumentOutOfRangeException(nameof(engine)),
+        };
+        var context = new DialogueTranslationContext("Talk", "session", "Guide", []);
+
+        Assert.Equal("Bem-vindo.", await translator.TranslateAsync("Welcome.", "en", "pt", context));
+        var pair = await translator.TranslateDialogueAsync("Welcome.", "en", "pt", context);
+
+        Assert.Equal(new StructuredDialogueTranslationResponse("Guia", "Bem-vindo."), pair);
+        Assert.Equal(new[] { true }, handler.Structured);
+        var prompt = Assert.Single(handler.Prompts);
+        Assert.Contains("Guide", prompt, StringComparison.Ordinal);
+        Assert.Contains("Welcome.", prompt, StringComparison.Ordinal);
+    }
+
     /// <summary>Reuses a known format rejection for this adapter and sends the configured key only when enabled.</summary>
     [Theory]
     [InlineData(false, "synthetic", null)]
@@ -32,7 +72,8 @@ public sealed class CompatibleChatRecoveryTests
             LmStudioApiKey = key,
         }, transport);
         var context = new DialogueTranslationContext("Talk", "session", "Guide", []);
-        Assert.Equal("Bom dia.", await translator.TranslateAsync("Good morning.", "en", "pt", context));
+        var recovered = await translator.TranslateDialogueAsync("Good morning.", "en", "pt", context);
+        Assert.Equal(new StructuredDialogueTranslationResponse(string.Empty, "Bom dia."), recovered);
         Assert.Equal("Bom dia.", await translator.TranslateAsync("Morning!", "en", "pt", context));
         Assert.Equal(new[] { true, false, false }, handler.Structured);
         Assert.All(handler.Auth, value => Assert.Equal(expectedAuth, value));
@@ -87,11 +128,13 @@ public sealed class CompatibleChatRecoveryTests
         Assert.Equal(new[] { true, false, true }, handler.Structured);
     }
 
-    /// <summary>Refuses the first completion and then serves the requested format.</summary>
+    /// <summary>Serves the requested format with an optional first-request failure.</summary>
     private sealed class ScriptedServer(HttpStatusCode status, string failure) : HttpMessageHandler
     {
         internal List<bool> Structured { get; } = [];
         internal List<string?> Auth { get; } = [];
+
+        internal List<string> Prompts { get; } = [];
 
         /// <inheritdoc/>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -99,16 +142,25 @@ public sealed class CompatibleChatRecoveryTests
             Assert.Equal("/proxy/v1/chat/completions", request.RequestUri!.AbsolutePath);
             using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
             var hasTools = body.RootElement.TryGetProperty("tool_choice", out _);
-            this.Structured.Add(hasTools || body.RootElement.TryGetProperty("response_format", out _));
+            var hasFormat = body.RootElement.TryGetProperty("response_format", out _);
+            this.Structured.Add(hasTools || hasFormat);
+            this.Prompts.Add(body.RootElement.GetProperty("messages")[0].GetProperty("content").ToString());
             this.Auth.Add(request.Headers.Authorization?.ToString());
-            return this.Structured.Count == 1
-                ? new HttpResponseMessage(status) { Content = new StringContent(JsonSerializer.Serialize(new { error = new { message = failure } })) }
-                : new HttpResponseMessage(HttpStatusCode.OK)
+            if (status != HttpStatusCode.OK && this.Structured.Count == 1)
+            {
+                return new HttpResponseMessage(status)
                 {
-                    Content = new StringContent(hasTools
-                        ? """{"id":"example","object":"chat.completion","created":1,"model":"example","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"submit_dialogue_translation","arguments":"{\"speaker_translated\":\"Guia\",\"text_translated\":\"Bem-vindo.\"}"}}]}}]}"""
-                        : """{"choices":[{"message":{"content":"Bom dia."}}]}"""),
+                    Content = new StringContent(JsonSerializer.Serialize(new { error = new { message = failure } })),
                 };
+            }
+
+            var content = (hasTools, hasFormat) switch
+            {
+                (true, _) => """{"id":"example","object":"chat.completion","created":1,"model":"example","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"submit_dialogue_translation","arguments":"{\"speaker_translated\":\"Guia\",\"text_translated\":\"Bem-vindo.\"}"}}]}}]}""",
+                (_, true) => """{"id":"example","object":"chat.completion","created":1,"model":"example","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{\"speaker_translated\":\"Guia\",\"text_translated\":\"Bem-vindo.\"}"}}]}""",
+                _ => """{"choices":[{"message":{"content":"Bom dia."}}]}""",
+            };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content) };
         }
     }
 }

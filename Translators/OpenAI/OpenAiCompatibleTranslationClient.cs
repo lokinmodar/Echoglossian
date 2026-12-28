@@ -82,7 +82,7 @@ internal sealed class OpenAiCompatibleTranslationClient
     }
 
     /// <summary>Returns null when a plain text fallback can recover a rejected format or invalid translation.</summary>
-    internal async Task<string?> TryTranslateStructuredAsync(
+    internal async Task<StructuredDialogueTranslationResponse?> TryTranslateStructuredAsync(
         string basePrompt, string sourceText, string sourceLanguage, string targetLanguage, DialogueTranslationContext context)
     {
         if (this.structuredFormatRejected)
@@ -138,7 +138,7 @@ internal sealed class OpenAiCompatibleTranslationClient
                 TranslatorMetricsCollector.RecordStructuredAttempt((int)this.scope.Engine, true, usedGlossary);
                 PluginRuntimeLog.Debug(this.log, StructuredDialogueDiagnosticsHelper.FormatStructuredSuccessMessage(
                     this.scope, "chat/completions", capability, usedGlossary, raw!.Length, translated.Length, raw, translated));
-                return translated;
+                return response with { TextTranslated = translated };
             }
 
             reason = validated.FailureReason ?? "non-persistable-structured-result";

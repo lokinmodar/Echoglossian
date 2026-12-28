@@ -21,7 +21,7 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly IPluginLog pluginLog;
     private readonly string promptTemplate;
     private readonly float temperature = 0.1f;
-    private readonly ConcurrentTranslationRequestCache translationCache = new();
+    private readonly ConcurrentTranslationRequestCache<StructuredDialogueTranslationResponse?> translationCache = new();
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="DeepSeekTranslator" /> class.
@@ -95,27 +95,8 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
         string sourceLanguage,
         string targetLanguage)
     {
-        if (this.httpClient == null)
-        {
-            return Resources
-                .DeepSeekTranslationUnavailablePleaseCheckYourAPIKey;
-        }
-
-        var cacheKey = $"{text}_{sourceLanguage}_{targetLanguage}";
-        if (this.translationCache.TryGetValue(
-                cacheKey,
-                out var cachedTranslation))
-        {
-            return cachedTranslation;
-        }
-
-        return await this.translationCache.GetOrAddAsync(
-            cacheKey,
-            () => this.TranslateCoreAsync(
-                text,
-                sourceLanguage,
-                targetLanguage,
-                cacheKey)).ConfigureAwait(false);
+        var result = await this.TranslateCachedAsync(text, sourceLanguage, targetLanguage, null).ConfigureAwait(false);
+        return result?.TextTranslated;
     }
 
     /// <inheritdoc />
@@ -125,40 +106,44 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
         string targetLanguage,
         DialogueTranslationContext dialogueContext)
     {
+        var result = await this.TranslateDialogueAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
+        return result?.TextTranslated;
+    }
+
+    /// <inheritdoc />
+    public Task<StructuredDialogueTranslationResponse?> TranslateDialogueAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        DialogueTranslationContext dialogueContext)
+    {
+        return this.TranslateCachedAsync(text, sourceLanguage, targetLanguage,
+            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null);
+    }
+
+    /// <summary>Shares accepted completions and in-flight requests across projections of the same payload.</summary>
+    private async Task<StructuredDialogueTranslationResponse?> TranslateCachedAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        DialogueTranslationContext? dialogueContext)
+    {
         if (this.httpClient == null)
         {
-            return Resources
-                .DeepSeekTranslationUnavailablePleaseCheckYourAPIKey;
+            return new StructuredDialogueTranslationResponse(string.Empty, Resources.DeepSeekTranslationUnavailablePleaseCheckYourAPIKey);
         }
 
-        if (!DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext))
+        var cacheKey = dialogueContext is { } context
+            ? DialogueContextPromptHelper.BuildDialogueContextCacheKey(text, sourceLanguage, targetLanguage, context)
+            : $"{text}_{sourceLanguage}_{targetLanguage}";
+        if (this.translationCache.TryGetValue(cacheKey, out var cached))
         {
-            return await this.TranslateAsync(
-                text,
-                sourceLanguage,
-                targetLanguage).ConfigureAwait(false);
-        }
-
-        var cacheKey = DialogueContextPromptHelper.BuildDialogueContextCacheKey(
-            text,
-            sourceLanguage,
-            targetLanguage,
-            dialogueContext);
-        if (this.translationCache.TryGetValue(
-                cacheKey,
-                out var cachedTranslation))
-        {
-            return cachedTranslation;
+            return cached;
         }
 
         return await this.translationCache.GetOrAddAsync(
             cacheKey,
-            () => this.TranslateCoreAsync(
-                text,
-                sourceLanguage,
-                targetLanguage,
-                cacheKey,
-                dialogueContext)).ConfigureAwait(false);
+            () => this.TranslateCoreAsync(text, sourceLanguage, targetLanguage, cacheKey, dialogueContext)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -169,7 +154,7 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="targetLanguage">The target language for the translation.</param>
     /// <param name="cacheKey">The normalized cache key for this request.</param>
     /// <returns>The translated text or an error placeholder.</returns>
-    private async Task<string?> TranslateCoreAsync(
+    private async Task<StructuredDialogueTranslationResponse?> TranslateCoreAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
@@ -178,7 +163,7 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
     {
         try
         {
-            string? translated = null;
+            StructuredDialogueTranslationResponse? translated = null;
             if (dialogueContext is { } context)
             {
                 translated = await this.sdk!.TryTranslateStructuredAsync(
@@ -188,12 +173,13 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
             if (translated == null)
             {
                 var prompt = this.BuildPrompt(text, sourceLanguage, targetLanguage, dialogueContext);
-                translated = dialogueContext.HasValue
+                var plainText = dialogueContext.HasValue
                     ? await this.sdk!.TranslatePlainFallbackAsync(prompt).ConfigureAwait(false)
                     : await this.sdk!.TranslateAsync(prompt).ConfigureAwait(false);
+                translated = new StructuredDialogueTranslationResponse(string.Empty, plainText);
             }
 
-            if (TranslationResultGuard.IsPersistableTranslation(translated))
+            if (TranslationResultGuard.IsPersistableTranslation(translated.Value.TextTranslated))
             {
                 this.translationCache.Remember(cacheKey, translated);
             }
@@ -203,7 +189,7 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
         catch (Exception ex)
         {
             PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} {ex.Message}");
-            return $"[{Resources.TranslationError} {ex.Message}]";
+            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {ex.Message}]");
         }
     }
 

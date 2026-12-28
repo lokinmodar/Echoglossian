@@ -23,7 +23,7 @@ public class LmStudioTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly IPluginLog pluginLog;
     private readonly string prompt;
     private readonly float temperature;
-    private readonly ConcurrentTranslationRequestCache translationCache = new();
+    private readonly ConcurrentTranslationRequestCache<StructuredDialogueTranslationResponse?> translationCache = new();
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="LmStudioTranslator" /> class.
@@ -86,24 +86,8 @@ public class LmStudioTranslator : ITranslator, IDialogueContextAwareTranslator
         string sourceLanguage,
         string targetLanguage)
     {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return string.Empty;
-        }
-
-        var cacheKey = $"{text}_{sourceLanguage}_{targetLanguage}";
-        if (this.translationCache.TryGetValue(cacheKey, out var cached))
-        {
-            return cached;
-        }
-
-        return await this.translationCache.GetOrAddAsync(
-            cacheKey,
-            () => this.TranslateCoreAsync(
-                text,
-                sourceLanguage,
-                targetLanguage,
-                cacheKey)).ConfigureAwait(false);
+        var result = await this.TranslateCachedAsync(text, sourceLanguage, targetLanguage, null).ConfigureAwait(false);
+        return result?.TextTranslated;
     }
 
     /// <inheritdoc />
@@ -113,19 +97,36 @@ public class LmStudioTranslator : ITranslator, IDialogueContextAwareTranslator
         string targetLanguage,
         DialogueTranslationContext dialogueContext)
     {
-        if (!DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext))
+        var result = await this.TranslateDialogueAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
+        return result?.TextTranslated;
+    }
+
+    /// <inheritdoc />
+    public Task<StructuredDialogueTranslationResponse?> TranslateDialogueAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        DialogueTranslationContext dialogueContext)
+    {
+        return this.TranslateCachedAsync(text, sourceLanguage, targetLanguage,
+            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null);
+    }
+
+    /// <summary>Shares accepted completions and in-flight requests across projections of the same payload.</summary>
+    private async Task<StructuredDialogueTranslationResponse?> TranslateCachedAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        DialogueTranslationContext? dialogueContext)
+    {
+        if (!dialogueContext.HasValue && string.IsNullOrWhiteSpace(text))
         {
-            return await this.TranslateAsync(
-                text,
-                sourceLanguage,
-                targetLanguage).ConfigureAwait(false);
+            return new StructuredDialogueTranslationResponse(string.Empty, string.Empty);
         }
 
-        var cacheKey = DialogueContextPromptHelper.BuildDialogueContextCacheKey(
-            text,
-            sourceLanguage,
-            targetLanguage,
-            dialogueContext);
+        var cacheKey = dialogueContext is { } context
+            ? DialogueContextPromptHelper.BuildDialogueContextCacheKey(text, sourceLanguage, targetLanguage, context)
+            : $"{text}_{sourceLanguage}_{targetLanguage}";
         if (this.translationCache.TryGetValue(cacheKey, out var cached))
         {
             return cached;
@@ -133,12 +134,7 @@ public class LmStudioTranslator : ITranslator, IDialogueContextAwareTranslator
 
         return await this.translationCache.GetOrAddAsync(
             cacheKey,
-            () => this.TranslateCoreAsync(
-                text,
-                sourceLanguage,
-                targetLanguage,
-                cacheKey,
-                dialogueContext)).ConfigureAwait(false);
+            () => this.TranslateCoreAsync(text, sourceLanguage, targetLanguage, cacheKey, dialogueContext)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -149,7 +145,7 @@ public class LmStudioTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="targetLanguage">The target language for the translation.</param>
     /// <param name="cacheKey">The normalized cache key for this request.</param>
     /// <returns>The translated text or an error placeholder.</returns>
-    private async Task<string?> TranslateCoreAsync(
+    private async Task<StructuredDialogueTranslationResponse?> TranslateCoreAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
@@ -158,7 +154,7 @@ public class LmStudioTranslator : ITranslator, IDialogueContextAwareTranslator
     {
         try
         {
-            string? translated = null;
+            StructuredDialogueTranslationResponse? translated = null;
             if (dialogueContext is { } context)
             {
                 translated = await this.sdk.TryTranslateStructuredAsync(
@@ -168,19 +164,19 @@ public class LmStudioTranslator : ITranslator, IDialogueContextAwareTranslator
             if (translated == null)
             {
                 var prompt = this.BuildPrompt(text, sourceLanguage, targetLanguage, dialogueContext);
-                translated = dialogueContext.HasValue
+                var plainText = dialogueContext.HasValue
                     ? await this.sdk.TranslatePlainFallbackAsync(prompt).ConfigureAwait(false)
                     : await this.sdk.TranslateAsync(prompt).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(translated))
+                if (string.IsNullOrWhiteSpace(plainText))
                 {
                     PluginRuntimeLog.Warning(this.pluginLog, "LmStudio returned empty translation.");
                     return null;
                 }
 
-                translated = FixText(translated);
+                translated = new StructuredDialogueTranslationResponse(string.Empty, FixText(plainText));
             }
 
-            if (TranslationResultGuard.IsPersistableTranslation(translated))
+            if (TranslationResultGuard.IsPersistableTranslation(translated.Value.TextTranslated))
             {
                 this.translationCache.Remember(cacheKey, translated);
             }
@@ -190,7 +186,7 @@ public class LmStudioTranslator : ITranslator, IDialogueContextAwareTranslator
         catch (Exception ex)
         {
             PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} {ex.Message}");
-            return $"[{Resources.TranslationError} {ex.Message}]";
+            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {ex.Message}]");
         }
     }
 

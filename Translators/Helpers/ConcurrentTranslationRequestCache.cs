@@ -12,10 +12,16 @@ namespace Echoglossian.Translators.Helpers;
 ///     memory and coalesces concurrent in-flight requests for the same source
 ///     key.
 /// </summary>
-public sealed class ConcurrentTranslationRequestCache
+public sealed class ConcurrentTranslationRequestCache : ConcurrentTranslationRequestCache<string?>
 {
-    private readonly ConcurrentDictionary<string, Task<string?>> inFlightTranslations = new();
-    private readonly ConcurrentDictionary<string, string> persistedTranslations = new();
+}
+
+/// <summary>Coalesces equivalent provider requests and retains their complete accepted results.</summary>
+/// <typeparam name="T">The provider result, including any jointly translated fields.</typeparam>
+public class ConcurrentTranslationRequestCache<T>
+{
+    private readonly ConcurrentDictionary<string, Lazy<Task<T>>> inFlightTranslations = new();
+    private readonly ConcurrentDictionary<string, T> persistedTranslations = new();
 
     /// <summary>
     ///     Tries to get a completed cached translation for the supplied key.
@@ -26,7 +32,7 @@ public sealed class ConcurrentTranslationRequestCache
     ///     <see langword="true" /> when a completed cached translation exists;
     ///     otherwise, <see langword="false" />.
     /// </returns>
-    public bool TryGetValue(string cacheKey, out string translatedText)
+    public bool TryGetValue(string cacheKey, out T translatedText)
     {
         return this.persistedTranslations.TryGetValue(cacheKey, out translatedText!);
     }
@@ -36,7 +42,7 @@ public sealed class ConcurrentTranslationRequestCache
     /// </summary>
     /// <param name="cacheKey">The normalized translation cache key.</param>
     /// <param name="translatedText">The translated text to remember.</param>
-    public void Remember(string cacheKey, string translatedText)
+    public void Remember(string cacheKey, T translatedText)
     {
         this.persistedTranslations[cacheKey] = translatedText;
     }
@@ -54,22 +60,24 @@ public sealed class ConcurrentTranslationRequestCache
     ///     The completed translated text for the shared request, or
     ///     <see langword="null" /> when the request produced no translation.
     /// </returns>
-    public async Task<string?> GetOrAddAsync(
+    public async Task<T> GetOrAddAsync(
         string cacheKey,
-        Func<Task<string?>> factory)
+        Func<Task<T>> factory)
     {
         var translationTask = this.inFlightTranslations.GetOrAdd(
             cacheKey,
-            _ => factory());
+            key => new Lazy<Task<T>>(() => this.persistedTranslations.TryGetValue(key, out var completed)
+                ? Task.FromResult(completed)
+                : factory()));
 
         try
         {
-            return await translationTask.ConfigureAwait(false);
+            return await translationTask.Value.ConfigureAwait(false);
         }
         finally
         {
             this.inFlightTranslations.TryRemove(
-                new KeyValuePair<string, Task<string?>>(cacheKey, translationTask));
+                new KeyValuePair<string, Lazy<Task<T>>>(cacheKey, translationTask));
         }
     }
 }
