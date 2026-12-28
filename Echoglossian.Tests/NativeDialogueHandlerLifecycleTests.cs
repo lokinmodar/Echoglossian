@@ -1011,6 +1011,182 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
     }
 
     /// <summary>
+    ///     Keeps the provider text in persistence and reprojects the visible
+    ///     speaker and line from that text when local terminology changes.
+    /// </summary>
+    [Fact]
+    public async Task TalkHandler_LocalGlossaryReloadAndDisable_PreservesRawTranslation()
+    {
+        var config = new Config
+        {
+            TranslateTalk = true,
+            TranslateTalkNpcNames = true,
+            TalkTranslationDisplayMode = JournalTranslationDisplayMode.TooltipTranslation,
+            EnableLocalGlossaryReplacements = true,
+            Lang = 81,
+        };
+        var translator = new GuardTranslator();
+        var persisted = new List<(string? Name, string? Text)>();
+        var overlays = new List<(string Name, string Text)>();
+        using var handler = new TalkHandler(
+            config,
+            CreateTranslationService(translator),
+            static (_, _) => Task.FromResult<TalkMessage?>(null),
+            message =>
+            {
+                persisted.Add((message.TranslatedSenderName, message.TranslatedTalkMessage));
+                return Task.FromResult(string.Empty);
+            },
+            (name, text, _) => overlays.Add((name, text)),
+            static () => { },
+            static text => text,
+            static (_, _, _, _) => Task.FromResult(default(DialogueInterlocutorHints)),
+            restoreNativeMutation: static () => { });
+        var english = new SourceClientLanguage("en", "en");
+        try
+        {
+            await LoadLocalGlossaryAsync();
+            handler.InvalidateStateForSource(english);
+            Assert.True(handler.TryQueueTranslation(
+                "Guard", "Protect the crystal!", english, out var id, out var operation));
+            await handler.ResolveTranslationAsync(
+                "Guard", "Protect the crystal!", id, english, operation, operation.CancellationToken);
+
+            var requestsBeforeReload = translator.Requests;
+            Assert.Equal(("Vigia", "Proteja o eterita!"), Assert.Single(overlays));
+            handler.RefreshLocalGlossary();
+            Assert.Single(overlays);
+            Assert.True(await StructuredDialogueGlossaryStore.RefreshAsync(
+                "reloaded.json", CancellationToken.None, false, true));
+            handler.RefreshLocalGlossary();
+            Assert.Equal(2, overlays.Count);
+            Assert.Equal(("Sentinela", "Proteja o fragmento!"), overlays[^1]);
+            Assert.True(handler.TryGetCurrentResolvedTranslation(
+                english, out _, out _, out var name, out var text));
+            Assert.Equal(("Sentinela", "Proteja o fragmento!"), (name, text));
+
+            config.EnableLocalGlossaryReplacements = false;
+            handler.RefreshLocalGlossary();
+            Assert.Equal(3, overlays.Count);
+            Assert.Equal(("Guarda", "Proteja o cristal!"), overlays[^1]);
+            Assert.True(handler.TryGetCurrentResolvedTranslation(
+                english, out _, out _, out name, out text));
+            Assert.Equal(("Guarda", "Proteja o cristal!"), (name, text));
+            var row = Assert.Single(persisted);
+            Assert.Equal("Guarda", row.Name);
+            Assert.Equal("Proteja o cristal!", row.Text);
+            Assert.Equal(requestsBeforeReload, translator.Requests);
+        }
+        finally
+        {
+            StructuredDialogueGlossaryStore.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    ///     Uses the provider recorded on the reused row even when the active
+    ///     dialogue route is Google.
+    /// </summary>
+    /// <param name="engine">The provider that produced the stored line.</param>
+    [Theory]
+    [InlineData(PluginEntry.TransEngines.Google)]
+    [InlineData(PluginEntry.TransEngines.ChatGPT)]
+    [InlineData(PluginEntry.TransEngines.All)]
+    [InlineData(null)]
+    public async Task BattleTalkHandler_LocalGlossaryOnReuse_UsesStoredEngine(
+        PluginEntry.TransEngines? engine)
+    {
+        var config = new Config
+        {
+            TranslateBattleTalk = true,
+            TranslateBattleTalkNpcNames = true,
+            BattleTalkTranslationDisplayMode = JournalTranslationDisplayMode.TooltipTranslation,
+            EnableLocalGlossaryReplacements = true,
+            Lang = 81,
+        };
+        var row = CreateStoredBattleTalkMessage("Guard", "Protect the crystal!", "Proteja o cristal!");
+        row.TranslatedSenderName = "Guarda";
+        row.TranslationEngine = (int?)engine;
+        var translator = new GuardTranslator();
+        using var handler = CreateBattleTalkHandler(
+            CreateTranslationService(translator),
+            configuration: config,
+            findBattleTalkMessageAsync: (_, _) => Task.FromResult<BattleTalkMessage?>(row));
+        var english = new SourceClientLanguage("en", "en");
+        try
+        {
+            await LoadLocalGlossaryAsync();
+            handler.InvalidateStateForSource(english);
+            Assert.True(handler.TryQueueTranslation(
+                "Guard", "Protect the crystal!", english, out var id, out var operation));
+            await handler.ResolveTranslationAsync(
+                "Guard", "Protect the crystal!", id, english, operation, operation.CancellationToken);
+
+            var raw = ("Guarda", "Proteja o cristal!");
+            var expected = engine == PluginEntry.TransEngines.Google
+                ? ("Vigia", "Proteja o eterita!")
+                : raw;
+            Assert.True(handler.TryGetCurrentResolvedTranslation(
+                english, out var name, out var text, out var nativeName, out var nativeText));
+            Assert.Equal(expected, (name, text));
+            Assert.Equal(expected, (nativeName, nativeText));
+
+            Assert.True(await StructuredDialogueGlossaryStore.RefreshAsync(
+                "reloaded.json", CancellationToken.None, false, true));
+            Assert.True(handler.TryGetCurrentResolvedTranslation(
+                english, out name, out text, out nativeName, out nativeText));
+            var reloaded = engine == PluginEntry.TransEngines.Google
+                ? ("Sentinela", "Proteja o fragmento!")
+                : raw;
+            Assert.Equal(reloaded, (name, text));
+            Assert.Equal(reloaded, (nativeName, nativeText));
+
+            config.EnableLocalGlossaryReplacements = false;
+            Assert.True(handler.TryGetCurrentResolvedTranslation(
+                english, out name, out text, out nativeName, out nativeText));
+            Assert.Equal(raw, (name, text));
+            Assert.Equal(raw, (nativeName, nativeText));
+            Assert.Equal("Guarda", row.TranslatedSenderName);
+            Assert.Equal("Proteja o cristal!", row.TranslatedBattleTalkMessage);
+            Assert.Equal(0, translator.Requests);
+        }
+        finally
+        {
+            StructuredDialogueGlossaryStore.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    ///     Supplies two glossary versions and rules that expose accidental
+    ///     reprocessing of text inserted by the first version.
+    /// </summary>
+    private static async Task LoadLocalGlossaryAsync()
+    {
+        StructuredDialogueGlossaryStore.ResetForTests(static (path, _) =>
+        {
+            var reloaded = Path.GetFileName(path) == "reloaded.json";
+            return Task.FromResult(new StructuredDialogueGlossaryLoadResult(
+                true,
+                [
+                    new StructuredDialogueGlossaryEntry("Guard", reloaded ? "Sentinela" : "Vigia")
+                    {
+                        OutputMatch = "Guarda",
+                    },
+                    new StructuredDialogueGlossaryEntry("crystal", reloaded ? "fragmento" : "eterita")
+                    {
+                        OutputMatch = "cristal",
+                    },
+                    new StructuredDialogueGlossaryEntry("Vigia", "Capitão"),
+                    new StructuredDialogueGlossaryEntry("eterita", "portal"),
+                ],
+                0,
+                null));
+        });
+        Assert.True(await StructuredDialogueGlossaryStore.RefreshAsync(
+            "original.json", CancellationToken.None, false, true));
+    }
+
+    /// <summary>
     ///     Creates a Talk handler with native-free publication delegates.
     /// </summary>
     /// <param name="translationService">The translation service.</param>
@@ -1172,6 +1348,27 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             "male",
             "QuestSheetDerived",
             2);
+    }
+
+    /// <summary>Returns distinct provider translations for a guard and his line.</summary>
+    private sealed class GuardTranslator : ITranslator
+    {
+        /// <summary>Gets the number of translation requests.</summary>
+        public int Requests { get; private set; }
+
+        /// <inheritdoc />
+        public string? Translate(string text, string sourceLanguage, string targetLanguage)
+        {
+            this.Requests++;
+            return text.Replace("Guard", "Guarda", StringComparison.Ordinal)
+                .Replace("Protect the crystal!", "Proteja o cristal!", StringComparison.Ordinal);
+        }
+
+        /// <inheritdoc />
+        public Task<string?> TranslateAsync(string text, string sourceLanguage, string targetLanguage)
+        {
+            return Task.FromResult(this.Translate(text, sourceLanguage, targetLanguage));
+        }
     }
 
     /// <summary>

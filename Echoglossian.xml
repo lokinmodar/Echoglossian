@@ -2207,10 +2207,15 @@
                 LLM requests.
             </summary>
         </member>
+        <member name="F:Echoglossian.Config.EnableLocalGlossaryReplacements">
+            <summary>
+                Applies local glossary terms when displaying non-LLM translations.
+            </summary>
+        </member>
         <member name="F:Echoglossian.Config.DialogueGlossaryFilePath">
             <summary>
-                Operator-managed file path for the structured dialogue glossary
-                document.
+                Path to the JSON glossary shared by dialogue injection and local
+                replacements.
             </summary>
         </member>
         <member name="F:Echoglossian.Config.ClaudeApiKey">
@@ -27172,16 +27177,6 @@
                 A formatted <see cref="T:Echoglossian.EFCoreSqlite.Models.BattleTalkMessage" /> suitable for DB lookup.
             </returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.BattleTalkHandler.NormalizeForReplacement(System.String)">
-            <summary>
-                Normalizes translated text for native BattleTalk replacement when the
-                active config requests diacritic stripping.
-            </summary>
-            <param name="text">The translated text to normalize.</param>
-            <returns>
-                The text that should be written back into the native BattleTalk addon.
-            </returns>
-        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.BattleTalkHandler.ShouldTranslateBattleTalkNpcNames">
             <summary>
                 Determines whether BattleTalk sender names should participate in
@@ -27528,6 +27523,43 @@
                 <see langword="false" />.
             </returns>
         </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueDisplay">
+            <summary>
+                Keeps the raw dialogue alongside its overlay and native projections.
+                A glossary revision never becomes input to the next revision.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueDisplay.#ctor(System.String,System.String,System.Nullable{System.Int32},System.String,System.String,Echoglossian.Config,System.Func{System.String,System.String})">
+            <summary>
+                Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueDisplay"/> class
+                for a fresh or stored translation, using the engine that produced it.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueDisplay.#ctor">
+            <summary>
+                Initializes the empty presentation used before a translation arrives.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueDisplay.Empty">
+            <summary>Gets the empty presentation.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueDisplay.Name">
+            <summary>Gets the translated overlay name.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueDisplay.Text">
+            <summary>Gets the translated overlay body.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueDisplay.NativeName">
+            <summary>Gets the normalized native name.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueDisplay.NativeText">
+            <summary>Gets the normalized native body.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueDisplay.Refresh(Echoglossian.Config,System.Func{System.String,System.String})">
+            <summary>
+                Reuses the current presentation until local replacements change.
+            </summary>
+        </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Talk.IVisibleDialogueRetranslationHandler">
             <summary>
                 Defines the runtime contract for explicitly retranslating the currently
@@ -27688,6 +27720,11 @@
             <param name="type">The lifecycle event that triggered the handler.</param>
             <param name="args">The addon arguments associated with the refresh.</param>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.RefreshLocalGlossary">
+            <summary>
+                Republishes the visible line after a glossary change, even in overlay-only mode.
+            </summary>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.OnApplyNativeTalkText(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
             <summary>
                 Applies translated Talk text to the visible addon during lifecycle stages
@@ -27733,14 +27770,6 @@
             <param name="originalText">The original Talk message text.</param>
             <param name="sourceLanguage">The resolved source language.</param>
             <returns>A formatted <see cref="T:Echoglossian.EFCoreSqlite.Models.TalkMessage" /> suitable for DB lookup.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.NormalizeForReplacement(System.String)">
-            <summary>
-                Normalizes translated text for native Talk replacement when the active
-                config requests diacritic stripping.
-            </summary>
-            <param name="text">The translated text to normalize.</param>
-            <returns>The text that should be written back into the native Talk addon.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.ShouldTranslateTalkNpcNames">
             <summary>
@@ -39521,12 +39550,12 @@
             </param>
             <returns><see langword="true" /> when the configuration changed.</returns>
         </member>
-        <member name="M:Echoglossian.PluginUI.Tabs.TranslationEnginesTab.DrawDialogueGlossarySection(Echoglossian.Config,System.Boolean)">
+        <member name="M:Echoglossian.PluginUI.Tabs.TranslationEnginesTab.DrawDialogueGlossarySection(Echoglossian.Config,System.Boolean,System.Boolean)">
             <summary>
-                Draws the operator-facing structured dialogue glossary settings used
-                by issue 148.
+                Draws the shared glossary settings for the selected engines.
             </summary>
             <param name="config">The active plugin configuration.</param>
+            <param name="primaryIsLlm">Whether the primary engine uses an LLM.</param>
             <param name="runtimeActionsAvailable">
                 Whether live glossary actions are available.
             </param>
@@ -40225,12 +40254,12 @@
         </member>
         <member name="P:Echoglossian.Properties.Resources.DialogueGlossaryFilePathLabel">
             <summary>
-                Pesquisa uma cadeia de caracteres localizada semelhante a Dialogue glossary file path.
+                Pesquisa uma cadeia de caracteres localizada semelhante a Glossary JSON file path.
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.DialogueGlossarySectionLabel">
             <summary>
-                Pesquisa uma cadeia de caracteres localizada semelhante a Dialogue glossary.
+                Pesquisa uma cadeia de caracteres localizada semelhante a Glossary.
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.DialogueGlossarySnapshotFailure">
@@ -40361,6 +40390,16 @@
         <member name="P:Echoglossian.Properties.Resources.EnableDistanceAwareOverlaysLabel">
             <summary>
                 Pesquisa uma cadeia de caracteres localizada semelhante a Enable distance-aware overlays.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.EnableLocalGlossaryReplacementsLabel">
+            <summary>
+                Pesquisa uma cadeia de caracteres localizada semelhante a Apply local glossary replacements for non-LLM engines.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.LocalGlossaryReplacementsDescription">
+            <summary>
+                Pesquisa uma cadeia de caracteres localizada semelhante a Apply JSON terms to translated names and lines in Talk and BattleTalk. Stored translations stay unchanged.
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.EnableTranslation">
@@ -41190,7 +41229,7 @@
         </member>
         <member name="P:Echoglossian.Properties.Resources.ReloadDialogueGlossaryButtonLabel">
             <summary>
-                Pesquisa uma cadeia de caracteres localizada semelhante a Reload dialogue glossary.
+                Pesquisa uma cadeia de caracteres localizada semelhante a Reload glossary.
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.RemoveDiacriticsToggle">
@@ -41940,7 +41979,7 @@
         </member>
         <member name="P:Echoglossian.Properties.Resources.TranslatorDebuggerDialogueGlossarySummary">
             <summary>
-                Pesquisa uma cadeia de caracteres localizada semelhante a Dialogue glossary enabled: {0}  |  Entries: {1}  |  Skipped rows: {2}.
+                Pesquisa uma cadeia de caracteres localizada semelhante a Dialogue injection: {0}  |  Local replacements: {3}  |  Entries: {1}  |  Skipped rows: {2}.
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.TranslatorDebuggerDialogueOverrideActive">
@@ -42160,7 +42199,7 @@
         </member>
         <member name="P:Echoglossian.Properties.Resources.TranslatorDebuggerReloadDialogueGlossary">
             <summary>
-                Pesquisa uma cadeia de caracteres localizada semelhante a Reload Dialogue Glossary.
+                Pesquisa uma cadeia de caracteres localizada semelhante a Reload Glossary.
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.TranslatorDebuggerRetranslateVisibleDialogueAndPersist">
@@ -44221,6 +44260,42 @@
             <param name="marker">The exact marker to count.</param>
             <returns>The occurrence count.</returns>
         </member>
+        <member name="T:Echoglossian.Translators.Helpers.OutputGlossaryMatcher">
+            <summary>
+                Applies language-filtered glossary rows to original provider output.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.OutputGlossaryMatcher.#ctor(System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.StructuredDialogueGlossaryEntry})">
+            <summary>
+                Initializes a new instance of the <see cref="T:Echoglossian.Translators.Helpers.OutputGlossaryMatcher"/> class.
+            </summary>
+            <param name="entries">The applicable glossary rows in file order.</param>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.OutputGlossaryMatcher.Apply(System.String)">
+            <summary>
+                Resolves overlapping phrases by length, then position. Inserted
+                translations are never scanned for additional matches.
+            </summary>
+            <param name="text">The unmodified translation.</param>
+            <returns>The text to display.</returns>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.OutputGlossaryMatcher.IsBoundary(System.String,System.Int32)">
+            <summary>
+                Checks that a candidate does not start or end inside a word.
+            </summary>
+            <param name="text">The original translation.</param>
+            <param name="index">The position between two characters.</param>
+            <returns>Whether this is a valid boundary.</returns>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.OutputGlossaryMatcher.IsWordCharacter(System.String,System.Int32)">
+            <summary>
+                Keeps matches from splitting a word, including letters outside the
+                basic multilingual plane and accents written as combining marks.
+            </summary>
+            <param name="text">The original translation.</param>
+            <param name="index">Either UTF-16 unit of the character to inspect.</param>
+            <returns>Whether this character continues a word.</returns>
+        </member>
         <member name="T:Echoglossian.Translators.Helpers.StructuredDialogueAnthropicToolHelper">
             <summary>
                 Builds the narrow Anthropic tool schema and extracts one structured
@@ -44972,6 +45047,11 @@
                 otherwise, <see langword="false" />.
             </returns>
         </member>
+        <member name="M:Echoglossian.Translators.LlmSurfaceGroupRoutingPolicy.IsDirectEngine(System.Int32)">
+            <summary>
+                Identifies concrete direct engines, excluding unknown and aggregate IDs.
+            </summary>
+        </member>
         <member name="M:Echoglossian.Translators.LlmSurfaceGroupRoutingPolicy.TryResolvePersistedOverrideEngine(System.Int32,System.String,Echoglossian.Echoglossian.TransEngines@)">
             <summary>
                 Resolves one persisted override engine from its numeric and string
@@ -45475,6 +45555,12 @@
         <member name="P:Echoglossian.Translators.StructuredDialogueGlossaryEntry.TargetLanguage">
             <summary>Optional target-language scope.</summary>
         </member>
+        <member name="P:Echoglossian.Translators.StructuredDialogueGlossaryEntry.OutputMatch">
+            <summary>
+                Gets the literal to match in local non-LLM output instead of the
+                source term. This field is never included in provider requests.
+            </summary>
+        </member>
         <member name="T:Echoglossian.Translators.StructuredDialogueGlossaryLoadResult">
             <summary>
                 Describes one glossary load attempt for the structured dialogue runtime.
@@ -45582,11 +45668,18 @@
         </member>
         <member name="M:Echoglossian.Translators.StructuredDialogueGlossaryStore.RefreshAsync(System.String,System.Threading.CancellationToken)">
             <summary>
+                Loads the glossary for structured dialogue only, as in earlier versions.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Translators.StructuredDialogueGlossaryStore.RefreshAsync(System.String,System.Threading.CancellationToken,System.Boolean,System.Boolean)">
+            <summary>
                 Refreshes the glossary rows from one operator-provided file path
                 without blocking the caller thread.
             </summary>
             <param name="filePath">The glossary file path.</param>
             <param name="cancellationToken">The token that cancels the load.</param>
+            <param name="inject">Whether LLM dialogue requests may use these entries.</param>
+            <param name="replace">Whether direct translations may use local replacements.</param>
             <returns>A task containing the refresh result.</returns>
         </member>
         <member name="M:Echoglossian.Translators.StructuredDialogueGlossaryStore.GetEntries(System.String,System.String)">
@@ -45597,6 +45690,22 @@
             <param name="sourceLanguage">The source language to match.</param>
             <param name="targetLanguage">The target language to match.</param>
             <returns>The filtered glossary rows.</returns>
+        </member>
+        <member name="P:Echoglossian.Translators.StructuredDialogueGlossaryStore.LocalRevision">
+            <summary>
+                Gets the active local rules revision, or zero when inactive.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Translators.StructuredDialogueGlossaryStore.GetLocalMatcher(System.String,System.String,System.Int64@)">
+            <summary>
+                Shares one compiled dictionary per language pair within a published
+                file. The revision and matcher always come from the same snapshot.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.Translators.StructuredDialogueGlossaryStore.Filter(Echoglossian.Translators.StructuredDialogueGlossaryStore.StoreState,System.String,System.String)">
+            <summary>
+                Applies the same language scopes to injection and local display.
+            </summary>
         </member>
         <member name="M:Echoglossian.Translators.StructuredDialogueGlossaryStore.GetSnapshot">
             <summary>
@@ -45635,18 +45744,22 @@
             </summary>
             <param name="Generation">The monotonic publication generation.</param>
             <param name="Entries">The published immutable glossary entries.</param>
+            <param name="Inject">Whether entries can be sent to an LLM.</param>
+            <param name="Matchers">Language-specific local matchers when enabled.</param>
             <param name="LastLoadObservedAtUtc">The last load observation time.</param>
             <param name="LastLoadSucceeded">Whether the last load succeeded.</param>
             <param name="LastLoadPath">The last attempted glossary path.</param>
             <param name="LastSkippedEntryCount">The skipped-row count.</param>
             <param name="LastLoadFailureDetail">The failure detail when the load failed.</param>
         </member>
-        <member name="M:Echoglossian.Translators.StructuredDialogueGlossaryStore.StoreState.#ctor(System.Int64,System.Collections.Immutable.ImmutableArray{Echoglossian.Translators.StructuredDialogueGlossaryEntry},System.Nullable{System.DateTime},System.Nullable{System.Boolean},System.String,System.Int32,System.String)">
+        <member name="M:Echoglossian.Translators.StructuredDialogueGlossaryStore.StoreState.#ctor(System.Int64,System.Collections.Immutable.ImmutableArray{Echoglossian.Translators.StructuredDialogueGlossaryEntry},System.Boolean,System.Collections.Concurrent.ConcurrentDictionary{System.ValueTuple{System.String,System.String},Echoglossian.Translators.Helpers.OutputGlossaryMatcher},System.Nullable{System.DateTime},System.Nullable{System.Boolean},System.String,System.Int32,System.String)">
             <summary>
                 Retains one immutable glossary snapshot plus its published entries.
             </summary>
             <param name="Generation">The monotonic publication generation.</param>
             <param name="Entries">The published immutable glossary entries.</param>
+            <param name="Inject">Whether entries can be sent to an LLM.</param>
+            <param name="Matchers">Language-specific local matchers when enabled.</param>
             <param name="LastLoadObservedAtUtc">The last load observation time.</param>
             <param name="LastLoadSucceeded">Whether the last load succeeded.</param>
             <param name="LastLoadPath">The last attempted glossary path.</param>
@@ -45658,6 +45771,12 @@
         </member>
         <member name="P:Echoglossian.Translators.StructuredDialogueGlossaryStore.StoreState.Entries">
             <summary>The published immutable glossary entries.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.StructuredDialogueGlossaryStore.StoreState.Inject">
+            <summary>Whether entries can be sent to an LLM.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.StructuredDialogueGlossaryStore.StoreState.Matchers">
+            <summary>Language-specific local matchers when enabled.</summary>
         </member>
         <member name="P:Echoglossian.Translators.StructuredDialogueGlossaryStore.StoreState.LastLoadObservedAtUtc">
             <summary>The last load observation time.</summary>
