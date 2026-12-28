@@ -26,6 +26,26 @@ Scroll down to turn translation on or off manually and set options such as the t
 
 <ConfigScreenshot page="advanced" alt="Advanced setup with game font families, translation engine selection and the manual translation checkbox" />
 
+### Local glossary for dialogue
+
+In **Advanced setup**, select a direct translator such as Google. Under **Glossary**, enable **Apply local glossary replacements for non-LLM engines** and enter the path to a UTF-8 JSON file. This option starts off. It affects translated lines and translated NPC names in Talk and BattleTalk, including saved translations from direct engines.
+
+```json
+[
+  {
+    "source_text": "Aetheryte",
+    "output_match": "cristal de éter",
+    "target_text": "Eterita",
+    "source_language": "en",
+    "target_language": "pt-BR"
+  }
+]
+```
+
+If the English client is set to translate into Brazilian Portuguese, this example displays `cristal de éter` as `Eterita`. Omit `output_match` to look for `source_text` in the translation. The language fields are optional. Matches are case-sensitive and must cover a whole term or phrase. Longer overlaps win, followed by the earliest match and then file order. Inserted text is never matched again.
+
+After editing the file, click **Reload glossary**. Disable local replacements or clear the loaded glossary to see the raw translation again. This changes the current display without rewriting saved translations or making another request. Swap keeps the original overlay. LLM dialogue injection has its own switch and ignores `output_match`.
+
 ### Custom fonts
 
 Enable **Use custom fonts** for a language that supports native translation. On the row for a game font, such as Axis or Jupiter, pick **System fonts** or **Choose TTF/OTF file**. Choices are saved per target language and game font family, and apply while native translation is active. The plugin fills missing characters from its bundled fallback fonts and preserves game icons and special glyphs. A family without a custom selection uses the applicable game or automatic language font.
