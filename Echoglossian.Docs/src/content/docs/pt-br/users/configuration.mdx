@@ -22,6 +22,8 @@ Selecione uma captura para abrir a imagem em tamanho original.
 
 Abra **Configuração avançada** na primeira aba. Escolha um mecanismo que aceite o idioma de destino e preencha o que ele pedir, como chave de API, modelo ou endereço do serviço. Quando o mecanismo dispensa configuração, a tela informa isso abaixo do seletor. Você também pode usar um LLM dedicado para diálogos, falas em combate, legendas de cenas e balões de NPCs, enquanto o restante usa o mecanismo principal.
 
+Na seção de histórico de diálogo, escolha quantas falas anteriores de Talk ou BattleTalk o mecanismo indicado recebe (0 a 3, padrão 3). Cada mecanismo guarda suas preferências. O orçamento opcional de tokens estimados vale só para o histórico (0 a 4096, padrão 0 para ilimitado). Pressione Enter para aplicar o orçamento. O plugin envia as falas completas mais recentes que couberem, em ordem cronológica. Se a fala anterior mais recente ultrapassar o orçamento, ele envia a fala atual com os dados do interlocutor e as entradas de glossário aplicáveis.
+
 Role a aba para ativar ou desativar a tradução manualmente, mostrar o botão de tradução, ajustar a exibição em cenas e copiar traduções para a área de transferência. Ao desativar a tradução, o plugin restaura as fontes do jogo.
 
 <ConfigScreenshot page="advanced" alt="Configuração avançada com as famílias de fontes do jogo, o seletor de mecanismo e a opção de ativação manual" />

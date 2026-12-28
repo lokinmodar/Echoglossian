@@ -16,6 +16,8 @@ namespace Echoglossian.PluginUI.Tabs;
 /// </summary>
 public static class TranslationEnginesTab
 {
+    private static readonly string[] DialogueHistoryTurnOptions = ["0", "1", "2", "3"];
+
     /// <summary>
     ///     Draws the translation engine settings UI, allowing users to select and
     ///     configure translation engines.
@@ -133,6 +135,12 @@ public static class TranslationEnginesTab
             engine,
             rebuildTranslationService,
             runtimeActionsAvailable);
+
+        var dialogueEngine = LlmSurfaceGroupRoutingPolicy.ResolveEngine(config, TranslationSurfaceGroup.Dialogue);
+        if (LlmSurfaceGroupRoutingPolicy.IsLlmEngine(dialogueEngine))
+        {
+            changed |= DrawDialogueHistorySettings(config, dialogueEngine);
+        }
 
         if (LlmSurfaceGroupRoutingPolicy.IsLlmEngine(engine) || config.UseDialogueLlmOverride)
         {
@@ -343,6 +351,38 @@ public static class TranslationEnginesTab
         ImGui.EndDisabled();
 
         return changed;
+    }
+
+    /// <summary>Edits the history used by Talk and BattleTalk on the effective dialogue engine.</summary>
+    private static bool DrawDialogueHistorySettings(Config config, Echoglossian.TransEngines engine)
+    {
+        DrawSubsectionHeader(string.Format(
+            CultureInfo.CurrentCulture, Resources.DialogueHistoryHeading, GetDisplayName(engine)));
+        ImGui.TextWrapped(Resources.DialogueHistoryHelp);
+
+        using var id = ImRaii.PushId((int)engine);
+        var limits = config.GetDialogueHistoryLimits((int)engine);
+        var turns = limits.MaxPriorTurns;
+        var budget = limits.EstimatedTokenBudget;
+        var changed = ImGui.Combo(
+            Resources.DialogueHistoryTurns, ref turns, DialogueHistoryTurnOptions, DialogueHistoryTurnOptions.Length);
+        using (ImRaii.Disabled(turns == 0))
+        {
+            changed |= ImGui.InputInt(
+                Resources.DialogueHistoryBudget, ref budget, 0, 0, "%d", ImGuiInputTextFlags.EnterReturnsTrue);
+        }
+
+        if (changed)
+        {
+            var updated = new DialogueHistoryLimits { MaxPriorTurns = turns, EstimatedTokenBudget = budget };
+            if (updated != limits)
+            {
+                config.SetDialogueHistoryLimits((int)engine, updated);
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

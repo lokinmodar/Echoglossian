@@ -1172,6 +1172,50 @@ namespace Echoglossian.Properties
         }
         
         /// <summary>
+        ///     Gets the localized text for History budget (estimated tokens)
+        /// </summary>
+        public static string DialogueHistoryBudget
+        {
+            get
+            {
+                return ResourceManager.GetString("DialogueHistoryBudget", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Dialogue history ({0})
+        /// </summary>
+        public static string DialogueHistoryHeading
+        {
+            get
+            {
+                return ResourceManager.GetString("DialogueHistoryHeading", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Talk and BattleTalk use the most recent complete turns. Choose 0 turns to omit history. Enter a budget from 0 to 4096 and press Enter to apply. A budget of 0 keeps only the turn limit.
+        /// </summary>
+        public static string DialogueHistoryHelp
+        {
+            get
+            {
+                return ResourceManager.GetString("DialogueHistoryHelp", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Previous dialogue turns
+        /// </summary>
+        public static string DialogueHistoryTurns
+        {
+            get
+            {
+                return ResourceManager.GetString("DialogueHistoryTurns", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///     Pesquisa uma cadeia de caracteres localizada semelhante a Dialogue LLM override.
         /// </summary>
         public static string DialogueLlmOverrideSectionLabel

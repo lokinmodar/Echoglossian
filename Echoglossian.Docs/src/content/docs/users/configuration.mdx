@@ -22,6 +22,8 @@ Select any screenshot to open it at full size.
 
 Open **Advanced setup** in the first tab. Choose a translation engine that supports your target language and fill in any fields it requires, such as an API key, model or endpoint. Engines that need no special configuration say so under the selector. The optional dialogue LLM can handle dialogue, battle dialogue, cutscene subtitles and NPC speech bubbles while other text uses the main engine.
 
+Under **Dialogue history**, set how many previous Talk or BattleTalk lines the displayed engine receives (0 to 3, default 3). Each engine remembers its settings. The optional estimated token budget applies to history only (0 to 4096, default 0 for unlimited). Press Enter to apply the budget. The plugin sends the newest complete turns that fit, in chronological order. If the newest line exceeds the budget, it sends the current line with its speaker information and any applicable glossary entries.
+
 Scroll down to turn translation on or off manually and set options such as the translation toggle, display during cutscenes and copying translations to the clipboard. The master switch also restores the game's fonts when translation is turned off.
 
 <ConfigScreenshot page="advanced" alt="Advanced setup with game font families, translation engine selection and the manual translation checkbox" />

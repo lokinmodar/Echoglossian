@@ -475,6 +475,18 @@
   <data name="TranslationEngineChoose" xml:space="preserve">
     <value>Choose the translation engine</value>
   </data>
+  <data name="DialogueHistoryBudget" xml:space="preserve">
+    <value>History budget (estimated tokens)</value>
+  </data>
+  <data name="DialogueHistoryHeading" xml:space="preserve">
+    <value>Dialogue history ({0})</value>
+  </data>
+  <data name="DialogueHistoryHelp" xml:space="preserve">
+    <value>Talk and BattleTalk use the most recent complete turns. Choose 0 turns to omit history. Enter a budget from 0 to 4096 and press Enter to apply. A budget of 0 keeps only the turn limit.</value>
+  </data>
+  <data name="DialogueHistoryTurns" xml:space="preserve">
+    <value>Previous dialogue turns</value>
+  </data>
   <data name="DialogueLlmOverrideSectionLabel" xml:space="preserve">
     <value>Dialogue LLM override</value>
   </data>
