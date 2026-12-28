@@ -21,6 +21,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 using OpenAI.Chat;
 
@@ -179,6 +180,9 @@ public sealed class LlmCapabilityPolicyServiceTests
     public async Task OpenRouterTranslator_StructuredDialogue_LogsRequestShapeAndSuccess()
     {
         var pluginLog = new CapturingPluginLog();
+        var responseHandler = new StructuredDialogueResponseHandler(
+            isStructuredStartLogged: () => pluginLog.DebugMessages.Any(
+                message => message.Contains("structured-start", StringComparison.Ordinal)));
         var translator = new OpenRouterTranslator(
             pluginLog,
             new Config
@@ -186,12 +190,7 @@ public sealed class LlmCapabilityPolicyServiceTests
                 OpenRouterApiKey = "test-key",
                 OpenRouterBaseUrl = "https://openrouter.example/v1",
                 OpenRouterModel = "test-model",
-            });
-        var responseHandler = new StructuredDialogueResponseHandler(
-            isStructuredStartLogged: () => pluginLog.DebugMessages.Any(
-                message => message.Contains("structured-start", StringComparison.Ordinal)));
-        this.ReplaceHttpClient(
-            translator,
+            },
             new HttpClient(responseHandler)
             {
                 BaseAddress = new Uri("https://openrouter.example/v1/"),
@@ -209,14 +208,16 @@ public sealed class LlmCapabilityPolicyServiceTests
         responseHandler.RequestBody.Should().Contain("\"model\":\"test-model\"");
         responseHandler.RequestBody.Should().Contain("\"tool_choice\"");
         responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
+        var parameters = Newtonsoft.Json.Linq.JObject.Parse(responseHandler.RequestBody)["tools"]![0]!["function"]!["parameters"]!;
+        parameters["type"]!.Value<string>().Should().Be("object");
+        parameters["required"]!.Values<string>().Should().Contain("text_translated");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
                 message.Contains("route=chat-completions", StringComparison.Ordinal) &&
                 message.Contains("endpointScope=https://openrouter.example/v1", StringComparison.Ordinal) &&
                 message.Contains("glossaryApplied=false", StringComparison.Ordinal) &&
-                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal) &&
-                message.Contains($"requestJsonLength={responseHandler.RequestBody.Length}", StringComparison.Ordinal));
+                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal));
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-success", StringComparison.Ordinal) &&
                 message.Contains("route=chat-completions", StringComparison.Ordinal) &&
@@ -231,6 +232,10 @@ public sealed class LlmCapabilityPolicyServiceTests
     public async Task OpenRouterTranslator_WhenStructuredResponseIsRejected_LogsFallbackRequestShape()
     {
         var pluginLog = new CapturingPluginLog();
+        var responseHandler = new StructuredDialogueResponseHandler(
+            """
+            {"id":"test","model":"test-model","created":1,"object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{}"}}]}
+            """);
         var translator = new OpenRouterTranslator(
             pluginLog,
             new Config
@@ -238,13 +243,7 @@ public sealed class LlmCapabilityPolicyServiceTests
                 OpenRouterApiKey = "test-key",
                 OpenRouterBaseUrl = "https://openrouter.example/v1",
                 OpenRouterModel = "test-model",
-            });
-        var responseHandler = new StructuredDialogueResponseHandler(
-            """
-            {"choices":[{"message":{"content":"{}"}}]}
-            """);
-        this.ReplaceHttpClient(
-            translator,
+            },
             new HttpClient(responseHandler) { BaseAddress = new Uri("https://openrouter.example/v1/") });
 
         await translator.TranslateAsync(
@@ -322,9 +321,7 @@ public sealed class LlmCapabilityPolicyServiceTests
                 DeepSeekTranslatorApiKey = new string('k', 25),
                 DeepSeekBaseUrl = "https://deepseek.example/v1",
                 DeepSeekModel = "test-model",
-            });
-        this.ReplaceHttpClient(
-            translator,
+            },
             new HttpClient(responseHandler)
             {
                 BaseAddress = new Uri("https://deepseek.example/v1/"),
@@ -339,14 +336,13 @@ public sealed class LlmCapabilityPolicyServiceTests
         translated.Should().Be("Fique perto.");
         responseHandler.RequestMethod.Should().Be(HttpMethod.Post);
         responseHandler.RequestUri.Should().Be("https://deepseek.example/v1/chat/completions");
-        responseHandler.RequestBody.Should().Contain("\"tool_choice\"");
+        responseHandler.RequestBody.Should().Contain("\"json_object\"").And.NotContain("\"tool_choice\"");
         responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
                 message.Contains("provider=DeepSeek", StringComparison.Ordinal) &&
-                message.Contains("route=chat-completions", StringComparison.Ordinal) &&
-                message.Contains("requestJsonLength=", StringComparison.Ordinal));
+                message.Contains("route=chat-completions", StringComparison.Ordinal));
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-success", StringComparison.Ordinal) &&
                 message.Contains("provider=DeepSeek", StringComparison.Ordinal) &&
@@ -489,7 +485,7 @@ public sealed class LlmCapabilityPolicyServiceTests
     }
 
     /// <summary>
-    ///     Ensures Ollama records the generate endpoint used by its structured
+    ///     Ensures Ollama records the compatible endpoint used by its structured
     ///     JSON-schema request.
     /// </summary>
     [Fact]
@@ -555,9 +551,7 @@ public sealed class LlmCapabilityPolicyServiceTests
             {
                 LmStudioBaseUrl = "http://lmstudio.example/v1",
                 LmStudioModel = "test-model",
-            });
-        this.ReplaceHttpClient(
-            translator,
+            },
             new HttpClient(responseHandler)
             {
                 BaseAddress = new Uri("http://lmstudio.example/v1/"),
@@ -572,13 +566,14 @@ public sealed class LlmCapabilityPolicyServiceTests
         translated.Should().Be("Fique perto.");
         responseHandler.RequestUri.Should().Be("http://lmstudio.example/v1/chat/completions");
         responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
+        var format = Newtonsoft.Json.Linq.JObject.Parse(responseHandler.RequestBody)["response_format"]!;
+        format["json_schema"]!["schema"]!["properties"]!["text_translated"]!["type"]!.Value<string>().Should().Be("string");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
                 message.Contains("provider=LmStudio", StringComparison.Ordinal) &&
                 message.Contains("route=chat-completions", StringComparison.Ordinal) &&
-                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal) &&
-                message.Contains($"requestJsonLength={responseHandler.RequestBody.Length}", StringComparison.Ordinal));
+                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal));
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-success", StringComparison.Ordinal) &&
                 message.Contains("provider=LmStudio", StringComparison.Ordinal) &&
@@ -1042,13 +1037,6 @@ public sealed class LlmCapabilityPolicyServiceTests
         }
     }
 
-    private void ReplaceHttpClient(OpenRouterTranslator translator, HttpClient httpClient)
-    {
-        typeof(OpenRouterTranslator)
-            .GetField("httpClient", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .SetValue(translator, httpClient);
-    }
-
     private sealed class InterceptingFactory : IDbContextFactory<EchoglossianDbContext>
     {
         private readonly DbContextOptions<EchoglossianDbContext> options;
@@ -1077,13 +1065,6 @@ public sealed class LlmCapabilityPolicyServiceTests
             await this.ReleaseCommit.Task.WaitAsync(cancellationToken);
             return result;
         }
-    }
-
-    private void ReplaceHttpClient(DeepSeekTranslator translator, HttpClient httpClient)
-    {
-        typeof(DeepSeekTranslator)
-            .GetField("httpClient", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .SetValue(translator, httpClient);
     }
 
     private HttpClient GetHttpClient<TTranslator>(TTranslator translator)
@@ -1117,7 +1098,7 @@ public sealed class LlmCapabilityPolicyServiceTests
     private sealed class StructuredDialogueResponseHandler : HttpMessageHandler
     {
         private const string DefaultResponseBody = """
-            {"choices":[{"message":{"content":"{\"text_translated\":\"Fique perto.\"}"}}]}
+            {"id":"test","model":"test-model","created":1,"object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{\"text_translated\":\"Fique perto.\"}"}}]}
             """;
 
         private readonly Func<bool>? isStructuredStartLogged;

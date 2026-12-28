@@ -24,7 +24,7 @@ public static class StructuredDialogueCapabilityHelper
     {
       Echoglossian.TransEngines.ChatGPT => StructuredDialogueProviderCapability.JsonSchema,
       Echoglossian.TransEngines.OpenRouter => StructuredDialogueProviderCapability.JsonSchema,
-      Echoglossian.TransEngines.DeepSeek => StructuredDialogueProviderCapability.JsonSchema,
+      Echoglossian.TransEngines.DeepSeek => StructuredDialogueProviderCapability.JsonObject,
       Echoglossian.TransEngines.LmStudio => StructuredDialogueProviderCapability.JsonSchema,
       Echoglossian.TransEngines.Ollama => StructuredDialogueProviderCapability.JsonSchema,
       Echoglossian.TransEngines.Gemini => StructuredDialogueProviderCapability.JsonSchema,

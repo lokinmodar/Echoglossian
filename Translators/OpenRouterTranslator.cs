@@ -3,15 +3,17 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-using System.Net.Http.Json;
 using Echoglossian.PluginUI.Helpers;
 using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.Helpers;
+
+using Echoglossian.Translators.OpenAI;
 
 namespace Echoglossian.Translators;
 
 public class OpenRouterTranslator : ITranslator, IDialogueContextAwareTranslator
 {
+    private readonly OpenAiCompatibleTranslationClient sdk;
     private readonly LlmCapabilityScope capabilityScope;
     private const string DefaultModel = "mistral";
     private const string DefaultOpenRouterUrl = "https://openrouter.ai/api/v1/";
@@ -26,6 +28,12 @@ public class OpenRouterTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly ConcurrentTranslationRequestCache translationCache = new();
 
     public OpenRouterTranslator(IPluginLog pluginLog, Config config)
+        : this(pluginLog, config, null)
+    {
+    }
+
+    /// <summary>Creates the provider with an optional HTTP transport.</summary>
+    internal OpenRouterTranslator(IPluginLog pluginLog, Config config, HttpClient? transport)
     {
         this.pluginLog = pluginLog;
         this.model = string.IsNullOrWhiteSpace(config.OpenRouterModel)
@@ -53,17 +61,16 @@ public class OpenRouterTranslator : ITranslator, IDialogueContextAwareTranslator
                     .APIKeyIsEmptyOrInvalidChatGPTTranslationWillNotBeAvailable);
         }
 
-        this.httpClient = new HttpClient
-        {
-            BaseAddress = new Uri(this.openRouterUrl),
-        };
+        this.httpClient = transport ?? new HttpClient();
 
+        this.httpClient.BaseAddress ??= new Uri(this.openRouterUrl.TrimEnd('/') + "/");
+        this.sdk = new OpenAiCompatibleTranslationClient(this.httpClient, this.apiKey, this.capabilityScope, this.temperature, this.pluginLog);
         this.httpClient.DefaultRequestHeaders.Add(
             "Authorization",
             $"Bearer {this.apiKey}");
         this.httpClient.DefaultRequestHeaders.Add(
             "HTTP-Referer",
-            "https://your-plugin-site-or-github-url"); // Optional but recommended
+            "https://github.com/lokinmodar/Echoglossian"); // Optional but recommended
         this.httpClient.DefaultRequestHeaders.Add(
             "X-Title",
             "Echoglossian Plugin");
@@ -162,308 +169,34 @@ public class OpenRouterTranslator : ITranslator, IDialogueContextAwareTranslator
         string cacheKey,
         DialogueTranslationContext? dialogueContext = null)
     {
-        if (dialogueContext.HasValue)
-        {
-            var structuredTranslation =
-                await this.TryTranslateStructuredDialogueAsync(
-                    text,
-                    sourceLanguage,
-                    targetLanguage,
-                    cacheKey,
-                    dialogueContext.Value).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(structuredTranslation))
-            {
-                return structuredTranslation;
-            }
-        }
-
-        var prompt = this.BuildPrompt(
-            text,
-            sourceLanguage,
-            targetLanguage,
-            dialogueContext);
-
-        var request = new Dictionary<string, object>
-        {
-            ["model"] = this.model,
-            ["messages"] = new[]
-            {
-                new { role = "user", content = prompt },
-            },
-        };
-        var temperatureWasSent = LlmCapabilityRequestPayloadSanitizer.TryAddTemperature(
-            request,
-            this.capabilityScope,
-            this.temperature);
-
         try
         {
-            var response = await this.httpClient.PostAsJsonAsync(
-                "chat/completions",
-                request).ConfigureAwait(false);
-            await this.LearnTemperatureFailureAsync(response, temperatureWasSent).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            var jsonResponse =
-                await response.Content.ReadFromJsonAsync<OpenRouterResponse>().ConfigureAwait(false);
-
-            var result =
-                jsonResponse?.Choices?.FirstOrDefault()?.Message?.Content
-                    ?.Trim() ?? string.Empty;
-
-            result = result.Trim('"');
-
-            if (!string.IsNullOrEmpty(result))
+            string? translated = null;
+            if (dialogueContext is { } context)
             {
-                if (TranslationResultGuard.IsPersistableTranslation(result))
-                {
-                    this.translationCache.Remember(cacheKey, result);
-                }
-
-                return result;
+                translated = await this.sdk.TryTranslateStructuredAsync(
+                    this.BuildPrompt(text, sourceLanguage, targetLanguage), FixText(text), sourceLanguage, targetLanguage, context).ConfigureAwait(false);
             }
+
+            if (translated == null)
+            {
+                var prompt = this.BuildPrompt(text, sourceLanguage, targetLanguage, dialogueContext);
+                translated = dialogueContext.HasValue
+                    ? await this.sdk.TranslatePlainFallbackAsync(prompt).ConfigureAwait(false)
+                    : await this.sdk.TranslateAsync(prompt).ConfigureAwait(false);
+            }
+
+            if (TranslationResultGuard.IsPersistableTranslation(translated))
+            {
+                this.translationCache.Remember(cacheKey, translated);
+            }
+
+            return translated;
         }
         catch (Exception ex)
         {
             PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} {ex.Message}");
             return $"[{Resources.TranslationError} {ex.Message}]";
-        }
-
-        return string.Empty;
-    }
-
-    /// <summary>
-    ///     Attempts the first OpenAI-compatible structured dialogue path for
-    ///     OpenRouter and falls back to the legacy plain-text request on any
-    ///     incompatibility or malformed provider output.
-    /// </summary>
-    /// <param name="text">The visible source text.</param>
-    /// <param name="sourceLanguage">The source language.</param>
-    /// <param name="targetLanguage">The target language.</param>
-    /// <param name="cacheKey">The normalized request cache key.</param>
-    /// <param name="dialogueContext">The runtime-only dialogue context.</param>
-    /// <returns>
-    ///     The structured translated text when successful; otherwise
-    ///     <see langword="null" /> so the legacy path can run.
-    /// </returns>
-    private async Task<string?> TryTranslateStructuredDialogueAsync(
-        string text,
-        string sourceLanguage,
-        string targetLanguage,
-        string cacheKey,
-        DialogueTranslationContext dialogueContext)
-    {
-        if (StructuredDialogueCapabilityHelper.GetPreferredCapability(
-                Echoglossian.TransEngines.OpenRouter) != StructuredDialogueProviderCapability.JsonSchema)
-        {
-            return null;
-        }
-
-        var glossaryEntries = StructuredDialogueGlossaryStore.GetEntries(
-            sourceLanguage,
-            targetLanguage);
-        var usedGlossary = glossaryEntries.Count > 0;
-        IReadOnlyList<string> capabilityDecisionTokens = [];
-        try
-        {
-            var normalizedText = FixText(text);
-            var structuredRequest =
-                StructuredDialogueTranslationRequestBuilder.Build(
-                    normalizedText,
-                    sourceLanguage,
-                    targetLanguage,
-                    TranslationSurfaceGroup.Dialogue,
-                    dialogueContext,
-                    glossaryEntries);
-            var structuredPrompt =
-                StructuredDialogueOpenAiToolHelper.BuildUserPrompt(
-                    PromptTemplateManager.RenderPrompt(
-                        this.promptTemplate,
-                        normalizedText,
-                        sourceLanguage,
-                        targetLanguage),
-                    structuredRequest);
-            var request = new Dictionary<string, object>
-            {
-                ["model"] = this.model,
-                ["messages"] = new[]
-                {
-                    new { role = "user", content = structuredPrompt },
-                },
-                ["tools"] = new[]
-                {
-                    new
-                    {
-                        type = "function",
-                        function = new
-                        {
-                            name = StructuredDialogueOpenAiToolHelper.ToolFunctionName,
-                            description = StructuredDialogueOpenAiToolHelper.ToolFunctionDescription,
-                            parameters = StructuredDialogueOpenAiCompatiblePayloadHelper.BuildFunctionParametersJsonElement(),
-                            strict = true,
-                        },
-                    },
-                },
-                ["tool_choice"] = new
-                {
-                    type = "function",
-                    function = new
-                    {
-                        name = StructuredDialogueOpenAiToolHelper.ToolFunctionName,
-                    },
-                },
-            };
-            var temperatureWasSent = LlmCapabilityRequestPayloadSanitizer.TryAddTemperature(
-                request,
-                this.capabilityScope,
-                this.temperature);
-            var temperatureDecision = LlmCapabilityPolicyService.GetSnapshot(
-                    this.capabilityScope)
-                .GetDecision(LlmCapabilityParameterName.Temperature);
-            capabilityDecisionTokens =
-            [
-                StructuredDialogueCapabilityDecisionLogFormatter.Format(
-                    LlmCapabilityParameterName.Temperature,
-                    temperatureDecision,
-                    temperatureWasSent
-                        ? StructuredDialogueCapabilityEmissionMode.SentConfigured
-                        : temperatureDecision.OmitWhenDefaultOnly
-                            ? StructuredDialogueCapabilityEmissionMode.OmittedDefaultOnly
-                            : temperatureDecision.SupportState == LlmCapabilitySupportState.Unsupported
-                                ? StructuredDialogueCapabilityEmissionMode.OmittedUnsupported
-                                : StructuredDialogueCapabilityEmissionMode.OmittedUnknown),
-            ];
-            var requestJson = JsonConvert.SerializeObject(request);
-
-            PluginRuntimeLog.Debug(
-                this.pluginLog,
-                StructuredDialogueDiagnosticsHelper.FormatStructuredStartMessage(
-                    this.capabilityScope,
-                    "chat/completions",
-                    StructuredDialogueProviderCapability.JsonSchema,
-                    dialogueContext.SessionNamespace,
-                    dialogueContext.PriorTurns.Count,
-                    glossaryEntries.Count,
-                    !string.IsNullOrWhiteSpace(dialogueContext.SpeakerName),
-                    !string.IsNullOrWhiteSpace(dialogueContext.AddresseeHint),
-                    structuredPrompt.Length,
-                    requestJson.Length,
-                    structuredPrompt,
-                    normalizedText,
-                    capabilityDecisionTokens));
-
-            var response = await this.httpClient.PostAsync(
-                "chat/completions",
-                new StringContent(requestJson, Encoding.UTF8, "application/json")).ConfigureAwait(false);
-            await this.LearnTemperatureFailureAsync(response, temperatureWasSent).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            var responseJson =
-                await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-            var rawStructuredPayload =
-                StructuredDialogueOpenAiCompatiblePayloadHelper.ExtractRawStructuredPayload(
-                    responseJson,
-                    StructuredDialogueOpenAiToolHelper.ToolFunctionName);
-            var structuredValidation =
-                StructuredDialogueTranslationResponseValidator.ParseAndValidate(
-                    rawStructuredPayload);
-
-            if (!structuredValidation.IsValid ||
-                !structuredValidation.Response.HasValue)
-            {
-                TranslatorMetricsCollector.RecordStructuredAttempt(
-                    (int)Echoglossian.TransEngines.OpenRouter,
-                    false,
-                    usedGlossary,
-                    structuredValidation.FailureReason ??
-                    "unknown-structured-dialogue-failure");
-                PluginRuntimeLog.Debug(
-                    this.pluginLog,
-                    StructuredDialogueDiagnosticsHelper.FormatStructuredFallbackMessage(
-                        "OpenRouter",
-                        this.model,
-                        StructuredDialogueProviderCapability.JsonSchema,
-                        "validation",
-                        structuredValidation.FailureReason ??
-                        "unknown-structured-dialogue-failure",
-                        endpointScope: this.capabilityScope.EndpointScope,
-                        route: "chat/completions",
-                        capabilityDecisionTokens: capabilityDecisionTokens,
-                        glossaryApplied: usedGlossary,
-                        responseExcerpt: rawStructuredPayload));
-                return null;
-            }
-
-            var translatedText =
-                structuredValidation.Response.Value.TextTranslated.Trim();
-            if (TranslationResultGuard.IsPersistableTranslation(translatedText))
-            {
-                TranslatorMetricsCollector.RecordStructuredAttempt(
-                    (int)Echoglossian.TransEngines.OpenRouter,
-                    true,
-                    usedGlossary);
-                this.translationCache.Remember(
-                    cacheKey,
-                    translatedText);
-                PluginRuntimeLog.Debug(
-                    this.pluginLog,
-                    StructuredDialogueDiagnosticsHelper.FormatStructuredSuccessMessage(
-                        this.capabilityScope,
-                        "chat/completions",
-                        StructuredDialogueProviderCapability.JsonSchema,
-                        usedGlossary,
-                        rawStructuredPayload.Length,
-                        translatedText.Length,
-                        rawStructuredPayload,
-                        translatedText));
-                return translatedText;
-            }
-
-            TranslatorMetricsCollector.RecordStructuredAttempt(
-                (int)Echoglossian.TransEngines.OpenRouter,
-                false,
-                usedGlossary,
-                "non-persistable-structured-result");
-            PluginRuntimeLog.Debug(
-                this.pluginLog,
-                StructuredDialogueDiagnosticsHelper.FormatStructuredFallbackMessage(
-                    "OpenRouter",
-                    this.model,
-                    StructuredDialogueProviderCapability.JsonSchema,
-                    "validation",
-                    "non-persistable-structured-result",
-                    endpointScope: this.capabilityScope.EndpointScope,
-                    route: "chat/completions",
-                    capabilityDecisionTokens: capabilityDecisionTokens,
-                    glossaryApplied: usedGlossary,
-                    responseExcerpt: rawStructuredPayload));
-            return null;
-        }
-        catch (Exception ex)
-        {
-            TranslatorMetricsCollector.RecordStructuredAttempt(
-                (int)Echoglossian.TransEngines.OpenRouter,
-                false,
-                usedGlossary,
-                ex.Message);
-            PluginRuntimeLog.Debug(
-                this.pluginLog,
-                StructuredDialogueDiagnosticsHelper.FormatStructuredFallbackMessage(
-                    "OpenRouter",
-                    this.model,
-                    StructuredDialogueProviderCapability.JsonSchema,
-                    "exception",
-                    ex.Message,
-                    ex is HttpRequestException httpRequestException &&
-                    httpRequestException.StatusCode.HasValue
-                        ? (int)httpRequestException.StatusCode.Value
-                        : null,
-                    ex.Message,
-                    this.capabilityScope.EndpointScope,
-                    "chat/completions",
-                    capabilityDecisionTokens,
-                    usedGlossary));
-            return null;
         }
     }
 
@@ -488,48 +221,5 @@ public class OpenRouterTranslator : ITranslator, IDialogueContextAwareTranslator
             prompt,
             dialogueContext.Value,
             FixText);
-    }
-
-    /// <summary>
-    ///     Records a sanitized exact-model temperature observation from a
-    ///     failed OpenRouter request that included temperature.
-    /// </summary>
-    /// <param name="response">The provider response associated with the request.</param>
-    /// <param name="temperatureWasSent">Whether the request included temperature.</param>
-    private async Task LearnTemperatureFailureAsync(
-        HttpResponseMessage response,
-        bool temperatureWasSent)
-    {
-        if (response.IsSuccessStatusCode || !temperatureWasSent)
-        {
-            return;
-        }
-
-        var responseText = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-        var learning = await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
-            this.capabilityScope,
-            LlmCapabilityParameterName.Temperature,
-            (int)response.StatusCode,
-            responseText);
-        PluginRuntimeLog.Debug(
-            this.pluginLog,
-            $"Capability learning: promoted={learning.RulePromoted}, kind={learning.FailureKind}");
-    }
-
-    private class OpenRouterResponse
-    {
-        public List<Choice>? Choices { get; set; }
-    }
-
-    private class Choice
-    {
-        public Message? Message { get; set; }
-    }
-
-    private class Message
-    {
-        public string? Role { get; set; }
-
-        public string? Content { get; set; }
     }
 }
