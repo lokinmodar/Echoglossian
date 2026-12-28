@@ -106,6 +106,10 @@ This family includes:
 
 They do not use model dropdowns, live model managers, or prompt-template editing in the same way as the LLM-backed engines.
 
+For a Japanese, English, German or French game client, Dalamud supplies the source language. The translation service passes the captured provider code (`ja`, `en`, `de` or `fr`) to the effective engine. Google V2 detects the source at its dictionary endpoint. The other vendor adapters use the source in their request, and the LLM adapters use it in the prompt or structured input.
+
+In DeepL settings, enable **Use API Key (recommended)** for both API Free and API Pro keys. The SDK selects the API Free endpoint for keys ending in `:fx`. With this setting off, the plugin uses its keyless JSON-RPC client. For Japanese, for example, the SDK sends `ja` and the keyless client sends `JA`.
+
 ```mermaid
 flowchart TD
     A[Config fields: vendor-specific credentials and endpoint] --> B[Concrete non-LLM translator]

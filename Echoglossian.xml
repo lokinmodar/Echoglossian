@@ -43569,6 +43569,12 @@
                 configuration.
             </summary>
         </member>
+        <member name="M:Echoglossian.Translators.DeepLTranslator.#ctor(Dalamud.Plugin.Services.IPluginLog,System.Boolean,System.String)">
+            <summary>Creates the configured DeepL translation client.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.DeepLTranslator.#ctor(Dalamud.Plugin.Services.IPluginLog,System.Boolean,System.String,System.Net.Http.HttpClient)">
+            <summary>Creates the configured client with an optional caller-owned transport.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.DeepLTranslator.Echoglossian#Translators#ITranslator#TranslateAsync(System.String,System.String,System.String)">
             <summary>
                 Asynchronously translates the given text from source language to target

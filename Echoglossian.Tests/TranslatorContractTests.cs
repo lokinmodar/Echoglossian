@@ -40,7 +40,9 @@ public class TranslatorContractTests
     [InlineData("Japanese", "JA")]
     [InlineData("German", "DE")]
     [InlineData("French", "FR")]
-    [InlineData("Unknown", "EN")]
+    [InlineData("zh-CN", "ZH")]
+    [InlineData("zh-TW", "ZH")]
+    [InlineData("ko", "KO")]
     public void DeepL_FormatSourceLanguageCode_ReturnsExpectedCodes(string source, string expected)
     {
         var actual = DeepLTranslator.FormatSourceLanguageCode(source);
