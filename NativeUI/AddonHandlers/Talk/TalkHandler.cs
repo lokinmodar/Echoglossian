@@ -19,7 +19,6 @@ public sealed class TalkHandler :
     IDisposable
 {
   private static readonly TimeSpan DialogueSessionTtl = TimeSpan.FromSeconds(30);
-  private const int DialogueSessionHistoryLimit = 3;
   private const string TalkAddonName = "Talk";
   private const int NameNodeId = 2;
   private const int TextNodeId = 3;
@@ -937,6 +936,7 @@ public sealed class TalkHandler :
   /// <param name="requestId">The request identifier used to reject stale results.</param>
   /// <param name="sourceLanguage">The resolved source language.</param>
   /// <param name="sourceOperation">The source generation captured when queued.</param>
+  /// <param name="historyLimits">The effective engine limits captured when queued.</param>
   /// <param name="operationToken">The token owned by the queued operation.</param>
   /// <returns>A task that completes when the translation state has been updated.</returns>
   internal async Task ResolveTranslationAsync(
@@ -945,6 +945,7 @@ public sealed class TalkHandler :
       int requestId,
       SourceClientLanguage sourceLanguage,
       SourcePublicationOperation sourceOperation,
+      DialogueHistoryLimits historyLimits,
       CancellationToken operationToken)
   {
     try
@@ -1007,8 +1008,10 @@ public sealed class TalkHandler :
                 operationScope),
             originalName,
             originalText,
-            DialogueSessionHistoryLimit,
+            historyLimits.MaxPriorTurns,
             DialogueSessionTtl,
+            historyLimits.EstimatedTokenBudget,
+            operationToken,
             interlocutorHints: interlocutorHints);
         var usesRuntimeOnlyDialogueContext =
             this.translationService.WillUseDialogueContext(
@@ -1433,6 +1436,8 @@ public sealed class TalkHandler :
     }
 
     this.clearOverlay();
+    var historyLimits = this.config.GetDialogueHistoryLimits(
+        (sourceOperation.Scope?.TranslationEngine).GetValueOrDefault());
     var accepted = this.ownedOperations.Run(
         operationToken => this.ResolveTranslationAsync(
             originalName,
@@ -1440,6 +1445,7 @@ public sealed class TalkHandler :
             requestId,
             sourceLanguage,
             sourceOperation,
+            historyLimits,
             operationToken),
         sourceOperation.CancellationToken);
     if (!accepted)

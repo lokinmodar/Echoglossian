@@ -110,6 +110,7 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             requestId,
             english,
             sourceOperation,
+            DialogueHistoryLimits.Default,
             sourceOperation.CancellationToken);
         await translator.WaitForRequestAsync();
         translator.Complete("Entendido.");
@@ -162,6 +163,7 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             requestId,
             english,
             sourceOperation,
+            DialogueHistoryLimits.Default,
             sourceOperation.CancellationToken);
         await translator.WaitForRequestAsync();
 
@@ -219,6 +221,7 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             requestId,
             english,
             sourceOperation,
+            DialogueHistoryLimits.Default,
             sourceOperation.CancellationToken);
         await translator.WaitForRequestAsync();
 
@@ -285,6 +288,7 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             requestId,
             english,
             sourceOperation,
+            DialogueHistoryLimits.Default,
             sourceOperation.CancellationToken);
         await translator.WaitForRequestAsync();
         translator.Complete("Entendido.");
@@ -429,6 +433,7 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             lineARequestId,
             english,
             lineAOperation,
+            DialogueHistoryLimits.Default,
             lineAOperation.CancellationToken);
         await lookupStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
 
@@ -692,6 +697,7 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             lineARequestId,
             english,
             lineAOperation,
+            DialogueHistoryLimits.Default,
             lineAOperation.CancellationToken);
         await lookupStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
 
@@ -827,6 +833,7 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             requestId,
             english,
             sourceOperation,
+            DialogueHistoryLimits.Default,
             sourceOperation.CancellationToken);
         await translator.WaitForRequestAsync();
 
@@ -883,6 +890,7 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             requestId,
             english,
             sourceOperation,
+            DialogueHistoryLimits.Default,
             sourceOperation.CancellationToken);
         await translator.WaitForRequestAsync();
 
@@ -949,6 +957,7 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             requestId,
             english,
             sourceOperation,
+            DialogueHistoryLimits.Default,
             sourceOperation.CancellationToken);
         await translator.WaitForRequestAsync();
         translator.Complete("Entendido.");
@@ -1008,6 +1017,69 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             out _));
         Assert.Equal(string.Empty, translatedName);
         Assert.Equal("Entendido.", translatedText);
+    }
+
+    /// <summary>Both handlers use the queued dialogue route and settings even across an awaited lookup.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task QueuedDialogue_UsesCapturedEffectiveEngineLimits(bool battle, bool configuredOverride)
+    {
+        var primary = (int)PluginEntry.TransEngines.ChatGPT;
+        var dedicated = (int)PluginEntry.TransEngines.DeepSeek;
+        var config = new Config
+        {
+            Lang = 81,
+            ChosenTransEngine = primary,
+            UseDialogueLlmOverride = true,
+            DialogueLlmEngine = dedicated,
+            DeepSeekTranslatorApiKey = configuredOverride ? "synthetic" : string.Empty,
+        };
+        config.SetDialogueHistoryLimits(primary, new DialogueHistoryLimits { MaxPriorTurns = 0 });
+        config.SetDialogueHistoryLimits(dedicated, new DialogueHistoryLimits { MaxPriorTurns = 1 });
+        var translator = new ContextAwareRecordingTranslator();
+        var service = new TranslationService(
+            static text => text, translator, translationEngine: primary,
+            translatorResolver: group => new TranslationService.TranslatorResolution(
+                (int)LlmSurfaceGroupRoutingPolicy.ResolveEngine(config, group), translator));
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var talk = CreateTalkHandler(service, configuration: config, findTalkMessageAsync: async (_, ct) =>
+        {
+            started.TrySetResult();
+            await resume.Task.WaitAsync(ct);
+            return null;
+        });
+        using var battleTalk = CreateBattleTalkHandler(service, configuration: config, findBattleTalkMessageAsync: async (_, ct) =>
+        {
+            started.TrySetResult();
+            await resume.Task.WaitAsync(ct);
+            return null;
+        });
+        var source = new SourceClientLanguage("en", "en");
+        talk.InvalidateStateForSource(source);
+        battleTalk.InvalidateStateForSource(source);
+        var session = battle ? battleTalk.BuildDialogueSessionKey("Krile", source) : talk.BuildDialogueSessionKey("Krile", source);
+        foreach (var line in new[] { "Old", "Recent" })
+        {
+            DialogueTranslationSessionStore.BuildContext(
+                battle ? "_BattleTalk" : "Talk", session, "Krile", line, 3, TimeSpan.FromSeconds(30));
+        }
+
+        Assert.True(battle
+            ? battleTalk.TryQueueTranslation("Krile", "Now", source)
+            : talk.TryQueueTranslation("Krile", "Now", source));
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        config.SetDialogueHistoryLimits(primary, DialogueHistoryLimits.Default);
+        config.SetDialogueHistoryLimits(dedicated, DialogueHistoryLimits.Default);
+        resume.SetResult();
+
+        var captured = await translator.WaitForDialogueContextAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("Krile", captured.SpeakerName);
+        Assert.Equal(configuredOverride ? new[] { "Recent" } : Array.Empty<string>(),
+            captured.PriorTurns.Select(turn => turn.SourceText));
     }
 
     /// <summary>

@@ -20,7 +20,6 @@ public sealed class BattleTalkHandler :
 {
   private static readonly TimeSpan DialogueSessionTtl = TimeSpan.FromSeconds(30);
   private const string BattleTalkAddonName = "_BattleTalk";
-  private const int DialogueSessionHistoryLimit = 3;
   private const int HideResetDelayMilliseconds = 5000;
   private const int NameNodeId = 4;
   private const int TextNodeId = 6;
@@ -1007,6 +1006,7 @@ public sealed class BattleTalkHandler :
   /// </param>
   /// <param name="sourceLanguage">The resolved source language.</param>
   /// <param name="sourceOperation">The source generation captured when queued.</param>
+  /// <param name="historyLimits">The effective engine limits captured when queued.</param>
   /// <param name="operationToken">The token owned by the queued operation.</param>
   /// <returns>A task that completes when the translation state has been updated.</returns>
   internal async Task ResolveTranslationAsync(
@@ -1015,6 +1015,7 @@ public sealed class BattleTalkHandler :
       int requestId,
       SourceClientLanguage sourceLanguage,
       SourcePublicationOperation sourceOperation,
+      DialogueHistoryLimits historyLimits,
       CancellationToken operationToken)
   {
     try
@@ -1081,8 +1082,10 @@ public sealed class BattleTalkHandler :
                 operationScope),
             originalName,
             originalText,
-            DialogueSessionHistoryLimit,
+            historyLimits.MaxPriorTurns,
             DialogueSessionTtl,
+            historyLimits.EstimatedTokenBudget,
+            operationToken,
             interlocutorHints: interlocutorHints);
         var usesRuntimeOnlyDialogueContext =
             this.translationService.WillUseDialogueContext(
@@ -1505,6 +1508,8 @@ public sealed class BattleTalkHandler :
       return false;
     }
 
+    var historyLimits = this.config.GetDialogueHistoryLimits(
+        (sourceOperation.Scope?.TranslationEngine).GetValueOrDefault());
     var accepted = this.ownedOperations.Run(
         operationToken => this.ResolveTranslationAsync(
             originalName,
@@ -1512,6 +1517,7 @@ public sealed class BattleTalkHandler :
             requestId,
             sourceLanguage,
             sourceOperation,
+            historyLimits,
             operationToken),
         sourceOperation.CancellationToken);
     if (!accepted)

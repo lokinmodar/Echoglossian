@@ -127,6 +127,8 @@ public partial class Echoglossian
           this.configuration.UseDialogueLlmOverride,
           this.configuration.DialogueLlmEngine,
           this.configuration.DialogueLlmEngineKey,
+          DialogueHistory = this.configuration.GetDialogueHistoryLimits(
+              (int)LlmSurfaceGroupRoutingPolicy.ResolveEngine(this.configuration, TranslationSurfaceGroup.Dialogue)),
           this.configuration.GoogleTranslateVersion,
           this.configuration.DeeplTranslatorApiKey,
           this.configuration.DeeplTranslatorUsingApiKey,
