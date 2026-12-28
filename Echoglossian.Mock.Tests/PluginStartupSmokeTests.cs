@@ -567,6 +567,9 @@ public class PluginStartupSmokeTests
     {
         using var started = await new TestBoot().StartPluginAsync();
         var config = new Config { DefaultPluginCulture = "en" };
+        var engine = (int)global::Echoglossian.Echoglossian.TransEngines.Ollama;
+        var limits = new Translators.DialogueHistoryLimits { MaxPriorTurns = 0, EstimatedTokenBudget = 256 };
+        config.SetDialogueHistoryLimits(engine, limits);
         global::Echoglossian.Echoglossian.SaveConfig(config);
         config.DefaultPluginCulture = "pt-BR";
         global::Echoglossian.Echoglossian.SaveConfig(config);
@@ -576,6 +579,8 @@ public class PluginStartupSmokeTests
         using var json = JsonDocument.Parse(await File.ReadAllTextAsync(configFile.FullName));
         json.RootElement.GetProperty(nameof(Config.DefaultPluginCulture)).GetString()
             .Should().Be("pt-BR");
+        var restored = Newtonsoft.Json.JsonConvert.DeserializeObject<Config>(json.RootElement.GetRawText())!;
+        restored.GetDialogueHistoryLimits(engine).Should().Be(limits);
     }
 
     /// <summary>Exercises editor read, edit and delete requests on the production coordinator.</summary>
