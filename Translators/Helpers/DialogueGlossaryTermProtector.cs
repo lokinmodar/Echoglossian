@@ -14,7 +14,8 @@ namespace Echoglossian.Translators.Helpers;
 /// </summary>
 public static class DialogueGlossaryTermProtector
 {
-    private const string BaseMarkerPrefix = "[[EGLO_GLOSS_";
+    /// <summary>Prefix reserved for temporary glossary placeholders in provider payloads.</summary>
+    internal const string BaseMarkerPrefix = "[[EGLO_GLOSS_";
     private const string MarkerSuffix = "]]";
 
     /// <summary>

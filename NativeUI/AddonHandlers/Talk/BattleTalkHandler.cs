@@ -250,25 +250,18 @@ public sealed class BattleTalkHandler :
 
     try
     {
-      var translatedText = await this.translationService.TranslateAsync(
+      var translated = await this.translationService.TranslateDialogueLineAsync(
           originalText,
+          originalName,
+          this.ShouldTranslateBattleTalkNpcNames(),
           sourceLanguage,
           operationScope.TargetLanguageCode,
-          TranslationSurfaceGroup.Dialogue,
+          dialogueContext: null,
           translatorResolution,
           sourceOperation.CancellationToken,
           originContext: "BattleTalk/Text").ConfigureAwait(false);
-      var translatedName = this.ShouldTranslateBattleTalkNpcNames() &&
-                           !originalName.IsNullOrEmpty()
-          ? await this.translationService.TranslateAsync(
-              originalName,
-              sourceLanguage,
-              operationScope.TargetLanguageCode,
-              TranslationSurfaceGroup.Dialogue,
-              translatorResolution,
-              sourceOperation.CancellationToken,
-              originContext: "BattleTalk/Speaker").ConfigureAwait(false)
-          : string.Empty;
+      var translatedText = translated.TextTranslated;
+      var translatedName = translated.SpeakerTranslated;
       var dialogueTranslationEngine = operationScope.TranslationEngine
                                       .GetValueOrDefault();
 
@@ -1096,42 +1089,18 @@ public sealed class BattleTalkHandler :
                 translatorResolution);
         usedRuntimeOnlyDialogueContext = usesRuntimeOnlyDialogueContext;
 
-        translatedText = await this.translationService.TranslateAsync(
+        var translated = await this.translationService.TranslateDialogueLineAsync(
             originalText,
+            originalName,
+            this.ShouldTranslateBattleTalkNpcNames(),
             sourceLanguage,
             operationScope.TargetLanguageCode,
             dialogueContext,
-            TranslationSurfaceGroup.Dialogue,
             translatorResolution,
             operationToken,
             originContext: "BattleTalk/Text").ConfigureAwait(false);
-
-        if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
-            !this.IsCurrentRequest(requestId, sourceLanguage))
-        {
-          return;
-        }
-
-        translatedName = string.Empty;
-        if (this.ShouldTranslateBattleTalkNpcNames() && !originalName.IsNullOrEmpty())
-        {
-          try
-          {
-            translatedName = await this.translationService.TranslateAsync(
-                originalName,
-                sourceLanguage,
-                operationScope.TargetLanguageCode,
-                TranslationSurfaceGroup.Dialogue,
-                translatorResolution,
-                operationToken,
-                originContext: "BattleTalk/Speaker").ConfigureAwait(false);
-          }
-          catch (Exception ex) when (ex is not OperationCanceledException)
-          {
-            PluginRuntimeLog.Warning(
-                $"[{BattleTalkAddonName}] Speaker name translation failed; continuing with translated text. {ex.Message}");
-          }
-        }
+        translatedText = translated.TextTranslated;
+        translatedName = translated.SpeakerTranslated;
 
         if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
             !this.IsCurrentRequest(requestId, sourceLanguage))

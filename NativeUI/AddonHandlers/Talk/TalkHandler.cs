@@ -239,25 +239,18 @@ public sealed class TalkHandler :
 
     try
     {
-      var translatedText = await this.translationService.TranslateAsync(
+      var translated = await this.translationService.TranslateDialogueLineAsync(
           originalText,
+          originalName,
+          this.ShouldTranslateTalkNpcNames(),
           sourceLanguage,
           operationScope.TargetLanguageCode,
-          TranslationSurfaceGroup.Dialogue,
+          dialogueContext: null,
           translatorResolution,
           sourceOperation.CancellationToken,
           originContext: "Talk/Text").ConfigureAwait(false);
-      var translatedName = this.ShouldTranslateTalkNpcNames() &&
-                           !originalName.IsNullOrEmpty()
-          ? await this.translationService.TranslateAsync(
-              originalName,
-              sourceLanguage,
-              operationScope.TargetLanguageCode,
-              TranslationSurfaceGroup.Dialogue,
-              translatorResolution,
-              sourceOperation.CancellationToken,
-              originContext: "Talk/Speaker").ConfigureAwait(false)
-          : string.Empty;
+      var translatedText = translated.TextTranslated;
+      var translatedName = translated.SpeakerTranslated;
       var dialogueTranslationEngine = operationScope.TranslationEngine
                                       .GetValueOrDefault();
 
@@ -1022,32 +1015,18 @@ public sealed class TalkHandler :
                 translatorResolution);
         usedRuntimeOnlyDialogueContext = usesRuntimeOnlyDialogueContext;
 
-        translatedText = await this.translationService.TranslateAsync(
+        var translated = await this.translationService.TranslateDialogueLineAsync(
             originalText,
+            originalName,
+            this.ShouldTranslateTalkNpcNames(),
             sourceLanguage,
             operationScope.TargetLanguageCode,
             dialogueContext,
-            TranslationSurfaceGroup.Dialogue,
             translatorResolution,
             operationToken,
             originContext: "Talk/Text").ConfigureAwait(false);
-
-        if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
-            !this.IsCurrentRequest(requestId, sourceLanguage))
-        {
-          return;
-        }
-
-        translatedName = this.ShouldTranslateTalkNpcNames() && !originalName.IsNullOrEmpty()
-            ? await this.translationService.TranslateAsync(
-                originalName,
-                sourceLanguage,
-                operationScope.TargetLanguageCode,
-                TranslationSurfaceGroup.Dialogue,
-                translatorResolution,
-                operationToken,
-                originContext: "Talk/Speaker").ConfigureAwait(false)
-            : string.Empty;
+        translatedText = translated.TextTranslated;
+        translatedName = translated.SpeakerTranslated;
 
         if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
             !this.IsCurrentRequest(requestId, sourceLanguage))

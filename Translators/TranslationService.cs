@@ -330,19 +330,12 @@ public class TranslationService
           usedIndividualFallback: false).ConfigureAwait(false);
     }
 
-    var usePipeTransport = UsesPipeFieldTransport(
-        translatorResolution.TranslationEngineId);
-    var providerPayload = usePipeTransport
-        ? TranslationFieldPipeCodec.Encode(preparedFields)
-        : TranslationFieldEnvelopeCodec.Encode(preparedFields);
-    string? translatedBatch = null;
+    IReadOnlyList<TranslationField> translatedFields = [];
     var stopwatch = Stopwatch.StartNew();
     try
     {
-      translatedBatch = await translatorResolution.Translator.TranslateAsync(
-          providerPayload,
-          sourceLanguage.ProviderCode,
-          targetLanguage).WaitAsync(cancellationToken).ConfigureAwait(false);
+      (_, translatedFields) = await this.TranslateProviderFieldsAsync(
+          preparedFields, sourceLanguage, targetLanguage, translatorResolution, cancellationToken).ConfigureAwait(false);
     }
     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
     {
@@ -350,23 +343,11 @@ public class TranslationService
     }
     catch (Exception)
     {
-      // A malformed batch response and a transport error both safely use the
-      // established per-field acceptance and failure handling below.
+      // Existing field callers recover by translating each field individually below.
     }
 
-    IReadOnlyList<TranslationField> translatedFields;
-    var decoded = usePipeTransport
-        ? TranslationFieldPipeCodec.TryDecode(
-            translatedBatch,
-            preparedFields,
-            out translatedFields)
-        : TranslationFieldEnvelopeCodec.TryDecode(
-            translatedBatch,
-            preparedFields,
-            out translatedFields);
-    if (decoded &&
-        translatedFields.All(static field =>
-            TranslationResultGuard.IsPersistableTranslation(field.Text)))
+    if (translatedFields.Count == requestedFields.Length &&
+        translatedFields.All(static field => TranslationResultGuard.IsPersistableTranslation(field.Text)))
     {
       stopwatch.Stop();
       this.RecordTranslationMetric(
@@ -394,6 +375,90 @@ public class TranslationService
         originContext,
         cancellationToken,
         translatorResolution).ConfigureAwait(false);
+  }
+
+  /// <summary>Submits one field batch and returns only fields whose boundaries survived translation.</summary>
+  private async Task<(string? Raw, IReadOnlyList<TranslationField> Fields)> TranslateProviderFieldsAsync(
+      IReadOnlyList<TranslationField> fields,
+      SourceClientLanguage source,
+      string target,
+      TranslatorResolution route,
+      CancellationToken cancellationToken)
+  {
+    var usePipe = UsesPipeFieldTransport(route.TranslationEngineId);
+    var payload = usePipe ? TranslationFieldPipeCodec.Encode(fields) : TranslationFieldEnvelopeCodec.Encode(fields);
+    var raw = await route.Translator.TranslateAsync(payload, source.ProviderCode, target)
+        .WaitAsync(cancellationToken).ConfigureAwait(false);
+    IReadOnlyList<TranslationField> decoded;
+    var valid = usePipe
+        ? TranslationFieldPipeCodec.TryDecode(raw, fields, out decoded)
+        : TranslationFieldEnvelopeCodec.TryDecode(raw, fields, out decoded);
+    return (raw, valid ? decoded : []);
+  }
+
+  /// <summary>Uses the field transport for a named line when the engine has no dialogue response contract.</summary>
+  private async Task<StructuredDialogueTranslationResponse?> TranslateNamedLineAsFieldsAsync(
+      string speaker,
+      string text,
+      SourceClientLanguage source,
+      string target,
+      TranslatorResolution route,
+      CancellationToken cancellationToken)
+  {
+    try
+    {
+      var (raw, fields) = await this.TranslateProviderFieldsAsync(
+          [new TranslationField("Speaker", speaker), new TranslationField("Text", text)],
+          source, target, route, cancellationToken).ConfigureAwait(false);
+      if (fields.Count == 2)
+      {
+        return new StructuredDialogueTranslationResponse(fields[0].Text, fields[1].Text);
+      }
+
+      if (!TranslationResultGuard.IsPersistableTranslation(raw))
+      {
+        return raw == null ? null : new StructuredDialogueTranslationResponse(string.Empty, raw);
+      }
+    }
+    catch (GoogleV2NoTranslationException)
+    {
+      // A dictionary miss for the combined input does not establish a miss for the line itself.
+    }
+
+    // The boundaries were lost. Recover the body once and leave the native speaker alone.
+    cancellationToken.ThrowIfCancellationRequested();
+    var body = await route.Translator.TranslateAsync(text, source.ProviderCode, target)
+        .WaitAsync(cancellationToken).ConfigureAwait(false);
+    return body == null ? null : new StructuredDialogueTranslationResponse(string.Empty, body);
+  }
+
+  /// <summary>Translates a visible dialogue line and its optional speaker using the operation's captured route.</summary>
+  internal async Task<StructuredDialogueTranslationResponse> TranslateDialogueLineAsync(
+      string text,
+      string speaker,
+      bool translateSpeaker,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      DialogueTranslationContext? dialogueContext,
+      TranslatorResolution translatorResolution,
+      CancellationToken cancellationToken,
+      string originContext)
+  {
+    var (name, shouldTranslateName) = this.CheckTextToTranslate(speaker);
+    var requestedSpeaker = translateSpeaker && shouldTranslateName ? name : null;
+    if (requestedSpeaker != null && translatorResolution.Translator is IDialogueContextAwareTranslator)
+    {
+      // Explicit retranslation includes the visible speaker but has no live session history.
+      dialogueContext = dialogueContext is { } captured
+          ? captured with { SpeakerName = requestedSpeaker }
+          : new DialogueTranslationContext(originContext, string.Empty, requestedSpeaker, []);
+    }
+
+    var result = await this.TranslateAsyncAcceptedCore(
+        text, sourceLanguage.ProviderCode, targetLanguage, dialogueContext, TranslationSurfaceGroup.Dialogue,
+        sourceLanguage, originContext, nameof(this.TranslateDialogueLineAsync), string.Empty,
+        cancellationToken, translatorResolution, requestedSpeaker).ConfigureAwait(false);
+    return new StructuredDialogueTranslationResponse(result.Speaker ?? string.Empty, result.Text);
   }
 
   /// <summary>
@@ -1430,6 +1495,7 @@ public class TranslationService
   /// <param name="cancellationToken">The operation cancellation token.</param>
   /// <param name="translatorResolution">The optional captured engine and translator.</param>
   /// <returns>The final text together with explicit acceptance and failure information.</returns>
+  /// <param name="requestedSpeaker">The sanitized speaker to translate together with the line.</param>
   private async Task<TranslationAcceptanceResult> TranslateAsyncAcceptedCore(
       string text,
       string sourceLanguage,
@@ -1441,7 +1507,8 @@ public class TranslationService
       string callerMemberName,
       string callerFilePath,
       CancellationToken cancellationToken,
-      TranslatorResolution? translatorResolution = null)
+      TranslatorResolution? translatorResolution = null,
+      string? requestedSpeaker = null)
   {
     cancellationToken.ThrowIfCancellationRequested();
     var resolvedOriginContext = ResolveOriginContext(
@@ -1532,19 +1599,34 @@ public class TranslationService
     cancellationToken.ThrowIfCancellationRequested();
     var stopwatch = Stopwatch.StartNew();
     string? finalDialogueText;
+    string? translatedSpeaker = null;
     try
     {
-      finalDialogueText = useDialogueContext &&
-                              resolvedTranslatorResolution.Translator is IDialogueContextAwareTranslator contextAwareTranslator
-          ? await contextAwareTranslator.TranslateAsync(
-              providerInputText,
-              resolvedSourceLanguage.ProviderCode,
-              targetLanguage,
-              dialogueContext!.Value).WaitAsync(cancellationToken).ConfigureAwait(false)
-          : await resolvedTranslatorResolution.Translator.TranslateAsync(
-              providerInputText,
-              resolvedSourceLanguage.ProviderCode,
-              targetLanguage).WaitAsync(cancellationToken).ConfigureAwait(false);
+      if (useDialogueContext && resolvedTranslatorResolution.Translator is IDialogueContextAwareTranslator contextAwareTranslator)
+      {
+        var reply = await contextAwareTranslator.TranslateDialogueAsync(
+            providerInputText, resolvedSourceLanguage.ProviderCode, targetLanguage, dialogueContext!.Value)
+            .WaitAsync(cancellationToken).ConfigureAwait(false);
+        finalDialogueText = reply?.TextTranslated;
+        if (requestedSpeaker != null)
+        {
+          translatedSpeaker = reply?.SpeakerTranslated;
+        }
+      }
+      else if (requestedSpeaker != null)
+      {
+        var reply = await this.TranslateNamedLineAsFieldsAsync(
+            requestedSpeaker, providerInputText, resolvedSourceLanguage, targetLanguage,
+            resolvedTranslatorResolution, cancellationToken).ConfigureAwait(false);
+        finalDialogueText = reply?.TextTranslated;
+        translatedSpeaker = reply?.SpeakerTranslated;
+      }
+      else
+      {
+        finalDialogueText = await resolvedTranslatorResolution.Translator.TranslateAsync(
+            providerInputText, resolvedSourceLanguage.ProviderCode, targetLanguage)
+            .WaitAsync(cancellationToken).ConfigureAwait(false);
+      }
     }
     catch (GoogleV2NoTranslationException)
     {
@@ -1570,6 +1652,10 @@ public class TranslationService
 
     return acceptanceResult with
     {
+      Speaker = acceptanceResult.Succeeded && TranslationResultGuard.IsPersistableTranslation(translatedSpeaker) &&
+                !translatedSpeaker!.Contains(DialogueGlossaryTermProtector.BaseMarkerPrefix, StringComparison.Ordinal)
+          ? translatedSpeaker.Trim()
+          : null,
       Text = string.IsNullOrEmpty(startingEllipsis) ||
              string.Equals(finalDialogueText, sanitizedText, StringComparison.Ordinal)
           ? finalDialogueText
@@ -2388,7 +2474,8 @@ public class TranslationService
   private readonly record struct TranslationAcceptanceResult(
       string Text,
       bool Succeeded,
-      string? FailureReason);
+      string? FailureReason,
+      string? Speaker = null);
 
   /// <summary>
   ///     Resolves the effective translator and engine id for one request.

@@ -1019,6 +1019,47 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
         Assert.Equal("Entendido.", translatedText);
     }
 
+    /// <summary>Checks both published fields and the provider call count for a fresh managed dialogue capture.</summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task FreshDialogue_PublishesConfiguredSpeakerAndBodyFromOneCall(bool battle, bool translateNames)
+    {
+        var config = new Config
+        {
+            Lang = 81,
+            ChosenTransEngine = (int)PluginEntry.TransEngines.ChatGPT,
+            TranslateTalk = true,
+            TranslateBattleTalk = true,
+            TranslateTalkNpcNames = translateNames,
+            TranslateBattleTalkNpcNames = translateNames,
+            TalkTranslationDisplayMode = JournalTranslationDisplayMode.TooltipTranslation,
+            BattleTalkTranslationDisplayMode = JournalTranslationDisplayMode.TooltipTranslation,
+        };
+        var translator = new ContextAwareRecordingTranslator();
+        var service = new TranslationService(static text => text, translator, config.ChosenTransEngine);
+        var published = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var talk = CreateTalkHandler(service, () => published.TrySetResult(), configuration: config);
+        using var battleTalk = CreateBattleTalkHandler(service, () => published.TrySetResult(), config);
+        var source = new SourceClientLanguage("en", "en");
+        talk.InvalidateStateForSource(source);
+        battleTalk.InvalidateStateForSource(source);
+
+        Assert.True(battle
+            ? battleTalk.TryQueueTranslation("Guard", "Stay close.", source)
+            : talk.TryQueueTranslation("Guard", "Stay close.", source));
+        await published.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(battle
+            ? battleTalk.TryGetCurrentResolvedTranslation(source, out var name, out var line, out _, out _)
+            : talk.TryGetCurrentResolvedTranslation(source, out name, out line, out _, out _));
+        Assert.Equal("Fique perto.", line);
+        Assert.Equal(translateNames ? "Guarda" : string.Empty, name);
+        Assert.Equal(1, translator.Calls);
+    }
+
     /// <summary>Both handlers use the queued dialogue route and settings even across an awaited lookup.</summary>
     [Theory]
     [InlineData(false, false)]
@@ -1305,12 +1346,16 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
         private readonly TaskCompletionSource<DialogueTranslationContext> context = new(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
+        /// <summary>Gets the number of provider calls, including separate name requests.</summary>
+        public int Calls { get; private set; }
+
         /// <inheritdoc />
         public string? Translate(
             string text,
             string sourceLanguage,
             string targetLanguage)
         {
+            this.Calls++;
             return null;
         }
 
@@ -1320,6 +1365,7 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             string sourceLanguage,
             string targetLanguage)
         {
+            this.Calls++;
             return Task.FromResult<string?>(null);
         }
 
@@ -1330,8 +1376,22 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             string targetLanguage,
             DialogueTranslationContext dialogueContext)
         {
+            this.Calls++;
             this.context.TrySetResult(dialogueContext);
             return Task.FromResult<string?>("Fique perto.");
+        }
+
+        /// <inheritdoc />
+        public Task<StructuredDialogueTranslationResponse?> TranslateDialogueAsync(
+            string text,
+            string sourceLanguage,
+            string targetLanguage,
+            DialogueTranslationContext dialogueContext)
+        {
+            this.Calls++;
+            this.context.TrySetResult(dialogueContext);
+            return Task.FromResult<StructuredDialogueTranslationResponse?>(
+                new StructuredDialogueTranslationResponse("Guarda", "Fique perto."));
         }
 
         /// <summary>
