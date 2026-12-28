@@ -43,7 +43,7 @@ internal sealed class OpenAiCompatibleTranslationClient
             RetryPolicy = new ClientRetryPolicy(0),
         };
 #pragma warning disable OPENAI001 // The SDK exposes custom authentication policies for unauthenticated local servers.
-        return string.IsNullOrEmpty(apiKey)
+        return string.IsNullOrWhiteSpace(apiKey)
             ? new ChatClient(model, new AnonymousAuthenticationPolicy(), options)
             : new ChatClient(model, new ApiKeyCredential(apiKey), options);
 #pragma warning restore OPENAI001
@@ -124,6 +124,7 @@ internal sealed class OpenAiCompatibleTranslationClient
         string? raw = null;
         int? status = null;
         string reason;
+        var routedProvider = this.scope.Engine == Echoglossian.TransEngines.OpenRouter;
         try
         {
             var completion = await this.CompleteAsync(prompt, options).ConfigureAwait(false);
@@ -142,9 +143,12 @@ internal sealed class OpenAiCompatibleTranslationClient
 
             reason = validated.FailureReason ?? "non-persistable-structured-result";
         }
-        catch (ClientResultException ex) when (IsUnsupportedFormat(ex))
+        catch (ClientResultException ex) when (IsUnsupportedFormat(ex) ||
+            (routedProvider && ex.Status == 404 &&
+             ex.Message.Contains("no endpoints found that support tool use", StringComparison.OrdinalIgnoreCase)))
         {
-            this.structuredFormatRejected = true;
+            // OpenRouter can select a different upstream for the next request to this model.
+            this.structuredFormatRejected = !routedProvider;
             reason = "unsupported-structured-format";
             status = ex.Status;
         }
