@@ -44,6 +44,8 @@ internal static class RecommendedTranslationSetup
     changed |= Enable(ref config.TranslateToDoList, ref config.ToDoListTranslationDisplayMode, mode);
     changed |= Enable(ref config.TranslateToDo, ref config.ToDoTranslationDisplayMode, mode);
     changed |= Enable(ref config.TranslateScenarioTree, ref config.ScenarioTreeTranslationDisplayMode, mode);
+    changed |= Enable(ref config.TranslateReplayList, ref config.ReplayListTranslationDisplayMode, mode);
+    changed |= Enable(ref config.TranslateReplayDetail, ref config.ReplayDetailTranslationDisplayMode, mode);
     changed |= Enable(ref config.TranslateRecommendList, ref config.RecommendListTranslationDisplayMode, mode);
     changed |= Enable(ref config.TranslateAreaMap, ref config.AreaMapTranslationDisplayMode, mode);
     changed |= Enable(
