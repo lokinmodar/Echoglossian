@@ -3,7 +3,11 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Anthropic;
+using Anthropic.Exceptions;
+using Anthropic.Models.Messages;
 using Echoglossian.PluginUI.Helpers;
+using SdkJson = System.Text.Json.JsonSerializer;
 using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.Helpers;
 
@@ -15,14 +19,11 @@ namespace Echoglossian.Translators;
 public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
 {
     private readonly LlmCapabilityScope capabilityScope;
-    private const string AnthropicVersion = "2023-06-01";
     private const string DefaultBaseUrl = "https://api.anthropic.com";
     private const string DefaultModel = "claude-sonnet-4-20250514";
     private const int MaxOutputTokens = 1024;
 
-    private readonly string apiKey;
-    private readonly string baseUrl;
-    private readonly HttpClient? httpClient;
+    private readonly AnthropicClient? client;
     private readonly string model;
     private readonly IPluginLog pluginLog;
     private readonly string promptTemplate;
@@ -35,10 +36,15 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="pluginLog">The plugin log instance for diagnostics.</param>
     /// <param name="config">The active plugin configuration.</param>
     public ClaudeTranslator(IPluginLog pluginLog, Config config)
+        : this(pluginLog, config, null)
+    {
+    }
+
+    /// <summary>Creates the SDK client with an optional caller-owned HTTP transport.</summary>
+    internal ClaudeTranslator(IPluginLog pluginLog, Config config, HttpClient? transport)
     {
         this.pluginLog = pluginLog;
-        this.apiKey = config.ClaudeApiKey;
-        this.baseUrl = string.IsNullOrWhiteSpace(config.ClaudeBaseUrl)
+        var baseUrl = string.IsNullOrWhiteSpace(config.ClaudeBaseUrl)
             ? DefaultBaseUrl
             : config.ClaudeBaseUrl;
         this.model = string.IsNullOrWhiteSpace(config.ClaudeModel)
@@ -47,37 +53,35 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         this.capabilityScope = LlmCapabilityPolicyService.CreateScope(
             Echoglossian.TransEngines.Claude,
             "Anthropic",
-            this.baseUrl,
+            baseUrl,
             this.model);
         this.temperature = config.ClaudeTemperature;
         this.promptTemplate = string.IsNullOrWhiteSpace(config.ClaudePrompt)
             ? PromptTemplateManager.DefaultPrompt
             : config.ClaudePrompt;
 
-        if (string.IsNullOrWhiteSpace(this.apiKey))
+        if (string.IsNullOrWhiteSpace(config.ClaudeApiKey))
         {
             PluginRuntimeLog.Warning(
                 this.pluginLog,
                 Resources.APIKeyIsEmptyOrInvalidClaudeTranslationWillNotBeAvailable);
-            this.httpClient = null;
             return;
         }
 
         try
         {
-            this.httpClient = new HttpClient
+            this.client = new AnthropicClient
             {
-                BaseAddress = new Uri(this.baseUrl.TrimEnd('/') + "/"),
+                ApiKey = config.ClaudeApiKey,
+                BaseUrl = new Uri(baseUrl.TrimEnd('/') + "/").AbsoluteUri,
+                HttpClient = transport ?? new HttpClient(),
+                Timeout = TimeSpan.FromSeconds(100),
+                MaxRetries = 0,
             };
-            this.httpClient.DefaultRequestHeaders.Accept.Add(
-                new MediaTypeWithQualityHeaderValue("application/json"));
-            this.httpClient.DefaultRequestHeaders.Add("x-api-key", this.apiKey);
-            this.httpClient.DefaultRequestHeaders.Add("anthropic-version", AnthropicVersion);
         }
         catch (Exception ex)
         {
             PluginRuntimeLog.Error(this.pluginLog, $"Failed to initialize Claude HTTP client: {ex.Message}");
-            this.httpClient = null;
         }
     }
 
@@ -91,7 +95,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <inheritdoc/>
     public async Task<string?> TranslateAsync(string text, string sourceLanguage, string targetLanguage)
     {
-        if (this.httpClient is null)
+        if (this.client is null)
         {
             return Resources.ClaudeTranslationUnavailablePleaseCheckYourAPIKey;
         }
@@ -118,7 +122,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         string targetLanguage,
         DialogueTranslationContext dialogueContext)
     {
-        if (this.httpClient is null)
+        if (this.client is null)
         {
             return Resources.ClaudeTranslationUnavailablePleaseCheckYourAPIKey;
         }
@@ -187,48 +191,13 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
             targetLanguage,
             dialogueContext);
 
-        var requestData = new Dictionary<string, object>
-        {
-            ["model"] = this.model,
-            ["max_tokens"] = MaxOutputTokens,
-            ["messages"] = new[]
-            {
-                new
-                {
-                    role = "user",
-                    content = fullPrompt,
-                },
-            },
-        };
-        var temperatureWasSent = LlmCapabilityRequestPayloadSanitizer.TryAddTemperature(
-            requestData,
-            this.capabilityScope,
-            this.temperature);
-
         try
         {
-            string jsonContent = JsonConvert.SerializeObject(requestData);
-            using StringContent httpContent = new(
-                jsonContent,
-                Encoding.UTF8,
-                "application/json");
-
-            using HttpResponseMessage response = await this.httpClient.PostAsync(
-                "v1/messages",
-                httpContent).ConfigureAwait(false);
-            await this.LearnTemperatureFailureAsync(response, temperatureWasSent).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            string responseString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-            JObject responseObject = JObject.Parse(responseString);
-
-            string translatedText = string.Join(
-                string.Empty,
-                responseObject["content"]?
-                    .OfType<JObject>()
-                    .Where(static block => string.Equals(block["type"]?.ToString(), "text", StringComparison.Ordinal))
-                    .Select(static block => block["text"]?.ToString())
-                    .Where(static blockText => !string.IsNullOrWhiteSpace(blockText)) ?? []);
+            var request = this.BuildRequest(fullPrompt, structured: false);
+            var message = await this.SendMessageAsync(request).ConfigureAwait(false);
+            string translatedText = string.Concat(message.Content
+                .Select(block => block.TryPickText(out var textBlock) ? textBlock.Text : null)
+                .Where(blockText => !string.IsNullOrWhiteSpace(blockText)));
 
             translatedText = translatedText.Trim().Trim('"');
             if (!string.IsNullOrWhiteSpace(translatedText))
@@ -314,38 +283,8 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                     basePrompt,
                     structuredRequest);
 
-            var requestData = new Dictionary<string, object>
-            {
-                ["model"] = this.model,
-                ["max_tokens"] = MaxOutputTokens,
-                ["messages"] = new[]
-                {
-                    new
-                    {
-                        role = "user",
-                        content = structuredPrompt,
-                    },
-                },
-                ["tools"] = new[]
-                {
-                    new
-                    {
-                        name = StructuredDialogueAnthropicToolHelper.ToolName,
-                        description = StructuredDialogueAnthropicToolHelper.ToolDescription,
-                        input_schema = JObject.Parse(
-                            StructuredDialogueAnthropicToolHelper.BuildInputSchemaJson()),
-                    },
-                },
-                ["tool_choice"] = new
-                {
-                    type = "tool",
-                    name = StructuredDialogueAnthropicToolHelper.ToolName,
-                },
-            };
-            var temperatureWasSent = LlmCapabilityRequestPayloadSanitizer.TryAddTemperature(
-                requestData,
-                this.capabilityScope,
-                this.temperature);
+            var request = this.BuildRequest(structuredPrompt, structured: true);
+            var temperatureWasSent = request.RawBodyData.ContainsKey("temperature");
             var temperatureDecision = LlmCapabilityPolicyService.GetSnapshot(
                     this.capabilityScope)
                 .GetDecision(LlmCapabilityParameterName.Temperature);
@@ -363,12 +302,6 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                                 : StructuredDialogueCapabilityEmissionMode.OmittedUnknown),
             ];
 
-            string jsonContent = JsonConvert.SerializeObject(requestData);
-            using StringContent httpContent = new(
-                jsonContent,
-                Encoding.UTF8,
-                "application/json");
-
             PluginRuntimeLog.Debug(
                 this.pluginLog,
                 StructuredDialogueDiagnosticsHelper.FormatStructuredStartMessage(
@@ -381,22 +314,22 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                     !string.IsNullOrWhiteSpace(dialogueContext.SpeakerName),
                     !string.IsNullOrWhiteSpace(dialogueContext.AddresseeHint),
                     structuredPrompt.Length,
-                    jsonContent.Length,
+                    null,
                     structuredPrompt,
                     normalizedText,
                     capabilityDecisionTokens));
 
-            using HttpResponseMessage response = await this.httpClient!.PostAsync(
-                "v1/messages",
-                httpContent).ConfigureAwait(false);
-            await this.LearnTemperatureFailureAsync(response, temperatureWasSent).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
+            var message = await this.SendMessageAsync(request).ConfigureAwait(false);
+            string? rawStructuredPayload = null;
+            foreach (var block in message.Content)
+            {
+                if (block.TryPickToolUse(out var tool) && tool.Name == StructuredDialogueAnthropicToolHelper.ToolName)
+                {
+                    rawStructuredPayload = SdkJson.Serialize(tool.Input);
+                    break;
+                }
+            }
 
-            string responseString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-            string? rawStructuredPayload =
-                StructuredDialogueAnthropicToolHelper.ExtractRawStructuredPayload(
-                    responseString,
-                    StructuredDialogueAnthropicToolHelper.ToolName);
             StructuredDialogueResponseValidationResult structuredValidation =
                 StructuredDialogueTranslationResponseValidator.ParseAndValidate(
                     rawStructuredPayload);
@@ -472,6 +405,10 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         }
         catch (Exception ex)
         {
+            var apiError = ex as AnthropicApiException;
+            var statusCode = (int?)apiError?.StatusCode;
+            var canUsePlainText = statusCode is 400 or 422 &&
+                apiError?.ResponseBody?.Contains("tool", StringComparison.OrdinalIgnoreCase) == true;
             TranslatorMetricsCollector.RecordStructuredAttempt(
                 (int)Echoglossian.TransEngines.Claude,
                 false,
@@ -485,16 +422,13 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                     StructuredDialogueProviderCapability.JsonSchema,
                     "exception",
                     ex.Message,
-                    ex is HttpRequestException httpRequestException &&
-                    httpRequestException.StatusCode.HasValue
-                        ? (int)httpRequestException.StatusCode.Value
-                        : null,
+                    statusCode,
                     ex.Message,
                     this.capabilityScope.EndpointScope,
                     "v1/messages",
                     capabilityDecisionTokens,
                     usedGlossary));
-            return null;
+            return canUsePlainText ? null : $"[{Resources.TranslationError} {ex.Message}]";
         }
     }
 
@@ -520,29 +454,57 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
             FixText);
     }
 
-    /// <summary>
-    ///     Records a sanitized exact-model temperature observation from a
-    ///     failed Anthropic request that included temperature.
-    /// </summary>
-    /// <param name="response">The provider response associated with the request.</param>
-    /// <param name="temperatureWasSent">Whether the request included temperature.</param>
-    private async Task LearnTemperatureFailureAsync(
-        HttpResponseMessage response,
-        bool temperatureWasSent)
+    /// <summary>Builds one Messages request with the configured model and eligible options.</summary>
+    private MessageCreateParams BuildRequest(string prompt, bool structured)
     {
-        if (response.IsSuccessStatusCode || !temperatureWasSent)
+        var request = new MessageCreateParams
         {
-            return;
+            Model = this.model,
+            MaxTokens = MaxOutputTokens,
+            Messages = [new UserMessageParam(prompt)],
+        };
+
+        if (structured)
+        {
+            var schema = SdkJson.Deserialize<InputSchema>(StructuredDialogueAnthropicToolHelper.BuildInputSchemaJson())!;
+            request = request with
+            {
+                Tools = [new Tool
+                {
+                    Name = StructuredDialogueAnthropicToolHelper.ToolName,
+                    Description = StructuredDialogueAnthropicToolHelper.ToolDescription,
+                    InputSchema = schema,
+                }],
+                ToolChoice = new ToolChoiceTool { Name = StructuredDialogueAnthropicToolHelper.ToolName },
+            };
         }
 
-        var responseText = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-        var learning = await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
-            this.capabilityScope,
-            LlmCapabilityParameterName.Temperature,
-            (int)response.StatusCode,
-            responseText);
-        PluginRuntimeLog.Debug(
-            this.pluginLog,
-            $"Capability learning: promoted={learning.RulePromoted}, kind={learning.FailureKind}");
+        // The SDK omits a typed temperature property. Older models can accept it on this endpoint.
+        if (LlmCapabilityPolicyService.TryResolveTemperature(this.capabilityScope, this.temperature, out var temperature, out _))
+        {
+            var body = request.RawBodyData.ToDictionary();
+            body["temperature"] = SdkJson.SerializeToElement(temperature);
+            request = MessageCreateParams.FromRawUnchecked(request.RawHeaderData, request.RawQueryData, body);
+        }
+
+        return request;
+    }
+
+    /// <summary>Dispatches once and records a rejected temperature for this model and endpoint.</summary>
+    private async Task<Message> SendMessageAsync(MessageCreateParams request)
+    {
+        try
+        {
+            return await this.client!.Messages.Create(request).ConfigureAwait(false);
+        }
+        catch (AnthropicApiException ex) when (request.RawBodyData.ContainsKey("temperature"))
+        {
+            await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
+                this.capabilityScope,
+                LlmCapabilityParameterName.Temperature,
+                (int)ex.StatusCode,
+                ex.ResponseBody).ConfigureAwait(false);
+            throw;
+        }
     }
 }

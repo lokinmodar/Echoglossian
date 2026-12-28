@@ -409,7 +409,7 @@ public sealed class LlmCapabilityPolicyServiceTests
         var pluginLog = new CapturingPluginLog();
         var responseHandler = new StructuredDialogueResponseHandler(
             """
-            {"content":[{"type":"tool_use","name":"submit_dialogue_translation","input":{"text_translated":"Fique perto."}}]}
+            {"id":"msg_test","role":"assistant","type":"message","model":"test-model","stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":9},"content":[{"type":"tool_use","id":"toolu_test","name":"submit_dialogue_translation","input":{"text_translated":"Fique perto.","speaker_translated":"Krile"}}]}
             """,
             () => pluginLog.DebugMessages.Any(
                 message => message.Contains("structured-start", StringComparison.Ordinal)));
@@ -418,15 +418,10 @@ public sealed class LlmCapabilityPolicyServiceTests
             new Config
             {
                 ClaudeApiKey = "test-key",
-                ClaudeBaseUrl = "https://claude.example",
+                ClaudeBaseUrl = "https://claude.example/gateway",
                 ClaudeModel = "test-model",
-            });
-        this.ReplaceHttpClient(
-            translator,
-            new HttpClient(responseHandler)
-            {
-                BaseAddress = new Uri("https://claude.example/"),
-            });
+            },
+            new HttpClient(responseHandler));
 
         var translated = await translator.TranslateAsync(
             "Stay close.",
@@ -435,15 +430,21 @@ public sealed class LlmCapabilityPolicyServiceTests
             CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
-        responseHandler.RequestUri.Should().Be("https://claude.example/v1/messages");
+        responseHandler.RequestUri.Should().Be("https://claude.example/gateway/v1/messages");
+        using var document = System.Text.Json.JsonDocument.Parse(responseHandler.RequestBody);
+        var body = document.RootElement;
+        body.GetProperty("model").GetString().Should().Be("test-model");
+        body.GetProperty("max_tokens").GetInt32().Should().Be(1024);
+        body.GetProperty("tool_choice").GetProperty("name").GetString().Should().Be("submit_dialogue_translation");
+        body.GetProperty("tools")[0].GetProperty("input_schema").GetProperty("type").GetString().Should().Be("object");
+        body.TryGetProperty("temperature", out _).Should().BeFalse();
         responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
                 message.Contains("provider=Anthropic", StringComparison.Ordinal) &&
                 message.Contains("route=v1-messages", StringComparison.Ordinal) &&
-                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal) &&
-                message.Contains($"requestJsonLength={responseHandler.RequestBody.Length}", StringComparison.Ordinal));
+                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal));
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-success", StringComparison.Ordinal) &&
                 message.Contains("provider=Anthropic", StringComparison.Ordinal) &&
@@ -458,6 +459,10 @@ public sealed class LlmCapabilityPolicyServiceTests
     public async Task ClaudeTranslator_WhenStructuredResponseIsRejected_LogsScopeProviderAndDecision()
     {
         var pluginLog = new CapturingPluginLog();
+        var handler = new StructuredDialogueResponseHandler(
+            """
+            {"id":"msg_test","role":"assistant","type":"message","model":"test-model","stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":8,"output_tokens":3},"content":[{"type":"text","text":"Fique "},{"type":"text","text":"perto."}]}
+            """);
         var translator = new ClaudeTranslator(
             pluginLog,
             new Config
@@ -465,23 +470,17 @@ public sealed class LlmCapabilityPolicyServiceTests
                 ClaudeApiKey = "test-key",
                 ClaudeBaseUrl = "https://claude.example",
                 ClaudeModel = "test-model",
-            });
-        this.ReplaceHttpClient(
-            translator,
-            new HttpClient(new StructuredDialogueResponseHandler(
-                """
-                {"content":[]}
-                """))
-            {
-                BaseAddress = new Uri("https://claude.example/"),
-            });
+            },
+            new HttpClient(handler));
 
-        await translator.TranslateAsync(
+        var translated = await translator.TranslateAsync(
             "Stay close.",
             "English",
             "Portuguese",
             CreateBoundedContext());
 
+        translated.Should().Be("Fique perto.");
+        handler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn").And.NotContain("tool_choice");
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-fallback", StringComparison.Ordinal) &&
                 message.Contains("provider=Anthropic", StringComparison.Ordinal) &&
