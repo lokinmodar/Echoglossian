@@ -43397,7 +43397,13 @@
         <member name="M:Echoglossian.Translators.ChatGPTTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc/>
         </member>
-        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+            <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
             <summary>
                 Performs the actual OpenAI chat completion call for a single cache
                 key. Concurrent callers for the same key share the same in-flight
@@ -43406,10 +43412,10 @@
             <param name="text">The text to translate.</param>
             <param name="sourceLanguage">The source language of the text.</param>
             <param name="targetLanguage">The target language for the translation.</param>
-            <param name="cacheKey">The normalized cache key for this request.</param>
-            <returns>The translated text, or a synthetic error placeholder.</returns>
+            <param name="dialogueContext">The optional captured dialogue context.</param>
+            <returns>The translated fields or a text-only error placeholder.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <summary>
                 Attempts the first live structured dialogue path for OpenAI-family
                 providers using a strict response schema or a forced tool call.
@@ -43418,7 +43424,6 @@
             <param name="text">The visible source text.</param>
             <param name="sourceLanguage">The source language.</param>
             <param name="targetLanguage">The target language.</param>
-            <param name="cacheKey">The cache key for this request.</param>
             <param name="dialogueContext">The runtime-only dialogue context.</param>
             <returns>
                 The structured translated text when successful; otherwise
@@ -43497,17 +43502,23 @@
         <member name="M:Echoglossian.Translators.ClaudeTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc/>
         </member>
-        <member name="M:Echoglossian.Translators.ClaudeTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.ClaudeTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.Translators.ClaudeTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+            <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.ClaudeTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
             <summary>
                 Performs the actual Claude Messages API request for one cache key.
             </summary>
             <param name="text">The text to translate.</param>
             <param name="sourceLanguage">The source language of the text.</param>
             <param name="targetLanguage">The target language for the translation.</param>
-            <param name="cacheKey">The normalized cache key for this request.</param>
-            <returns>The translated text or an error placeholder.</returns>
+            <param name="dialogueContext">The optional captured dialogue context.</param>
+            <returns>The translated fields or a text-only error placeholder.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.ClaudeTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.ClaudeTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <summary>
                 Attempts the Anthropic structured dialogue path and falls back to
                 the legacy plain-text request on incompatibility or malformed tool
@@ -43516,7 +43527,6 @@
             <param name="text">The visible source text.</param>
             <param name="sourceLanguage">The source language.</param>
             <param name="targetLanguage">The target language.</param>
-            <param name="cacheKey">The normalized request cache key.</param>
             <param name="dialogueContext">The runtime-only dialogue context.</param>
             <returns>
                 The structured translated text when successful; otherwise
@@ -43691,6 +43701,12 @@
         </member>
         <member name="M:Echoglossian.Translators.DeepSeekTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.Translators.DeepSeekTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.Translators.DeepSeekTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+            <summary>Shares accepted completions and in-flight requests across projections of the same payload.</summary>
         </member>
         <member name="M:Echoglossian.Translators.DeepSeekTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
             <summary>
@@ -43940,19 +43956,25 @@
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
-            <inheritdoc />
+            <inheritdoc/>
         </member>
-        <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+            <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
             <summary>
                 Performs the actual Gemini translation request for one cache key.
             </summary>
             <param name="text">The text to translate.</param>
             <param name="sourceLanguage">The source language of the text.</param>
             <param name="targetLanguage">The target language for the translation.</param>
-            <param name="cacheKey">The normalized cache key for this request.</param>
-            <returns>The translated text or an error placeholder.</returns>
+            <param name="dialogueContext">The optional captured dialogue context.</param>
+            <returns>The translated fields or a text-only error placeholder.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.GeminiTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.GeminiTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <summary>
                 Attempts the Gemini structured dialogue path and falls back to the
                 legacy plain-text request on incompatibility or malformed provider
@@ -43961,7 +43983,6 @@
             <param name="text">The visible source text.</param>
             <param name="sourceLanguage">The source language.</param>
             <param name="targetLanguage">The target language.</param>
-            <param name="cacheKey">The normalized request cache key.</param>
             <param name="dialogueContext">The runtime-only dialogue context.</param>
             <returns>
                 The structured translated text when successful; otherwise
@@ -44085,7 +44106,11 @@
                 key.
             </summary>
         </member>
-        <member name="M:Echoglossian.Translators.Helpers.ConcurrentTranslationRequestCache.TryGetValue(System.String,System.String@)">
+        <member name="T:Echoglossian.Translators.Helpers.ConcurrentTranslationRequestCache`1">
+            <summary>Coalesces equivalent provider requests and retains their complete accepted results.</summary>
+            <typeparam name="T">The provider result, including any jointly translated fields.</typeparam>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.ConcurrentTranslationRequestCache`1.TryGetValue(System.String,`0@)">
             <summary>
                 Tries to get a completed cached translation for the supplied key.
             </summary>
@@ -44096,14 +44121,14 @@
                 otherwise, <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.Translators.Helpers.ConcurrentTranslationRequestCache.Remember(System.String,System.String)">
+        <member name="M:Echoglossian.Translators.Helpers.ConcurrentTranslationRequestCache`1.Remember(System.String,`0)">
             <summary>
                 Stores a completed translated text for the supplied key.
             </summary>
             <param name="cacheKey">The normalized translation cache key.</param>
             <param name="translatedText">The translated text to remember.</param>
         </member>
-        <member name="M:Echoglossian.Translators.Helpers.ConcurrentTranslationRequestCache.GetOrAddAsync(System.String,System.Func{System.Threading.Tasks.Task{System.String}})">
+        <member name="M:Echoglossian.Translators.Helpers.ConcurrentTranslationRequestCache`1.GetOrAddAsync(System.String,System.Func{System.Threading.Tasks.Task{`0}})">
             <summary>
                 Returns a shared in-flight task for the supplied key or creates one
                 when no equivalent translation request is currently running.
@@ -44182,6 +44207,9 @@
                 before provider translation and restores configured targets after the
                 provider returns those markers unchanged.
             </summary>
+        </member>
+        <member name="F:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.BaseMarkerPrefix">
+            <summary>Prefix reserved for temporary glossary placeholders in provider payloads.</summary>
         </member>
         <member name="T:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.ProtectionResult">
             <summary>
@@ -44938,6 +44966,9 @@
             <param name="dialogueContext">The runtime-only short-lived dialogue context.</param>
             <returns>A task that resolves to the translated text.</returns>
         </member>
+        <member name="M:Echoglossian.Translators.IDialogueContextAwareTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+            <summary>Returns the speaker and line supplied by the same dialogue request, when available.</summary>
+        </member>
         <member name="T:Echoglossian.Translators.ITranslator">
             <summary>
             Interface for translating text between different languages.
@@ -45146,6 +45177,12 @@
         <member name="M:Echoglossian.Translators.LmStudioTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc />
         </member>
+        <member name="M:Echoglossian.Translators.LmStudioTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.Translators.LmStudioTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+            <summary>Shares accepted completions and in-flight requests across projections of the same payload.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.LmStudioTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
             <summary>
                 Performs the actual LM Studio translation request for one cache key.
@@ -45207,19 +45244,25 @@
             <summary>Creates both Ollama transports over the same HTTP client.</summary>
         </member>
         <member name="M:Echoglossian.Translators.OllamaTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
-            <inheritdoc />
+            <inheritdoc/>
         </member>
-        <member name="M:Echoglossian.Translators.OllamaTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.OllamaTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.Translators.OllamaTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+            <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OllamaTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
             <summary>
                 Performs the actual Ollama translation request for one cache key.
             </summary>
             <param name="text">The text to translate.</param>
             <param name="sourceLanguage">The source language of the text.</param>
             <param name="targetLanguage">The target language for the translation.</param>
-            <param name="cacheKey">The normalized cache key for this request.</param>
-            <returns>The translated text or an error placeholder.</returns>
+            <param name="dialogueContext">The optional captured dialogue context.</param>
+            <returns>The translated fields or a text-only error placeholder.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.OllamaTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.OllamaTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <summary>
                 Attempts the Ollama structured dialogue path and falls back to the
                 legacy plain-text request on incompatibility or malformed provider
@@ -45228,7 +45271,6 @@
             <param name="text">The visible source text.</param>
             <param name="sourceLanguage">The source language.</param>
             <param name="targetLanguage">The target language.</param>
-            <param name="cacheKey">The normalized request cache key.</param>
             <param name="dialogueContext">The runtime-only dialogue context.</param>
             <returns>
                 The structured translated text when successful; otherwise
@@ -45545,6 +45587,12 @@
         </member>
         <member name="M:Echoglossian.Translators.OpenRouterTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.Translators.OpenRouterTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.Translators.OpenRouterTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+            <summary>Shares accepted completions and in-flight requests across projections of the same payload.</summary>
         </member>
         <member name="M:Echoglossian.Translators.OpenRouterTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
             <summary>
@@ -46250,6 +46298,15 @@
             <param name="cancellationToken">The operation cancellation token.</param>
             <returns>The complete translated field result.</returns>
         </member>
+        <member name="M:Echoglossian.Translators.TranslationService.TranslateProviderFieldsAsync(System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,Echoglossian.Translators.TranslationService.TranslatorResolution,System.Threading.CancellationToken)">
+            <summary>Submits one field batch and returns only fields whose boundaries survived translation.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.TranslateNamedLineAsFieldsAsync(System.String,System.String,Echoglossian.SourceClientLanguage,System.String,Echoglossian.Translators.TranslationService.TranslatorResolution,System.Threading.CancellationToken)">
+            <summary>Uses the field transport for a named line when the engine has no dialogue response contract.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.TranslateDialogueLineAsync(System.String,System.String,System.Boolean,Echoglossian.SourceClientLanguage,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},Echoglossian.Translators.TranslationService.TranslatorResolution,System.Threading.CancellationToken,System.String)">
+            <summary>Translates a visible dialogue line and its optional speaker using the operation's captured route.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.TranslationService.TranslateCore(System.String,System.String,System.String,Echoglossian.Translators.TranslationSurfaceGroup,System.Nullable{Echoglossian.SourceClientLanguage},System.String,System.String,System.String)">
             <summary>
                 Executes one synchronous translation with a resolved source contract.
@@ -46624,7 +46681,7 @@
             <param name="translatorResolution">The optional previously resolved translator.</param>
             <returns>A task containing the translated or sanitized source text.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.TranslationService.TranslateAsyncAcceptedCore(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},Echoglossian.Translators.TranslationSurfaceGroup,System.Nullable{Echoglossian.SourceClientLanguage},System.String,System.String,System.String,System.Threading.CancellationToken,System.Nullable{Echoglossian.Translators.TranslationService.TranslatorResolution})">
+        <member name="M:Echoglossian.Translators.TranslationService.TranslateAsyncAcceptedCore(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},Echoglossian.Translators.TranslationSurfaceGroup,System.Nullable{Echoglossian.SourceClientLanguage},System.String,System.String,System.String,System.Threading.CancellationToken,System.Nullable{Echoglossian.Translators.TranslationService.TranslatorResolution},System.String)">
             <summary>Runs the normal async translation path while preserving its acceptance outcome for structured callers.</summary>
             <param name="text">The requested source text.</param>
             <param name="sourceLanguage">The requested provider source code.</param>
@@ -46638,6 +46695,7 @@
             <param name="cancellationToken">The operation cancellation token.</param>
             <param name="translatorResolution">The optional captured engine and translator.</param>
             <returns>The final text together with explicit acceptance and failure information.</returns>
+            <param name="requestedSpeaker">The sanitized speaker to translate together with the line.</param>
         </member>
         <member name="M:Echoglossian.Translators.TranslationService.AcceptTranslatedResultOrFallback(System.String,System.String,System.String,System.String,System.String,System.String,System.Int32)">
             <summary>

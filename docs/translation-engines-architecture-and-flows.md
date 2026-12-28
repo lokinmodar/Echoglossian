@@ -118,6 +118,12 @@ flowchart TD
     D --> E[Normalized translated text]
 ```
 
+## Speaker and line translation
+
+When NPC name translation is enabled, Talk and BattleTalk submit the visible name and line together on a cache miss. This also applies to the debugger's explicit retranslation. On the LLM routes, the plugin reads `speaker_translated` and `text_translated` from the same completion and caches that response. With name translation disabled the speaker can still provide context, and only the translated line is applied.
+
+Direct engines use the existing numbered field format for the two strings. If a provider changes the separators, the plugin requests the line alone once. A Google V2 dictionary miss on the combined input also gets this recovery. When an LLM falls back to plain text or returns no usable speaker, the plugin uses the translated line and leaves the speaker in the original language.
+
 ## Dialogue Glossary Settings
 
 The Translation Engines tab shows the dialogue glossary when the primary engine
