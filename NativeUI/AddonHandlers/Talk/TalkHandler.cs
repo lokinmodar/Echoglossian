@@ -44,6 +44,7 @@ public sealed class TalkHandler :
   private readonly Action<string, string, string> updateOverlay;
 
   private int activeRequestId;
+  private int? rejectedRequestId;
   private string currentSourceLanguageCode = string.Empty;
   private string currentOriginalName = string.Empty;
   private string currentOriginalText = string.Empty;
@@ -1024,7 +1025,8 @@ public sealed class TalkHandler :
             TranslationSurfaceGroup.Dialogue,
             translatorResolution,
             operationToken,
-            originContext: "Talk/Text").ConfigureAwait(false);
+            originContext: "Talk/Text",
+            allowSourceFallback: false).ConfigureAwait(false);
 
         if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
             !this.IsCurrentRequest(requestId, sourceLanguage))
@@ -1032,7 +1034,13 @@ public sealed class TalkHandler :
           return;
         }
 
-        translatedName = this.ShouldTranslateTalkNpcNames() && !originalName.IsNullOrEmpty()
+        var usableBody = TranslationPersistenceGuard.IsUsableDialogueTranslation(
+            originalText,
+            translatedText,
+            sourceLanguage.PersistenceCode,
+            operationScope.TargetLanguageCode);
+        translatedName = usableBody && this.ShouldTranslateTalkNpcNames() &&
+                         !originalName.IsNullOrEmpty()
             ? await this.translationService.TranslateAsync(
                 originalName,
                 sourceLanguage,
@@ -1067,6 +1075,12 @@ public sealed class TalkHandler :
           translatedText =
               existingTranslatedTalkMessage.TranslatedTalkMessage ?? string.Empty;
           provenance = VisibleStorySurfaceProvenanceKind.DbReuse;
+        }
+        else if (!usableBody)
+        {
+          // A fallback can differ from the game's wrapped bytes. Never reflow it as a translation.
+          translatedText = string.Empty;
+          provenance = VisibleStorySurfaceProvenanceKind.FreshLiveTranslation;
         }
         else if (!usesRuntimeOnlyDialogueContext &&
                  this.sourceLifecycle.IsCurrent(sourceOperation))
@@ -1121,6 +1135,11 @@ public sealed class TalkHandler :
               }
 
               this.translationInFlight = false;
+              if (string.IsNullOrWhiteSpace(translatedText))
+              {
+                this.rejectedRequestId = requestId;
+              }
+
               this.currentReplacementName =
                   this.NormalizeForReplacement(translatedName);
               this.currentReplacementText =
@@ -1490,7 +1509,8 @@ public sealed class TalkHandler :
           originalText);
       var hasTranslation = !string.IsNullOrWhiteSpace(this.currentTranslatedText);
 
-      if (!sourceChanged && (this.translationInFlight || hasTranslation))
+      if (!sourceChanged && (this.translationInFlight || hasTranslation ||
+                             this.rejectedRequestId == this.activeRequestId))
       {
         requestId = this.activeRequestId;
         sourceOperation = this.sourceLifecycle.Capture(
