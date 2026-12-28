@@ -15,7 +15,7 @@ namespace Echoglossian.EFCoreSqlite.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.10");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.ActionTooltip", b =>
                 {
@@ -2365,6 +2365,64 @@ namespace Echoglossian.EFCoreSqlite.Migrations
                         .HasDatabaseName("IX_translationfailures_lookup");
 
                     b.ToTable("translationfailures", (string)null);
+                });
+
+            modelBuilder.Entity("Echoglossian.EFCoreSqlite.Models.TripleTriadCardText", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CanonicalPayloadAsText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GameVersion")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalDescription")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<uint>("ReferenceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("SourceContentHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranslatedDescription")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranslatedName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TranslationEngine")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TranslationLang")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReferenceId", "TranslationLang", "TranslationEngine", "GameVersion", "SourceContentHash")
+                        .HasDatabaseName("IX_tripletriadcardtexts_lookup");
+
+                    b.ToTable("tripletriadcardtexts", (string)null);
                 });
 #pragma warning restore 612, 618
         }

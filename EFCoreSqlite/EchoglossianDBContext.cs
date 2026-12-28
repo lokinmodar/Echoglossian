@@ -176,6 +176,11 @@ public class EchoglossianDbContext : DbContext
   public DbSet<MainCommandCategoryText> MainCommandCategoryTexts { get; set; }
 
   /// <summary>
+  ///     Gets or sets the canonical Triple Triad card text rows.
+  /// </summary>
+  public DbSet<TripleTriadCardText> TripleTriadCardTexts { get; set; }
+
+  /// <summary>
   ///     Gets or sets canonical map-domain sheet text rows.
   /// </summary>
   public DbSet<MapText> MapTexts { get; set; }
@@ -534,6 +539,10 @@ public class EchoglossianDbContext : DbContext
         modelBuilder,
         "maincommandcategorytexts",
         "IX_maincommandcategorytexts_lookup");
+    ConfigureReferenceTextEntity<TripleTriadCardText>(
+        modelBuilder,
+        "tripletriadcardtexts",
+        "IX_tripletriadcardtexts_lookup");
     modelBuilder.Entity<MapText>().ToTable(
         "maptexts",
         table => table.HasCheckConstraint(

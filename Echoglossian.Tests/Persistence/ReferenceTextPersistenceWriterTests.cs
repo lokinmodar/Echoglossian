@@ -675,6 +675,53 @@ public sealed class ReferenceTextPersistenceWriterTests
         });
     }
 
+    /// <summary>Only unchanged, complete cards leave the background queue after restart.</summary>
+    /// <returns>The isolated snapshot read.</returns>
+    [Fact]
+    public async Task TripleTriadCard_SnapshotSkipsOnlyCompleteMatchingSources()
+    {
+        await this.WithWriterAsync(async (writer, factory, _) =>
+        {
+            var keys = new List<ReferenceTextPersistenceWriter.ReferenceTextSnapshotKey>();
+            await using (var context = await factory.CreateDbContextAsync())
+            {
+                for (uint id = 1; id <= 3; id++)
+                {
+                    var card = new ReferenceTextCanonicalPayload
+                    {
+                        ReferenceId = id,
+                        Name = "Card",
+                        Description = "Description",
+                        TranslatedName = "Carta",
+                        TranslatedDescription = id == 3 ? null : "Descrição",
+                    };
+                    context.TripleTriadCardTexts.Add(ReferenceTextPersistenceHelper.CreateCanonicalRow<TripleTriadCardText>(
+                        "en", "pt", 0, null, card, card));
+                    if (id == 2)
+                    {
+                        card.Description = "Updated description";
+                    }
+
+                    keys.Add(new(id, card.ComputeSourceContentHash()));
+                }
+
+                await context.SaveChangesAsync();
+            }
+
+            Assert.Equal(
+                PersistenceAdmissionStatus.Accepted,
+                writer.TryLoadCompleteSnapshot(
+                    new TranslationReuseScope("en", "pt", 0, true),
+                    null,
+                    new ReferenceTextPersistenceWriter.ReferenceTextSnapshotRequest(keys, "cards"),
+                    static context => context.TripleTriadCardTexts,
+                    out var completion));
+            var result = await completion.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(PersistenceCompletionStatus.Succeeded, result.Status);
+            Assert.Equal(1u, Assert.Single(result.Value!).ReferenceId);
+        });
+    }
+
     /// <summary>
     ///     Ensures one bounded read returns only complete rows in the requested
     ///     registration scope while preserving their source identities.
