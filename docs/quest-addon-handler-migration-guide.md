@@ -12,6 +12,12 @@ It is based on the current design docs in `docs/` and on the repo rules in `AGEN
 - dense quest windows should avoid frame-by-frame retranslations
 - native mutation and overlay rendering must remain separate concerns
 
+## GuildLeve browser
+
+The Journal translation setting also controls the leve browser. Native replaces the visible titles and labels. Tooltip leaves the game text intact and shows translations on hover. Swap replaces the text and shows the original on hover. Row levels and allowance counts stay unchanged.
+
+The browser reuses rows when filters change. Its GameWindow handler reads the current titles at draw time and checks for silent redraws every 150 ms. The probe in [issue 237](https://github.com/lokinmodar/Echoglossian/issues/237) identifies no reliable leve ID per slot. Selected descriptions and objectives remain with JournalDetail and its own setting.
+
 ## Target Structure
 
 Quest-related handlers should follow the same naming convention already used by the existing standalone handlers:

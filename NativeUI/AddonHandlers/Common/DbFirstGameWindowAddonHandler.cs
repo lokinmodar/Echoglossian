@@ -1683,7 +1683,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     /// </summary>
     /// <param name="addon">The addon pointer.</param>
     /// <returns>True when the addon is visible.</returns>
-    private bool TryGetVisibleAddon(out AtkUnitBase* addon)
+    private protected virtual bool TryGetVisibleAddon(out AtkUnitBase* addon)
     {
         addon = AtkStage.Instance()->RaptureAtkUnitManager->GetAddonByName(
             this.addonName);
@@ -1696,7 +1696,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     /// </summary>
     /// <param name="addon">The live addon.</param>
     /// <returns>The captured payload.</returns>
-    private DbFirstGameWindowPayload CaptureLivePayload(AtkUnitBase* addon)
+    internal DbFirstGameWindowPayload CaptureLivePayload(AtkUnitBase* addon)
     {
         SortedDictionary<int, string> atkValues = new();
         SortedDictionary<int, string> stringArrayValues = new();
@@ -2624,7 +2624,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     /// <param name="originalPayload">The original payload.</param>
     /// <param name="translatedPayload">The translated payload.</param>
     /// <param name="payloadKey">The stable payload key.</param>
-    private void ApplyPayload(
+    internal void ApplyPayload(
         AtkUnitBase* addon,
         SourceClientLanguage sourceLanguage,
         DbFirstGameWindowPayload originalPayload,

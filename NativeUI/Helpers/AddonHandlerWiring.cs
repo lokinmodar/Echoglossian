@@ -370,6 +370,16 @@ public partial class Echoglossian
                   this.EnsureTooltipProjection)));
     }
 
+    if (this.configuration.TranslateJournal)
+    {
+      this.registeredAddonHandlers.Add(
+          (AddonName: "GuildLeve",
+              Handler: new GuildLeveHandler(
+                  this.configuration,
+                  this.hoverTooltipManager,
+                  TranslationService)));
+    }
+
     var questAddonDependencies = this.CreateQuestAddonHandlerDependencies();
 
     var journalHandler = new JournalHandler(questAddonDependencies);

@@ -21231,6 +21231,51 @@
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.AreaMapHandler.AreaMapTextCacheEntry.TranslatedText">
             <summary>The translated AreaMap quest text.</summary>
         </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler">
+            <summary>Translates the leve browser. JournalDetail owns the selected leve's details.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.HoverTooltipManager,Echoglossian.Translators.TranslationService)">
+            <summary>Uses the Journal setting and the shared GameWindow persistence and hover flow.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.ShouldRead(System.Int64)">
+            <summary>Coalesces update bursts and bounds checks for silent row recycling.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.OnLifecycleEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.OnPreDrawEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.TryGetVisibleAddon(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*@)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.OnCleanupEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.ShouldReuseCompatiblePayloads">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.ShouldRestoreStaleTranslatedTextNodesOnPayloadChange">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.TryProjectUpdatedLivePayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowRuntimeState,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.ResolveTextNodeAddresses(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.AddLabels(System.Collections.Generic.List{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkUldManager*,System.Int32,System.Int32,System.UInt32)">
+            <summary>Reads the probed level filter and craft selector sibling chains.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.Node(FFXIVClientStructs.FFXIV.Component.GUI.AtkUldManager*,System.Int32)">
+            <summary>Checks the ULD bounds before following a probe path.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.Component(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
+            <summary>Only component nodes have a nested ULD manager.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.IsText(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.UInt32)">
+            <summary>Rejects missing or repurposed cells.</summary>
+        </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalAcceptHandler">
             <summary>
                 Handles the JournalAccept quest addon runtime inside the standalone
