@@ -498,23 +498,19 @@ public sealed class LlmCapabilityPolicyServiceTests
         var pluginLog = new CapturingPluginLog();
         var responseHandler = new StructuredDialogueResponseHandler(
             """
-            {"response":"{\"text_translated\":\"Fique perto.\"}"}
+            {"id":"chatcmpl-test","created":1,"model":"test-model","object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{\"speaker_translated\":\"\",\"text_translated\":\"Fique perto.\"}"}}]}
             """,
             () => pluginLog.DebugMessages.Any(
                 message => message.Contains("structured-start", StringComparison.Ordinal)));
+        using var transport = new HttpClient(responseHandler);
         var translator = new OllamaTranslator(
             pluginLog,
             new Config
             {
                 OllamaUrl = "http://ollama.example",
                 OllamaModel = "test-model",
-            });
-        this.ReplaceHttpClient(
-            translator,
-            new HttpClient(responseHandler)
-            {
-                BaseAddress = new Uri("http://ollama.example/"),
-            });
+            },
+            transport);
 
         var translated = await translator.TranslateAsync(
             "Stay close.",
@@ -523,19 +519,22 @@ public sealed class LlmCapabilityPolicyServiceTests
             CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
-        responseHandler.RequestUri.Should().Be("http://ollama.example/api/generate");
+        responseHandler.RequestUri.Should().Be("http://ollama.example/v1/chat/completions");
+        using var payload = System.Text.Json.JsonDocument.Parse(responseHandler.RequestBody);
+        var format = payload.RootElement.GetProperty("response_format");
+        format.GetProperty("type").GetString().Should().Be("json_schema");
+        format.GetProperty("json_schema").GetProperty("schema").GetProperty("type").GetString().Should().Be("object");
         responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
                 message.Contains("provider=Ollama", StringComparison.Ordinal) &&
-                message.Contains("route=api-generate", StringComparison.Ordinal) &&
-                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal) &&
-                message.Contains($"requestJsonLength={responseHandler.RequestBody.Length}", StringComparison.Ordinal));
+                message.Contains("route=chat-completions", StringComparison.Ordinal) &&
+                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal));
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-success", StringComparison.Ordinal) &&
                 message.Contains("provider=Ollama", StringComparison.Ordinal) &&
-                message.Contains("route=api-generate", StringComparison.Ordinal));
+                message.Contains("route=chat-completions", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -1077,14 +1076,6 @@ public sealed class LlmCapabilityPolicyServiceTests
         return (HttpClient)typeof(TTranslator)
             .GetField("httpClient", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .GetValue(translator)!;
-    }
-
-    private void ReplaceHttpClient<TTranslator>(TTranslator translator, HttpClient httpClient)
-        where TTranslator : class
-    {
-        typeof(TTranslator)
-            .GetField("httpClient", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .SetValue(translator, httpClient);
     }
 
     /// <summary>Builds a context whose token budget admits exactly the newest synthetic line.</summary>

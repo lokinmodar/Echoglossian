@@ -3,15 +3,20 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-using System.Net.Http.Json;
+using System.ClientModel;
 using Echoglossian.PluginUI.Helpers;
 using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.Helpers;
+using Echoglossian.Translators.OpenAI;
+using OpenAI.Chat;
 
 namespace Echoglossian.Translators;
 
 public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
 {
+    private const string ChatRoute = "chat/completions";
+    private const string NativeRoute = "/api/generate";
+    private readonly ChatClient chatClient;
     private readonly string endpoint;
     private readonly HttpClient httpClient;
     private readonly string model;
@@ -20,8 +25,17 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly LlmCapabilityScope capabilityScope;
     private readonly float temperature;
     private readonly ConcurrentTranslationRequestCache translationCache = new();
+    private volatile bool nativeOnly;
+    private volatile bool nativeForSchema;
 
+    /// <summary>Creates an Ollama translator for the configured server and model.</summary>
     public OllamaTranslator(IPluginLog pluginLog, Config config)
+        : this(pluginLog, config, new HttpClient())
+    {
+    }
+
+    /// <summary>Creates both Ollama transports over the same HTTP client.</summary>
+    internal OllamaTranslator(IPluginLog pluginLog, Config config, HttpClient httpClient)
     {
         this.pluginLog = pluginLog;
         this.endpoint =
@@ -37,12 +51,11 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
             : config.OllamaPrompt;
         this.temperature = config.OllamaTemperature;
 
-        this.httpClient = new HttpClient
-        {
-            BaseAddress = new Uri(this.endpoint),
-        };
+        this.httpClient = httpClient;
+        this.httpClient.BaseAddress = new Uri(this.endpoint + "/v1/");
         this.httpClient.DefaultRequestHeaders.Accept.Add(
             new MediaTypeWithQualityHeaderValue("application/json"));
+        this.chatClient = OpenAiCompatibleTranslationClient.CreateClient(this.httpClient, this.model, null);
     }
 
     public string Translate(
@@ -145,27 +158,11 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
             targetLanguage,
             dialogueContext);
 
-        var request = new Dictionary<string, object>
-        {
-            ["model"] = this.model,
-            ["prompt"] = prompt,
-            ["stream"] = false,
-        };
-        var temperatureWasSent = LlmCapabilityRequestPayloadSanitizer.TryAddTemperature(
-            request,
-            this.capabilityScope,
-            this.temperature);
-
         try
         {
-            var response =
-                await this.httpClient.PostAsJsonAsync("/api/generate", request);
-            await this.LearnTemperatureFailureAsync(response, temperatureWasSent).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            var json = await response.Content.ReadAsStringAsync();
-            var parsed = JObject.Parse(json);
-            var output = parsed["response"]?.ToString()?.Trim();
+            var reply = await this.SendRequestAsync(
+                prompt, false, this.GetTemperature(), allowTransportFallback: !dialogueContext.HasValue).ConfigureAwait(false);
+            var output = reply.Text?.Trim();
 
             if (!string.IsNullOrWhiteSpace(output))
             {
@@ -221,6 +218,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
             targetLanguage);
         var usedGlossary = glossaryEntries.Count > 0;
         IReadOnlyList<string> capabilityDecisionTokens = [];
+        var route = ChatRoute;
         try
         {
             var normalizedText = FixText(text);
@@ -243,11 +241,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                 "Structured dialogue request JSON:\n" +
                 StructuredDialogueOpenAiToolHelper.SerializeRequestPayload(
                     structuredRequest);
-            var options = new Dictionary<string, object>();
-            var temperatureWasSent = LlmCapabilityRequestPayloadSanitizer.TryAddTemperature(
-                options,
-                this.capabilityScope,
-                this.temperature);
+            var temperature = this.GetTemperature();
             var temperatureDecision = LlmCapabilityPolicyService.GetSnapshot(
                     this.capabilityScope)
                 .GetDecision(LlmCapabilityParameterName.Temperature);
@@ -256,7 +250,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                 StructuredDialogueCapabilityDecisionLogFormatter.Format(
                     LlmCapabilityParameterName.Temperature,
                     temperatureDecision,
-                    temperatureWasSent
+                    temperature.HasValue
                         ? StructuredDialogueCapabilityEmissionMode.SentConfigured
                         : temperatureDecision.OmitWhenDefaultOnly
                             ? StructuredDialogueCapabilityEmissionMode.OmittedDefaultOnly
@@ -264,47 +258,27 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                                 ? StructuredDialogueCapabilityEmissionMode.OmittedUnsupported
                                 : StructuredDialogueCapabilityEmissionMode.OmittedUnknown),
             ];
-            var request = new Dictionary<string, object>
+            var reply = await this.SendRequestAsync(structuredPrompt, true, temperature, (requestRoute, length) =>
             {
-                ["model"] = this.model,
-                ["prompt"] = structuredPrompt,
-                ["stream"] = false,
-                ["format"] = JObject.Parse(
-                    StructuredDialogueOpenAiToolHelper.BuildFunctionParametersSchemaJson()),
-                ["options"] = options,
-            };
-            var jsonContent = JsonConvert.SerializeObject(request);
-            using var httpContent = new StringContent(
-                jsonContent,
-                Encoding.UTF8,
-                "application/json");
-
-            PluginRuntimeLog.Debug(
-                this.pluginLog,
-                StructuredDialogueDiagnosticsHelper.FormatStructuredStartMessage(
-                    this.capabilityScope,
-                    "/api/generate",
-                    StructuredDialogueProviderCapability.JsonSchema,
-                    dialogueContext.SessionNamespace,
-                    dialogueContext.PriorTurns.Count,
-                    glossaryEntries.Count,
-                    !string.IsNullOrWhiteSpace(dialogueContext.SpeakerName),
-                    !string.IsNullOrWhiteSpace(dialogueContext.AddresseeHint),
-                    structuredPrompt.Length,
-                    jsonContent.Length,
-                    structuredPrompt,
-                    normalizedText,
-                    capabilityDecisionTokens));
-
-            var response =
-                await this.httpClient.PostAsync("/api/generate", httpContent)
-                    .ConfigureAwait(false);
-            await this.LearnTemperatureFailureAsync(response, temperatureWasSent).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-            var parsed = JObject.Parse(json);
-            var rawStructuredPayload = parsed["response"]?.ToString();
+                route = requestRoute;
+                PluginRuntimeLog.Debug(
+                    this.pluginLog,
+                    StructuredDialogueDiagnosticsHelper.FormatStructuredStartMessage(
+                        this.capabilityScope,
+                        route,
+                        StructuredDialogueProviderCapability.JsonSchema,
+                        dialogueContext.SessionNamespace,
+                        dialogueContext.PriorTurns.Count,
+                        glossaryEntries.Count,
+                        !string.IsNullOrWhiteSpace(dialogueContext.SpeakerName),
+                        !string.IsNullOrWhiteSpace(dialogueContext.AddresseeHint),
+                        structuredPrompt.Length,
+                        length,
+                        structuredPrompt,
+                        normalizedText,
+                        capabilityDecisionTokens));
+            }).ConfigureAwait(false);
+            var rawStructuredPayload = reply.Text;
             var structuredValidation =
                 StructuredDialogueTranslationResponseValidator.ParseAndValidate(
                     rawStructuredPayload);
@@ -328,11 +302,11 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                         structuredValidation.FailureReason ??
                         "unknown-structured-dialogue-failure",
                         endpointScope: this.capabilityScope.EndpointScope,
-                        route: "/api/generate",
+                        route: route,
                         capabilityDecisionTokens: capabilityDecisionTokens,
                         glossaryApplied: usedGlossary,
                         responseExcerpt: rawStructuredPayload));
-                return null;
+                return reply.UsedFallback ? $"[{Resources.TranslationError} Invalid structured Ollama response]" : null;
             }
 
             var translatedText =
@@ -348,7 +322,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                     this.pluginLog,
                     StructuredDialogueDiagnosticsHelper.FormatStructuredSuccessMessage(
                         this.capabilityScope,
-                        "/api/generate",
+                        route,
                         StructuredDialogueProviderCapability.JsonSchema,
                         usedGlossary,
                         rawStructuredPayload?.Length ?? 0,
@@ -372,11 +346,11 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                     "validation",
                     "non-persistable-structured-result",
                     endpointScope: this.capabilityScope.EndpointScope,
-                    route: "/api/generate",
+                    route: route,
                     capabilityDecisionTokens: capabilityDecisionTokens,
                     glossaryApplied: usedGlossary,
                     responseExcerpt: rawStructuredPayload));
-            return null;
+            return reply.UsedFallback ? $"[{Resources.TranslationError} Invalid structured Ollama response]" : null;
         }
         catch (Exception ex)
         {
@@ -393,16 +367,13 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                     StructuredDialogueProviderCapability.JsonSchema,
                     "exception",
                     ex.Message,
-                    ex is HttpRequestException httpRequestException &&
-                    httpRequestException.StatusCode.HasValue
-                        ? (int)httpRequestException.StatusCode.Value
-                        : null,
+                    ex is ClientResultException sdkException ? sdkException.Status : (int?)(ex as HttpRequestException)?.StatusCode,
                     ex.Message,
                     this.capabilityScope.EndpointScope,
-                    "/api/generate",
+                    route,
                     capabilityDecisionTokens,
                     usedGlossary));
-            return null;
+            return $"[{Resources.TranslationError} Ollama error: {ex.Message}]";
         }
     }
 
@@ -429,26 +400,111 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
             FixText);
     }
 
-    /// <summary>
-    ///     Records a sanitized exact-model temperature observation from a
-    ///     failed Ollama request that included temperature.
-    /// </summary>
-    /// <param name="response">The provider response associated with the request.</param>
-    /// <param name="temperatureWasSent">Whether the request included temperature.</param>
-    private async Task LearnTemperatureFailureAsync(
-        HttpResponseMessage response,
-        bool temperatureWasSent)
+    /// <summary>Gets the temperature permitted by the model's active capability policy.</summary>
+    private float? GetTemperature()
     {
-        if (response.IsSuccessStatusCode || !temperatureWasSent)
+        return LlmCapabilityPolicyService.TryResolveTemperature(
+            this.capabilityScope, this.temperature, out var value, out _) ? value : null;
+    }
+
+    /// <summary>Sends the request through Chat Completions or the native Ollama generate endpoint.</summary>
+    private async Task<(string? Text, bool UsedFallback)> SendRequestAsync(
+        string prompt,
+        bool structured,
+        float? temperature,
+        Action<string, int?>? onDispatch = null,
+        bool allowTransportFallback = true)
+    {
+        var usedFallback = false;
+        if (!this.nativeOnly && !(structured && this.nativeForSchema))
         {
-            return;
+            var options = new ChatCompletionOptions { Temperature = temperature };
+            if (structured)
+            {
+                options.ResponseFormat = ChatResponseFormat.CreateJsonSchemaFormat(
+                    StructuredDialogueOpenAiToolHelper.ToolFunctionName,
+                    BinaryData.FromString(StructuredDialogueOpenAiToolHelper.BuildFunctionParametersSchemaJson()),
+                    jsonSchemaIsStrict: true);
+            }
+
+            onDispatch?.Invoke(ChatRoute, null);
+            try
+            {
+                ChatCompletion completion = await this.chatClient.CompleteChatAsync(
+                    [ChatMessage.CreateUserMessage(prompt)], options).ConfigureAwait(false);
+                return (completion.Content.FirstOrDefault()?.Text, false);
+            }
+            catch (ClientResultException exception)
+            {
+                var body = exception.GetRawResponse()?.Content?.ToString() ?? string.Empty;
+                if (temperature.HasValue)
+                {
+                    await this.LearnTemperatureFailureAsync(exception.Status, body).ConfigureAwait(false);
+                }
+
+                if (!allowTransportFallback)
+                {
+                    throw;
+                }
+
+                if (exception.Status is 405 or 501 ||
+                    (exception.Status == 404 && body.Trim().Equals("404 page not found", StringComparison.OrdinalIgnoreCase)))
+                {
+                    this.nativeOnly = true;
+                }
+                else if (structured && (exception.Status is 400 or 422) &&
+                         body.Contains("response_format", StringComparison.OrdinalIgnoreCase) &&
+                         (body.Contains("unsupported", StringComparison.OrdinalIgnoreCase) ||
+                          body.Contains("not supported", StringComparison.OrdinalIgnoreCase) ||
+                          body.Contains("does not support", StringComparison.OrdinalIgnoreCase) ||
+                          body.Contains("unknown field", StringComparison.OrdinalIgnoreCase)))
+                {
+                    this.nativeForSchema = true;
+                }
+                else
+                {
+                    throw;
+                }
+
+                PluginRuntimeLog.Debug(
+                    this.pluginLog,
+                    $"Ollama rejected {ChatRoute} (HTTP {exception.Status}); using {NativeRoute}.");
+                usedFallback = true;
+            }
         }
 
+        var request = new JObject { ["model"] = this.model, ["prompt"] = prompt, ["stream"] = false };
+        if (structured)
+        {
+            request["format"] = JObject.Parse(StructuredDialogueOpenAiToolHelper.BuildFunctionParametersSchemaJson());
+        }
+
+        if (temperature.HasValue)
+        {
+            request["options"] = new JObject { ["temperature"] = temperature.Value };
+        }
+
+        var json = request.ToString(Newtonsoft.Json.Formatting.None);
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        onDispatch?.Invoke(NativeRoute, json.Length);
+        using var response = await this.httpClient.PostAsync(this.endpoint + NativeRoute, content).ConfigureAwait(false);
         var responseText = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode && temperature.HasValue)
+        {
+            await this.LearnTemperatureFailureAsync((int)response.StatusCode, responseText).ConfigureAwait(false);
+        }
+
+        response.EnsureSuccessStatusCode();
+        return (JObject.Parse(responseText)["response"]?.ToString(), usedFallback);
+    }
+
+    /// <summary>Records a sanitized provider failure for a request that included temperature.</summary>
+    private async Task LearnTemperatureFailureAsync(int status, string responseText)
+    {
         var learning = await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
             this.capabilityScope,
             LlmCapabilityParameterName.Temperature,
-            (int)response.StatusCode,
+            status,
             responseText);
         PluginRuntimeLog.Debug(
             this.pluginLog,
