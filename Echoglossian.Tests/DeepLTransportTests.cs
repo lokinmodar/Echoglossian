@@ -55,9 +55,50 @@ public sealed class DeepLTransportTests
         Assert.Equal(2, handler.RequestCount);
     }
 
+    /// <summary>Both entry points skip HTTP until the keyless rate limit expires.</summary>
+    [Theory]
+    [InlineData("12", 12)]
+    [InlineData("Thu, 01 Jan 1970 00:02:00 GMT", 120)]
+    [InlineData(null, 60)]
+    [InlineData("invalid", 60)]
+    [InlineData("0", 60)]
+    [InlineData("Wed, 31 Dec 1969 23:59:59 GMT", 60)]
+    public async Task Translate_KeylessRateLimit_ResumesAtDeadline(string? retryAfter, int seconds)
+    {
+        var clock = new TestClock();
+        var handler = new DeepLResponseHandler(HttpStatusCode.TooManyRequests) { RetryAfter = retryAfter };
+        using var http = new HttpClient(handler);
+        ITranslator translator = new DeepLTranslator(new NoOpPluginLog(), false, string.Empty, http, clock);
+
+        Assert.Null(await translator.TranslateAsync("Greeting", "en", "ru"));
+        Assert.Equal(1, handler.RequestCount);
+        handler.Status = HttpStatusCode.OK;
+        Assert.Null(translator.Translate("Next line", "en", "ru"));
+        clock.Now = DateTimeOffset.UnixEpoch.AddSeconds(seconds).AddTicks(-1);
+        Assert.Null(await translator.TranslateAsync("Another line", "en", "pt"));
+        Assert.Equal(1, handler.RequestCount);
+
+        clock.Now = clock.Now.AddTicks(1);
+        Assert.Equal("Olá", await translator.TranslateAsync("Greeting", "en", "pt"));
+        Assert.Equal(2, handler.RequestCount);
+    }
+
+    /// <summary>Allows precise checks without sleeping.</summary>
+    private sealed class TestClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
+
+        /// <inheritdoc/>
+        public override DateTimeOffset GetUtcNow() => this.Now;
+    }
+
     /// <summary>Records the language fields serialized by the real clients.</summary>
     private sealed class DeepLResponseHandler(HttpStatusCode status) : HttpMessageHandler
     {
+        public HttpStatusCode Status { get; set; } = status;
+
+        public string? RetryAfter { get; init; }
+
         public string? Source { get; private set; }
 
         public string? Target { get; private set; }
@@ -89,7 +130,13 @@ public sealed class DeepLTransportTests
             var response = keyless
                 ? """{"result":{"texts":[{"text":"Olá"}]}}"""
                 : """{"translations":[{"detected_source_language":"JA","text":"Olá"}]}""";
-            return new HttpResponseMessage(status) { Content = new StringContent(response) };
+            var message = new HttpResponseMessage(this.Status) { Content = new StringContent(response) };
+            if (this.Status == HttpStatusCode.TooManyRequests && this.RetryAfter != null)
+            {
+                message.Headers.TryAddWithoutValidation("Retry-After", this.RetryAfter);
+            }
+
+            return message;
         }
     }
 }
