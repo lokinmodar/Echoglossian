@@ -257,7 +257,7 @@ public unsafe partial class Echoglossian
 
         var state = this.GetOrCreateReferenceTextPrefetchState(
             registration.Key);
-        var gameVersion = GetGameVersion();
+        var gameVersion = registration.GameVersion;
         var signature = BuildTranslationReuseScopedKey($"{gameVersion}|{string.Join(',', referenceIds)}", scope);
         return TickReferenceTextPrefetchQueue(
             state,
@@ -505,7 +505,7 @@ public unsafe partial class Echoglossian
     {
         var state = this.GetOrCreateReferenceTextPrefetchState(registration.Key);
         _ = this.PrefetchReferenceText(
-            registration, referenceId, sourceLanguage, scope, GetGameVersion(), state.Cancellation.Token,
+            registration, referenceId, sourceLanguage, scope, registration.GameVersion, state.Cancellation.Token,
             PersistencePriority.Interactive);
     }
 
@@ -1002,6 +1002,13 @@ public unsafe partial class Echoglossian
                 ReferenceTextCacheRegistry.EurekaMagiaActionTexts,
                 static context => context.EurekaMagiaActionTexts,
                 this.ShouldPrefetchActionAdjacentReferenceTexts),
+            this.CreateReferenceTextPrefetchRegistration<TripleTriadCardText>(
+                TripleTriadCardPrefetchKey,
+                TryCollectTripleTriadCardIds,
+                TryBuildTripleTriadCardPayload,
+                ReferenceTextCacheRegistry.TripleTriadCardTexts,
+                static context => context.TripleTriadCardTexts,
+                this.ShouldPrefetchItemAdjacentReferenceTexts),
             this.CreateReferenceTextPrefetchRegistration<DeepDungeonItemText>(
                 "DeepDungeonItemPrefetch",
                 TryCollectDeepDungeonItemIds,
@@ -2279,6 +2286,9 @@ public unsafe partial class Echoglossian
     /// </summary>
     private sealed class ReferenceTextPrefetchRegistration
     {
+        /// <summary>Gets the version filter. Card identity depends only on the row and canonical text within a language scope.</summary>
+        public string? GameVersion => this.Key == TripleTriadCardPrefetchKey ? null : GetGameVersion();
+
         /// <summary>
         ///     Gets or sets the unique registration key.
         /// </summary>

@@ -109,6 +109,7 @@ public unsafe partial class Echoglossian
     /// </summary>
     private void ResetStructuredTooltipUiRuntime()
     {
+        this.visibleCard = null;
         if (this.TryResolveTooltipAddon(out var actionAddon, "ActionDetail", "_ActionDetail"))
         {
             this.RestoreStructuredTooltipOriginals(ref this.currentActionDetailState, actionAddon);
@@ -508,6 +509,7 @@ public unsafe partial class Echoglossian
                 this.itemDetailLifecycleState,
                 out var addon))
         {
+            this.visibleCard = null;
             return;
         }
 
@@ -594,6 +596,10 @@ public unsafe partial class Echoglossian
         var useSwapOverlay =
             TranslationDisplayModeHelper.ShowsOriginalTooltips(displayMode);
 
+        var cardText = useOverlayOnly
+            ? this.ResolveTripleTriadCardText(originalPayload.TripleTriadCardId, sourceLanguage)
+            : null;
+
         if (!this.TryFindTranslatedItemTooltipPayload(
                 sourceLanguage,
                 itemSourceKind,
@@ -614,6 +620,18 @@ public unsafe partial class Echoglossian
                 reason: "translated-item-payload-missing",
                 name: originalPayload.Name,
                 description: originalPayload.Description);
+            if (cardText != null)
+            {
+                this.UpdateStructuredTooltipOverlay(
+                    ItemDetailSurfaceName,
+                    this.itemDetailOverlay,
+                    addon,
+                    originalPayload.ItemId,
+                    StructuredTooltipContentKindItem,
+                    cardText);
+                return;
+            }
+
             this.ClearStructuredTooltipOverlay(
                 ItemDetailSurfaceName,
                 this.itemDetailOverlay,
@@ -681,7 +699,7 @@ public unsafe partial class Echoglossian
                 addon,
                 originalPayload.ItemId,
                 StructuredTooltipContentKindItem,
-                overlayText);
+                cardText == null ? overlayText : $"{overlayText}\n\n{cardText}");
         }
         else
         {

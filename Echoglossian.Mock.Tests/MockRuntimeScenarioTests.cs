@@ -8,6 +8,9 @@ using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Gui;
 using Dalamud.Game.Gui.NamePlate;
 using Dalamud.Plugin.Services;
+using Echoglossian.Cache;
+using Echoglossian.DBHelpers;
+using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.Mock.Hosting;
 using Echoglossian.Mock.Scenarios;
 using Echoglossian.UIOverlays.TextPresentation;
@@ -16,6 +19,7 @@ using Lumina.Excel.Sheets;
 using Lumina.Text.ReadOnly;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -162,6 +166,61 @@ public sealed class MockRuntimeScenarioTests
         received.Should().NotBeNull();
         received!.BaseActionId.Should().Be(20);
         received.ActionId.Should().Be(1695);
+    }
+
+    /// <summary>Checks real item links and both card fields across successive selections.</summary>
+    /// <returns>The hosted scenario.</returns>
+    [Fact]
+    public async Task TripleTriadCard_ItemLinksResolveCurrentSheetText()
+    {
+        var config = new Config { Translate = false };
+        using var fixture = PreviewOwnedHostedSessionFixture.Create(config: config);
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(fixture.Options);
+        var manager = session.Container.GetContainer().Resolve<IDataManager>();
+        var language = global::Echoglossian.Echoglossian.ClientStateInterface.ClientLanguage;
+        var items = manager.GetExcelSheet<Item>(language);
+        var cards = manager.GetExcelSheet<TripleTriadCard>(language);
+        global::Echoglossian.Echoglossian.TryCollectTripleTriadCardIds(out var ids).Should().BeTrue();
+        ids.Should().BeEquivalentTo(cards.Select(row => row.RowId).Where(id => id != 0));
+        ids.Should().Contain(new uint[] { 1, 2, 74 }).And.NotContain(0u);
+        foreach (var (itemId, cardId) in new[] { (9772u, 1u), (9773u, 2u), (9772u, 1u) })
+        {
+            var link = global::Echoglossian.Echoglossian.GetTripleTriadCardId(items.GetRow(itemId));
+            link.Should().Be(cardId);
+            global::Echoglossian.Echoglossian.TryBuildTripleTriadCardPayload(link, out var card).Should().BeTrue();
+            card.ReferenceId.Should().Be(cardId);
+            var expected = cards.GetRow(cardId);
+            card.Name.Should().Be(expected.Name.ExtractText().Trim());
+            card.Description.Should().NotBeNullOrWhiteSpace().And.Be(expected.Description.ExtractText().Trim());
+        }
+
+        var source = new SourceClientLanguage("en", "en");
+        var plugin = session.Plugin;
+        var cache = ReferenceTextCacheRegistry.TripleTriadCardTexts;
+        global::Echoglossian.Echoglossian.TryBuildTripleTriadCardPayload(1, out var first).Should().BeTrue();
+        global::Echoglossian.Echoglossian.TryBuildTripleTriadCardPayload(2, out var second).Should().BeTrue();
+        plugin.ResolveTripleTriadCardText(1, source).Should().Be($"{first.Name}\n\n{first.Description}");
+        var current = plugin.ResolveTripleTriadCardText(2, source);
+        current.Should().Be($"{second.Name}\n\n{second.Description}");
+        plugin.ResolveTripleTriadCardText(2, source).Should().BeSameAs(current);
+        try
+        {
+            first.TranslatedName = "Dodô";
+            first.TranslatedDescription = "Ave";
+            cache.Update(ReferenceTextPersistenceHelper.CreateCanonicalRow<TripleTriadCardText>(
+                source.PersistenceCode, RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(config.Lang),
+                config.ChosenTransEngine, null, first, first));
+            plugin.ResolveTripleTriadCardText(2, source).Should().Be(current);
+            plugin.ResolveTripleTriadCardText(1, source).Should().Be("Dodô\n\nAve");
+            plugin.ResolveTripleTriadCardText(0, source).Should().BeNull();
+        }
+        finally
+        {
+            cache.Clear();
+        }
+
+        global::Echoglossian.Echoglossian.GetTripleTriadCardId(items.GetRow(1)).Should().Be(0);
+        global::Echoglossian.Echoglossian.TryBuildTripleTriadCardPayload(0, out _).Should().BeFalse();
     }
 
     /// <summary>
