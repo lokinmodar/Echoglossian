@@ -210,11 +210,26 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             kvp => kvp.Key,
             kvp => new IAddonLifecycle.AddonEventDelegate((evt, args) =>
             {
+                if (!this.ShouldHandleEvent(evt))
+                {
+                    return;
+                }
+
                 foreach (var handler in kvp.Value)
                 {
                     handler(evt, args);
                 }
             }));
+    }
+
+    /// <summary>
+    ///     Checks addon ownership before dispatching any lifecycle callback.
+    /// </summary>
+    /// <param name="evt">The incoming lifecycle event.</param>
+    /// <returns>Whether this handler can access the addon.</returns>
+    private protected virtual bool ShouldHandleEvent(AddonEvent evt)
+    {
+        return true;
     }
 
     /// <summary>
@@ -1609,6 +1624,14 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     private void ClearResolvedState()
     {
         this.RestoreOriginalPayloadIfNeeded();
+        this.DiscardResolvedState();
+    }
+
+    /// <summary>
+    ///     Retires managed state without restoring fields into a replacement addon.
+    /// </summary>
+    private protected void DiscardResolvedState()
+    {
         this.hoverTooltipManager.RemoveByPrefix(this.hoverTooltipKeyPrefix);
         this.runtimeState = null;
         this.lastResolvedState = null;
