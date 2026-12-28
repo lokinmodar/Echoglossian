@@ -11,21 +11,6 @@ namespace Echoglossian;
 /// </summary>
 internal static class TranslationResultGuard
 {
-    private static readonly string[] KnownTranslationErrorCultureNames =
-    {
-        string.Empty,
-        "da",
-        "de",
-        "el",
-        "es",
-        "eu",
-        "fr",
-        "it",
-        "pt",
-        "pt-BR",
-        "ru",
-    };
-
     private static readonly Lazy<string[]> SyntheticErrorPrefixes =
         new(BuildSyntheticErrorPrefixes);
 
@@ -99,11 +84,8 @@ internal static class TranslationResultGuard
             "[Translation Error:",
         };
 
-        foreach (var cultureName in KnownTranslationErrorCultureNames)
+        foreach (var culture in PluginCultureLocaleHelper.EnumerateResourceCultures())
         {
-            var culture = string.IsNullOrEmpty(cultureName)
-                ? CultureInfo.InvariantCulture
-                : CultureInfo.GetCultureInfo(cultureName);
             var localizedMarker = Resources.ResourceManager.GetString(
                 nameof(Resources.TranslationError),
                 culture);

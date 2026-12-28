@@ -43,21 +43,6 @@ internal sealed record TranslationFailureClassification(
 /// </summary>
 internal static class TranslationFailureTextClassifier
 {
-  private static readonly string[] KnownCultureNames =
-  {
-    string.Empty,
-    "da",
-    "de",
-    "el",
-    "es",
-    "eu",
-    "fr",
-    "it",
-    "pt",
-    "pt-BR",
-    "ru",
-  };
-
   private static readonly Lazy<HashSet<string>> KnownUnavailableMessages =
       new(BuildKnownUnavailableMessages);
 
@@ -142,6 +127,7 @@ internal static class TranslationFailureTextClassifier
             "rate limit",
             "rate-limit",
             "too many requests",
+            "http 402",
             "429"))
     {
       classification = new TranslationFailureClassification(
@@ -174,6 +160,8 @@ internal static class TranslationFailureTextClassifier
             loweredMessage,
             "timed out",
             "timeout",
+            "http 408",
+            "http 504",
             "taskcanceled",
             "task canceled",
             "task cancelled",
@@ -225,11 +213,8 @@ internal static class TranslationFailureTextClassifier
   private static HashSet<string> BuildKnownUnavailableMessages()
   {
     var messages = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var cultureName in KnownCultureNames)
+    foreach (var culture in PluginCultureLocaleHelper.EnumerateResourceCultures())
     {
-      var culture = string.IsNullOrEmpty(cultureName)
-          ? CultureInfo.InvariantCulture
-          : CultureInfo.GetCultureInfo(cultureName);
       AddUnavailableMessage(
           messages,
           nameof(Resources.ChatGPTTranslationUnavailablePleaseCheckYourAPIKey),
