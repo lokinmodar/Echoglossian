@@ -45,6 +45,7 @@ public sealed class BattleTalkHandler :
   private readonly Action<string, string, string> updateOverlay;
 
   private int activeRequestId;
+  private DialoguePresentationTiming? presentationTiming;
   private int hideResetGeneration;
   private string currentSourceLanguageCode = string.Empty;
   private string currentOriginalName = string.Empty;
@@ -514,6 +515,7 @@ public sealed class BattleTalkHandler :
       return;
     }
 
+    var timing = Volatile.Read(ref this.presentationTiming);
     if (this.TryGetCachedTranslation(
             originalName,
             originalText,
@@ -540,7 +542,8 @@ public sealed class BattleTalkHandler :
             originalText,
             translatedName,
             replacementName,
-            replacementText);
+            replacementText,
+            timing);
       }
       else
       {
@@ -1176,6 +1179,7 @@ public sealed class BattleTalkHandler :
         return;
       }
 
+      DialoguePresentationTiming? publishedTiming = null;
       this.sourceLifecycle.TryPublish(
           sourceOperation,
           () =>
@@ -1236,12 +1240,14 @@ public sealed class BattleTalkHandler :
                   originalText,
                   translatedName,
                   translatedText);
+              publishedTiming = Volatile.Read(ref this.presentationTiming);
             }
             else
             {
               this.clearOverlay();
             }
           });
+      publishedTiming?.Record(BattleTalkAddonName, requestId, firstNativeApply: false);
     }
     catch (OperationCanceledException) when (operationToken.IsCancellationRequested)
     {
@@ -1603,6 +1609,7 @@ public sealed class BattleTalkHandler :
       this.translationInFlight = true;
       this.activeRequestId++;
       requestId = this.activeRequestId;
+      Volatile.Write(ref this.presentationTiming, DialoguePresentationTiming.Capture(requestId));
       sourceOperation = this.sourceLifecycle.Capture(
           this.CreateDialogueReuseScope(sourceLanguage));
       return true;
@@ -2116,13 +2123,15 @@ public sealed class BattleTalkHandler :
   /// <param name="replacementText">
   ///     The translated BattleTalk text already normalized for native replacement.
   /// </param>
+  /// <param name="timing">The debugger sample for the captured request, when active.</param>
   private unsafe void ApplyTranslatedNodes(
       AtkUnitBase* battleTalkAddon,
       string originalName,
       string originalText,
       string translatedName,
       string replacementName,
-      string replacementText)
+      string replacementText,
+      DialoguePresentationTiming? timing)
   {
     var nameNode = battleTalkAddon->GetTextNodeById(NameNodeId);
     var textNode = battleTalkAddon->GetTextNodeById(TextNodeId);
@@ -2196,6 +2205,8 @@ public sealed class BattleTalkHandler :
       this.nativeLayoutReplacementName = replacementName;
       this.nativeLayoutReplacementText = replacementText;
     }
+
+    timing?.Record(BattleTalkAddonName, Volatile.Read(ref this.activeRequestId), firstNativeApply: true);
   }
 
   /// <summary>

@@ -43,6 +43,7 @@ public sealed class TalkHandler :
   private readonly Action<string, string, string> updateOverlay;
 
   private int activeRequestId;
+  private DialoguePresentationTiming? presentationTiming;
   private string currentSourceLanguageCode = string.Empty;
   private string currentOriginalName = string.Empty;
   private string currentOriginalText = string.Empty;
@@ -520,6 +521,7 @@ public sealed class TalkHandler :
 
     var nameNode = talkAddon->GetTextNodeById(NameNodeId);
     var textNode = talkAddon->GetTextNodeById(TextNodeId);
+    var timing = Volatile.Read(ref this.presentationTiming);
     if (!this.ShouldApplyNativeTalkText() ||
         !this.TryGetCurrentResolvedTranslation(
             sourceLanguage,
@@ -559,6 +561,7 @@ public sealed class TalkHandler :
         textNode->SetHeight(Math.Max(mutation.OriginalHeight, drawHeight));
         mutation.CaptureAppliedState(textNode);
         this.nativeBodyMutation = mutation;
+        timing?.Record(TalkAddonName, Volatile.Read(ref this.activeRequestId), firstNativeApply: true);
       }
     }
 
@@ -1109,6 +1112,7 @@ public sealed class TalkHandler :
         return;
       }
 
+      DialoguePresentationTiming? publishedTiming = null;
       this.sourceLifecycle.TryPublish(
           sourceOperation,
           () =>
@@ -1147,12 +1151,14 @@ public sealed class TalkHandler :
                   originalText,
                   translatedName,
                   translatedText);
+              publishedTiming = Volatile.Read(ref this.presentationTiming);
             }
             else
             {
               this.clearOverlay();
             }
           });
+      publishedTiming?.Record(TalkAddonName, requestId, firstNativeApply: false);
     }
     catch (OperationCanceledException) when (operationToken.IsCancellationRequested)
     {
@@ -1514,6 +1520,7 @@ public sealed class TalkHandler :
       this.translationInFlight = true;
       this.activeRequestId++;
       requestId = this.activeRequestId;
+      Volatile.Write(ref this.presentationTiming, DialoguePresentationTiming.Capture(requestId));
       sourceOperation = this.sourceLifecycle.Capture(
           this.CreateDialogueReuseScope(sourceLanguage));
       return true;

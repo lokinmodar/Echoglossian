@@ -66,7 +66,19 @@ public sealed class TranslatorMetricsWindow
   /// <summary>
   ///     Gets or sets a value indicating whether the metrics window is open.
   /// </summary>
-  public bool IsOpen { get; set; }
+  public bool IsOpen
+  {
+    get;
+    set
+    {
+      if (field != value && this.runtimeActionsAvailable)
+      {
+        NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.SetDebuggerOpen(value);
+      }
+
+      field = value;
+    }
+  }
 
   /// <summary>
   ///     Gets the bounds captured during the most recent successful draw.
