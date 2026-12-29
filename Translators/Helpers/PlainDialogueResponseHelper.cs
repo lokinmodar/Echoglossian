@@ -26,7 +26,8 @@ internal static class PlainDialogueResponseHelper
     {
         if (context is not { } dialogue)
         {
-            return new StructuredDialogueTranslationResponse(string.Empty, fixText ? FixText(output) : output);
+            var normalized = output.Trim().Trim('"');
+            return new StructuredDialogueTranslationResponse(string.Empty, fixText ? FixText(normalized) : normalized);
         }
 
         var text = output.Trim();
@@ -39,6 +40,17 @@ internal static class PlainDialogueResponseHelper
             }
 
             text = text[(newline + 1)..^3].Trim();
+        }
+
+        // A model may quote the entire transport record. Quotes in a line or field belong to the dialogue.
+        if (text.Length > 2 && text[0] == '"' && text[^1] == '"')
+        {
+            var inner = text.AsSpan(1, text.Length - 2).Trim();
+            if (inner.StartsWith("{") || inner.StartsWith("0|") || inner.StartsWith("0 |") ||
+                (WantsSpeaker(dialogue) && inner.StartsWith("1|")))
+            {
+                text = inner.ToString();
+            }
         }
 
         string? speaker = null;
@@ -76,14 +88,21 @@ internal static class PlainDialogueResponseHelper
             text = fields[1].Text;
         }
 
-        if (!TranslationResultGuard.IsPersistableTranslation(text) || text.StartsWith('{'))
+        if (fixText)
+        {
+            text = FixText(text);
+        }
+
+        if (!TranslationResultGuard.IsPersistableTranslation(text) ||
+            StructuredDialogueTranslationResponseValidator.ContainsProtocolMarkup(text))
         {
             return null;
         }
 
-        var name = WantsSpeaker(dialogue) && TranslationResultGuard.IsPersistableTranslation(speaker)
+        var name = WantsSpeaker(dialogue) && TranslationResultGuard.IsPersistableTranslation(speaker) &&
+            !StructuredDialogueTranslationResponseValidator.ContainsProtocolMarkup(speaker)
             ? speaker!.Trim()
             : string.Empty;
-        return new StructuredDialogueTranslationResponse(name, fixText ? FixText(text) : text);
+        return new StructuredDialogueTranslationResponse(name, text);
     }
 }

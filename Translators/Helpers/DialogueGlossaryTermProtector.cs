@@ -110,14 +110,6 @@ public static class DialogueGlossaryTermProtector
         string translatedText,
         ProtectionResult protectionResult)
     {
-        if (protectionResult.Occurrences.Count == 0)
-        {
-            return new RestoreResult(
-                true,
-                translatedText,
-                null);
-        }
-
         foreach (var occurrence in protectionResult.Occurrences)
         {
             var markerCount = CountOccurrences(
@@ -140,26 +132,6 @@ public static class DialogueGlossaryTermProtector
             }
         }
 
-        var unmatchedMarkers = translatedText;
-        foreach (var occurrence in protectionResult.Occurrences)
-        {
-            unmatchedMarkers = unmatchedMarkers.Replace(
-                occurrence.Marker,
-                string.Empty,
-                StringComparison.Ordinal);
-        }
-
-        if (!string.IsNullOrEmpty(protectionResult.MarkerPrefix) &&
-            unmatchedMarkers.Contains(
-                protectionResult.MarkerPrefix,
-                StringComparison.Ordinal))
-        {
-            return new RestoreResult(
-                false,
-                string.Empty,
-                "unexpected-marker");
-        }
-
         var restoredText = translatedText;
         foreach (var occurrence in protectionResult.Occurrences)
         {
@@ -169,10 +141,69 @@ public static class DialogueGlossaryTermProtector
                 StringComparison.Ordinal);
         }
 
+        if (!PreservesMarkers(protectionResult.OriginalText, restoredText))
+        {
+            return new RestoreResult(
+                false,
+                string.Empty,
+                "unexpected-marker");
+        }
+
         return new RestoreResult(
             true,
             restoredText,
             null);
+    }
+
+    /// <summary>Allows marker reordering but requires the same literal markers with the same multiplicities.</summary>
+    internal static bool PreservesMarkers(string? originalText, string? translatedText)
+    {
+        var remaining = translatedText ?? string.Empty;
+        var source = originalText ?? string.Empty;
+        var offset = source.IndexOf(BaseMarkerPrefix, StringComparison.Ordinal);
+        while (offset >= 0)
+        {
+            var end = source.IndexOf(MarkerSuffix, offset + BaseMarkerPrefix.Length, StringComparison.Ordinal);
+            if (end < 0)
+            {
+                return false;
+            }
+
+            var next = end + MarkerSuffix.Length;
+            var marker = source[offset..next];
+            var position = remaining.IndexOf(marker, StringComparison.Ordinal);
+            if (position < 0)
+            {
+                return false;
+            }
+
+            remaining = remaining.Remove(position, marker.Length);
+            offset = source.IndexOf(BaseMarkerPrefix, next, StringComparison.Ordinal);
+        }
+
+        return !remaining.Contains(BaseMarkerPrefix, StringComparison.Ordinal);
+    }
+
+    /// <summary>Checks the reviewer's exact target phrase using the same boundaries as the original line.</summary>
+    internal static bool ContainsWholeTerm(string text, string term)
+    {
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            return false;
+        }
+
+        var offset = text.IndexOf(term, StringComparison.Ordinal);
+        while (offset >= 0)
+        {
+            if (IsWholeTermMatch(text, offset, term))
+            {
+                return true;
+            }
+
+            offset = text.IndexOf(term, offset + 1, StringComparison.Ordinal);
+        }
+
+        return false;
     }
 
     /// <summary>Enumerates non-overlapping whole terms, preferring the longest match and then file order.</summary>
@@ -249,7 +280,18 @@ public static class DialogueGlossaryTermProtector
     /// <returns><see langword="true"/> when the character is word-like.</returns>
     private static bool IsWordLike(char value)
     {
-        return char.IsLetterOrDigit(value) || value == '_';
+        // Kana, ideographs and Hangul can abut names, particles and other terms without a space.
+        if (value is >= '\u3040' and <= '\u30ff' or >= '\u31f0' and <= '\u31ff' or
+            >= '\u3400' and <= '\u4dbf' or >= '\u4e00' and <= '\u9fff' or
+            >= '\uac00' and <= '\ud7a3' or >= '\uf900' and <= '\ufaff' or
+            >= '\uff66' and <= '\uff9f')
+        {
+            return false;
+        }
+
+        return char.IsLetterOrDigit(value) || value == '_' ||
+            char.GetUnicodeCategory(value) is System.Globalization.UnicodeCategory.NonSpacingMark or
+                System.Globalization.UnicodeCategory.SpacingCombiningMark;
     }
 
     /// <summary>

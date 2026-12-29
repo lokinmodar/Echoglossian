@@ -16,6 +16,43 @@ namespace Echoglossian.Tests;
 /// </summary>
 public class StructuredDialogueTranslationResponseValidatorTests
 {
+  /// <summary>Decoding the JSON envelope preserves quoted speech, stage directions and ordinary quoted words.</summary>
+  [Theory]
+  [InlineData("\"Disco de Ouro\"")]
+  [InlineData("[Disco de Ouro] Chegamos!")]
+  [InlineData("Ela disse \"text_translated\".")]
+  public void ParseAndValidate_PreservesDialoguePunctuation(string line)
+  {
+    var raw = System.Text.Json.JsonSerializer.Serialize(new { speaker_translated = "Guia", text_translated = line });
+
+    var result = StructuredDialogueTranslationResponseValidator.ParseAndValidate(raw);
+
+    Assert.True(result.IsValid);
+    Assert.Equal(new StructuredDialogueTranslationResponse("Guia", line), result.Response);
+  }
+
+  /// <summary>A valid envelope must not smuggle another response or conflicting translated fields into the line.</summary>
+  [Theory]
+  [InlineData("annotation")]
+  [InlineData("fence")]
+  [InlineData("duplicate")]
+  public void ParseAndValidate_RejectsAnnotatedOrAmbiguousFields(string scenario)
+  {
+    var raw = scenario switch
+    {
+      "annotation" => System.Text.Json.JsonSerializer.Serialize(new { text_translated = "Aqui está: {\"text_translated\":\"Fique.\"}" }),
+      "fence" => System.Text.Json.JsonSerializer.Serialize(new { text_translated = "Resposta:\n```json\n{}\n```" }),
+      "duplicate" => """{"text_translated":"Fique.","text_translated":"Vá."}""",
+      _ => throw new ArgumentOutOfRangeException(nameof(scenario)),
+    };
+
+    var result = StructuredDialogueTranslationResponseValidator.ParseAndValidate(raw);
+
+    Assert.False(result.IsValid);
+    Assert.Equal("invalid-structured-dialogue-json", result.FailureReason);
+    Assert.Null(result.Response);
+  }
+
   /// <summary>
   ///     Ensures a strict JSON object matching the shared response contract is
   ///     accepted.

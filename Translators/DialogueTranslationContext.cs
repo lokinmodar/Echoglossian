@@ -51,7 +51,8 @@ public readonly record struct DialogueTranslationContext(
   /// <summary>Prevents an unusable review from suppressing a later attempt for the same draft.</summary>
   internal bool CanCache(string? originalText, string? translatedText)
   {
-    if (!TranslationResultGuard.IsPersistableTranslation(translatedText))
+    if (!TranslationResultGuard.IsPersistableTranslation(translatedText) ||
+        !Helpers.DialogueGlossaryTermProtector.PreservesMarkers(originalText, translatedText))
     {
       return false;
     }
@@ -63,10 +64,8 @@ public readonly record struct DialogueTranslationContext(
 
     var candidate = translatedText!.Trim();
     return !string.Equals(originalText?.Trim(), candidate, StringComparison.Ordinal) &&
-           !candidate.StartsWith('{') &&
-           !candidate.StartsWith("```", StringComparison.Ordinal) &&
-           !candidate.Contains(Helpers.DialogueGlossaryTermProtector.BaseMarkerPrefix, StringComparison.Ordinal) &&
+           !Helpers.StructuredDialogueTranslationResponseValidator.ContainsProtocolMarkup(candidate) &&
            this.Glossary is { Count: > 0 } &&
-           this.Glossary.All(entry => candidate.Contains(entry.TargetText, StringComparison.Ordinal));
+           this.Glossary.All(entry => Helpers.DialogueGlossaryTermProtector.ContainsWholeTerm(candidate, entry.TargetText));
   }
 }
