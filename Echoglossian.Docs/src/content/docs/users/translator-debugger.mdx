@@ -53,5 +53,44 @@ translator. A reused translation may appear without a new request.
   and skipped entry counts. **Clear Loaded Glossary** removes the entries from
   memory and leaves the file intact.
 
+### Check a dialogue model in the game
+
+1. Keep `/eglotranslatordebugger` open. In
+   [Advanced setup](../configuration/), use an LLM for direct translation.
+   Choose **Auto** and set **Previous dialogue turns** to **0**. Try new
+   lines from the same NPC. Repeat with **3** turns and a budget of **0**.
+   A saved line can bypass the provider.
+2. In `Echoglossian.log`, look for `structured-start` if debug logging is
+   available. Check `provider`, `model`, `route`, and `priorTurns`. The count
+   stays at zero in the first test and can reach three in the second.
+   `structured-success` means the reply was accepted. `structured-fallback`
+   indicates a plain text retry. **Structured** can log `structured-failure`
+   instead. **Plain text** skips the structured attempt.
+3. With NPC name translation enabled, check both the name and line in Talk and
+   BattleTalk. Look for stray field separators or glossary markers.
+4. For Google review, try one line with a glossary term and one without it.
+   **Effective dialogue engine** stays **Google** in both cases. Only the
+   matching line is eligible for review.
+
+### Measure the delay
+
+Use new lines that the plugin captures automatically. The manual retranslation
+button does not start a timing sample. In `Echoglossian.log`, group
+`[DialogueTiming]` events by `addon` and `request` within the same plugin run.
+Each `captureToStageMs` value counts milliseconds from the same capture.
+Subtract the earlier value from the later one to time a single step.
+
+- `translation-start` to `translation-complete` measures the main translation
+  step when a new translation is needed.
+- `draft-ready` to `publish-queued` includes optional Google review.
+- `published` marks when the plugin makes the result available. Look for
+  `native-applied` for the first update to the game text or
+  `overlay-translation-drawn` for the first draw of a translated overlay.
+  In swap mode, `overlay-original-drawn` refers to the original text, which can
+  appear before the translation.
+
+When sharing results, include only timestamps, the engine, model, settings,
+outcome, and timing fields. Avoid posting full logs.
+
 Before [reporting an issue](../troubleshooting/), hide private dialogue, service
 addresses, local paths, and credentials in screenshots.

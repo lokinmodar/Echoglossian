@@ -20,9 +20,16 @@ Selecione uma captura para abrir a imagem em tamanho original.
 
 ## Configuração avançada
 
-Abra **Configuração avançada** na primeira aba. Escolha um mecanismo que aceite o idioma de destino e preencha o que ele pedir, como chave de API, modelo ou endereço do serviço. Quando o mecanismo dispensa configuração, a tela informa isso abaixo do seletor. Você também pode usar um LLM dedicado para diálogos, falas em combate, legendas de cenas e balões de NPCs, enquanto o restante usa o mecanismo principal.
-
-Na seção de histórico de diálogo, escolha quantas falas anteriores de Talk ou BattleTalk o mecanismo indicado recebe (0 a 3, padrão 3). Cada mecanismo guarda suas preferências. O orçamento opcional de tokens estimados vale só para o histórico (0 a 4096, padrão 0 para ilimitado). Pressione Enter para aplicar o orçamento. O plugin envia as falas completas mais recentes que couberem, em ordem cronológica. Se a fala anterior mais recente ultrapassar o orçamento, ele envia a fala atual com os dados do interlocutor e as entradas de glossário aplicáveis.
+1. Digite `/eglo`. Em **Configurações do mecanismo de tradução**, clique em
+   **Configuração avançada**, ao lado de **Ativar traduções recomendadas**.
+2. Role até **Escolha o mecanismo de tradução**, abaixo das fontes. Selecione o
+   mecanismo principal e preencha os campos obrigatórios, como chave de API e
+   modelo.
+3. Para usar outro mecanismo nos diálogos, marque
+   **Use uma LLM dedicada para traduzir a família de Diálogos**. Selecione e
+   configure o **Motor de Diálogo LLM**. A opção também vale para falas em
+   combate, legendas de cenas e balões de NPCs. Enquanto a configuração estiver
+   incompleta, o mecanismo principal continua traduzindo esses textos.
 
 Role a aba para ativar ou desativar a tradução manualmente, mostrar o botão de tradução, ajustar a exibição em cenas e copiar traduções para a área de transferência. Ao desativar a tradução, o plugin restaura as fontes do jogo.
 
@@ -30,13 +37,95 @@ Role a aba para ativar ou desativar a tradução manualmente, mostrar o botão d
 
 ### Modelo e glossário de diálogo
 
-Nas configurações do ChatGPT, **Esforço de raciocínio** aparece para o modelo `gpt-6.2-sol` no endpoint oficial da OpenAI. **Padrão** deixa o modelo escolher o esforço. Os níveis verificados são **Low**, **Medium**, **High** e **Extra high**. Para testar um tempo de resposta menor, experimente **Low** e compare traduções de falas inéditas. O plugin salva a escolha por provedor, endpoint e modelo. Se você usa um mecanismo dedicado para diálogos, ajuste o modelo selecionado nele.
+#### Limite o histórico de diálogo
 
-Em **Dialogue glossary**, ative o glossário e selecione seu arquivo JSON. Coloque em `source_text` o termo presente na fala original e em `target_text` a grafia exata que você quer na tradução. O pedido estruturado instrui o modelo a copiar essa grafia literalmente quando o termo ocorrer. Depois de editar o arquivo, clique em **Reload dialogue glossary**, confira quantas entradas foram carregadas e teste uma fala inédita que contenha o termo.
+Quando um LLM traduz as falas diretamente, role até **Histórico de diálogo**,
+abaixo das opções do modelo. Confira o mecanismo entre parênteses. Se escolheu
+o ChatGPT para os diálogos, procure **Histórico de diálogo (ChatGPT)**. Cada
+mecanismo guarda seus próprios limites para Talk e BattleTalk.
 
-Para conferir uma solicitação real, abra `/eglotranslatordebugger`, veja o **Effective dialogue engine** e avance por várias falas inéditas do mesmo NPC. No log de depuração do plugin, `structured-start` indica o provedor, o modelo, a rota e `priorTurns`. Com zero turnos anteriores, a contagem deve continuar em zero. Com limite de três e orçamento ilimitado, ela pode chegar a três conforme você avança. Procure `structured-success` ou `structured-fallback` no mesmo horário. Ao compartilhar o resultado, copie apenas o horário e esses campos. As linhas completas do log podem incluir trechos do prompt e das falas. [Depurador de tradução](../translator-debugger/)
+- Em **Turnos de diálogo anteriores**, escolha de 0 a 3. O padrão é 3. Use
+  **0** para omitir o histórico e manter a fala atual, os dados disponíveis do
+  interlocutor e os termos do glossário que se aplicam à fala.
+- **Orçamento de histórico (tokens estimados)** aceita de 0 a 4096. Pressione
+  Enter para aplicar. Com o valor padrão **0**, vale apenas o limite de turnos.
+  Se escolher zero turnos, o campo fica desabilitado.
 
-Mantenha o debugger aberto para medir quando a tradução de uma nova fala fica disponível. Cada linha `[DialogueTiming]` contém o addon, o identificador da solicitação e `captureToStageMs`. O estágio `published` mede o tempo da captura até a publicação. No modo nativo, `native-applied` mede o tempo até a primeira escrita no texto do jogo. Use o addon e o identificador para associar os eventos da mesma fala.
+O orçamento vale só para o histórico. O plugin inclui as falas completas mais
+recentes que couberem e as envia em ordem cronológica. Se nem a última couber,
+envia a fala atual sem histórico. Não há chamada extra para resumir a conversa.
+
+#### Escolha o formato da resposta
+
+Em **Response format**, escolha como o LLM deve traduzir ou revisar as falas.
+
+- **Auto** (padrão) tenta obter uma resposta estruturada. Se falhar, o plugin
+  pode fazer uma segunda solicitação em texto simples.
+- **Structured** exige uma resposta válida com campos identificados. Se falhar,
+  o plugin pula a nova tentativa em texto simples.
+- **Plain text** pede texto simples desde o início. Experimente essa opção se
+  o modelo costuma falhar ao gerar respostas estruturadas.
+
+Com a tradução de nomes de NPCs ativada, Talk e BattleTalk pedem o nome e a
+fala juntos em todos os mecanismos. Se um tradutor sem LLM perder os separadores
+dos campos, o plugin pode pedir de novo só a fala e manter o nome original.
+
+#### Ajuste o tempo de resposta
+
+Procure **Esforço de raciocínio** nas opções do modelo escolhido. **Padrão**
+deixa a decisão com o provedor. O plugin salva a escolha por provedor, endereço
+do serviço e modelo.
+
+- Em ChatGPT, DeepSeek, Gemini e Claude, a opção aparece para combinações
+  verificadas de modelo e endereço. No serviço oficial da OpenAI, o modelo
+  `gpt-6.2-sol` oferece **Low**, **Medium**, **High** e **Extra high**.
+- Em Ollama e OpenRouter, ative **Buscar modelos ao vivo** e clique em
+  **Recarregar**. A opção só aparece se o serviço informar os níveis de esforço
+  disponíveis para aquele modelo.
+- O LM Studio (`LmStudio`) não tem seletor de esforço.
+
+Se **Low** estiver disponível, experimente esse nível e compare várias falas
+inéditas de tamanho parecido. Reduzir o histórico diminui o texto enviado, mas
+o modelo ainda pode levar tempo para responder.
+[Meça onde ocorre a demora](../translator-debugger/).
+
+#### Carregue um glossário e escolha se quer revisar as traduções do Google
+
+Se o LLM traduz as falas diretamente, vá até **Dialogue glossary**. Se você usa
+o **Google** como mecanismo principal e quer revisar as traduções com um LLM,
+configure o revisor primeiro. Em **Dialogue translation and review**, marque
+**Review Google translations with an LLM** e configure o
+**Motor de Diálogo LLM**. A revisão vem desativada. Ao ativá-la, você desliga
+a tradução direta pelo LLM dedicado e os controles de histórico ficam ocultos.
+
+Em **Dialogue glossary**, marque **Enable dialogue glossary injection**. Informe
+o caminho do arquivo JSON em **Dialogue glossary file path**. Use `source_text`
+para o termo original e `target_text` para a grafia exata que deseja na
+tradução. Após cada edição, clique em **Reload dialogue glossary** e confira a
+quantidade de entradas carregadas.
+
+Este exemplo define a tradução de um título do inglês para o português.
+
+```json
+[
+  {
+    "source_language": "en",
+    "target_language": "pt-BR",
+    "source_text": "Captain",
+    "target_text": "Capitão"
+  }
+]
+```
+
+O plugin copia `target_text` literalmente. Remova as marcações de teste desse
+campo antes de recarregar o arquivo para que elas não apareçam na fala traduzida.
+
+Em Talk e BattleTalk, a revisão só ocorre quando a fala original contém um
+termo do glossário. O revisor recebe o original, a tradução do Google e as
+entradas correspondentes, sem turnos anteriores. Essa solicitação extra pode
+aumentar o custo e a demora. A revisão altera apenas o texto exibido. Se não
+houver termo correspondente ou se a revisão falhar ou ultrapassar cinco
+segundos, você verá a tradução do Google.
 
 ### Fontes personalizadas
 

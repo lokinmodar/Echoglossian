@@ -55,5 +55,48 @@ consulta.
   de entradas carregadas e ignoradas. **Clear Loaded Glossary** retira os termos
   da memória e mantém o arquivo.
 
+### Confira um modelo de diálogo no jogo
+
+1. Mantenha `/eglotranslatordebugger` aberto. Na
+   [configuração avançada](../configuration/), use um LLM para tradução direta.
+   Escolha **Auto** e ajuste **Turnos de diálogo anteriores** para **0**.
+   Teste falas inéditas do mesmo NPC. Repita com **3** turnos e orçamento
+   **0**. Uma fala salva pode aparecer sem uma nova consulta ao provedor.
+2. Em `Echoglossian.log`, procure `structured-start` se o log de depuração
+   estiver disponível. Confira `provider`, `model`, `route` e `priorTurns`. A
+   contagem fica em zero no primeiro teste e pode chegar a três no segundo.
+   `structured-success` indica que o plugin aceitou a resposta.
+   `structured-fallback` indica uma nova tentativa em texto simples. Em
+   **Structured**, uma falha pode gerar `structured-failure`. **Plain text**
+   pula a tentativa estruturada.
+3. Com a tradução de nomes de NPCs ativada, confira o nome e a fala em Talk e
+   BattleTalk. Procure separadores de campos ou marcadores do glossário que
+   tenham sobrado na tela.
+4. Para testar a revisão do Google, use uma fala com um termo do glossário e
+   outra sem ele. **Effective dialogue engine** continua indicando **Google**
+   nas duas. Só a fala com o termo pode passar por revisão.
+
+### Meça a demora
+
+Use falas inéditas que o plugin capture automaticamente. O botão de retradução
+manual não inicia a medição. Em `Echoglossian.log`, agrupe os eventos
+`[DialogueTiming]` por `addon` e `request` na mesma execução do plugin.
+Cada valor de `captureToStageMs` conta os milissegundos desde a
+mesma captura. Para medir uma etapa, subtraia o valor inicial do final.
+
+- De `translation-start` a `translation-complete`, você mede a tradução
+  principal quando é preciso traduzir uma fala nova.
+- O intervalo de `draft-ready` a `publish-queued` inclui a revisão opcional
+  do Google.
+- Em `published`, o plugin disponibiliza o resultado. Procure `native-applied`
+  para a primeira atualização do texto do jogo ou `overlay-translation-drawn`
+  para a primeira exibição da tradução no overlay. No modo de troca,
+  `overlay-original-drawn` se refere ao texto original, que pode aparecer antes
+  da tradução.
+
+Ao compartilhar resultados, envie só os horários, o mecanismo, o modelo, os
+ajustes, o resultado da tentativa e os dados de tempo. Evite publicar o log
+completo.
+
 Antes de [relatar um problema](../troubleshooting/), oculte falas privadas,
 endereços de serviços, caminhos locais e credenciais nas capturas.
