@@ -430,10 +430,8 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         string targetLanguage,
         DialogueTranslationContext? dialogueContext = null)
     {
-        string prompt = this.promptTemplate
-            .Replace("{text}", text, StringComparison.Ordinal)
-            .Replace("{sourceLanguage}", sourceLanguage, StringComparison.Ordinal)
-            .Replace("{targetLanguage}", targetLanguage, StringComparison.Ordinal);
+        var prompt = PromptTemplateManager.RenderPrompt(
+            this.promptTemplate, text, sourceLanguage, targetLanguage);
 
         if (!dialogueContext.HasValue)
         {

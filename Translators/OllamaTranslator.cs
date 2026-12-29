@@ -406,11 +406,8 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
         string targetLanguage,
         DialogueTranslationContext? dialogueContext = null)
     {
-        var fixedText = FixText(text);
-        var prompt = this.promptTemplate
-            .Replace("{text}", fixedText)
-            .Replace("{sourceLanguage}", sourceLanguage)
-            .Replace("{targetLanguage}", targetLanguage);
+        var prompt = PromptTemplateManager.RenderPrompt(
+            this.promptTemplate, FixText(text), sourceLanguage, targetLanguage);
 
         if (!dialogueContext.HasValue)
         {

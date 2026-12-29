@@ -8,6 +8,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 
+using Echoglossian.PluginUI.Helpers;
 using Echoglossian.Tests.TestDoubles;
 using Echoglossian.Translators;
 
@@ -19,6 +20,42 @@ namespace Echoglossian.Tests;
 [Collection(CapabilityRuntimeCollection.Name)]
 public sealed class DialogueModeTransportTests
 {
+    /// <summary>Changing the client language on one adapter updates custom prompts on direct, structured and fallback calls.</summary>
+    [Theory]
+    [InlineData(Echoglossian.TransEngines.ChatGPT)]
+    [InlineData(Echoglossian.TransEngines.OpenRouter)]
+    [InlineData(Echoglossian.TransEngines.DeepSeek)]
+    [InlineData(Echoglossian.TransEngines.LmStudio)]
+    [InlineData(Echoglossian.TransEngines.Ollama)]
+    [InlineData(Echoglossian.TransEngines.Gemini)]
+    [InlineData(Echoglossian.TransEngines.Claude)]
+    public async Task CustomPrompt_ClientLanguageChanges_PreservesLiteralDataOnEveryRoute(Echoglossian.TransEngines engine)
+    {
+        const string line = "Keep {sourceLanguage}, {targetLanguage} and {text}.";
+        const string template = "Custom {SourceLanguage}/{TARGETLANGUAGE} [{Text}]";
+        using var handler = new DialogueServer(engine);
+        using var transport = new HttpClient(handler);
+        var translator = CreateTranslator(engine, new CapturingPluginLog(), transport, template);
+        var context = new DialogueTranslationContext("Talk", "session", "Guide", []);
+        foreach (var source in new[] { "en", "de", "fr", "ja" })
+        {
+            var start = handler.Prompts.Count;
+            var expected = $"Custom {source}/pt-BR [{line}]";
+            Assert.Equal("Fique perto.", await ((ITranslator)translator).TranslateAsync(line, source, "pt-BR"));
+            Assert.Equal("Fique perto.", await translator.TranslateAsync(line, source, "pt-BR", context));
+
+            Assert.Equal(start + 3, handler.Prompts.Count);
+            Assert.Equal(expected, handler.Prompts[start]);
+            var structured = handler.Prompts[start + 1];
+            Assert.StartsWith(expected, structured);
+            using var payload = JsonDocument.Parse(structured[structured.IndexOf('{', expected.Length)..]);
+            Assert.Equal(source, payload.RootElement.GetProperty("source_language").GetString());
+            Assert.Equal("pt-BR", payload.RootElement.GetProperty("target_language").GetString());
+            Assert.Equal(line, payload.RootElement.GetProperty("text_original").GetString());
+            Assert.StartsWith(expected, handler.Prompts[start + 2]);
+        }
+    }
+
     /// <summary>Only Auto recovers from a text-only reply with a second request. The same input stays isolated by mode.</summary>
     [Theory]
     [InlineData(Echoglossian.TransEngines.ChatGPT, "tool")]
@@ -237,7 +274,7 @@ public sealed class DialogueModeTransportTests
 
     /// <summary>Constructs each SDK with a local HTTP transport and synthetic model settings.</summary>
     private static IDialogueContextAwareTranslator CreateTranslator(
-        Echoglossian.TransEngines engine, CapturingPluginLog log, HttpClient transport)
+        Echoglossian.TransEngines engine, CapturingPluginLog log, HttpClient transport, string? template = null)
     {
         const string endpoint = "https://example.invalid/v1";
         var config = new Config
@@ -261,6 +298,13 @@ public sealed class DialogueModeTransportTests
             ClaudeBaseUrl = "https://claude.example",
             ClaudeModel = "test-model",
         };
+        if (template != null)
+        {
+            var manager = new PromptTemplateManager(config);
+            var type = manager.GetPromptTypeForEngine((int)engine) ?? throw new ArgumentOutOfRangeException(nameof(engine));
+            manager.SetPrompt(type, template);
+        }
+
         return engine switch
         {
             Echoglossian.TransEngines.ChatGPT => new ChatGPTTranslator(log, config, new HttpClientPipelineTransport(transport)),
