@@ -134,12 +134,12 @@ public static class TranslationEnginesTab
             rebuildTranslationService,
             runtimeActionsAvailable);
 
-        if (LlmSurfaceGroupRoutingPolicy.IsLlmEngine(engine) || config.UseDialogueLlmOverride)
-        {
-            ImGui.Separator();
-            ImGui.Spacing();
-            changed |= DrawDialogueGlossarySection(config, runtimeActionsAvailable);
-        }
+        ImGui.Separator();
+        ImGui.Spacing();
+        changed |= DrawDialogueGlossarySection(
+            config,
+            LlmSurfaceGroupRoutingPolicy.IsLlmEngine(engine),
+            runtimeActionsAvailable);
 
         return changed;
     }
@@ -346,39 +346,49 @@ public static class TranslationEnginesTab
     }
 
     /// <summary>
-    ///     Draws the operator-facing structured dialogue glossary settings used
-    ///     by issue 148.
+    ///     Draws the shared glossary settings for the selected engines.
     /// </summary>
     /// <param name="config">The active plugin configuration.</param>
+    /// <param name="primaryIsLlm">Whether the primary engine uses an LLM.</param>
     /// <param name="runtimeActionsAvailable">
     ///     Whether live glossary actions are available.
     /// </param>
     /// <returns><see langword="true" /> when the configuration changed.</returns>
     private static bool DrawDialogueGlossarySection(
         Config config,
+        bool primaryIsLlm,
         bool runtimeActionsAvailable)
     {
         var changed = false;
         var snapshot = StructuredDialogueGlossaryStore.GetSnapshot();
         DrawSubsectionHeader(
             Resources.DialogueGlossarySectionLabel);
-        ImGui.TextWrapped(
-            Resources.DialogueGlossaryDescription);
-        ImGui.TextWrapped(
-            string.Format(
-                CultureInfo.CurrentCulture,
-                Resources.TranslationSettingsNewRequestsOnlyNotice,
-                Resources.TranslatorDebuggerRetranslateVisibleDialogueAndPersist));
+        var showInjection = primaryIsLlm || config.UseDialogueLlmOverride || config.EnableDialogueGlossaryInjection;
+        if (showInjection)
+        {
+            ImGui.TextWrapped(Resources.DialogueGlossaryDescription);
+            ImGui.TextWrapped(
+                string.Format(
+                    CultureInfo.CurrentCulture,
+                    Resources.TranslationSettingsNewRequestsOnlyNotice,
+                    Resources.TranslatorDebuggerRetranslateVisibleDialogueAndPersist));
+            changed |= ImGui.Checkbox(
+                Resources.EnableDialogueGlossaryInjectionLabel,
+                ref config.EnableDialogueGlossaryInjection);
+        }
 
-        changed |= ImGui.Checkbox(
-            Resources.EnableDialogueGlossaryInjectionLabel,
-            ref config.EnableDialogueGlossaryInjection);
+        if (!primaryIsLlm || config.EnableLocalGlossaryReplacements)
+        {
+            changed |= ImGui.Checkbox(
+                Resources.EnableLocalGlossaryReplacementsLabel,
+                ref config.EnableLocalGlossaryReplacements);
+            ImGui.TextWrapped(Resources.LocalGlossaryReplacementsDescription);
+        }
 
-        var glossaryActionsAvailable =
-            runtimeActionsAvailable &&
-            config.EnableDialogueGlossaryInjection;
+        var glossaryEnabled = config.EnableDialogueGlossaryInjection || config.EnableLocalGlossaryReplacements;
+        var glossaryActionsAvailable = runtimeActionsAvailable && glossaryEnabled;
         var glossaryPathLabel = Resources.DialogueGlossaryFilePathLabel;
-        ImGui.BeginDisabled(!config.EnableDialogueGlossaryInjection);
+        ImGui.BeginDisabled(!glossaryEnabled);
         changed |= FieldValidationHelper.ValidatedInputText(
             glossaryPathLabel,
             ref config.DialogueGlossaryFilePath,
@@ -392,7 +402,9 @@ public static class TranslationEnginesTab
         {
             _ = StructuredDialogueGlossaryStore.RefreshAsync(
                 config.DialogueGlossaryFilePath,
-                CancellationToken.None);
+                CancellationToken.None,
+                config.EnableDialogueGlossaryInjection,
+                config.EnableLocalGlossaryReplacements);
         }
 
         ImGui.EndDisabled();

@@ -47,10 +47,7 @@ public sealed class TalkHandler :
   private string currentSourceLanguageCode = string.Empty;
   private string currentOriginalName = string.Empty;
   private string currentOriginalText = string.Empty;
-  private string currentReplacementName = string.Empty;
-  private string currentReplacementText = string.Empty;
-  private string currentTranslatedName = string.Empty;
-  private string currentTranslatedText = string.Empty;
+  private DialogueDisplay currentDisplay = DialogueDisplay.Empty;
   // These snapshots are owned by the framework-thread addon callbacks.
   private TalkNodeMutation? nativeBodyMutation;
   private TalkNodeMutation? nativeNameMutation;
@@ -228,10 +225,7 @@ public sealed class TalkHandler :
       this.currentSourceLanguageCode = sourceLanguage.PersistenceCode;
       this.currentOriginalName = originalName;
       this.currentOriginalText = originalText;
-      this.currentReplacementName = string.Empty;
-      this.currentReplacementText = string.Empty;
-      this.currentTranslatedName = string.Empty;
-      this.currentTranslatedText = string.Empty;
+      this.currentDisplay = DialogueDisplay.Empty;
       this.translationInFlight = true;
       this.activeRequestId++;
       requestId = this.activeRequestId;
@@ -316,8 +310,14 @@ public sealed class TalkHandler :
                                      persistenceResult,
                                      "No data to save.",
                                      StringComparison.Ordinal);
-      var replacementName = this.NormalizeForReplacement(translatedName);
-      var replacementText = this.NormalizeForReplacement(translatedText);
+      var display = new DialogueDisplay(
+          translatedName,
+          translatedText,
+          dialogueTranslationEngine,
+          sourceLanguage.ProviderCode,
+          operationScope.TargetLanguageCode,
+          this.config,
+          this.normalizeReplacementText);
       var stateUpdated = false;
       var publicationAccepted = this.sourceLifecycle.TryPublish(
           sourceOperation,
@@ -334,10 +334,7 @@ public sealed class TalkHandler :
               }
 
               this.translationInFlight = false;
-              this.currentReplacementName = replacementName;
-              this.currentReplacementText = replacementText;
-              this.currentTranslatedName = translatedName;
-              this.currentTranslatedText = translatedText;
+              this.SetCurrentDisplay(display);
               stateUpdated = true;
             }
 
@@ -349,11 +346,6 @@ public sealed class TalkHandler :
                 translatedText,
                 usedRuntimeOnlyDialogueContext: false,
                 dialogueTranslationEngine);
-            this.PublishOverlay(
-                originalName,
-                originalText,
-                translatedName,
-                translatedText);
           });
       var sourceChangedBeforeApply = !publicationAccepted || !stateUpdated;
 
@@ -492,6 +484,43 @@ public sealed class TalkHandler :
   }
 
   /// <summary>
+  ///     Republishes the visible line after a glossary change, even in overlay-only mode.
+  /// </summary>
+  internal void RefreshLocalGlossary()
+  {
+    var previous = Volatile.Read(ref this.currentDisplay);
+    var display = previous.Refresh(this.config, this.normalizeReplacementText);
+    if (ReferenceEquals(previous, display))
+    {
+      return;
+    }
+
+    lock (this.stateGate)
+    {
+      if (!ReferenceEquals(this.currentDisplay, previous))
+      {
+        return;
+      }
+
+      this.SetCurrentDisplay(display);
+    }
+  }
+
+  /// <summary>
+  ///     Publishes the managed overlay and its native candidate together under
+  ///     stateGate. A worker finishing an older revision must not overwrite
+  ///     the overlay just refreshed by the framework thread.
+  /// </summary>
+  private void SetCurrentDisplay(DialogueDisplay display)
+  {
+    this.currentDisplay = display;
+    if (!string.IsNullOrWhiteSpace(display.Text))
+    {
+      this.PublishOverlay(this.currentOriginalName, this.currentOriginalText, display.Name, display.Text);
+    }
+  }
+
+  /// <summary>
   ///     Applies translated Talk text to the visible addon during lifecycle stages
   ///     where native node mutations can survive long enough to be rendered.
   /// </summary>
@@ -519,6 +548,7 @@ public sealed class TalkHandler :
       return;
     }
 
+    this.RefreshLocalGlossary();
     var nameNode = talkAddon->GetTextNodeById(NameNodeId);
     var textNode = talkAddon->GetTextNodeById(TextNodeId);
     if (!this.ShouldApplyNativeTalkText() ||
@@ -619,10 +649,7 @@ public sealed class TalkHandler :
             this.currentSourceLanguageCode = string.Empty;
             this.currentOriginalName = string.Empty;
             this.currentOriginalText = string.Empty;
-            this.currentReplacementName = string.Empty;
-            this.currentReplacementText = string.Empty;
-            this.currentTranslatedName = string.Empty;
-            this.currentTranslatedText = string.Empty;
+            this.currentDisplay = DialogueDisplay.Empty;
             this.translationInFlight = false;
           }
 
@@ -675,10 +702,7 @@ public sealed class TalkHandler :
       this.currentSourceLanguageCode = string.Empty;
       this.currentOriginalName = string.Empty;
       this.currentOriginalText = string.Empty;
-      this.currentReplacementName = string.Empty;
-      this.currentReplacementText = string.Empty;
-      this.currentTranslatedName = string.Empty;
-      this.currentTranslatedText = string.Empty;
+      this.currentDisplay = DialogueDisplay.Empty;
       this.translationInFlight = false;
     }
 
@@ -724,19 +748,6 @@ public sealed class TalkHandler :
         rtlLangTranslationImageData: null,
         DateTime.Now,
         DateTime.Now);
-  }
-
-  /// <summary>
-  ///     Normalizes translated text for native Talk replacement when the active
-  ///     config requests diacritic stripping.
-  /// </summary>
-  /// <param name="text">The translated text to normalize.</param>
-  /// <returns>The text that should be written back into the native Talk addon.</returns>
-  private string NormalizeForReplacement(string text)
-  {
-    return this.config.RemoveDiacriticsWhenUsingReplacementTalkBTalk
-        ? this.normalizeReplacementText(text)
-        : text;
   }
 
   /// <summary>
@@ -786,14 +797,14 @@ public sealed class TalkHandler :
     lock (this.stateGate)
     {
       if (string.IsNullOrWhiteSpace(this.currentOriginalText) ||
-          string.IsNullOrWhiteSpace(this.currentTranslatedText))
+          string.IsNullOrWhiteSpace(this.currentDisplay.Text))
       {
         return;
       }
 
-      var normalizedTranslatedText = this.currentReplacementText;
+      var normalizedTranslatedText = this.currentDisplay.NativeText;
       var textMatchesTranslatedOutput =
-          capturedText == this.currentTranslatedText ||
+          capturedText == this.currentDisplay.Text ||
           capturedText == normalizedTranslatedText;
 
       if (!textMatchesTranslatedOutput)
@@ -803,9 +814,9 @@ public sealed class TalkHandler :
 
       var nameMatchesTranslatedOutput =
           !this.ShouldTranslateTalkNpcNames() ||
-          string.IsNullOrWhiteSpace(this.currentTranslatedName) ||
-          capturedName == this.currentTranslatedName ||
-          capturedName == this.currentReplacementName;
+          string.IsNullOrWhiteSpace(this.currentDisplay.Name) ||
+          capturedName == this.currentDisplay.Name ||
+          capturedName == this.currentDisplay.NativeName;
 
       if (!nameMatchesTranslatedOutput)
       {
@@ -977,9 +988,11 @@ public sealed class TalkHandler :
       bool usedRuntimeOnlyDialogueContext = false;
       var dialogueTranslationEngine = operationScope.TranslationEngine
                                       .GetValueOrDefault();
+      int? producingEngine = dialogueTranslationEngine;
 
       if (foundTalkMessage != null)
       {
+        producingEngine = foundTalkMessage.TranslationEngine;
         translatedName = this.ShouldTranslateTalkNpcNames()
             ? foundTalkMessage.TranslatedSenderName ?? string.Empty
             : string.Empty;
@@ -1061,6 +1074,7 @@ public sealed class TalkHandler :
         if (!string.IsNullOrWhiteSpace(
                 existingTranslatedTalkMessage?.TranslatedTalkMessage))
         {
+          producingEngine = existingTranslatedTalkMessage.TranslationEngine;
           translatedName = this.ShouldTranslateTalkNpcNames()
               ? existingTranslatedTalkMessage.TranslatedSenderName ?? string.Empty
               : string.Empty;
@@ -1106,6 +1120,14 @@ public sealed class TalkHandler :
         return;
       }
 
+      var display = new DialogueDisplay(
+          translatedName,
+          translatedText,
+          producingEngine,
+          sourceLanguage.ProviderCode,
+          operationScope.TargetLanguageCode,
+          this.config,
+          this.normalizeReplacementText);
       this.sourceLifecycle.TryPublish(
           sourceOperation,
           () =>
@@ -1121,12 +1143,7 @@ public sealed class TalkHandler :
               }
 
               this.translationInFlight = false;
-              this.currentReplacementName =
-                  this.NormalizeForReplacement(translatedName);
-              this.currentReplacementText =
-                  this.NormalizeForReplacement(translatedText);
-              this.currentTranslatedName = translatedName;
-              this.currentTranslatedText = translatedText;
+              this.SetCurrentDisplay(display);
             }
 
             if (!string.IsNullOrWhiteSpace(translatedText))
@@ -1139,11 +1156,6 @@ public sealed class TalkHandler :
                   translatedText,
                   usedRuntimeOnlyDialogueContext,
                   dialogueTranslationEngine);
-              this.PublishOverlay(
-                  originalName,
-                  originalText,
-                  translatedName,
-                  translatedText);
             }
             else
             {
@@ -1346,12 +1358,12 @@ public sealed class TalkHandler :
       if (NativeRuntimeSourceScope.MatchesSource(
               this.currentSourceLanguageCode,
               sourceLanguage) &&
-          !string.IsNullOrWhiteSpace(this.currentTranslatedText))
+          !string.IsNullOrWhiteSpace(this.currentDisplay.Text))
       {
-        translatedName = this.currentTranslatedName;
-        translatedText = this.currentTranslatedText;
-        replacementName = this.currentReplacementName;
-        replacementText = this.currentReplacementText;
+        translatedName = this.currentDisplay.Name;
+        translatedText = this.currentDisplay.Text;
+        replacementName = this.currentDisplay.NativeName;
+        replacementText = this.currentDisplay.NativeText;
         return true;
       }
     }
@@ -1391,12 +1403,13 @@ public sealed class TalkHandler :
           sourceLanguage,
           originalName,
           originalText);
-      var hasTranslation = !string.IsNullOrWhiteSpace(this.currentTranslatedText);
+      var hasTranslation = !string.IsNullOrWhiteSpace(this.currentDisplay.Text);
 
       if (matchesCurrentSource && hasTranslation)
       {
-        translatedName = this.currentTranslatedName;
-        translatedText = this.currentTranslatedText;
+        this.currentDisplay = this.currentDisplay.Refresh(this.config, this.normalizeReplacementText);
+        translatedName = this.currentDisplay.Name;
+        translatedText = this.currentDisplay.Text;
         return true;
       }
     }
@@ -1488,7 +1501,7 @@ public sealed class TalkHandler :
           sourceLanguage,
           originalName,
           originalText);
-      var hasTranslation = !string.IsNullOrWhiteSpace(this.currentTranslatedText);
+      var hasTranslation = !string.IsNullOrWhiteSpace(this.currentDisplay.Text);
 
       if (!sourceChanged && (this.translationInFlight || hasTranslation))
       {
@@ -1501,10 +1514,7 @@ public sealed class TalkHandler :
       this.currentSourceLanguageCode = sourceLanguage.PersistenceCode;
       this.currentOriginalName = originalName;
       this.currentOriginalText = originalText;
-      this.currentReplacementName = string.Empty;
-      this.currentReplacementText = string.Empty;
-      this.currentTranslatedName = string.Empty;
-      this.currentTranslatedText = string.Empty;
+      this.currentDisplay = DialogueDisplay.Empty;
       this.translationInFlight = true;
       this.activeRequestId++;
       requestId = this.activeRequestId;

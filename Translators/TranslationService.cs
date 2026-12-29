@@ -1297,10 +1297,7 @@ public class TranslationService
   /// </returns>
   private static bool UsesPipeFieldTransport(int translationEngineId)
   {
-    var engine = (Echoglossian.TransEngines)translationEngineId;
-    return Enum.IsDefined(engine) &&
-           engine != Echoglossian.TransEngines.All &&
-           !LlmSurfaceGroupRoutingPolicy.IsLlmEngine(engine);
+    return LlmSurfaceGroupRoutingPolicy.IsDirectEngine(translationEngineId);
   }
 
   /// <summary>

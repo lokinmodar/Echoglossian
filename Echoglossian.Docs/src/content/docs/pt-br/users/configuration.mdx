@@ -26,6 +26,26 @@ Role a aba para ativar ou desativar a tradução manualmente, mostrar o botão d
 
 <ConfigScreenshot page="advanced" alt="Configuração avançada com as famílias de fontes do jogo, o seletor de mecanismo e a opção de ativação manual" />
 
+### Glossário local de diálogos
+
+Em **Configuração avançada**, escolha um tradutor direto, como o Google. Na seção de glossário, marque **Apply local glossary replacements for non-LLM engines** e informe o caminho de um arquivo JSON em UTF-8. A opção vem desativada. Ela afeta as falas e os nomes de NPCs traduzidos em Talk e BattleTalk, inclusive nas traduções salvas por mecanismos diretos.
+
+```json
+[
+  {
+    "source_text": "Aetheryte",
+    "output_match": "cristal de éter",
+    "target_text": "Eterita",
+    "source_language": "en",
+    "target_language": "pt-BR"
+  }
+]
+```
+
+Com o jogo em inglês e o destino em português do Brasil, este exemplo troca `cristal de éter` por `Eterita` na tradução. Sem `output_match`, o plugin procura `source_text` no texto traduzido. Os filtros de idioma são opcionais. A busca diferencia maiúsculas de minúsculas e exige termos ou expressões inteiras. Em sobreposições, vence a expressão mais longa. Em caso de empate, vale a primeira ocorrência e depois a ordem no arquivo. O plugin não reaplica regras ao texto inserido.
+
+Depois de editar o arquivo, clique em **Reload glossary**. Desmarque a opção ou limpe o glossário carregado para voltar à tradução bruta. A fala visível muda sem regravar o banco nem consultar o tradutor de novo. O modo Swap mantém o original no overlay. A injeção em diálogos de LLM tem controle independente e ignora `output_match`.
+
 ### Fontes personalizadas
 
 Marque **Usar fontes personalizadas** para um idioma compatível com tradução nativa. Na linha de uma família, como Axis ou Jupiter, clique em **Fontes do sistema** ou **Escolher arquivo TTF/OTF**. A escolha é salva por idioma de destino e família de fonte e vale enquanto a tradução nativa estiver ativa. O plugin completa os caracteres ausentes com as fontes incluídas no pacote e preserva os ícones e glifos especiais do jogo. Sem escolha manual, a família usa a fonte do jogo ou a fonte automática para o idioma, conforme o caso.

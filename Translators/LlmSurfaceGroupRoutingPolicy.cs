@@ -188,6 +188,17 @@ internal static class LlmSurfaceGroupRoutingPolicy
   }
 
   /// <summary>
+  ///     Identifies concrete direct engines, excluding unknown and aggregate IDs.
+  /// </summary>
+  internal static bool IsDirectEngine(int translationEngineId)
+  {
+    var engine = (Echoglossian.TransEngines)translationEngineId;
+    return Enum.IsDefined(engine) &&
+           engine != Echoglossian.TransEngines.All &&
+           !IsLlmEngine(engine);
+  }
+
+  /// <summary>
   ///     Resolves one persisted override engine from its numeric and string
   ///     forms without applying language-support normalization.
   /// </summary>

@@ -53,16 +53,34 @@ public static class StructuredDialogueGlossaryStore
     }
 
     /// <summary>
+    ///     Loads the glossary for structured dialogue only, as in earlier versions.
+    /// </summary>
+    public static Task<bool> RefreshAsync(string? filePath, CancellationToken cancellationToken)
+    {
+        return RefreshAsync(filePath, cancellationToken, inject: true, replace: false);
+    }
+
+    /// <summary>
     ///     Refreshes the glossary rows from one operator-provided file path
     ///     without blocking the caller thread.
     /// </summary>
     /// <param name="filePath">The glossary file path.</param>
     /// <param name="cancellationToken">The token that cancels the load.</param>
+    /// <param name="inject">Whether LLM dialogue requests may use these entries.</param>
+    /// <param name="replace">Whether direct translations may use local replacements.</param>
     /// <returns>A task containing the refresh result.</returns>
-    public static async Task<bool> RefreshAsync(
+    internal static async Task<bool> RefreshAsync(
         string? filePath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool inject,
+        bool replace)
     {
+        // Stop sharing the previous file immediately when switching to local-only use.
+        if (!inject && Volatile.Read(ref currentState).Inject)
+        {
+            Clear();
+        }
+
         var generation = Interlocked.Increment(ref requestedGeneration);
         var observedAtUtc = DateTime.UtcNow;
         string? normalizedPath = null;
@@ -101,6 +119,8 @@ public static class StructuredDialogueGlossaryStore
             result.Succeeded
                 ? result.Entries.ToImmutableArray()
                 : ImmutableArray<StructuredDialogueGlossaryEntry>.Empty,
+            inject,
+            replace && result.Succeeded && result.Entries.Count > 0 ? new() : null,
             observedAtUtc,
             result.Succeeded,
             normalizedPath,
@@ -123,6 +143,47 @@ public static class StructuredDialogueGlossaryStore
         string? targetLanguage)
     {
         var state = Volatile.Read(ref currentState);
+        return state.Inject ? Filter(state, sourceLanguage, targetLanguage) : [];
+    }
+
+    /// <summary>
+    ///     Gets the active local rules revision, or zero when inactive.
+    /// </summary>
+    internal static long LocalRevision
+    {
+        get
+        {
+            var state = Volatile.Read(ref currentState);
+            return state.Matchers == null ? 0 : state.Generation;
+        }
+    }
+
+    /// <summary>
+    ///     Shares one compiled dictionary per language pair within a published
+    ///     file. The revision and matcher always come from the same snapshot.
+    /// </summary>
+    internal static OutputGlossaryMatcher? GetLocalMatcher(
+        string source,
+        string target,
+        out long revision)
+    {
+        var state = Volatile.Read(ref currentState);
+        revision = state.Matchers == null ? 0 : state.Generation;
+        return state.Matchers?.GetOrAdd(
+            (source, target),
+            static (pair, snapshot) => new OutputGlossaryMatcher(
+                Filter(snapshot, pair.Source, pair.Target)),
+            state);
+    }
+
+    /// <summary>
+    ///     Applies the same language scopes to injection and local display.
+    /// </summary>
+    private static StructuredDialogueGlossaryEntry[] Filter(
+        StoreState state,
+        string? sourceLanguage,
+        string? targetLanguage)
+    {
         return state.Entries
             .Where(entry => LanguageMatches(entry.SourceLanguage, sourceLanguage))
             .Where(entry => LanguageMatches(entry.TargetLanguage, targetLanguage))
@@ -155,7 +216,7 @@ public static class StructuredDialogueGlossaryStore
     {
         loadFromFileAsync = loadOverride ?? DefaultLoader;
         Interlocked.Exchange(ref requestedGeneration, 0);
-        PublishState(StoreState.Empty);
+        Volatile.Write(ref currentState, StoreState.Empty);
     }
 
     /// <summary>
@@ -190,7 +251,18 @@ public static class StructuredDialogueGlossaryStore
     /// <param name="state">The immutable state to publish.</param>
     private static void PublishState(StoreState state)
     {
-        Volatile.Write(ref currentState, state);
+        // A clear or a newer refresh may win after the loader checks its generation.
+        var previous = Volatile.Read(ref currentState);
+        while (previous.Generation < state.Generation)
+        {
+            var observed = Interlocked.CompareExchange(ref currentState, state, previous);
+            if (ReferenceEquals(observed, previous))
+            {
+                return;
+            }
+
+            previous = observed;
+        }
     }
 
     /// <summary>
@@ -198,6 +270,8 @@ public static class StructuredDialogueGlossaryStore
     /// </summary>
     /// <param name="Generation">The monotonic publication generation.</param>
     /// <param name="Entries">The published immutable glossary entries.</param>
+    /// <param name="Inject">Whether entries can be sent to an LLM.</param>
+    /// <param name="Matchers">Language-specific local matchers when enabled.</param>
     /// <param name="LastLoadObservedAtUtc">The last load observation time.</param>
     /// <param name="LastLoadSucceeded">Whether the last load succeeded.</param>
     /// <param name="LastLoadPath">The last attempted glossary path.</param>
@@ -206,6 +280,8 @@ public static class StructuredDialogueGlossaryStore
     private sealed record StoreState(
         long Generation,
         ImmutableArray<StructuredDialogueGlossaryEntry> Entries,
+        bool Inject,
+        ConcurrentDictionary<(string Source, string Target), OutputGlossaryMatcher>? Matchers,
         DateTime? LastLoadObservedAtUtc,
         bool? LastLoadSucceeded,
         string? LastLoadPath,
@@ -218,6 +294,8 @@ public static class StructuredDialogueGlossaryStore
         public static StoreState Empty { get; } = new(
             0,
             ImmutableArray<StructuredDialogueGlossaryEntry>.Empty,
+            false,
+            null,
             null,
             null,
             null,

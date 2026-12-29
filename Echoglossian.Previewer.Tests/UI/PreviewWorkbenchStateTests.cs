@@ -280,21 +280,21 @@ public sealed class PreviewWorkbenchStateTests
             "Tabs",
             "TranslationEnginesTab.cs"));
 
+        var pathScope = translationEnginesSource.IndexOf(
+            "ImGui.BeginDisabled(!glossaryEnabled);", StringComparison.Ordinal);
+        Assert.True(pathScope >= 0);
+        var field = translationEnginesSource.IndexOf(
+            "ref config.DialogueGlossaryFilePath,", pathScope, StringComparison.Ordinal);
+        Assert.True(field > pathScope);
+        var endScope = translationEnginesSource.IndexOf(
+            "ImGui.EndDisabled();", pathScope, StringComparison.Ordinal);
+        Assert.True(endScope > field);
         Assert.Contains(
-            "ImGui.BeginDisabled(!config.EnableDialogueGlossaryInjection);",
+            "var glossaryActionsAvailable = runtimeActionsAvailable && glossaryEnabled;",
             translationEnginesSource,
             StringComparison.Ordinal);
-        Assert.Contains(
-            "ImGui.BeginDisabled(!glossaryActionsAvailable);",
-            translationEnginesSource,
-            StringComparison.Ordinal);
-        Assert.True(
-            translationEnginesSource.IndexOf(
-                "changed |= FieldValidationHelper.ValidatedInputText(",
-                StringComparison.Ordinal) <
-            translationEnginesSource.IndexOf(
-                "ImGui.BeginDisabled(!glossaryActionsAvailable);",
-                StringComparison.Ordinal));
+        Assert.True(translationEnginesSource.IndexOf(
+            "ImGui.BeginDisabled(!glossaryActionsAvailable);", StringComparison.Ordinal) > endScope);
     }
 
     /// <summary>

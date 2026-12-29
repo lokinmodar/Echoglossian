@@ -179,12 +179,16 @@ public static class StructuredDialogueGlossaryLoader
             return false;
         }
 
+        var outputMatch = ReadString(element, "output_match")?.Trim();
         entry = new StructuredDialogueGlossaryEntry(
             sourceText.Trim(),
             targetText.Trim(),
             ReadString(element, "comment"),
             ReadString(element, "source_language"),
-            ReadString(element, "target_language"));
+            ReadString(element, "target_language"))
+        {
+            OutputMatch = string.IsNullOrEmpty(outputMatch) ? null : outputMatch,
+        };
         return true;
     }
 

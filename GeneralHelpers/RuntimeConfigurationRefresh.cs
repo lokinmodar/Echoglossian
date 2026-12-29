@@ -210,6 +210,7 @@ public partial class Echoglossian
         new
         {
           this.configuration.EnableDialogueGlossaryInjection,
+          this.configuration.EnableLocalGlossaryReplacements,
           DialogueGlossaryFilePath =
               this.configuration.DialogueGlossaryFilePath?.Trim() ??
               string.Empty,
@@ -240,7 +241,8 @@ public partial class Echoglossian
   /// </summary>
   private void RefreshStructuredDialogueGlossaryRuntime()
   {
-    if (!this.configuration.EnableDialogueGlossaryInjection)
+    if (!this.configuration.EnableDialogueGlossaryInjection &&
+        !this.configuration.EnableLocalGlossaryReplacements)
     {
       StructuredDialogueGlossaryStore.Clear();
       return;
@@ -254,7 +256,9 @@ public partial class Echoglossian
 
     _ = StructuredDialogueGlossaryStore.RefreshAsync(
         this.configuration.DialogueGlossaryFilePath,
-        CancellationToken.None);
+        CancellationToken.None,
+        this.configuration.EnableDialogueGlossaryInjection,
+        this.configuration.EnableLocalGlossaryReplacements);
   }
 
   /// <summary>

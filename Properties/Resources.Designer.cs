@@ -1029,7 +1029,7 @@ namespace Echoglossian.Properties
         }
         
         /// <summary>
-        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Dialogue glossary file path.
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Glossary JSON file path.
         /// </summary>
         public static string DialogueGlossaryFilePathLabel
         {
@@ -1040,7 +1040,7 @@ namespace Echoglossian.Properties
         }
         
         /// <summary>
-        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Dialogue glossary.
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Glossary.
         /// </summary>
         public static string DialogueGlossarySectionLabel
         {
@@ -1336,6 +1336,28 @@ namespace Echoglossian.Properties
             }
         }
         
+        /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Apply local glossary replacements for non-LLM engines.
+        /// </summary>
+        public static string EnableLocalGlossaryReplacementsLabel
+        {
+            get
+            {
+                return ResourceManager.GetString("EnableLocalGlossaryReplacementsLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Apply JSON terms to translated names and lines in Talk and BattleTalk. Stored translations stay unchanged.
+        /// </summary>
+        public static string LocalGlossaryReplacementsDescription
+        {
+            get
+            {
+                return ResourceManager.GetString("LocalGlossaryReplacementsDescription", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///     Pesquisa uma cadeia de caracteres localizada semelhante a Activate game text realtime translation.
         /// </summary>
@@ -3157,7 +3179,7 @@ namespace Echoglossian.Properties
         }
         
         /// <summary>
-        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Reload dialogue glossary.
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Reload glossary.
         /// </summary>
         public static string ReloadDialogueGlossaryButtonLabel
         {
@@ -4841,7 +4863,7 @@ namespace Echoglossian.Properties
         }
         
         /// <summary>
-        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Dialogue glossary enabled: {0}  |  Entries: {1}  |  Skipped rows: {2}.
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Dialogue injection: {0}  |  Local replacements: {3}  |  Entries: {1}  |  Skipped rows: {2}.
         /// </summary>
         public static string TranslatorDebuggerDialogueGlossarySummary
         {
@@ -5325,7 +5347,7 @@ namespace Echoglossian.Properties
         }
         
         /// <summary>
-        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Reload Dialogue Glossary.
+        ///     Pesquisa uma cadeia de caracteres localizada semelhante a Reload Glossary.
         /// </summary>
         public static string TranslatorDebuggerReloadDialogueGlossary
         {
