@@ -23,6 +23,17 @@ public sealed class GubalMainCommandProbeTests
         "0000001A000100000000000000050000000000000000" +
         "4D656E750041C3A70000");
 
+    /// <summary>Both the command-line inspector and the installer reject nonlocal or ambiguous inputs.</summary>
+    [Theory]
+    [InlineData("pack.zip")]
+    [InlineData(@"\\invalid.invalid\packs\pack.zip")]
+    [InlineData(@"\\?\C:\packs\pack.zip")]
+    [InlineData(@"C:\packs\pack.zip:stream")]
+    public void OpenLocalFile_UnsafePath_RejectsBeforeReading(string path)
+    {
+        Assert.Throws<InvalidDataException>(() => GubalMainCommandReader.OpenLocalFile(path));
+    }
+
     /// <summary>Checks matching identifiers and non-ASCII values from both sources.</summary>
     [Fact]
     public void Read_BothFormats_ProducesSameFields()

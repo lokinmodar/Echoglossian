@@ -50928,9 +50928,12 @@
         </member>
         <member name="T:Echoglossian.LocalizationPackages.GubalMainCommandReader">
             <summary>
-                Reads bounded, plain MainCommand fields. Installation separately checks
+                Reads bounded MainCommand fields. Installation separately checks
                 compatibility and binds each field to an original game row.
             </summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.OpenLocalFile(System.String)">
+            <summary>Opens a regular local file for the inspector and installer without following a linked ancestor.</summary>
         </member>
         <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadCorpus(System.IO.Stream)">
             <summary>Reads the selected corpus/flat/MainCommand.json without following any paths from its contents.</summary>
@@ -50997,9 +51000,6 @@
         </member>
         <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.ReadFolder(System.String)">
             <summary>Reads just the four known data files from a checkout.</summary>
-        </member>
-        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.OpenLocalFile(System.String)">
-            <summary>Rejects device, network, alternate stream and reparse paths before opening any input.</summary>
         </member>
         <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.Require(System.Boolean)">
             <summary>Rejects an invalid document without publishing untrusted strings.</summary>

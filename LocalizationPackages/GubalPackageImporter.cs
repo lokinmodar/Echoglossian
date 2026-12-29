@@ -175,7 +175,7 @@ internal static class GubalPackageImporter
     /// <summary>Opens the user-selected ZIP for bounded random access only.</summary>
     private static Dictionary<string, byte[]> ReadZip(string path)
     {
-        using var file = OpenLocalFile(path);
+        using var file = GubalMainCommandReader.OpenLocalFile(path);
         return GubalMainCommandReader.ReadReleaseFiles(file);
     }
 
@@ -185,7 +185,7 @@ internal static class GubalPackageImporter
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var relative in new[] { "pack.json", "coverage.json", "corpus/flat/MainCommand.json", "corpus/flat/MainCommandCategory.json" })
         {
-            using var stream = OpenLocalFile(Path.Combine(root, relative));
+            using var stream = GubalMainCommandReader.OpenLocalFile(Path.Combine(root, relative));
             var limit = relative == "coverage.json" ? 8388608 : 1048576;
             Require(stream.Length > 0 && stream.Length <= limit);
             var bytes = new byte[stream.Length];
@@ -194,30 +194,6 @@ internal static class GubalPackageImporter
         }
 
         return files;
-    }
-
-    /// <summary>Rejects device, network, alternate stream and reparse paths before opening any input.</summary>
-    private static FileStream OpenLocalFile(string path)
-    {
-        Require(Path.IsPathFullyQualified(path));
-        var full = Path.GetFullPath(path);
-        Require(!full.StartsWith(@"\\", StringComparison.Ordinal) &&
-            !full.AsSpan(2).Contains(':') && new DriveInfo(Path.GetPathRoot(full)!).DriveType != DriveType.Network);
-        var file = new FileInfo(full);
-        var ancestors = new Stack<DirectoryInfo>();
-        for (var parent = file.Directory; parent != null; parent = parent.Parent)
-        {
-            ancestors.Push(parent);
-        }
-
-        // Inspect each ancestor before touching any descendant of a potential junction.
-        while (ancestors.TryPop(out var parent))
-        {
-            Require(!parent.Attributes.HasFlag(FileAttributes.ReparsePoint));
-        }
-
-        Require((file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device | FileAttributes.Directory)) == 0);
-        return file.OpenRead();
     }
 
     /// <summary>Rejects an invalid document without publishing untrusted strings.</summary>

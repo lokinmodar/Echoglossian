@@ -20,20 +20,7 @@ if (!('Echoglossian.LocalizationPackages.GubalMainCommandReader' -as [type])) {
 # The caller selects local files. No paths or URLs from the package are followed.
 function Open-LocalPackageInput([string]$Path) {
     $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
-    if ([Uri]::new($full).IsUnc -or [IO.DriveInfo]::new([IO.Path]::GetPathRoot($full)).DriveType -eq 'Network') {
-        throw 'Select a local file.'
-    }
-
-    $item = [IO.FileInfo]::new($full)
-    while ($null -ne $item) {
-        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw 'Linked inputs are unsupported.'
-        }
-
-        $item = if ($item -is [IO.FileInfo]) { $item.Directory } else { $item.Parent }
-    }
-
-    return [IO.File]::OpenRead($full)
+    return [Echoglossian.LocalizationPackages.GubalMainCommandReader]::OpenLocalFile($full)
 }
 
 $release = $null

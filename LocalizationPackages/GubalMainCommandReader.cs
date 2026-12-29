@@ -3,6 +3,8 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+#nullable enable annotations
+
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -16,7 +18,7 @@ using System.Text.RegularExpressions;
 namespace Echoglossian.LocalizationPackages;
 
 /// <summary>
-///     Reads bounded, plain MainCommand fields. Installation separately checks
+///     Reads bounded MainCommand fields. Installation separately checks
 ///     compatibility and binds each field to an original game row.
 /// </summary>
 public static class GubalMainCommandReader
@@ -25,6 +27,30 @@ public static class GubalMainCommandReader
     internal const string Categories = "exd/maincommandcategory_0_en.exd";
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private static readonly JsonDocumentOptions JsonOptions = new() { AllowDuplicateProperties = false, MaxDepth = 12 };
+
+    /// <summary>Opens a regular local file for the inspector and installer without following a linked ancestor.</summary>
+    public static FileStream OpenLocalFile(string path)
+    {
+        Require(Path.IsPathFullyQualified(path));
+        var full = Path.GetFullPath(path);
+        Require(!full.StartsWith(@"\\", StringComparison.Ordinal) &&
+            !full.AsSpan(2).Contains(':') && new DriveInfo(Path.GetPathRoot(full)!).DriveType != DriveType.Network);
+        var file = new FileInfo(full);
+        var ancestors = new Stack<DirectoryInfo>();
+        for (var parent = file.Directory; parent != null; parent = parent.Parent)
+        {
+            ancestors.Push(parent);
+        }
+
+        // Inspect each ancestor before touching any descendant of a potential junction.
+        while (ancestors.TryPop(out var parent))
+        {
+            Require(!parent.Attributes.HasFlag(FileAttributes.ReparsePoint));
+        }
+
+        Require((file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device | FileAttributes.Directory)) == 0);
+        return file.OpenRead();
+    }
 
     /// <summary>Reads the selected corpus/flat/MainCommand.json without following any paths from its contents.</summary>
     public static Dictionary<(uint Id, int Field), string> ReadCorpus(Stream input)
