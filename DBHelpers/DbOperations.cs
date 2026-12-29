@@ -1828,6 +1828,21 @@ public partial class Echoglossian
 
       if (source.CanonicalRows.Count == 0)
       {
+        // JournalAccept supplies a flat body. Repair its matching SEQ before
+        // the canonical projection rebuilds the body from the stored row.
+        if (!string.IsNullOrWhiteSpace(source.OriginalQuestMessage) &&
+            TranslationResultGuard.IsPersistableTranslation(source.TranslatedQuestMessage))
+        {
+          var current = target.CanonicalRows.FirstOrDefault(row =>
+              row.Section == QuestPlateCanonicalRowSection.Summary && row.IsCurrentSequence);
+          if (current != null &&
+              string.Equals(current.OriginalText, source.OriginalQuestMessage, StringComparison.Ordinal) &&
+              !TranslationResultGuard.IsPersistableTranslation(current.TranslatedText))
+          {
+            current.TranslatedText = source.TranslatedQuestMessage;
+          }
+        }
+
         target.SynchronizeLegacyTextProjections();
       }
 

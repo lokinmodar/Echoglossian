@@ -93,12 +93,58 @@ public sealed class QuestPlatePersistenceWriterTests
             Assert.Equal("Título recuperado", repaired.TranslatedQuestName);
             Assert.True(string.IsNullOrEmpty(repaired.TranslatedQuestMessage));
             Assert.Equal("Fale com Krile.", repaired.TranslatedObjectiveRowsByKey["TODO_01"]);
+
+            var acceptance = CreatePlate();
+            acceptance.TranslatedQuestName = repaired.TranslatedQuestName;
+            acceptance.TranslatedQuestMessage = "Descrição recuperada.";
+            _ = writer.TryPersist(acceptance, scope, PersistencePriority.Interactive, out var bodyWrite);
+            Assert.Equal(PersistenceCompletionStatus.Succeeded, (await bodyWrite.WaitAsync(TimeSpan.FromSeconds(5))).Status);
+            Assert.True(cache.TryGet(probe, scope, out var completed));
+            Assert.Equal("Descrição recuperada.", completed.TranslatedQuestMessage);
+
+            await using var reopened = await factory.CreateDbContextAsync();
+            var persisted = await reopened.QuestPlate.AsNoTracking().SingleAsync();
+            Assert.Equal("Descrição recuperada.", persisted.TranslatedQuestMessage);
+            persisted.UpdateFieldsFromText();
+            Assert.Equal("Descrição recuperada.", persisted.TranslatedSummaryRowsByKey["SEQ_01"]);
+            Assert.Equal("Título recuperado", persisted.TranslatedQuestName);
+            Assert.Equal("Fale com Krile.", persisted.TranslatedObjectiveRowsByKey["TODO_01"]);
         }
         finally
         {
             SqliteConnection.ClearAllPools();
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    /// <summary>Protects an existing SEQ from mismatched, redundant or failed popup writes.</summary>
+    /// <param name="sameSource">Whether the incoming body belongs to the current step.</param>
+    /// <param name="validStored">Whether the stored SEQ is already translated.</param>
+    /// <param name="validIncoming">Whether the incoming body is a usable translation.</param>
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    public void MergeQuestPlateValues_FlatBody_ProtectsUnrelatedOrValidSequence(
+        bool sameSource, bool validStored, bool validIncoming)
+    {
+        var target = CreatePlate();
+        var original = target.OriginalQuestMessage!;
+        var existing = validStored ? "Descrição válida." : "[Translation Error: HTTP 401]";
+        target.CanonicalRows.Add(new QuestPlateCanonicalRow(
+            QuestPlateCanonicalRowSection.Summary, "SEQ_01", original, 1, true, existing));
+        target.UpdateFieldsAsText();
+        var incoming = CreatePlate();
+        incoming.OriginalQuestMessage = sameSource ? original : "A different stage.";
+        incoming.TranslatedQuestMessage = validIncoming ? "Outra descrição." : "[Translation Error: HTTP 403]";
+
+        Echoglossian.MergeQuestPlateValues(target, incoming);
+        target.UpdateFieldsAsText();
+        target.UpdateFieldsFromText();
+
+        Assert.Equal(original, target.OriginalQuestMessage);
+        Assert.Equal(existing, target.TranslatedQuestMessage);
+        Assert.Equal(existing, Assert.Single(target.CanonicalRows).TranslatedText);
     }
 
     /// <summary>Checks serialized text and row-key maps used by older quest records.</summary>

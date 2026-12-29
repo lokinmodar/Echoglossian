@@ -112,6 +112,31 @@ internal sealed class JournalAcceptHandler : QuestAddonHandlerBase
   }
 
   /// <summary>
+  ///     Completes a filtered quest or popup row without replacing an accepted field.
+  /// </summary>
+  /// <param name="questName">The captured title.</param>
+  /// <param name="questMessage">The captured body.</param>
+  /// <param name="storedName">The title retained by the lookup.</param>
+  /// <param name="storedBody">The body retained by the lookup.</param>
+  /// <param name="translate">Translates a missing field in the captured scope.</param>
+  /// <returns>The title and body for the existing pair readiness check.</returns>
+  internal static async Task<(string Name, string Body)> TranslateMissingFieldsAsync(
+      string questName,
+      string questMessage,
+      string? storedName,
+      string? storedBody,
+      Func<string, Task<string>> translate)
+  {
+    var name = string.IsNullOrWhiteSpace(storedName)
+        ? await translate(questName).ConfigureAwait(false)
+        : storedName;
+    var body = string.IsNullOrWhiteSpace(storedBody)
+        ? await translate(questMessage).ConfigureAwait(false)
+        : storedBody;
+    return (name, body);
+  }
+
+  /// <summary>
   ///     Handles JournalAccept setup events.
   /// </summary>
   /// <param name="type">The addon lifecycle event.</param>
@@ -772,10 +797,13 @@ internal sealed class JournalAcceptHandler : QuestAddonHandlerBase
 
           var target = canonical?.TranslationLang ?? popup?.TranslationLang;
           var engine = canonical?.TranslationEngine ?? popup?.TranslationEngine;
-          var translatedName = await this.TranslateCapturedQuestTextAsync(
-              questName, sourceLanguage, target, engine).ConfigureAwait(false);
-          var translatedBody = await this.TranslateCapturedQuestTextAsync(
-              questMessage, sourceLanguage, target, engine).ConfigureAwait(false);
+          var (translatedName, translatedBody) = await TranslateMissingFieldsAsync(
+              questName,
+              questMessage,
+              storedName,
+              storedBody,
+              text => this.TranslateCapturedQuestTextAsync(text, sourceLanguage, target, engine))
+              .ConfigureAwait(false);
           if (!IsTranslatedPayloadReady(translatedName, translatedBody))
           {
             return string.Empty;
