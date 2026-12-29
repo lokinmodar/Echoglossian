@@ -129,7 +129,7 @@ public static class DialogueTranslationSessionStore
     {
       var turn = turns[index];
       var wireTurn = new StructuredDialogueContextTurn(turn.SpeakerName, turn.SourceText);
-      var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(wireTurn).Length;
+      var bytes = Helpers.StructuredDialogueOpenAiToolHelper.GetSerializedTurnByteCount(wireTurn);
       remainingBytes -= bytes;
       if (index < turns.Count - 1)
       {

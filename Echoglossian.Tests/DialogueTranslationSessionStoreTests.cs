@@ -204,6 +204,32 @@ public class DialogueTranslationSessionStoreTests
         DialogueContextPromptHelper.BuildDialogueContextCacheKey(current, "en", "pt-BR", context));
   }
 
+  /// <summary>Japanese, accented and escaped text are budgeted exactly as they appear in the compact request.</summary>
+  [Theory]
+  [InlineData("猫", "旅")]
+  [InlineData("Alphinaud", "Écoutez-moi !")]
+  [InlineData("Müller", "Die \"Tür\".\nWeiter.")]
+  public void BuildContext_MultilingualTurnFitsAtItsWireByteBudget(string speaker, string line)
+  {
+    var ttl = TimeSpan.FromSeconds(30);
+    var turn = new DialogueTranslationTurn(speaker, line, default);
+    var expected = new DialogueTranslationContext("Talk", "s", "K", [turn]);
+    var request = StructuredDialogueTranslationRequestBuilder.Build(
+        "Now", "en", "pt-BR", TranslationSurfaceGroup.Dialogue, expected);
+    using var json = System.Text.Json.JsonDocument.Parse(StructuredDialogueOpenAiToolHelper.SerializeRequestPayload(request));
+    var serialized = json.RootElement.GetProperty("dialogue_context")[0].GetRawText();
+    var minimum = (System.Text.Encoding.UTF8.GetByteCount(serialized) + 3) / 4;
+
+    foreach (var limit in new[] { minimum - 1, minimum })
+    {
+      DialogueTranslationSessionStore.Clear();
+      DialogueTranslationSessionStore.BuildContext("Talk", "s", speaker, line, 3, ttl);
+      var context = DialogueTranslationSessionStore.BuildContext(
+          "Talk", "s", "K", "Now", 3, ttl, limit, CancellationToken.None);
+      Assert.Equal(limit == minimum ? 1 : 0, context.PriorTurns.Count);
+    }
+  }
+
   /// <summary>Escaped speaker and source bytes count and an oversized newest turn ends selection.</summary>
   [Fact]
   public void BuildContext_StopsAtOversizedMultilingualTurn()

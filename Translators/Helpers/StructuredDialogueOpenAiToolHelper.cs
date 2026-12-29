@@ -87,6 +87,12 @@ public static class StructuredDialogueOpenAiToolHelper
         return System.Text.Json.JsonSerializer.Serialize(request, SerializerOptions);
     }
 
+    /// <summary>Counts history bytes with the same Unicode and escaping rules as the outgoing prompt.</summary>
+    internal static int GetSerializedTurnByteCount(StructuredDialogueContextTurn turn)
+    {
+        return System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(turn, SerializerOptions).Length;
+    }
+
     /// <summary>
     /// Uses the JSON fields for the source line and speaker in built-in prompts.
     /// Direct translation preserves custom templates. Draft review has its own instructions.
