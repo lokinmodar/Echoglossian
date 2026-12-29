@@ -4,6 +4,7 @@
 // </copyright>
 
 using Echoglossian.Cache;
+using Lumina.Text.ReadOnly;
 
 namespace Echoglossian.NativeUI.Helpers;
 
@@ -54,8 +55,18 @@ public static class MainCommandCanonicalTextResolver
         TranslationReuseScope scope,
         string? gameVersion,
         out SortedDictionary<int, string> translatedValues)
+        => TryResolveTranslatedCategoryIntMap(sourceValues, scope, gameVersion, out translatedValues, out _);
+
+    /// <summary>Captures display text and checked native labels from the same revision and scope.</summary>
+    internal static bool TryResolveTranslatedCategoryIntMap(
+        SortedDictionary<int, string> sourceValues,
+        TranslationReuseScope scope,
+        string? gameVersion,
+        out SortedDictionary<int, string> translatedValues,
+        out Dictionary<int, ReadOnlySeString>? formattedValues)
     {
         translatedValues = [];
+        formattedValues = null;
         var translatedAny = false;
         var package = ReferenceTextCacheRegistry.ActivePackage;
 
@@ -67,8 +78,15 @@ public static class MainCommandCanonicalTextResolver
                 continue;
             }
 
-            if (package?.Find(nameof(MainCommandCategoryText), categoryId, scope, gameVersion)?.Field.Name is { } title)
+            var category = package?.Find(nameof(MainCommandCategoryText), categoryId, scope, gameVersion);
+            var display = category?.Name?.Resolve();
+            if ((category?.Name == null ? category?.Field.Name : display?.Text) is { } title)
             {
+                if (display != null)
+                {
+                    (formattedValues ??= [])[payloadIndex] = display.Native;
+                }
+
                 translatedValues[payloadIndex] = title;
                 translatedAny = true;
                 continue;

@@ -150,7 +150,7 @@ public static class GubalMainCommandReader
 
                 if (text[..end].ContainsAnyInRange((byte)0, (byte)31))
                 {
-                    if (!categories && decodeStructured?.Invoke(text[..end].ToArray()) is { } structured)
+                    if (decodeStructured?.Invoke(text[..end].ToArray()) is { } structured)
                     {
                         fields.Add((id, 5 + i), structured);
                     }

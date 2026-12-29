@@ -7,6 +7,7 @@ using Echoglossian.Cache;
 using Echoglossian.NativeUI.AddonHandlers.Common;
 using Echoglossian.NativeUI.Helpers;
 using FFXIVClientStructs.FFXIV.Component.GUI;
+using Lumina.Text.ReadOnly;
 using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType;
 
 namespace Echoglossian.NativeUI.AddonHandlers.MainMenu;
@@ -20,7 +21,7 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
     private const int LastMainCommandButtonNodeId = 8;
 
     private readonly Config config;
-    private readonly Dictionary<int, NativeTextMutation> hoverRefreshMutations = [];
+    private readonly Dictionary<int, (NativeTextMutation Text, FormattedLabel? Rich)> hoverRefreshMutations = [];
     private nint hoverRefreshOwner;
     private bool restoringNativeHover;
     private long observedCategoryCacheRevision = -1;
@@ -155,12 +156,16 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
                 continue;
             }
 
-            if (mutation.Owns(liveText))
+            if (mutation.Rich != null)
             {
-                addon->AtkValues[index].SetManagedString(mutation.OriginalText);
+                needsRefresh |= mutation.Rich.Restore(ref addon->AtkValues[index]);
+            }
+            else if (mutation.Text.Owns(liveText))
+            {
+                addon->AtkValues[index].SetManagedString(mutation.Text.OriginalText);
                 needsRefresh = true;
             }
-            else if (string.Equals(liveText, mutation.OriginalText, StringComparison.Ordinal))
+            else if (string.Equals(liveText, mutation.Text.OriginalText, StringComparison.Ordinal))
             {
                 // Refresh arguments can be separate from the live payload.
                 needsRefresh = true;
@@ -243,7 +248,8 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
                 originalPayload.AtkValues,
                 scope,
                 GetGameVersion(),
-                out var translatedAtkValues))
+                out var translatedAtkValues,
+                out var formattedAtkValues))
         {
             return false;
         }
@@ -251,7 +257,10 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
         translatedPayload = new DbFirstGameWindowPayload(
             translatedAtkValues,
             [],
-            new SortedDictionary<string, string>(StringComparer.Ordinal));
+            new SortedDictionary<string, string>(StringComparer.Ordinal))
+        {
+            FormattedAtkValues = formattedAtkValues,
+        };
         return true;
     }
 
@@ -452,6 +461,7 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
                 args.Addon.Address,
                 atkValues,
                 refreshArgs.AtkValueCount,
+                originalPayload,
                 translatedPayload);
         }
 
@@ -541,11 +551,13 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
     /// <param name="addonAddress">The instance consuming the refresh payload.</param>
     /// <param name="atkValues">The refresh ATK value buffer.</param>
     /// <param name="atkValueCount">The number of values in the buffer.</param>
+    /// <param name="originalPayload">Canonical originals from this refresh for checking native labels.</param>
     /// <param name="translatedPayload">The translated payload to apply.</param>
-    private void ApplyTranslatedRefreshPayload(
+    internal void ApplyTranslatedRefreshPayload(
         nint addonAddress,
         AtkValue* atkValues,
         uint atkValueCount,
+        DbFirstGameWindowPayload originalPayload,
         DbFirstGameWindowPayload translatedPayload)
     {
         if (this.hoverRefreshOwner != addonAddress)
@@ -570,7 +582,12 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
                 continue;
             }
 
-            var previousMutation = this.hoverRefreshMutations.GetValueOrDefault(index);
+            if (this.TryApplyFormattedAtkValue(addonAddress, index, ref value, originalPayload, translatedPayload))
+            {
+                continue;
+            }
+
+            var previousMutation = this.hoverRefreshMutations.GetValueOrDefault(index).Text;
             if (string.Equals(liveText, translatedText, StringComparison.Ordinal))
             {
                 // The common handler can write the live value before the game consumes it in OnRefresh.
@@ -581,15 +598,117 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
                     !string.Equals(original, liveText, StringComparison.Ordinal))
                 {
                     this.hoverRefreshOwner = addonAddress;
-                    this.hoverRefreshMutations[index] = new NativeTextMutation(original, applied);
+                    this.hoverRefreshMutations[index] = (new NativeTextMutation(original, applied), null);
                 }
 
                 continue;
             }
 
             this.hoverRefreshOwner = addonAddress;
-            this.hoverRefreshMutations[index] = previousMutation.WithReplacement(liveText, translatedText);
+            this.hoverRefreshMutations[index] = (previousMutation.WithReplacement(liveText, translatedText), null);
             value.SetManagedString(translatedText);
+        }
+    }
+
+    /// <inheritdoc />
+    private protected override void ApplyFormattedAtkValue(
+        nint owner, int index, ref AtkValue value, string source, ReadOnlySeString target)
+    {
+        if (this.hoverRefreshOwner != owner)
+        {
+            this.ClearHoverRefreshMutations();
+        }
+
+        var label = this.hoverRefreshMutations.GetValueOrDefault(index).Rich ??
+            FormattedLabel.Capture(in value, source, target);
+        if (label != null && label.Apply(ref value))
+        {
+            this.hoverRefreshOwner = owner;
+            this.hoverRefreshMutations[index] = (default, label);
+        }
+    }
+
+    /// <inheritdoc />
+    private protected override void RestoreFormattedAtkValue(nint owner, int index, ref AtkValue value)
+    {
+        if (this.hoverRefreshOwner == owner && this.hoverRefreshMutations.GetValueOrDefault(index).Rich is { } label)
+        {
+            label.Restore(ref value);
+        }
+    }
+
+    /// <summary>Tracks one category label across the live ATK value and the game's separate refresh buffer.</summary>
+    private sealed class FormattedLabel
+    {
+        private readonly ReadOnlySeString original;
+        private readonly ReadOnlySeString target;
+
+        /// <summary>Copies the live source before the first managed string assignment.</summary>
+        private FormattedLabel(ReadOnlySeString original, ReadOnlySeString target)
+        {
+            this.original = original;
+            this.target = target;
+        }
+
+        /// <summary>Requires a matching current category before claiming the slot.</summary>
+        internal static FormattedLabel? Capture(in AtkValue value, string source, ReadOnlySeString target)
+        {
+            if (!value.String.HasValue)
+            {
+                return null;
+            }
+
+            var live = value.String.AsSpan();
+            if (live.IsEmpty || live.Length > 4096 || live.SequenceEqual(target.Data.Span))
+            {
+                return null;
+            }
+
+            var original = new ReadOnlySeString(live);
+            return original.ExtractText() == source ? new FormattedLabel(original, target) : null;
+        }
+
+        /// <summary>Only rewrites the original, including after a game refresh.</summary>
+        internal bool Apply(ref AtkValue value)
+        {
+            if (!value.String.HasValue || !value.String.AsSpan().SequenceEqual(this.original.Data.Span))
+            {
+                return false;
+            }
+
+            Write(ref value, this.target);
+            return true;
+        }
+
+        /// <summary>Rebuilds native hover labels only for our own bytes or an already restored original.</summary>
+        internal bool Restore(ref AtkValue value)
+        {
+            if (!value.String.HasValue)
+            {
+                return false;
+            }
+
+            if (value.String.AsSpan().SequenceEqual(this.target.Data.Span))
+            {
+                Write(ref value, this.original);
+                return true;
+            }
+
+            return value.String.AsSpan().SequenceEqual(this.original.Data.Span);
+        }
+
+        /// <summary>Supplies a terminated span to the copy-owning ATK setter.</summary>
+        private static void Write(ref AtkValue value, ReadOnlySeString text)
+        {
+            var builder = Lumina.Text.SeStringBuilder.SharedPool.Get();
+            try
+            {
+                value.SetManagedString(builder.Append(text).GetViewAsSpan());
+            }
+            finally
+            {
+                Lumina.Text.SeStringBuilder.SharedPool.Return(builder);
+            }
         }
     }
 

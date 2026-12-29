@@ -123,8 +123,7 @@ internal static class GubalPackageImporter
                     }
 
                     var structured = categories ? default : source.Structured.GetValueOrDefault((id, column));
-                    return PackageSeString.TryBind(candidate, structured, out var formatted) &&
-                        (!categories || formatted == null) ? candidate : null;
+                    return PackageSeString.TryBind(candidate, structured, out _) ? candidate : null;
                 }
             }
         }

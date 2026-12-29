@@ -3,6 +3,7 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,7 +11,10 @@ using System.Text.Json;
 
 using Echoglossian.LocalizationPackages;
 using Echoglossian.Cache;
+using Echoglossian.NativeUI.AddonHandlers.Common;
 using Echoglossian.NativeUI.Helpers;
+using Lumina.Text;
+using Lumina.Text.ReadOnly;
 using Xunit;
 
 namespace Echoglossian.Tests;
@@ -55,6 +59,45 @@ public sealed class GubalPackageImporterTests : IDisposable
             });
     }
 
+    /// <summary>Retains category styling across import, restart, shape projection and adjacent plain-label normalization.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadAsync_StyledCategory_RetainsBytesWithoutPersistingMacroTextInGameWindow(bool release)
+    {
+        var source = CreateSource();
+        var label = new SeStringBuilder().PushColorType(44).AppendBold("Ação").PopColorType().ToReadOnlySeString();
+        var package = await GubalPackageImporter.ReadAsync(
+            this.WriteInput(release, categoryLabel: label), release, source, ReadOriginal, CancellationToken.None);
+        var store = new LocalizationPackageStore(this.directory.FullName);
+        await store.InstallAsync(package, CancellationToken.None);
+        var saved = Assert.Single(await store.LoadAsync(CancellationToken.None));
+        Assert.Equal(label.ToMacroString(), saved.Fields.Single(f => f.Family == "MainCommandCategoryText").Name);
+        var scope = new TranslationReuseScope("en", "pt-BR", 0, false);
+        var live = new DbFirstGameWindowPayload(new() { [3] = "Character", [4] = "Duty" }, [], new(StringComparer.Ordinal));
+        try
+        {
+            ReferenceTextCacheRegistry.PublishPackage(new PackageProjection(saved, source));
+            Assert.True(MainCommandCanonicalTextResolver.TryResolveTranslatedCategoryIntMap(
+                live.AtkValues, scope, source.GameVersion, out var titles, out var formatted));
+            Assert.Equal("Ação", titles[3]);
+            Assert.NotNull(formatted);
+            Assert.Equal(3, Assert.Single(formatted).Key);
+            var payload = new DbFirstGameWindowPayload(titles, [], new(StringComparer.Ordinal)) { FormattedAtkValues = formatted };
+            var normalized = NativeReplacementTextNormalizationHelper.NormalizePayload(
+                payload.ProjectToShape(live), text => text.ToUpperInvariant());
+            Assert.Equal("Ação", normalized.AtkValues[3]);
+            Assert.Equal("DUTY", normalized.AtkValues[4]);
+            Assert.Equal(label.Data.ToArray(), normalized.FormattedAtkValues![3].Data.ToArray());
+            Assert.Equal((normalized with { FormattedAtkValues = null }).Serialize(), normalized.Serialize());
+            Assert.DoesNotContain('<', normalized.Serialize());
+        }
+        finally
+        {
+            ReferenceTextCacheRegistry.PublishPackage(null);
+        }
+    }
+
     /// <summary>All version disagreements supply both versions before any resource verification or install.</summary>
     [Theory]
     [InlineData("gubal-manifest.json")]
@@ -82,7 +125,7 @@ public sealed class GubalPackageImporterTests : IDisposable
             file, true, CreateSource() with { TargetLanguage = "es" }, ReadOriginal, CancellationToken.None));
     }
 
-    /// <summary>Structured macros remain uncovered, while a modified checkout gets a new revision.</summary>
+    /// <summary>Injected expressions remain uncovered, while a modified checkout gets a new revision.</summary>
     [Fact]
     public async Task ReadAsync_ChangedCheckout_SkipsMacrosAndUpdatesRevision()
     {
@@ -203,9 +246,10 @@ public sealed class GubalPackageImporterTests : IDisposable
         Task.FromResult<byte[]?>(Encoding.UTF8.GetBytes(path));
 
     /// <summary>Builds a synthetic release or checkout with an optional mismatched version.</summary>
-    private string WriteInput(bool release, string mismatch = "")
+    private string WriteInput(bool release, string mismatch = "", ReadOnlySeString? categoryLabel = null)
     {
         var folder = this.directory.FullName;
+        var category = categoryLabel ?? ReadOnlySeString.FromText("Ação");
         if (release)
         {
             string file = Path.Combine(folder, "sample.zip");
@@ -219,9 +263,14 @@ public sealed class GubalPackageImporterTests : IDisposable
             }));
             WriteEntry(zip, "gubal-compatibility.json", JsonSerializer.SerializeToUtf8Bytes(new { version = 1, sources }));
             WriteEntry(zip, "exd/maincommand_0_en.exd", GubalMainCommandProbeTests.Page);
-            WriteEntry(zip, "exd/maincommandcategory_0_en.exd", Convert.FromHexString(
+            var page = Convert.FromHexString(
                 "4558444600020000000000080000001600000000000000000000000000000000" +
-                "0000000100000028000000100001000000000000000041C3A7C3A36F0000"));
+                "00000001000000280000001000010000000000000000");
+            Array.Resize(ref page, page.Length + category.Data.Length + 2);
+            BinaryPrimitives.WriteInt32BigEndian(page.AsSpan(12), page.Length - 40);
+            BinaryPrimitives.WriteInt32BigEndian(page.AsSpan(40), page.Length - 46);
+            category.Data.Span.CopyTo(page.AsSpan(54));
+            WriteEntry(zip, "exd/maincommandcategory_0_en.exd", page);
             return file;
         }
 
@@ -234,7 +283,7 @@ public sealed class GubalPackageImporterTests : IDisposable
             string file = sheet + ".json";
             var entries = sheet == "MainCommand"
                 ? new[] { ("MainCommand#12.5", "Menu"), ("MainCommand#12.6", "Aç") }
-                : [("MainCommandCategory#1", "Ação")];
+                : [("MainCommandCategory#1", category.ToMacroString())];
             File.WriteAllText(Path.Combine(flat, file), JsonSerializer.Serialize(new
             {
                 sheet,

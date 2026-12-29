@@ -34,7 +34,7 @@ internal sealed class PackageProjection
                 field.SourceHash == PackageSource.Hash(field.Family, original) &&
                 PackageSeString.TryBind(field.Name, command ? source.Structured.GetValueOrDefault((field.ReferenceId, 5)) : default, out var name) &&
                 PackageSeString.TryBind(field.Description, command ? source.Structured.GetValueOrDefault((field.ReferenceId, 6)) : default, out var description) &&
-                (command || (name == null && field.Description == null)))
+                (command || field.Description == null))
             {
                 this.rows.Add(key, new Row(field, original, name, description));
             }

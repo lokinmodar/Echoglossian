@@ -20496,15 +20496,6 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ClearHoverRefreshMutations">
             <summary>Discards refresh mutations owned by the previous addon state.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ApplyTranslatedRefreshPayload(System.IntPtr,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*,System.UInt32,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
-            <summary>
-                Writes translated hover labels into the refresh ATK value buffer.
-            </summary>
-            <param name="addonAddress">The instance consuming the refresh payload.</param>
-            <param name="atkValues">The refresh ATK value buffer.</param>
-            <param name="atkValueCount">The number of values in the buffer.</param>
-            <param name="translatedPayload">The translated payload to apply.</param>
-        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.TryReadHoverText(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,System.String@)">
             <summary>Reads one initialized native hover label.</summary>
             <param name="value">The live callback or addon value.</param>
@@ -32555,17 +32546,6 @@
                 The normalized payload. When no value changes, the original payload
                 instance is returned unchanged.
             </returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeReplacementTextNormalizationHelper.NormalizeMap(System.Collections.Generic.SortedDictionary{System.Int32,System.String},System.Func{System.String,System.String},System.Boolean@)">
-            <summary>
-                Applies one text normalizer to one numeric-keyed payload map.
-            </summary>
-            <param name="sourceValues">The source values.</param>
-            <param name="normalizeText">The per-string normalization callback.</param>
-            <param name="changed">
-                Tracks whether any normalized value differed from the source value.
-            </param>
-            <returns>The normalized payload map.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeReplacementTextNormalizationHelper.NormalizeMap(System.Collections.Generic.SortedDictionary{System.String,System.String},System.Func{System.String,System.String},System.Boolean@)">
             <summary>
@@ -51333,8 +51313,69 @@
         <member name="P:Echoglossian.LocalizationPackages.PackageSeString.Display.Native">
             <summary>Gets the exact translated presentation, including style payloads.</summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.TryApplyFormattedAtkValue(System.IntPtr,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <summary>Routes both native writes and separate refresh buffers through the same checked slot.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ApplyFormattedAtkValue(System.IntPtr,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,System.String,Lumina.Text.ReadOnly.ReadOnlySeString)">
+            <summary>Lets the owning addon write a checked rich value inside the existing native-mode guard.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.RestoreFormattedAtkValue(System.IntPtr,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@)">
+            <summary>Restores only an owned native payload. Plain-text comparison cannot establish ownership here.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload.FormattedAtkValues">
+            <summary>Gets native-only values for the translated ATK slots. Never included in the persisted payload.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ApplyTranslatedRefreshPayload(System.IntPtr,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*,System.UInt32,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <summary>
+                Writes translated hover labels into the refresh ATK value buffer.
+            </summary>
+            <param name="addonAddress">The instance consuming the refresh payload.</param>
+            <param name="atkValues">The refresh ATK value buffer.</param>
+            <param name="atkValueCount">The number of values in the buffer.</param>
+            <param name="originalPayload">Canonical originals from this refresh for checking native labels.</param>
+            <param name="translatedPayload">The translated payload to apply.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ApplyFormattedAtkValue(System.IntPtr,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,System.String,Lumina.Text.ReadOnly.ReadOnlySeString)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.RestoreFormattedAtkValue(System.IntPtr,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@)">
+            <inheritdoc />
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.FormattedLabel">
+            <summary>Tracks one category label across the live ATK value and the game's separate refresh buffer.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.FormattedLabel.#ctor(Lumina.Text.ReadOnly.ReadOnlySeString,Lumina.Text.ReadOnly.ReadOnlySeString)">
+            <summary>Copies the live source before the first managed string assignment.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.FormattedLabel.Capture(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,System.String,Lumina.Text.ReadOnly.ReadOnlySeString)">
+            <summary>Requires a matching current category before claiming the slot.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.FormattedLabel.Apply(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@)">
+            <summary>Only rewrites the original, including after a game refresh.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.FormattedLabel.Restore(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@)">
+            <summary>Rebuilds native hover labels only for our own bytes or an already restored original.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.FormattedLabel.Write(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,Lumina.Text.ReadOnly.ReadOnlySeString)">
+            <summary>Supplies a terminated span to the copy-owning ATK setter.</summary>
+        </member>
         <member name="P:Echoglossian.NativeUI.Helpers.ActionTooltipCanonicalPayload.PackageTooltip">
             <summary>Gets or sets native formatting supplied by the current package projection.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.MainCommandCanonicalTextResolver.TryResolveTranslatedCategoryIntMap(System.Collections.Generic.SortedDictionary{System.Int32,System.String},Echoglossian.TranslationReuseScope,System.String,System.Collections.Generic.SortedDictionary{System.Int32,System.String}@,System.Collections.Generic.Dictionary{System.Int32,Lumina.Text.ReadOnly.ReadOnlySeString}@)">
+            <summary>Captures display text and checked native labels from the same revision and scope.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeReplacementTextNormalizationHelper.NormalizeMap(System.Collections.Generic.SortedDictionary{System.Int32,System.String},System.Func{System.String,System.String},System.Boolean@,System.Collections.Generic.IReadOnlyDictionary{System.Int32,Lumina.Text.ReadOnly.ReadOnlySeString})">
+            <summary>
+                Applies one text normalizer to one numeric-keyed payload map.
+            </summary>
+            <param name="sourceValues">The source values.</param>
+            <param name="normalizeText">The per-string normalization callback.</param>
+            <param name="changed">
+                Tracks whether any normalized value differed from the source value.
+            </param>
+            <param name="formatted">Checked native labels whose exact presentation must be retained.</param>
+            <returns>The normalized payload map.</returns>
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.PackageTooltipNode">
             <summary>
