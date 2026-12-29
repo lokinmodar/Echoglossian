@@ -40,27 +40,24 @@ public sealed partial class LlmCapabilityPolicyServiceTests
 {
     /// <summary>Verifies the structured request serialized by the SDK for each model and endpoint.</summary>
     [Theory]
-    [InlineData("gpt-6.2-sol", "https://api.openai.com/v1/", true)]
-    [InlineData("gpt-6.2-sol", "https://proxy.example/v1", false)]
-    [InlineData("test-model", "https://api.openai.com/v1", false)]
-    public async Task ChatGptTranslator_SendsBoundedHistoryThroughSdk(string model, string endpoint, bool useResponseSchema)
+    [InlineData("gpt-6.2-sol", "https://api.openai.com/v1/", true, null)]
+    [InlineData("gpt-6.2-sol", "https://API.OPENAI.COM/v1", true, "low")]
+    [InlineData("gpt-6.2-sol", "https://api.openai.com/V1", false, "low")]
+    [InlineData("gpt-6.2-sol", "https://proxy.example/v1", false, "low")]
+    [InlineData("test-model", "https://api.openai.com/v1", false, "low")]
+    public async Task ChatGptTranslator_SendsBoundedHistoryThroughSdk(
+        string model, string endpoint, bool useResponseSchema, string? savedEffort)
     {
         var config = new Config { ChatGptApiKey = "synthetic", OpenAILlmModel = model, ChatGPTBaseUrl = endpoint };
-        var translator = new ChatGPTTranslator(new NoOpPluginLog(), config);
+        config.SetReasoningEffort(new LlmCapabilityScope(
+            Echoglossian.TransEngines.ChatGPT, "OpenAI", "https://api.openai.com/v1", "gpt-6.2-sol"), savedEffort);
         var response = new StructuredDialogueResponseHandler(
             """
             {"id":"chatcmpl-test","created":1,"model":"test-model","object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{\"text_translated\":\"Fique perto.\"}"}}]}
             """);
         using var http = new HttpClient(response);
-        var options = new global::OpenAI.OpenAIClientOptions
-        {
-            Endpoint = new Uri(endpoint),
-            Transport = new System.ClientModel.Primitives.HttpClientPipelineTransport(http),
-        };
-        var client = new ChatClient(model, new System.ClientModel.ApiKeyCredential("synthetic"), options);
-        typeof(ChatGPTTranslator).GetField("chatClient",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .SetValue(translator, client);
+        var translator = new ChatGPTTranslator(
+            new NoOpPluginLog(), config, new System.ClientModel.Primitives.HttpClientPipelineTransport(http));
 
         var translated = await translator.TranslateAsync("Stay close.", "English", "Portuguese", CreateBoundedContext());
         translated.Should().Be("Fique perto.");
@@ -70,6 +67,12 @@ public sealed partial class LlmCapabilityPolicyServiceTests
         body.TryGetProperty("tool_choice", out _).Should().Be(!useResponseSchema);
         body.TryGetProperty("tools", out _).Should().Be(!useResponseSchema);
         body.TryGetProperty("response_format", out var format).Should().Be(useResponseSchema);
+        body.TryGetProperty("reasoning_effort", out var effort).Should().Be(useResponseSchema && savedEffort != null);
+        if (useResponseSchema && savedEffort != null)
+        {
+            effort.GetString().Should().Be(savedEffort);
+        }
+
         if (useResponseSchema)
         {
             format.GetProperty("type").GetString().Should().Be("json_schema");
@@ -77,7 +80,6 @@ public sealed partial class LlmCapabilityPolicyServiceTests
             spec.GetProperty("strict").GetBoolean().Should().BeTrue();
             spec.GetProperty("schema").GetProperty("required").EnumerateArray()
                 .Select(field => field.GetString()).Should().BeEquivalentTo("speaker_translated", "text_translated");
-            body.TryGetProperty("reasoning_effort", out _).Should().BeFalse();
             response.RequestBody.Should().NotContain("calling the translation tool");
         }
     }
@@ -712,6 +714,52 @@ public sealed partial class LlmCapabilityPolicyServiceTests
         scope.ProviderScope.Should().Be("OpenAI");
         scope.EndpointScope.Should().Be("https://api.openai.com/v1");
         scope.ModelId.Should().Be("gpt-5.6-terra");
+    }
+
+    /// <summary>Reads the existing lowercase settings key and honors old observations regardless of host case.</summary>
+    [Theory]
+    [InlineData("https://API.OPENAI.COM/v1", "OpenAI", true)]
+    [InlineData("https://api.openai.com/V1", "OpenAI", false)]
+    [InlineData("https://api.openai.com/v1", "OpenAI-Compatible", false)]
+    [InlineData("https://proxy.example/v1", "OpenAI", false)]
+    public void CreateScope_OpenAiEffortHonorsOnlyMatchingLegacyRules(
+        string ruleEndpoint, string ruleProvider, bool rejected)
+    {
+        var config = JsonConvert.DeserializeObject<Config>(
+            """{"ReasoningEffortByModel":{"ChatGPT|OpenAI|https://api.openai.com/v1|gpt-6.2-sol":"low"}}""")!;
+        var scope = LlmCapabilityPolicyService.CreateScope(
+            Echoglossian.TransEngines.ChatGPT, "OpenAI", " HTTPS://Api.OpenAI.com/v1/ ", "gpt-6.2-sol");
+        var rejection = LlmCapabilityRuleDefinition.ExactModel(
+            "ChatGPT", ruleProvider, ruleEndpoint, scope.ModelId, LlmCapabilityParameterName.ReasoningEffort,
+            LlmCapabilitySupportState.Unsupported, source: "Observed400");
+
+        var snapshot = LlmCapabilityResolver.Resolve(scope, [rejection]);
+
+        Assert.Equal("https://api.openai.com/v1", scope.EndpointScope);
+        Assert.Equal("low", config.GetSavedReasoningEffort(scope));
+        Assert.Equal(rejected ? LlmCapabilitySupportState.Unsupported : LlmCapabilitySupportState.Supported,
+            snapshot.GetDecision(LlmCapabilityParameterName.ReasoningEffort).SupportState);
+        Assert.Equal(rejected ? null : "low", config.GetReasoningEffort(scope, snapshot));
+    }
+
+    /// <summary>Custom or noncanonical routes retain their original identity and receive no official defaults.</summary>
+    [Theory]
+    [InlineData("OpenAI-Compatible", "https://API.OPENAI.COM/v1")]
+    [InlineData("OpenAI", "https://API.OPENAI.COM/V1")]
+    [InlineData("OpenAI", "https://API.OPENAI.COM:8443/v1")]
+    [InlineData("OpenAI", "https://API.OPENAI.COM/tenant/../v1")]
+    [InlineData("OpenAI", "https://PROXY.EXAMPLE/Tenant/v1")]
+    public void CreateScope_DoesNotBroadenOpenAiCapabilities(string provider, string endpoint)
+    {
+        var scope = LlmCapabilityPolicyService.CreateScope(
+            Echoglossian.TransEngines.ChatGPT, provider, endpoint, "gpt-6.2-sol");
+        var snapshot = LlmCapabilityResolver.Resolve(scope, []);
+
+        Assert.Equal(endpoint, scope.EndpointScope);
+        Assert.False(LlmCapabilityStaticCatalog.UsesOpenAiResponseSchema(scope));
+        Assert.Empty(LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope, snapshot).ToArray());
+        Assert.Equal(LlmCapabilitySupportState.Unknown,
+            snapshot.GetDecision(LlmCapabilityParameterName.ReasoningEffort).SupportState);
     }
 
     /// <summary>

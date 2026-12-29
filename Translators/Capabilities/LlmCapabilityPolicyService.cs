@@ -32,7 +32,7 @@ public static class LlmCapabilityPolicyService
             engine,
             providerScope?.Trim() ?? string.Empty,
             endpointScope?.Trim().TrimEnd('/') ?? string.Empty,
-            modelId?.Trim() ?? string.Empty);
+            modelId?.Trim() ?? string.Empty).WithCanonicalEndpoint();
     }
 
     /// <summary>

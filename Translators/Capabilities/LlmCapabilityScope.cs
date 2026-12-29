@@ -19,6 +19,24 @@ public readonly record struct LlmCapabilityScope(
     string EndpointScope,
     string ModelId)
 {
+    /// <summary>Identifies the verified OpenAI API root in the static catalog and persisted rules.</summary>
+    internal const string OfficialOpenAiEndpoint = "https://api.openai.com/v1";
+
+    /// <summary>Folds scheme and host case only for the official profile and its exact API path.</summary>
+    internal string GetEndpointIdentity(string endpoint)
+    {
+        // URI reserialization would also collapse dot segments, escaped paths and explicit ports.
+        return this.Engine == Echoglossian.TransEngines.ChatGPT && this.ProviderScope == "OpenAI" &&
+            string.Equals(endpoint, OfficialOpenAiEndpoint, StringComparison.OrdinalIgnoreCase) &&
+            endpoint.EndsWith("/v1", StringComparison.Ordinal)
+            ? OfficialOpenAiEndpoint
+            : endpoint;
+    }
+
+    /// <summary>Uses one identity for both static lookup and new capability observations.</summary>
+    internal LlmCapabilityScope WithCanonicalEndpoint() =>
+        this with { EndpointScope = this.GetEndpointIdentity(this.EndpointScope) };
+
     /// <summary>Requires a plain HTTP API root before using an endpoint in discovery or persisted capability data.</summary>
     internal static bool IsValidEndpoint(string? endpoint)
     {

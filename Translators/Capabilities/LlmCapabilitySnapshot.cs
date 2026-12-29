@@ -90,7 +90,7 @@ public sealed class LlmCapabilitySnapshot
             StringComparison.Ordinal) ||
         !string.Equals(rule.ProviderScope, scope.ProviderScope,
             StringComparison.Ordinal) ||
-        !string.Equals(rule.EndpointScope, scope.EndpointScope,
+        !string.Equals(scope.GetEndpointIdentity(rule.EndpointScope), scope.GetEndpointIdentity(scope.EndpointScope),
             StringComparison.Ordinal))
     {
       return false;
