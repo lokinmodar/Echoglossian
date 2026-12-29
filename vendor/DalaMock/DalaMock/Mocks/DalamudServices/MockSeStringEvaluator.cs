@@ -406,13 +406,9 @@ public class MockSeStringEvaluator : ISeStringEvaluator, IMockService
             return false;
         }
 
-        // Our version of the game uses IsMacClient() here and the
-        // Xbox version seems to always return 7 for the platform.
-        var platform = Util.IsWine() ? 5 : 3;
-
-        // The sheet is seeminly split into first 20 rows for wired controllers
-        // and the last 20 rows for wireless controllers.
-        var rowId = (uint)((20 * ((intVal - 1) / 20)) + (platform - 4 < 2 ? 2 : 1));
+        // Both desktop platform IDs (3 and 5) select row 2 in each group of 20.
+        // Util.IsWine() waits for a live Dalamud service in a headless host.
+        var rowId = (uint)((20 * ((intVal - 1) / 20)) + 2);
 
         if (!this.dataManager.GetExcelSheet<Platform>().TryGetRow(rowId, out var platformRow))
         {
@@ -2187,25 +2183,18 @@ public class MockSeStringEvaluator : ISeStringEvaluator, IMockService
         return true;
     }
 
-    private unsafe bool TryGetGNumDefault(uint parameterIndex, out uint value)
+    private bool TryGetGNumDefault(uint parameterIndex, out uint value)
     {
         value = 0u;
 
-        var rtm = RaptureTextModule.Instance();
-        if (rtm is null)
+        // The mock owns these numbers. No game module or native deque is required.
+        var parameters = this.macroDecoder.GetGlobalParameterSnapshot();
+        if (parameterIndex >= parameters.Count)
         {
             return false;
         }
 
-        ThreadSafety.AssertMainThread("Global parameters may only be used from the main thread.");
-
-        ref var gp = ref this.macroDecoder.GetGlobalParameters();
-        if (parameterIndex >= gp.MySize)
-        {
-            return false;
-        }
-
-        var p = this.macroDecoder.GetGlobalParameters()[parameterIndex];
+        var p = parameters[(int)parameterIndex];
         switch (p.Type)
         {
             case TextParameterType.Integer:

@@ -3,7 +3,9 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Autofac;
 using Dalamud.Game.Gui;
+using DalaMock.Core.Mocks.DalamudServices.SeStringEvaluator.Macros;
 using Echoglossian.Cache;
 using Echoglossian.Mock.Hosting;
 using Echoglossian.NativeUI.Helpers;
@@ -30,6 +32,55 @@ namespace Echoglossian.Mock.Tests;
 /// </summary>
 public sealed class HostedPreviewPluginSessionTests
 {
+    /// <summary>Evaluates both localized branches using only the mock's own numeric global parameters.</summary>
+    [Fact]
+    public async Task LocalPackage_GlobalNumber_SelectsOnlyTheMatchingStyledBranch()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create();
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(fixture.Options);
+        var framework = Assert.IsType<MockFramework>(Echoglossian.FrameworkInterface);
+        framework.FireUpdate();
+        var decoder = session.Container.GetContainer().Resolve<MockMacroDecoder>();
+        var source = Lumina.Text.ReadOnly.ReadOnlySeString.FromMacroString("<if([gnum75>0],Open,Closed)>");
+        const string target = "<if([gnum75>0],<bold(1)>Aberto<bold(0)>,<italic(1)>Fechado<italic(0)>)>";
+        foreach (var enabled in new[] { false, true })
+        {
+            // Macro indices start at one. The mock stores them from zero.
+            decoder.SetGlobalParameter(74, enabled ? 1 : 0);
+            Assert.True(LocalizationPackages.PackageSeString.TryBind(target, source, out var formatted));
+            Assert.NotNull(formatted);
+            var display = Assert.IsType<LocalizationPackages.PackageSeString.Display>(formatted.Resolve());
+            Assert.Equal(enabled ? "Open" : "Closed", display.Original);
+            Assert.Equal(enabled ? "Aberto" : "Fechado", display.Text);
+            Assert.Equal(enabled ? "<bold(1)>Aberto<bold(0)>" : "<italic(1)>Fechado<italic(0)>", display.Native.ToMacroString());
+        }
+    }
+
+    /// <summary>Resolves the platform from Lumina and keeps the package's outer style through the evaluator.</summary>
+    [Fact]
+    public async Task LocalPackage_PlatformExpression_ResolvesOnFrameworkAndPreservesStyleBytes()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create();
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(fixture.Options);
+        var framework = Assert.IsType<MockFramework>(Echoglossian.FrameworkInterface);
+        framework.FireUpdate();
+        Assert.True(framework.IsInFrameworkUpdateThread);
+        var source = Lumina.Text.ReadOnly.ReadOnlySeString.FromMacroString("<switchplatform(1)>");
+        var platform = Echoglossian.DManager.GetExcelSheet<Lumina.Excel.Sheets.Platform>(
+            Dalamud.Game.ClientLanguage.English).GetRow(2).Name;
+        Assert.False(string.IsNullOrWhiteSpace(platform.ExtractText()));
+        var styled = new Lumina.Text.SeStringBuilder().AppendBold("Opções").Append(" ").Append(source).ToReadOnlySeString();
+        Assert.True(LocalizationPackages.PackageSeString.TryBind(styled.ToMacroString(), source, out var formatted));
+        Assert.NotNull(formatted);
+        Assert.True(formatted.RequiresEvaluation);
+        var display = Assert.IsType<LocalizationPackages.PackageSeString.Display>(formatted.Resolve());
+        var expected = new Lumina.Text.SeStringBuilder().AppendBold("Opções").Append(" ").Append(platform).ToReadOnlySeString();
+        Assert.Equal(platform.ExtractText(), display.Original);
+        Assert.Equal("Opções " + platform.ExtractText(), display.Text);
+        Assert.Equal(expected.Data.ToArray(), display.Native.Data.ToArray());
+        Assert.Same(display, formatted.Resolve());
+    }
+
     /// <summary>Exercises Framework publication, real Lumina row IDs and a fresh startup without the input directory.</summary>
     /// <returns>The two isolated hosted plugin lifetimes.</returns>
     [Fact]
