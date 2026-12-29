@@ -27725,6 +27725,13 @@
                 Republishes the visible line after a glossary change, even in overlay-only mode.
             </summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.SetCurrentDisplay(Echoglossian.NativeUI.AddonHandlers.Talk.DialogueDisplay)">
+            <summary>
+                Publishes the managed overlay and its native candidate together under
+                stateGate. A worker finishing an older revision must not overwrite
+                the overlay just refreshed by the framework thread.
+            </summary>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.OnApplyNativeTalkText(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
             <summary>
                 Applies translated Talk text to the visible addon during lifecycle stages

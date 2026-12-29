@@ -334,7 +334,7 @@ public sealed class TalkHandler :
               }
 
               this.translationInFlight = false;
-              this.currentDisplay = display;
+              this.SetCurrentDisplay(display);
               stateUpdated = true;
             }
 
@@ -346,11 +346,6 @@ public sealed class TalkHandler :
                 translatedText,
                 usedRuntimeOnlyDialogueContext: false,
                 dialogueTranslationEngine);
-            this.PublishOverlay(
-                originalName,
-                originalText,
-                display.Name,
-                display.Text);
           });
       var sourceChangedBeforeApply = !publicationAccepted || !stateUpdated;
 
@@ -507,11 +502,21 @@ public sealed class TalkHandler :
         return;
       }
 
-      this.currentDisplay = display;
-      if (!string.IsNullOrWhiteSpace(display.Text))
-      {
-        this.PublishOverlay(this.currentOriginalName, this.currentOriginalText, display.Name, display.Text);
-      }
+      this.SetCurrentDisplay(display);
+    }
+  }
+
+  /// <summary>
+  ///     Publishes the managed overlay and its native candidate together under
+  ///     stateGate. A worker finishing an older revision must not overwrite
+  ///     the overlay just refreshed by the framework thread.
+  /// </summary>
+  private void SetCurrentDisplay(DialogueDisplay display)
+  {
+    this.currentDisplay = display;
+    if (!string.IsNullOrWhiteSpace(display.Text))
+    {
+      this.PublishOverlay(this.currentOriginalName, this.currentOriginalText, display.Name, display.Text);
     }
   }
 
@@ -1138,7 +1143,7 @@ public sealed class TalkHandler :
               }
 
               this.translationInFlight = false;
-              this.currentDisplay = display;
+              this.SetCurrentDisplay(display);
             }
 
             if (!string.IsNullOrWhiteSpace(translatedText))
@@ -1151,11 +1156,6 @@ public sealed class TalkHandler :
                   translatedText,
                   usedRuntimeOnlyDialogueContext,
                   dialogueTranslationEngine);
-              this.PublishOverlay(
-                  originalName,
-                  originalText,
-                  display.Name,
-                  display.Text);
             }
             else
             {
