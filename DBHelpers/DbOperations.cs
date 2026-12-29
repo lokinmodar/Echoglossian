@@ -662,10 +662,19 @@ public partial class Echoglossian
   ///     the most recent candidate for future lookups.
   /// </summary>
   /// <param name="talkMessage">Formatted TalkMessage to be inserted or updated in the database.</param>
+  /// <param name="cancellationToken">The owning dialogue scope's cancellation token.</param>
   /// <returns>A status string describing the persistence outcome.</returns>
   public static async Task<string> UpsertTalkDataAsync(
       TalkMessage talkMessage,
       CancellationToken cancellationToken = default)
+  {
+    return (await UpsertVisibleDialogueAsync(talkMessage, cancellationToken).ConfigureAwait(false)).Message;
+  }
+
+  /// <summary>Returns the coordinator outcome together with the legacy Talk status text.</summary>
+  internal static async Task<(bool Saved, string Message)> UpsertVisibleDialogueAsync(
+      TalkMessage talkMessage,
+      CancellationToken cancellationToken)
   {
     var instance = activeInstance;
     if (instance?.dialoguePersistenceWriter == null ||
@@ -682,7 +691,7 @@ public partial class Echoglossian
             talkMessage.TranslationEngine,
             out var scope))
     {
-      return "No data to save.";
+      return (false, "No data to save.");
     }
 
     var result = await instance.dialoguePersistenceWriter.PersistAsync(
@@ -691,24 +700,28 @@ public partial class Echoglossian
         upsert: true,
         cancellationToken).ConfigureAwait(false);
     PublishDialogueClipboardAfterCommit(talkMessage, result);
-    return FormatDialoguePersistenceResult(result, "TalkMessages");
+    return (WasDialogueSaved(result), FormatDialoguePersistenceResult(result, "TalkMessages"));
   }
 
-  /// <summary>
-  /// Inserts a BattleTalkMessage record into the database.
-  /// </summary>
-  /// <param name="battleTalkMessage">Formatted BattleTalkMessage to be inserted into the database</param>
-  /// <returns></returns>
   /// <summary>
   ///     Inserts or refreshes a BattleTalkMessage record for the same source
   ///     line and engine, preserving other historical rows while making the
   ///     refreshed row the most recent candidate for future lookups.
   /// </summary>
   /// <param name="battleTalkMessage">Formatted BattleTalkMessage to be inserted or updated in the database.</param>
+  /// <param name="cancellationToken">The owning dialogue scope's cancellation token.</param>
   /// <returns>A status string describing the persistence outcome.</returns>
   public static async Task<string> UpsertBattleTalkDataAsync(
       BattleTalkMessage battleTalkMessage,
       CancellationToken cancellationToken = default)
+  {
+    return (await UpsertVisibleDialogueAsync(battleTalkMessage, cancellationToken).ConfigureAwait(false)).Message;
+  }
+
+  /// <summary>Returns the coordinator outcome together with the legacy BattleTalk status text.</summary>
+  internal static async Task<(bool Saved, string Message)> UpsertVisibleDialogueAsync(
+      BattleTalkMessage battleTalkMessage,
+      CancellationToken cancellationToken)
   {
     var instance = activeInstance;
     if (instance?.dialoguePersistenceWriter == null ||
@@ -725,7 +738,7 @@ public partial class Echoglossian
             battleTalkMessage.TranslationEngine,
             out var scope))
     {
-      return "No data to save.";
+      return (false, "No data to save.");
     }
 
     var result = await instance.dialoguePersistenceWriter.PersistAsync(
@@ -734,7 +747,7 @@ public partial class Echoglossian
         upsert: true,
         cancellationToken).ConfigureAwait(false);
     PublishDialogueClipboardAfterCommit(battleTalkMessage, result);
-    return FormatDialoguePersistenceResult(result, "BattleTalkMessages");
+    return (WasDialogueSaved(result), FormatDialoguePersistenceResult(result, "BattleTalkMessages"));
   }
 
   /// <summary>

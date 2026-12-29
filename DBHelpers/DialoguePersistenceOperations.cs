@@ -713,6 +713,12 @@ public partial class Echoglossian
     };
   }
 
+  /// <summary>Only committed writes or matching existing rows count as saved dialogue.</summary>
+  internal static bool WasDialogueSaved(PersistenceWriteResult result)
+  {
+    return result.Status is PersistenceCompletionStatus.Succeeded or PersistenceCompletionStatus.Unchanged;
+  }
+
   /// <summary>Publishes the optional clipboard side effect after persistence succeeds.</summary>
   /// <typeparam name="T">The dialogue row type.</typeparam>
   /// <param name="row">The detached caller-owned row.</param>
@@ -721,9 +727,7 @@ public partial class Echoglossian
       T row,
       PersistenceWriteResult result)
   {
-    if ((result.Status is PersistenceCompletionStatus.Succeeded or
-         PersistenceCompletionStatus.Unchanged) &&
-        ShouldCopyTranslationToClipboard())
+    if (WasDialogueSaved(result) && ShouldCopyTranslationToClipboard())
     {
       ImGui.SetClipboardText(row?.ToString() ?? string.Empty);
     }

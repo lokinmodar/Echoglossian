@@ -309,11 +309,10 @@ public sealed class TalkHandler :
             VisibleStorySurfaceText.GetCanceledMessage());
       }
 
-      var persistenceResult = await Echoglossian.UpsertTalkDataAsync(
+      var persistenceResult = await Echoglossian.UpsertVisibleDialogueAsync(
           translatedTalkData,
           sourceOperation.CancellationToken).ConfigureAwait(false);
-      persistenceSucceeded = persistenceResult.StartsWith("Data persisted ", StringComparison.Ordinal) ||
-                             persistenceResult.StartsWith("Data unchanged ", StringComparison.Ordinal);
+      persistenceSucceeded = persistenceResult.Saved;
       var replacementName = this.NormalizeForReplacement(translatedName);
       var replacementText = this.NormalizeForReplacement(translatedText);
       var stateUpdated = false;
@@ -365,7 +364,7 @@ public sealed class TalkHandler :
             surfaceName,
             VisibleStorySurfaceText.GetPersistenceFailedMessage(
                 surface,
-                persistenceResult));
+                persistenceResult.Message));
       }
 
       if (!stateUpdated)
@@ -409,7 +408,7 @@ public sealed class TalkHandler :
       }
 
       PluginRuntimeLog.Error(
-          $"[{TalkAddonName}] Error retranslating visible Talk dialogue: {ex}");
+          $"[{TalkAddonName}] Error retranslating visible Talk dialogue: {ex.GetType().Name}");
       return new VisibleDialogueRetranslationResult(
           true,
           false,

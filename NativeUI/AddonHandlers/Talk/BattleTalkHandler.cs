@@ -322,11 +322,10 @@ public sealed class BattleTalkHandler :
             VisibleStorySurfaceText.GetCanceledMessage());
       }
 
-      var persistenceResult = await Echoglossian.UpsertBattleTalkDataAsync(
+      var persistenceResult = await Echoglossian.UpsertVisibleDialogueAsync(
           translatedBattleTalkData,
           sourceOperation.CancellationToken).ConfigureAwait(false);
-      persistenceSucceeded = persistenceResult.StartsWith("Data persisted ", StringComparison.Ordinal) ||
-                             persistenceResult.StartsWith("Data unchanged ", StringComparison.Ordinal);
+      persistenceSucceeded = persistenceResult.Saved;
       var replacementName = this.NormalizeForReplacement(translatedName);
       var replacementText = this.NormalizeForReplacement(translatedText);
       var stateUpdated = false;
@@ -387,7 +386,7 @@ public sealed class BattleTalkHandler :
             surfaceName,
             VisibleStorySurfaceText.GetPersistenceFailedMessage(
                 surface,
-                persistenceResult));
+                persistenceResult.Message));
       }
 
       if (!stateUpdated)
@@ -434,7 +433,7 @@ public sealed class BattleTalkHandler :
       }
 
       PluginRuntimeLog.Error(
-          $"[{BattleTalkAddonName}] Error retranslating visible BattleTalk dialogue: {ex}");
+          $"[{BattleTalkAddonName}] Error retranslating visible BattleTalk dialogue: {ex.GetType().Name}");
       return new VisibleDialogueRetranslationResult(
           true,
           false,

@@ -21,6 +21,19 @@ public sealed class DialoguePersistenceWriterTests
 {
   private static readonly TranslationReuseScope Scope = new("en", "pt", 0, true);
 
+  /// <summary>Manual retranslation and clipboard publication share the same terminal outcome.</summary>
+  [Theory]
+  [InlineData(nameof(PersistenceCompletionStatus.Succeeded), true)]
+  [InlineData(nameof(PersistenceCompletionStatus.Unchanged), true)]
+  [InlineData(nameof(PersistenceCompletionStatus.Cancelled), false)]
+  [InlineData(nameof(PersistenceCompletionStatus.Rejected), false)]
+  [InlineData(nameof(PersistenceCompletionStatus.Failed), false)]
+  public void WasDialogueSaved_RequiresACommittedOrUnchangedRow(string status, bool saved)
+  {
+    var result = new PersistenceWriteResult(Enum.Parse<PersistenceCompletionStatus>(status), 0, null);
+    Assert.Equal(saved, Echoglossian.WasDialogueSaved(result));
+  }
+
   /// <summary>A committed database read publishes a detached read-through projection.</summary>
   [Fact]
   public async Task ReadPublishesDetachedCacheProjection()
