@@ -1058,6 +1058,152 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
         Assert.True(battle ? battleTalk.IsTranslationInFlight : talk.IsTranslationInFlight);
     }
 
+    /// <summary>Advancing a live line cancels its provider or Google reviewer, while a repaint keeps it alive.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task SupersededDialogue_CancelsOnlyPreviousProviderAndPublishesNewLine(bool battle, bool review)
+    {
+        var source = new SourceClientLanguage("en", "en");
+        var engine = (int)(review ? PluginEntry.TransEngines.Google : PluginEntry.TransEngines.ChatGPT);
+        var config = new Config
+        {
+            Lang = 81,
+            ChosenTransEngine = engine,
+            TranslateTalk = true,
+            TranslateBattleTalk = true,
+            TalkTranslationDisplayMode = JournalTranslationDisplayMode.TooltipTranslation,
+            BattleTalkTranslationDisplayMode = JournalTranslationDisplayMode.TooltipTranslation,
+        };
+        var first = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reply = new TaskCompletionSource<StructuredDialogueTranslationResponse?>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var published = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new ContextAwareRecordingTranslator
+        {
+            RespondAsync = token =>
+            {
+                if (!first.TrySetResult(token))
+                {
+                    second.TrySetResult(token);
+                }
+
+                return reply.Task.WaitAsync(token);
+            },
+        };
+        ITranslator primary = review ? new GoogleDraftTranslator() : provider;
+        var service = new TranslationService(static text => text, primary, engine,
+            translatorResolver: _ => new TranslationService.TranslatorResolution(engine, primary)
+            {
+                Reviewer = review ? provider : null,
+            });
+        StructuredDialogueGlossaryStore.ResetForTests((_, _) => Task.FromResult(
+            new StructuredDialogueGlossaryLoadResult(true,
+                [new StructuredDialogueGlossaryEntry("close", "perto", null, "en", "pt-BR")], 0, null)));
+        try
+        {
+            if (review)
+            {
+                Assert.True(await StructuredDialogueGlossaryStore.RefreshAsync("review.json", CancellationToken.None));
+            }
+
+            using var talk = CreateTalkHandler(service, configuration: config,
+                publishOverlay: (_, text, _) => published.TrySetResult(text));
+            using var battleTalk = CreateBattleTalkHandler(service, configuration: config,
+                publishOverlay: (_, text, _) => published.TrySetResult(text));
+            talk.InvalidateStateForSource(source);
+            battleTalk.InvalidateStateForSource(source);
+
+            Assert.True(Queue("Stay close."));
+            var previous = await first.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            using var registration = previous.Register(() => cancelled.TrySetResult());
+            var context = await provider.WaitForDialogueContextAsync();
+            Assert.Equal(review ? "Permaneça junto." : null, context.Draft);
+            Assert.False(Queue("Stay close."));
+            Assert.False(previous.IsCancellationRequested);
+
+            Assert.True(Queue("Stay close. Now!"));
+            // A missed cancellation must fail before the reviewer's own five-second timeout.
+            await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            var current = await second.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(current.IsCancellationRequested);
+            Assert.True(battle ? battleTalk.IsTranslationInFlight : talk.IsTranslationInFlight);
+            Assert.False(published.Task.IsCompleted);
+            reply.SetResult(new StructuredDialogueTranslationResponse(string.Empty, "Fique perto, agora!"));
+
+            Assert.Equal("Fique perto, agora!", await published.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.True(battle
+                ? battleTalk.TryGetCurrentResolvedTranslation(source, out _, out _, out _, out var replacement)
+                : talk.TryGetCurrentResolvedTranslation(source, out _, out _, out _, out replacement));
+            Assert.Equal("Fique perto, agora!", replacement);
+            Assert.Equal(2, provider.Calls);
+
+            bool Queue(string line) => battle
+                ? battleTalk.TryQueueTranslation("Guard", line, source)
+                : talk.TryQueueTranslation("Guard", line, source);
+        }
+        finally
+        {
+            reply.TrySetResult(null);
+            StructuredDialogueGlossaryStore.ResetForTests();
+        }
+    }
+
+    /// <summary>A new line in the same scope must preserve an admitted write without publishing the old result.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SupersededDialogue_PreservesPendingWriteWithoutPublishingOldLine(bool battle)
+    {
+        var source = new SourceClientLanguage("en", "en");
+        var service = CreateTranslationService(new GoogleDraftTranslator());
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var committed = new List<string?>();
+        var updates = 0;
+        using var talk = CreateTalkHandler(service, () => updates++,
+            insertTalkMessageWithCancellationAsync: (row, token) => InsertAsync(row.TranslatedTalkMessage, token));
+        using var battleTalk = CreateBattleTalkHandler(service, () => updates++,
+            insertBattleTalkMessageAsync: (row, token) => InsertAsync(row.TranslatedBattleTalkMessage, token));
+        talk.InvalidateStateForSource(source);
+        battleTalk.InvalidateStateForSource(source);
+        Assert.True(battle
+            ? battleTalk.TryQueueTranslation("Guard", "Stay close.", source, out var id, out var operation)
+            : talk.TryQueueTranslation("Guard", "Stay close.", source, out id, out operation));
+        var pending = battle
+            ? battleTalk.ResolveTranslationAsync("Guard", "Stay close.", id, source, operation,
+                DialogueHistoryLimits.Default, operation.CancellationToken)
+            : talk.ResolveTranslationAsync("Guard", "Stay close.", id, source, operation,
+                DialogueHistoryLimits.Default, operation.CancellationToken);
+        var writeToken = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(battle
+            ? battleTalk.TryQueueTranslation("Guard", "Go now.", source, out _, out _)
+            : talk.TryQueueTranslation("Guard", "Go now.", source, out _, out _));
+        Assert.False(writeToken.IsCancellationRequested);
+        release.SetResult();
+        await pending.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal("Permaneça junto.", Assert.Single(committed));
+        Assert.Equal(0, updates);
+        Assert.True(battle ? battleTalk.IsTranslationInFlight : talk.IsTranslationInFlight);
+        Assert.False(battle
+            ? battleTalk.TryGetCurrentResolvedTranslation(source, out _, out _, out _, out _)
+            : talk.TryGetCurrentResolvedTranslation(source, out _, out _, out _, out _));
+
+        async Task<string> InsertAsync(string? text, CancellationToken token)
+        {
+            started.SetResult(token);
+            await release.Task.WaitAsync(token);
+            committed.Add(text);
+            return string.Empty;
+        }
+    }
+
     /// <summary>Replays two cached lines on one framework, with each possible callback order.</summary>
     [Theory]
     [InlineData(false, false, false)]
@@ -1721,6 +1867,9 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
         /// <summary>Gets the number of provider calls, including separate name requests.</summary>
         public int Calls { get; private set; }
 
+        /// <summary>Gets the optional controlled response for a live primary translation or a review.</summary>
+        public Func<CancellationToken, Task<StructuredDialogueTranslationResponse?>>? RespondAsync { get; init; }
+
         /// <inheritdoc />
         public string? Translate(
             string text,
@@ -1763,7 +1912,7 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
         {
             this.Calls++;
             this.context.TrySetResult(dialogueContext);
-            return Task.FromResult<StructuredDialogueTranslationResponse?>(
+            return this.RespondAsync?.Invoke(cancellationToken) ?? Task.FromResult<StructuredDialogueTranslationResponse?>(
                 new StructuredDialogueTranslationResponse("Guarda", "Fique perto."));
         }
 

@@ -44,7 +44,7 @@ public sealed class TalkHandler :
   private readonly TranslationService translationService;
   private readonly Action<string, string, string> updateOverlay;
 
-  private int activeRequestId;
+  private readonly DialogueRequestState request = new();
   private int? rejectedRequestId;
   private DialoguePresentationTiming? presentationTiming;
   private string currentSourceLanguageCode = string.Empty;
@@ -243,8 +243,8 @@ public sealed class TalkHandler :
       this.currentTranslatedName = string.Empty;
       this.currentTranslatedText = string.Empty;
       this.translationInFlight = true;
-      this.activeRequestId++;
-      requestId = this.activeRequestId;
+      this.request.Advance();
+      requestId = this.request.Id;
     }
 
     try
@@ -272,7 +272,7 @@ public sealed class TalkHandler :
       {
         lock (this.stateGate)
         {
-          if (requestId == this.activeRequestId)
+          if (requestId == this.request.Id)
           {
             this.translationInFlight = false;
           }
@@ -328,7 +328,7 @@ public sealed class TalkHandler :
           {
             lock (this.stateGate)
             {
-              if (requestId != this.activeRequestId ||
+              if (requestId != this.request.Id ||
                   !NativeRuntimeSourceScope.MatchesSource(
                       this.currentSourceLanguageCode,
                       sourceLanguage))
@@ -394,7 +394,7 @@ public sealed class TalkHandler :
     {
       lock (this.stateGate)
       {
-        if (requestId == this.activeRequestId)
+        if (requestId == this.request.Id)
         {
           this.translationInFlight = false;
         }
@@ -565,7 +565,7 @@ public sealed class TalkHandler :
         textNode->SetHeight(Math.Max(mutation.OriginalHeight, drawHeight));
         mutation.CaptureAppliedState(textNode);
         this.nativeBodyMutation = mutation;
-        timing?.Record(TalkAddonName, Volatile.Read(ref this.activeRequestId), DialoguePresentationTiming.NativeApplied);
+        timing?.Record(TalkAddonName, this.request.Id, DialoguePresentationTiming.NativeApplied);
       }
     }
 
@@ -621,7 +621,7 @@ public sealed class TalkHandler :
 
           lock (this.stateGate)
           {
-            this.activeRequestId++;
+            this.request.Advance();
             this.currentSourceLanguageCode = string.Empty;
             this.currentOriginalName = string.Empty;
             this.currentOriginalText = string.Empty;
@@ -677,7 +677,7 @@ public sealed class TalkHandler :
 
     lock (this.stateGate)
     {
-      this.activeRequestId++;
+      this.request.Advance();
       this.currentSourceLanguageCode = string.Empty;
       this.currentOriginalName = string.Empty;
       this.currentOriginalText = string.Empty;
@@ -958,7 +958,6 @@ public sealed class TalkHandler :
     try
     {
       operationToken.ThrowIfCancellationRequested();
-      var timing = Volatile.Read(ref this.presentationTiming);
       if (!this.IsCurrentRequest(requestId, sourceLanguage))
       {
         return;
@@ -970,6 +969,22 @@ public sealed class TalkHandler :
           .CaptureTranslatorResolution(
               operationScope.TranslationEngine.GetValueOrDefault(),
               TranslationSurfaceGroup.Dialogue);
+      DialoguePresentationTiming? timing;
+      CancellationToken providerToken;
+      lock (this.stateGate)
+      {
+        if (requestId != this.request.Id)
+        {
+          return;
+        }
+
+        timing = this.presentationTiming;
+        providerToken = translatorResolution.Translator is IDialogueContextAwareTranslator ||
+                        translatorResolution.Reviewer != null
+            ? this.request.BeginProvider(operationToken)
+            : operationToken;
+      }
+
       var lookup = this.BuildLookupMessage(
           originalName,
           originalText,
@@ -1045,7 +1060,7 @@ public sealed class TalkHandler :
             operationScope.TargetLanguageCode,
             dialogueContext,
             translatorResolution,
-            operationToken,
+            providerToken,
             originContext: "Talk/Text").ConfigureAwait(false);
         translatedText = translated.TextTranslated;
         translatedName = translated.SpeakerTranslated;
@@ -1134,7 +1149,7 @@ public sealed class TalkHandler :
           operationScope.TargetLanguageCode,
           producingEngine,
           translatorResolution,
-          operationToken).ConfigureAwait(false);
+          providerToken).ConfigureAwait(false);
       operationToken.ThrowIfCancellationRequested();
       if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
           !this.IsCurrentRequest(requestId, sourceLanguage))
@@ -1148,13 +1163,14 @@ public sealed class TalkHandler :
 
       // Capture, reset and publication must run on the same thread. A newer line
       // can replace this request while the framework callback is still queued.
-      await this.dispatchFramework(() => this.sourceLifecycle.TryPublish(
+      await this.dispatchFramework(
+          () => this.sourceLifecycle.TryPublish(
           sourceOperation,
           () =>
           {
             lock (this.stateGate)
             {
-              if (requestId != this.activeRequestId ||
+              if (requestId != this.request.Id ||
                   !NativeRuntimeSourceScope.MatchesSource(
                       this.currentSourceLanguageCode,
                       sourceLanguage))
@@ -1206,11 +1222,11 @@ public sealed class TalkHandler :
             }
           }), operationToken).ConfigureAwait(false);
     }
-    catch (OperationCanceledException) when (operationToken.IsCancellationRequested)
+    catch (OperationCanceledException) when (operationToken.IsCancellationRequested || requestId != this.request.Id)
     {
       lock (this.stateGate)
       {
-        if (requestId == this.activeRequestId)
+        if (requestId == this.request.Id)
         {
           this.translationInFlight = false;
         }
@@ -1220,13 +1236,20 @@ public sealed class TalkHandler :
     {
       lock (this.stateGate)
       {
-        if (requestId == this.activeRequestId)
+        if (requestId == this.request.Id)
         {
           this.translationInFlight = false;
         }
       }
 
-      PluginRuntimeLog.Error($"[{TalkAddonName}] Error resolving Talk translation: {ex}");
+      PluginRuntimeLog.Error($"[{TalkAddonName}] Error resolving Talk translation: {ex.GetType().Name}");
+    }
+    finally
+    {
+      lock (this.stateGate)
+      {
+        this.request.Complete(requestId);
+      }
     }
   }
 
@@ -1504,7 +1527,7 @@ public sealed class TalkHandler :
     {
       lock (this.stateGate)
       {
-        if (requestId == this.activeRequestId)
+        if (requestId == this.request.Id)
         {
           this.translationInFlight = false;
         }
@@ -1548,9 +1571,9 @@ public sealed class TalkHandler :
           originalText);
       var hasTranslation = !string.IsNullOrWhiteSpace(this.currentTranslatedText);
 
-      if (!sourceChanged && (this.translationInFlight || hasTranslation || this.rejectedRequestId == this.activeRequestId))
+      if (!sourceChanged && (this.translationInFlight || hasTranslation || this.rejectedRequestId == this.request.Id))
       {
-        requestId = this.activeRequestId;
+        requestId = this.request.Id;
         sourceOperation = this.sourceLifecycle.Capture(
             this.CreateDialogueReuseScope(sourceLanguage));
         return false;
@@ -1564,8 +1587,8 @@ public sealed class TalkHandler :
       this.currentTranslatedName = string.Empty;
       this.currentTranslatedText = string.Empty;
       this.translationInFlight = true;
-      this.activeRequestId++;
-      requestId = this.activeRequestId;
+      this.request.Advance();
+      requestId = this.request.Id;
       Volatile.Write(ref this.presentationTiming, DialoguePresentationTiming.Capture(requestId));
       sourceOperation = this.sourceLifecycle.Capture(
           this.CreateDialogueReuseScope(sourceLanguage));
@@ -1589,7 +1612,7 @@ public sealed class TalkHandler :
   {
     lock (this.stateGate)
     {
-      return requestId == this.activeRequestId &&
+      return requestId == this.request.Id &&
              NativeRuntimeSourceScope.MatchesSource(
                  this.currentSourceLanguageCode,
                  sourceLanguage);

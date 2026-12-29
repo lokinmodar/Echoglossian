@@ -46,7 +46,7 @@ public sealed class BattleTalkHandler :
   private readonly TranslationService translationService;
   private readonly Action<string, string, string> updateOverlay;
 
-  private int activeRequestId;
+  private readonly DialogueRequestState request = new();
   private DialoguePresentationTiming? presentationTiming;
   private int hideResetGeneration;
   private string currentSourceLanguageCode = string.Empty;
@@ -253,8 +253,8 @@ public sealed class BattleTalkHandler :
       this.failedOriginalText = string.Empty;
       this.failedSourceLanguageCode = string.Empty;
       this.translationInFlight = true;
-      this.activeRequestId++;
-      requestId = this.activeRequestId;
+      this.request.Advance();
+      requestId = this.request.Id;
     }
 
     try
@@ -282,7 +282,7 @@ public sealed class BattleTalkHandler :
       {
         lock (this.stateGate)
         {
-          if (requestId == this.activeRequestId)
+          if (requestId == this.request.Id)
           {
             this.translationInFlight = false;
             this.failedOriginalName = originalName;
@@ -341,7 +341,7 @@ public sealed class BattleTalkHandler :
           {
             lock (this.stateGate)
             {
-              if (requestId != this.activeRequestId ||
+              if (requestId != this.request.Id ||
                   !NativeRuntimeSourceScope.MatchesSource(
                       this.currentSourceLanguageCode,
                       sourceLanguage))
@@ -417,7 +417,7 @@ public sealed class BattleTalkHandler :
     {
       lock (this.stateGate)
       {
-        if (requestId == this.activeRequestId)
+        if (requestId == this.request.Id)
         {
           this.translationInFlight = false;
           this.failedOriginalName = originalName;
@@ -680,7 +680,7 @@ public sealed class BattleTalkHandler :
   /// </summary>
   private void ResetStateLocked()
   {
-    this.activeRequestId++;
+    this.request.Advance();
     this.currentSourceLanguageCode = string.Empty;
     this.currentOriginalName = string.Empty;
     this.currentOriginalText = string.Empty;
@@ -1029,7 +1029,6 @@ public sealed class BattleTalkHandler :
     try
     {
       operationToken.ThrowIfCancellationRequested();
-      var timing = Volatile.Read(ref this.presentationTiming);
       if (!this.IsCurrentRequest(requestId, sourceLanguage))
       {
         return;
@@ -1041,6 +1040,22 @@ public sealed class BattleTalkHandler :
           .CaptureTranslatorResolution(
               operationScope.TranslationEngine.GetValueOrDefault(),
               TranslationSurfaceGroup.Dialogue);
+      DialoguePresentationTiming? timing;
+      CancellationToken providerToken;
+      lock (this.stateGate)
+      {
+        if (requestId != this.request.Id)
+        {
+          return;
+        }
+
+        timing = this.presentationTiming;
+        providerToken = translatorResolution.Translator is IDialogueContextAwareTranslator ||
+                        translatorResolution.Reviewer != null
+            ? this.request.BeginProvider(operationToken)
+            : operationToken;
+      }
+
       var lookup = this.BuildLookupMessage(
           originalName,
           originalText,
@@ -1120,7 +1135,7 @@ public sealed class BattleTalkHandler :
             operationScope.TargetLanguageCode,
             dialogueContext,
             translatorResolution,
-            operationToken,
+            providerToken,
             originContext: "BattleTalk/Text").ConfigureAwait(false);
         translatedText = translated.TextTranslated;
         translatedName = translated.SpeakerTranslated;
@@ -1189,7 +1204,7 @@ public sealed class BattleTalkHandler :
           operationScope.TargetLanguageCode,
           producingEngine,
           translatorResolution,
-          operationToken).ConfigureAwait(false);
+          providerToken).ConfigureAwait(false);
       operationToken.ThrowIfCancellationRequested();
       if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
           !this.IsCurrentRequest(requestId, sourceLanguage))
@@ -1203,13 +1218,14 @@ public sealed class BattleTalkHandler :
 
       // Capture, reset and publication must run on the same thread. A newer line
       // can replace this request while the framework callback is still queued.
-      await this.dispatchFramework(() => this.sourceLifecycle.TryPublish(
+      await this.dispatchFramework(
+          () => this.sourceLifecycle.TryPublish(
           sourceOperation,
           () =>
           {
             lock (this.stateGate)
             {
-              if (requestId != this.activeRequestId ||
+              if (requestId != this.request.Id ||
                   !NativeRuntimeSourceScope.MatchesSource(
                       this.currentSourceLanguageCode,
                       sourceLanguage))
@@ -1281,11 +1297,11 @@ public sealed class BattleTalkHandler :
             }
           }), operationToken).ConfigureAwait(false);
     }
-    catch (OperationCanceledException) when (operationToken.IsCancellationRequested)
+    catch (OperationCanceledException) when (operationToken.IsCancellationRequested || requestId != this.request.Id)
     {
       lock (this.stateGate)
       {
-        if (requestId == this.activeRequestId)
+        if (requestId == this.request.Id)
         {
           this.translationInFlight = false;
         }
@@ -1295,7 +1311,7 @@ public sealed class BattleTalkHandler :
     {
       lock (this.stateGate)
       {
-        if (requestId == this.activeRequestId)
+        if (requestId == this.request.Id)
         {
           this.translationInFlight = false;
           this.failedOriginalName = originalName;
@@ -1305,7 +1321,14 @@ public sealed class BattleTalkHandler :
       }
 
       PluginRuntimeLog.Error(
-          $"[{BattleTalkAddonName}] Error resolving BattleTalk translation: {ex}");
+          $"[{BattleTalkAddonName}] Error resolving BattleTalk translation: {ex.GetType().Name}");
+    }
+    finally
+    {
+      lock (this.stateGate)
+      {
+        this.request.Complete(requestId);
+      }
     }
   }
 
@@ -1569,7 +1592,7 @@ public sealed class BattleTalkHandler :
     {
       lock (this.stateGate)
       {
-        if (requestId == this.activeRequestId)
+        if (requestId == this.request.Id)
         {
           this.translationInFlight = false;
         }
@@ -1621,7 +1644,7 @@ public sealed class BattleTalkHandler :
 
       if (!sourceChanged && (this.translationInFlight || hasTranslation))
       {
-        requestId = this.activeRequestId;
+        requestId = this.request.Id;
         sourceOperation = this.sourceLifecycle.Capture(
             this.CreateDialogueReuseScope(sourceLanguage));
         return false;
@@ -1629,7 +1652,7 @@ public sealed class BattleTalkHandler :
 
       if (!sourceChanged && isKnownFailedSource)
       {
-        requestId = this.activeRequestId;
+        requestId = this.request.Id;
         sourceOperation = this.sourceLifecycle.Capture(
             this.CreateDialogueReuseScope(sourceLanguage));
         return false;
@@ -1646,8 +1669,8 @@ public sealed class BattleTalkHandler :
       this.failedOriginalText = string.Empty;
       this.failedSourceLanguageCode = string.Empty;
       this.translationInFlight = true;
-      this.activeRequestId++;
-      requestId = this.activeRequestId;
+      this.request.Advance();
+      requestId = this.request.Id;
       Volatile.Write(ref this.presentationTiming, DialoguePresentationTiming.Capture(requestId));
       sourceOperation = this.sourceLifecycle.Capture(
           this.CreateDialogueReuseScope(sourceLanguage));
@@ -2245,7 +2268,7 @@ public sealed class BattleTalkHandler :
       this.nativeLayoutReplacementText = replacementText;
     }
 
-    timing?.Record(BattleTalkAddonName, Volatile.Read(ref this.activeRequestId), DialoguePresentationTiming.NativeApplied);
+    timing?.Record(BattleTalkAddonName, this.request.Id, DialoguePresentationTiming.NativeApplied);
   }
 
   /// <summary>
@@ -2264,7 +2287,7 @@ public sealed class BattleTalkHandler :
   {
     lock (this.stateGate)
     {
-      return requestId == this.activeRequestId &&
+      return requestId == this.request.Id &&
              NativeRuntimeSourceScope.MatchesSource(
                  this.currentSourceLanguageCode,
                  sourceLanguage);
