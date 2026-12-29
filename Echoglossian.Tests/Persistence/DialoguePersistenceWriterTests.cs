@@ -9,6 +9,7 @@ using Echoglossian.DBHelpers;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.Persistence;
+using Echoglossian.Properties;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -20,6 +21,69 @@ namespace Echoglossian.Tests.Persistence;
 public sealed class DialoguePersistenceWriterTests
 {
   private static readonly TranslationReuseScope Scope = new("en", "pt", 0, true);
+
+  /// <summary>A corrupt speaker must not discard the valid line or modify the stored name.</summary>
+  /// <param name="failure">The type of invalid speaker in a legacy row.</param>
+  [Theory]
+  [InlineData("unavailable")]
+  [InlineData("marker")]
+  [InlineData("json")]
+  public async Task FindAsync_UnsafeStoredSpeaker_KeepsOnlyTheLine(string failure)
+  {
+    var row = Row();
+    row.TranslatedSenderName = failure switch
+    {
+      "unavailable" => Resources.DeepSeekTranslationUnavailablePleaseCheckYourAPIKey,
+      "marker" => "Guia [[EGLO_GLOSS_0_0000]]",
+      "json" => """{"speaker_translated":"Guia"}""",
+      _ => throw new ArgumentOutOfRangeException(nameof(failure)),
+    };
+
+    await AssertDialogueReadAsync(row, "translated", null);
+  }
+
+  /// <summary>Leaked transport data in a stored line must not suppress a fresh lookup.</summary>
+  /// <param name="failure">The invalid dialogue format stored in SQLite.</param>
+  [Theory]
+  [InlineData("unexpected-marker")]
+  [InlineData("missing-marker")]
+  [InlineData("json")]
+  public async Task FindAsync_UnsafeStoredLine_ReturnsCacheMiss(string failure)
+  {
+    var row = Row();
+    switch (failure)
+    {
+      case "unexpected-marker":
+        row.TranslatedTalkMessage = "Oi [[EGLO_GLOSS_0_0000]]";
+        break;
+      case "missing-marker":
+        row.OriginalTalkMessage = "Hello [[EGLO_GLOSS_0_0000]]";
+        break;
+      case "json":
+        row.TranslatedTalkMessage = """{"text_translated":"Oi"}""";
+        break;
+      default:
+        throw new ArgumentOutOfRangeException(nameof(failure));
+    }
+
+    await AssertDialogueReadAsync(row, null, null);
+  }
+
+  /// <summary>Literal source markers and unchanged proper names remain available across languages.</summary>
+  /// <param name="markerInName">Whether the source name also contains a literal marker.</param>
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task FindAsync_LiteralSourceMarker_KeepsLineAndUnchangedSpeaker(bool markerInName)
+  {
+    const string translation = "Oi [[EGLO_GLOSS_0_0000]]";
+    var speaker = markerInName ? "Alphinaud [[EGLO_GLOSS_1_0000]]" : "Alphinaud";
+    var row = Row(translation);
+    row.SenderName = speaker;
+    row.TranslatedSenderName = speaker;
+    row.OriginalTalkMessage = "Hello [[EGLO_GLOSS_0_0000]]";
+    await AssertDialogueReadAsync(row, translation, speaker);
+  }
 
   /// <summary>Manual retranslation and clipboard publication share the same terminal outcome.</summary>
   [Theory]
@@ -285,6 +349,53 @@ public sealed class DialoguePersistenceWriterTests
     }
   }
 
+  /// <summary>Checks both production lookups, their caches and the untouched rows in a fresh SQLite context.</summary>
+  private static async Task AssertDialogueReadAsync(TalkMessage row, string? expectedLine, string? expectedName)
+  {
+    await using var harness = await Harness.CreateAsync();
+    var battle = new BattleTalkMessage(
+        row.SenderName, row.OriginalTalkMessage, row.OriginalTalkMessageLang,
+        row.OriginalSenderNameLang, row.TranslatedSenderName, row.TranslatedTalkMessage,
+        row.TranslationLang, row.TranslationEngine, null, row.CreatedDate, row.UpdatedDate);
+    await using (var seed = await harness.OpenContextAsync())
+    {
+      seed.TalkMessage.Add(row);
+      seed.BattleTalkMessage.Add(battle);
+      await seed.SaveChangesAsync();
+    }
+
+    var talkRead = await harness.Writer.FindAsync(row, Scope, CancellationToken.None);
+    var battleRead = await harness.Writer.FindAsync(battle, Scope, CancellationToken.None);
+    var talkCache = harness.Writer.TryFindCached(row, Scope);
+    var battleCache = harness.Writer.TryFindCached(battle, Scope);
+    if (expectedLine == null)
+    {
+      Assert.Null(talkRead);
+      Assert.Null(battleRead);
+      Assert.Null(talkCache);
+      Assert.Null(battleCache);
+    }
+    else
+    {
+      Assert.Equal(expectedLine, talkRead?.TranslatedTalkMessage);
+      Assert.Equal(expectedLine, battleRead?.TranslatedBattleTalkMessage);
+      Assert.Equal(expectedLine, talkCache?.TranslatedTalkMessage);
+      Assert.Equal(expectedLine, battleCache?.TranslatedBattleTalkMessage);
+      Assert.Equal(expectedName, talkRead!.TranslatedSenderName);
+      Assert.Equal(expectedName, battleRead!.TranslatedSenderName);
+      Assert.Equal(expectedName, talkCache!.TranslatedSenderName);
+      Assert.Equal(expectedName, battleCache!.TranslatedSenderName);
+    }
+
+    await using var verification = await harness.OpenContextAsync();
+    var storedTalk = await verification.TalkMessage.AsNoTracking().SingleAsync();
+    var storedBattle = await verification.BattleTalkMessage.AsNoTracking().SingleAsync();
+    Assert.Equal(row.TranslatedSenderName, storedTalk.TranslatedSenderName);
+    Assert.Equal(row.TranslatedSenderName, storedBattle.TranslatedSenderName);
+    Assert.Equal(row.TranslatedTalkMessage, storedTalk.TranslatedTalkMessage);
+    Assert.Equal(row.TranslatedTalkMessage, storedBattle.TranslatedBattleTalkMessage);
+  }
+
   private static TalkMessage Lookup() => new(
       "Alphinaud",
       "original",
@@ -350,6 +461,9 @@ public sealed class DialoguePersistenceWriterTests
           factory,
           decorateCoordinator?.Invoke(coordinator) ?? coordinator);
     }
+
+    /// <summary>Opens an independent context for seeding or verifying historical dialogue rows.</summary>
+    internal Task<EchoglossianDbContext> OpenContextAsync() => this.factory.CreateDbContextAsync();
 
     internal async Task SeedAsync(TalkMessage row)
     {
