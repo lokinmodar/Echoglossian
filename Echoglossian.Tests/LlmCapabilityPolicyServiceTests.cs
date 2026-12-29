@@ -742,6 +742,53 @@ public sealed partial class LlmCapabilityPolicyServiceTests
         Assert.Equal(rejected ? null : "low", config.GetReasoningEffort(scope, snapshot));
     }
 
+    /// <summary>Official host case preserves saved effort and matching provider rejections on each exact API root.</summary>
+    [Theory]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "api.deepseek.com", "", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "api.deepseek.com", "/v1", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.Claude, "Anthropic", "api.anthropic.com", "", "claude-sonnet-4-6")]
+    [InlineData(Echoglossian.TransEngines.Gemini, "Gemini", "generativelanguage.googleapis.com", "", "gemini-3-flash-preview")]
+    public void CreateScope_OfficialHostCasePreservesEffortAndProviderRejections(
+        Echoglossian.TransEngines engine, string provider, string host, string path, string model)
+    {
+        var canonical = $"https://{host}{path}";
+        var variant = $"HTTPS://{host.ToUpperInvariant()}{path}";
+        var config = new Config();
+        config.SetReasoningEffort(new LlmCapabilityScope(engine, provider, canonical, model), "low");
+        var scope = LlmCapabilityPolicyService.CreateScope(engine, provider, variant, model);
+        var rejection = LlmCapabilityRuleDefinition.ExactModel(
+            engine.ToString(), provider, variant, model, LlmCapabilityParameterName.ReasoningEffort,
+            LlmCapabilitySupportState.Unsupported, source: "Observed400");
+
+        Assert.Equal(canonical, scope.EndpointScope);
+        Assert.Equal("low", config.GetReasoningEffort(scope, LlmCapabilityResolver.Resolve(scope, [])));
+        Assert.Null(config.GetReasoningEffort(scope, LlmCapabilityResolver.Resolve(scope, [rejection])));
+    }
+
+    /// <summary>Rejects alternate profiles and URLs that merely resemble official API roots.</summary>
+    [Theory]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "https://API.DEEPSEEK.COM/V1", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "https://API.DEEPSEEK.COM/tenant/../v1", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "https://API.DEEPSEEK.COM:443/v1", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "https://API.DEEPSEEK.COM/v1?x=1", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "Custom", "https://API.DEEPSEEK.COM/v1", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.Claude, "Anthropic", "http://API.ANTHROPIC.COM", "claude-sonnet-4-6")]
+    [InlineData(Echoglossian.TransEngines.Claude, "Anthropic", "https://user@API.ANTHROPIC.COM", "claude-sonnet-4-6")]
+    [InlineData(Echoglossian.TransEngines.Claude, "Anthropic", "https://API.ANTHROPIC.COM/v1", "claude-sonnet-4-6")]
+    [InlineData(Echoglossian.TransEngines.Gemini, "Gemini", "https://PROXY.EXAMPLE", "gemini-3-flash-preview")]
+    [InlineData(Echoglossian.TransEngines.Gemini, "Gemini", "https://GENERATIVELANGUAGE.GOOGLEAPIS.COM#x", "gemini-3-flash-preview")]
+    public void CreateScope_AlternateRoutesDoNotInheritOfficialEffort(
+        Echoglossian.TransEngines engine, string provider, string endpoint, string model)
+    {
+        var scope = LlmCapabilityPolicyService.CreateScope(engine, provider, endpoint, model);
+        var snapshot = LlmCapabilityResolver.Resolve(scope, []);
+
+        Assert.Equal(endpoint, scope.EndpointScope);
+        Assert.Empty(LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope, snapshot).ToArray());
+        Assert.Equal(LlmCapabilitySupportState.Unknown,
+            snapshot.GetDecision(LlmCapabilityParameterName.ReasoningEffort).SupportState);
+    }
+
     /// <summary>Custom or noncanonical routes retain their original identity and receive no official defaults.</summary>
     [Theory]
     [InlineData("OpenAI-Compatible", "https://API.OPENAI.COM/v1")]

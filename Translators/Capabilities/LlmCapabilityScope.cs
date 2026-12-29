@@ -26,10 +26,19 @@ public readonly record struct LlmCapabilityScope(
     internal string GetEndpointIdentity(string endpoint)
     {
         // URI reserialization would also collapse dot segments, escaped paths and explicit ports.
-        return this.Engine == Echoglossian.TransEngines.ChatGPT && this.ProviderScope == "OpenAI" &&
-            string.Equals(endpoint, OfficialOpenAiEndpoint, StringComparison.OrdinalIgnoreCase) &&
-            endpoint.EndsWith("/v1", StringComparison.Ordinal)
-            ? OfficialOpenAiEndpoint
+        var hasV1Path = endpoint.AsSpan().EndsWith("/v1", StringComparison.Ordinal);
+        var official = (this.Engine, this.ProviderScope) switch
+        {
+            (Echoglossian.TransEngines.ChatGPT, "OpenAI") when hasV1Path => OfficialOpenAiEndpoint,
+            (Echoglossian.TransEngines.DeepSeek, "DeepSeek") => hasV1Path
+                ? "https://api.deepseek.com/v1"
+                : "https://api.deepseek.com",
+            (Echoglossian.TransEngines.Claude, "Anthropic") => "https://api.anthropic.com",
+            (Echoglossian.TransEngines.Gemini, "Gemini") => "https://generativelanguage.googleapis.com",
+            _ => null,
+        };
+        return official != null && string.Equals(endpoint, official, StringComparison.OrdinalIgnoreCase)
+            ? official
             : endpoint;
     }
 
