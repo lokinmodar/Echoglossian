@@ -456,6 +456,86 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
     }
 
     /// <summary>
+    ///     Checks the Talk body offered to native layout after a Google response.
+    /// </summary>
+    /// <param name="response">The simulated provider result.</param>
+    /// <param name="accepted">Whether the body should reach native layout.</param>
+    [Theory]
+    [InlineData(GoogleTranslator.V2NoTranslationMarker, false)]
+    [InlineData("Your presence is ever heartening.", false)]
+    [InlineData("Sua presença é sempre reconfortante.", true)]
+    public async Task TalkHandler_RecommendedBrazilianPortuguese_OnlyPublishesTranslatedBody(
+        string response,
+        bool accepted)
+    {
+        const string Body = "Your presence is ever heartening.";
+        var config = new Config { Lang = 81 };
+        RecommendedTranslationSetup.Apply(config);
+        Assert.True(config.TranslateTalk);
+        Assert.Equal(JournalTranslationDisplayMode.NativeUiTranslation, config.TalkTranslationDisplayMode);
+        Assert.Equal((int)PluginEntry.TransEngines.Google, config.ChosenTransEngine);
+        Assert.Equal(2, config.GoogleTranslateVersion);
+
+        var translator = new ControlledTranslator();
+        translator.Complete(response);
+        var writes = new List<TalkMessage>();
+        using var handler = CreateTalkHandler(
+            new TranslationService(static text => text.Replace("  ", " "), translator),
+            configuration: config,
+            insertTalkMessageAsync: message =>
+            {
+                writes.Add(message);
+                return Task.FromResult(string.Empty);
+            });
+        var english = new SourceClientLanguage("en", "en");
+        var source = response == GoogleTranslator.V2NoTranslationMarker
+            ? "Your presence is  ever heartening."
+            : Body;
+        handler.InvalidateStateForSource(english);
+        Assert.True(handler.TryQueueTranslation(
+            "Tsubame", source, english, out var request, out var operation));
+        Assert.Equal("pt-BR", operation.Scope!.Value.TargetLanguageCode);
+        await handler.ResolveTranslationAsync(
+            "Tsubame", source, request, english, operation, operation.CancellationToken);
+
+        Assert.False(handler.IsTranslationInFlight);
+        Assert.Equal(accepted, handler.TryGetCurrentResolvedTranslation(
+            english, out _, out _, out _, out var replacement));
+        Assert.Equal(accepted ? response : string.Empty, replacement);
+        Assert.Equal(accepted ? 1 : 0, writes.Count);
+        Assert.False(handler.TryQueueTranslation("Tsubame", source, english, out _, out _));
+        Assert.True(handler.TryQueueTranslation("Tsubame", "Keep going.", english, out _, out _));
+    }
+
+    /// <summary>
+    ///     A concurrent database hit can still supply a valid body after Google fails.
+    /// </summary>
+    [Fact]
+    public async Task TalkHandler_GoogleRejection_ReusesLateDatabaseTranslation()
+    {
+        const string Body = "Your presence is ever heartening.";
+        const string Translation = "Sua presença é sempre reconfortante.";
+        var translator = new ControlledTranslator();
+        translator.Complete(GoogleTranslator.V2NoTranslationMarker);
+        var lookups = 0;
+        using var handler = CreateTalkHandler(
+            CreateTranslationService(translator),
+            findTalkMessageAsync: (_, _) => Task.FromResult(
+                ++lookups == 1 ? null : CreateStoredTalkMessage("Tsubame", Body, Translation)));
+        var english = new SourceClientLanguage("en", "en");
+        handler.InvalidateStateForSource(english);
+        Assert.True(handler.TryQueueTranslation(
+            "Tsubame", Body, english, out var request, out var operation));
+
+        await handler.ResolveTranslationAsync(
+            "Tsubame", Body, request, english, operation, operation.CancellationToken);
+
+        Assert.True(handler.TryGetCurrentResolvedTranslation(
+            english, out _, out _, out _, out var replacement));
+        Assert.Equal(Translation, replacement);
+    }
+
+    /// <summary>
     ///     Ensures the first fresh Talk line forwards resolved interlocutor
     ///     hints to a context-aware translator without requiring prior turns.
     /// </summary>

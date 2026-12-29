@@ -1053,7 +1053,8 @@ public class TranslationService
   /// <param name="translatorResolution">The engine and translator instance captured for the operation.</param>
   /// <param name="cancellationToken">Token that cancels waiting for the provider result.</param>
   /// <param name="originContext">Optional explicit origin context.</param>
-  /// <returns>A task containing the translated or sanitized source text.</returns>
+  /// <param name="allowSourceFallback">Whether rejected results should return the sanitized source.</param>
+  /// <returns>The translation, or the configured fallback on rejection.</returns>
   internal async Task<string> TranslateAsync(
       string text,
       SourceClientLanguage sourceLanguage,
@@ -1062,9 +1063,10 @@ public class TranslationService
       TranslationSurfaceGroup surfaceGroup,
       TranslatorResolution translatorResolution,
       CancellationToken cancellationToken,
-      string? originContext = null)
+      string? originContext = null,
+      bool allowSourceFallback = true)
   {
-    return await this.TranslateAsyncCore(
+    var result = await this.TranslateAsyncAcceptedCore(
         text,
         sourceLanguage.ProviderCode,
         targetLanguage,
@@ -1076,6 +1078,7 @@ public class TranslationService
         callerFilePath: string.Empty,
         cancellationToken,
         translatorResolution).ConfigureAwait(false);
+    return result.Succeeded || allowSourceFallback ? result.Text : string.Empty;
   }
 
   /// <summary>

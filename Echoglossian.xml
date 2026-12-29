@@ -46346,7 +46346,7 @@
             <param name="originContext">Optional explicit origin context.</param>
             <returns>A task containing the translated or sanitized source text.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.TranslationService.TranslateAsync(System.String,Echoglossian.SourceClientLanguage,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},Echoglossian.Translators.TranslationSurfaceGroup,Echoglossian.Translators.TranslationService.TranslatorResolution,System.Threading.CancellationToken,System.String)">
+        <member name="M:Echoglossian.Translators.TranslationService.TranslateAsync(System.String,Echoglossian.SourceClientLanguage,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},Echoglossian.Translators.TranslationSurfaceGroup,Echoglossian.Translators.TranslationService.TranslatorResolution,System.Threading.CancellationToken,System.String,System.Boolean)">
             <summary>
                 Translates dialogue text using a captured translator resolution while
                 observing cancellation.
@@ -46359,7 +46359,8 @@
             <param name="translatorResolution">The engine and translator instance captured for the operation.</param>
             <param name="cancellationToken">Token that cancels waiting for the provider result.</param>
             <param name="originContext">Optional explicit origin context.</param>
-            <returns>A task containing the translated or sanitized source text.</returns>
+            <param name="allowSourceFallback">Whether rejected results should return the sanitized source.</param>
+            <returns>The translation, or the configured fallback on rejection.</returns>
         </member>
         <member name="M:Echoglossian.Translators.TranslationService.TranslateAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},Echoglossian.Translators.TranslationSurfaceGroup,System.String,System.String,System.String)">
             <summary>
