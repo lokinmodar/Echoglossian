@@ -2185,7 +2185,7 @@ public unsafe partial class Echoglossian
     /// </summary>
     /// <param name="payload">The canonical source payload.</param>
     /// <returns>The stable source hash.</returns>
-    private static string ComputeMainCommandSourceContentHash(
+    internal static string ComputeMainCommandSourceContentHash(
         ReferenceTextCanonicalPayload payload)
     {
         var builder = new StringBuilder();

@@ -647,7 +647,7 @@ public class MainCommandTextPersistenceTests
     /// </summary>
     /// <param name="payload">The canonical source payload.</param>
     /// <returns>The stable source hash.</returns>
-    internal static string ComputeMainCommandSourceContentHash(
+    private static string ComputeMainCommandSourceContentHash(
         ReferenceTextCanonicalPayload payload)
     {
         var builder = new StringBuilder();

@@ -261,7 +261,7 @@ public sealed class MainCommandPackageSpikeTests(ITestOutputHelper output)
 
     /// <summary>Reuses the existing metadata-sensitive MainCommand fixture.</summary>
     private static string Hash(uint id, uint icon = 1) =>
-        MainCommandTextPersistenceTests.ComputeMainCommandSourceContentHash(
+        Echoglossian.ComputeMainCommandSourceContentHash(
             new ReferenceTextCanonicalPayload { ReferenceId = id, IconId = icon, Name = $"Command {id}" });
 
     /// <summary>Creates an entry with an escaped target.</summary>

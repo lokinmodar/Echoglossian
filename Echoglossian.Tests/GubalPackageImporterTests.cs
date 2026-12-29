@@ -1,0 +1,164 @@
+// <copyright file="GubalPackageImporterTests.cs" company="lokinmodar">
+// Copyright (c) lokinmodar. All rights reserved.
+// Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
+// </copyright>
+
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+using Echoglossian.LocalizationPackages;
+using Echoglossian.NativeUI.Helpers;
+using Xunit;
+
+namespace Echoglossian.Tests;
+
+/// <summary>Exercises local Gubal import with tiny independent synthetic resources.</summary>
+public sealed class GubalPackageImporterTests : IDisposable
+{
+    private const string Version = "2026.11.25.0000.0000";
+    private const string Previous = "2026.10.25.0000.0000";
+    private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("EchoglossianGubal-");
+
+    /// <summary>Checks both representations against the same local source row identities.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadAsync_MatchingGame_BindsCommandAndCategoryToLocalSource(bool release)
+    {
+        var source = CreateSource();
+        var package = await GubalPackageImporter.ReadAsync(
+            this.WriteInput(release), release, source, ReadOriginal, CancellationToken.None);
+        Assert.Equal("pt-BR", package.TargetLanguage);
+        Assert.Equal("en", package.SourceLanguage);
+        Assert.Equal(Version, package.GameVersion);
+        Assert.Equal("Sample", package.DisplayName);
+        Assert.Collection(package.Fields,
+            command =>
+            {
+                Assert.Equal("MainCommandText", command.Family);
+                Assert.Equal(12u, command.ReferenceId);
+                Assert.Equal("Menu", command.Name);
+                Assert.Equal("Aç", command.Description);
+                Assert.Equal(Echoglossian.ComputeMainCommandSourceContentHash(source.Rows[(command.Family, 12)]),
+                    command.SourceHash);
+            },
+            category =>
+            {
+                Assert.Equal("MainCommandCategoryText", category.Family);
+                Assert.Equal(1u, category.ReferenceId);
+                Assert.Equal("Ação", category.Name);
+                Assert.Null(category.Description);
+                Assert.Equal(source.Rows[(category.Family, 1)].ComputeSourceContentHash(), category.SourceHash);
+            });
+    }
+
+    /// <summary>All version disagreements supply both versions before any resource verification or install.</summary>
+    [Theory]
+    [InlineData("gubal-manifest.json")]
+    [InlineData("coverage.json")]
+    [InlineData("MainCommand.json")]
+    [InlineData("MainCommandCategory.json")]
+    public async Task ReadAsync_MismatchedVersion_ReportsRequiredAndInstalled(string mismatch)
+    {
+        bool release = mismatch == "gubal-manifest.json";
+        var error = await Assert.ThrowsAsync<PackageVersionException>(() =>
+            GubalPackageImporter.ReadAsync(this.WriteInput(release, mismatch), release, CreateSource(),
+                (_, _) => throw new InvalidOperationException(), CancellationToken.None));
+        Assert.Equal(Previous, error.Required);
+        Assert.Equal(Version, error.Installed);
+    }
+
+    /// <summary>Matching version text cannot bypass file-integrity or target-language checks.</summary>
+    [Fact]
+    public async Task ReadAsync_ForeignSourceOrTarget_RejectsRelease()
+    {
+        var file = this.WriteInput(true);
+        await Assert.ThrowsAsync<InvalidDataException>(() => GubalPackageImporter.ReadAsync(
+            file, true, CreateSource(), (_, _) => Task.FromResult<byte[]?>([0]), CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidDataException>(() => GubalPackageImporter.ReadAsync(
+            file, true, CreateSource() with { TargetLanguage = "es" }, ReadOriginal, CancellationToken.None));
+    }
+
+    /// <summary>Structured macros remain uncovered, while a modified checkout gets a new revision.</summary>
+    [Fact]
+    public async Task ReadAsync_ChangedCheckout_SkipsMacrosAndUpdatesRevision()
+    {
+        var folder = this.WriteInput(false);
+        var first = await GubalPackageImporter.ReadAsync(folder, false, CreateSource(), ReadOriginal, CancellationToken.None);
+        var file = Path.Combine(folder, "corpus", "flat", "MainCommand.json");
+        File.WriteAllText(file, File.ReadAllText(file).Replace("Menu", "<switchplatform(1)>"));
+        var second = await GubalPackageImporter.ReadAsync(folder, false, CreateSource(), ReadOriginal, CancellationToken.None);
+        Assert.Equal(first.Id, second.Id);
+        Assert.NotEqual(first.Version, second.Version);
+        Assert.Null(second.Fields[0].Name);
+        Assert.Equal("Aç", second.Fields[0].Description);
+    }
+
+    /// <summary>Deletes only this test's generated data.</summary>
+    public void Dispose() => this.directory.Delete(recursive: true);
+
+    /// <summary>Creates detached runtime identities for two sheets.</summary>
+    internal static PackageSource CreateSource() => new(Version, "pt-BR",
+        new Dictionary<(string, uint), ReferenceTextCanonicalPayload>
+        {
+            [("MainCommandText", 12)] = new() { ReferenceId = 12, Name = "Open", Description = "Open the menu", IconId = 4 },
+            [("MainCommandCategoryText", 1)] = new() { ReferenceId = 1, Name = "Character", ReferenceKind = "MainCommandCategory" },
+        });
+
+    /// <summary>Simulates the fixed set of original game resources without opening game files.</summary>
+    private static Task<byte[]?> ReadOriginal(string path, CancellationToken token) =>
+        Task.FromResult<byte[]?>(Encoding.UTF8.GetBytes(path));
+
+    /// <summary>Builds a synthetic release or checkout with an optional mismatched version.</summary>
+    private string WriteInput(bool release, string mismatch = "")
+    {
+        var folder = this.directory.FullName;
+        if (release)
+        {
+            string file = Path.Combine(folder, "sample.zip");
+            using var zip = ZipFile.Open(file, ZipArchiveMode.Create);
+            var sources = new[] { "exd/maincommand.exh", "exd/maincommand_0_en.exd", "exd/maincommandcategory.exh", "exd/maincommandcategory_0_en.exd" }
+                .ToDictionary(key => key, key => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))));
+            WriteEntry(zip, "gubal-manifest.json", JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                name = "Sample", language = "pt-BR", translationVersion = "2026.12.24.0048",
+                gameVersion = mismatch.Length == 0 ? Version : Previous,
+            }));
+            WriteEntry(zip, "gubal-compatibility.json", JsonSerializer.SerializeToUtf8Bytes(new { version = 1, sources }));
+            WriteEntry(zip, "exd/maincommand_0_en.exd", GubalMainCommandProbeTests.Page);
+            WriteEntry(zip, "exd/maincommandcategory_0_en.exd", Convert.FromHexString(
+                "4558444600020000000000080000001600000000000000000000000000000000" +
+                "0000000100000028000000100001000000000000000041C3A7C3A36F0000"));
+            return file;
+        }
+
+        var flat = Directory.CreateDirectory(Path.Combine(folder, "corpus", "flat")).FullName;
+        File.WriteAllText(Path.Combine(folder, "pack.json"), """{"name":"Sample","language":"pt-BR"}""");
+        File.WriteAllText(Path.Combine(folder, "coverage.json"),
+            JsonSerializer.Serialize(new { gameVersion = mismatch == "coverage.json" ? Previous : Version }));
+        foreach (var sheet in new[] { "MainCommand", "MainCommandCategory" })
+        {
+            string file = sheet + ".json";
+            var entries = sheet == "MainCommand"
+                ? new[] { ("MainCommand#12.5", "Menu"), ("MainCommand#12.6", "Aç") }
+                : [("MainCommandCategory#1", "Ação")];
+            File.WriteAllText(Path.Combine(flat, file), JsonSerializer.Serialize(new
+            {
+                sheet,
+                gameVersion = file == mismatch ? Previous : Version,
+                entries = entries.Select(pair => new { gameKey = pair.Item1, hash = "0123456789ABCDEF", target = pair.Item2 }),
+            }));
+        }
+
+        return folder;
+    }
+
+    /// <summary>Writes one synthetic local ZIP member.</summary>
+    private static void WriteEntry(ZipArchive zip, string path, byte[] data)
+    {
+        using var entry = zip.CreateEntry(path).Open();
+        entry.Write(data);
+    }
+}

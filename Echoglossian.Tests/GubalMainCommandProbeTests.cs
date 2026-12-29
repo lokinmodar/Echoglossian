@@ -6,6 +6,7 @@
 using System.IO.Compression;
 using System.Text;
 
+using Echoglossian.LocalizationPackages;
 using Xunit;
 
 namespace Echoglossian.Tests;
@@ -16,7 +17,7 @@ public sealed class GubalMainCommandProbeTests
     private const string Entry = """{"gameKey":"MainCommand#12.5","hash":"0123456789ABCDEF","target":"Menu"}""";
 
     /// <summary>Builds one EXDF v2 page with an eight-byte index and two UTF-8 fields.</summary>
-    private static byte[] Page => Convert.FromHexString(
+    internal static byte[] Page => Convert.FromHexString(
         "4558444600020000000000080000002000000000000000000000000000000000" +
         "0000000C00000028" +
         "0000001A000100000000000000050000000000000000" +
@@ -28,11 +29,11 @@ public sealed class GubalMainCommandProbeTests
     {
         using var json = Corpus(Entry + "," + Entry.Replace(".5", ".6").Replace("Menu", "Aç"));
         using var zip = Release(Page);
-        var fields = GubalMainCommandProbe.ReadCorpus(json);
+        var fields = GubalMainCommandReader.ReadCorpus(json);
         Assert.Equal(2, fields.Count);
         Assert.Equal("Menu", fields[(12, 5)]);
         Assert.Equal("Aç", fields[(12, 6)]);
-        Assert.Equal(fields, GubalMainCommandProbe.ReadRelease(zip));
+        Assert.Equal(fields, GubalMainCommandReader.ReadRelease(zip));
     }
 
     /// <summary>Structured bytes are never interpreted as a plain translated string.</summary>
@@ -42,7 +43,7 @@ public sealed class GubalMainCommandProbeTests
         var page = Page;
         page[62] = 2;
         using var zip = Release(page);
-        var fields = GubalMainCommandProbe.ReadRelease(zip);
+        var fields = GubalMainCommandReader.ReadRelease(zip);
         Assert.Single(fields);
         Assert.Equal("Aç", fields[(12, 6)]);
     }
@@ -62,7 +63,7 @@ public sealed class GubalMainCommandProbeTests
         var page = Page;
         page[position] = 255;
         using var zip = Release(page);
-        Assert.Throws<InvalidDataException>(() => GubalMainCommandProbe.ReadRelease(zip));
+        Assert.Throws<InvalidDataException>(() => GubalMainCommandReader.ReadRelease(zip));
     }
 
     /// <summary>Rejects both duplicate paths and paths outside the single allowed resource.</summary>
@@ -71,8 +72,27 @@ public sealed class GubalMainCommandProbeTests
     {
         using var duplicate = Release(Page, Page);
         using var absent = Release();
-        Assert.Throws<InvalidDataException>(() => GubalMainCommandProbe.ReadRelease(duplicate));
-        Assert.Throws<InvalidDataException>(() => GubalMainCommandProbe.ReadRelease(absent));
+        Assert.Throws<InvalidDataException>(() => GubalMainCommandReader.ReadRelease(duplicate));
+        Assert.Throws<InvalidDataException>(() => GubalMainCommandReader.ReadRelease(absent));
+    }
+
+    /// <summary>Even unrelated members cannot hide a path traversal or link in an otherwise valid archive.</summary>
+    [Theory]
+    [InlineData("../exd/other.tex", 0)]
+    [InlineData("C:/exd/other.tex", 0)]
+    [InlineData("/exd/other.tex", 0)]
+    [InlineData(@"..\other.tex", 0)]
+    [InlineData("exd/link.tex", 0x400)]
+    [InlineData("exd/symlink.tex", unchecked((int)0xA1FF0000))]
+    public void ReadRelease_UnsafeMember_RejectsWholeArchive(string path, int attributes)
+    {
+        using var input = Release(Page);
+        using (var archive = new ZipArchive(input, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            archive.CreateEntry(path).ExternalAttributes = attributes;
+        }
+
+        Assert.Throws<InvalidDataException>(() => GubalMainCommandReader.ReadRelease(input));
     }
 
     /// <summary>Checks field uniqueness, supported columns and strict hash syntax.</summary>
@@ -83,7 +103,7 @@ public sealed class GubalMainCommandProbeTests
                      Entry.Replace("12.", "012."), Entry.Replace("ABCDEF", "Z"), Entry.Replace("Menu", " ") })
         {
             using var json = Corpus(value);
-            Assert.Throws<InvalidDataException>(() => GubalMainCommandProbe.ReadCorpus(json));
+            Assert.Throws<InvalidDataException>(() => GubalMainCommandReader.ReadCorpus(json));
         }
     }
 
@@ -97,7 +117,7 @@ public sealed class GubalMainCommandProbeTests
         var buffer = new MemoryStream();
         using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, true))
         {
-            archive.CreateEntry("../exd/maincommand_0_en.exd");
+            archive.CreateEntry("ui/icon/example.tex");
             foreach (var page in pages)
             {
                 using var stream = archive.CreateEntry("exd/maincommand_0_en.exd").Open();

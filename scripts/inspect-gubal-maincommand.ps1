@@ -13,8 +13,8 @@ if ([Environment]::Version.Major -lt 10 -or (!$ReleasePath -and !$CorpusRoot)) {
     throw 'Use PowerShell on .NET 10+ and supply -ReleasePath, -CorpusRoot or both.'
 }
 
-if (!('Echoglossian.Tests.GubalMainCommandProbe' -as [type])) {
-    Add-Type -LiteralPath (Join-Path $PSScriptRoot '../Echoglossian.Tests/GubalMainCommandProbe.cs')
+if (!('Echoglossian.LocalizationPackages.GubalMainCommandReader' -as [type])) {
+    Add-Type -LiteralPath (Join-Path $PSScriptRoot '../LocalizationPackages/GubalMainCommandReader.cs')
 }
 
 # The caller selects local files. No paths or URLs from the package are followed.
@@ -42,7 +42,7 @@ $matches = $null
 if ($ReleasePath) {
     $stream = Open-LocalPackageInput $ReleasePath
     try {
-        $release = [Echoglossian.Tests.GubalMainCommandProbe]::ReadRelease($stream)
+        $release = [Echoglossian.LocalizationPackages.GubalMainCommandReader]::ReadRelease($stream)
     }
     finally {
         $stream.Dispose()
@@ -52,7 +52,7 @@ if ($ReleasePath) {
 if ($CorpusRoot) {
     $stream = Open-LocalPackageInput ([IO.Path]::Combine($CorpusRoot, 'corpus', 'flat', 'MainCommand.json'))
     try {
-        $corpus = [Echoglossian.Tests.GubalMainCommandProbe]::ReadCorpus($stream)
+        $corpus = [Echoglossian.LocalizationPackages.GubalMainCommandReader]::ReadCorpus($stream)
     }
     finally {
         $stream.Dispose()

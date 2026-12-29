@@ -1,4 +1,4 @@
-// <copyright file="GubalMainCommandProbe.cs" company="lokinmodar">
+// <copyright file="GubalMainCommandReader.cs" company="lokinmodar">
 // Copyright (c) lokinmodar. All rights reserved.
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
@@ -13,15 +13,16 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Echoglossian.Tests;
+namespace Echoglossian.LocalizationPackages;
 
 /// <summary>
-///     Reads candidate fields from the observed Gubal formats for comparison only.
-///     Neither format establishes the current Echoglossian source hash.
+///     Reads bounded, plain MainCommand fields. Installation separately checks
+///     compatibility and binds each field to an original game row.
 /// </summary>
-public static class GubalMainCommandProbe
+public static class GubalMainCommandReader
 {
-    private const string Page = "exd/maincommand_0_en.exd";
+    internal const string Page = "exd/maincommand_0_en.exd";
+    internal const string Categories = "exd/maincommandcategory_0_en.exd";
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private static readonly JsonDocumentOptions JsonOptions = new() { AllowDuplicateProperties = false, MaxDepth = 12 };
 
@@ -30,20 +31,29 @@ public static class GubalMainCommandProbe
     {
         Require(input.CanSeek && input.Position == 0 && input.Length is > 0 and <= 1048576);
         using var document = JsonDocument.Parse(input, JsonOptions);
-        var root = document.RootElement;
-        Require(root.GetProperty("sheet").GetString() == "MainCommand");
+        return ReadCorpus(document.RootElement, false);
+    }
+
+    /// <summary>Reads one sheet after the caller has verified its game version.</summary>
+    internal static Dictionary<(uint Id, int Field), string> ReadCorpus(JsonElement root, bool categories)
+    {
+        var sheet = categories ? "MainCommandCategory" : "MainCommand";
+        Require(root.GetProperty("sheet").GetString() == sheet);
         var entries = root.GetProperty("entries");
         Require(entries.GetArrayLength() is > 0 and <= 512);
         var fields = new Dictionary<(uint, int), string>();
         foreach (var entry in entries.EnumerateArray())
         {
             var key = entry.GetProperty("gameKey").GetString() ?? string.Empty;
-            Require(Regex.IsMatch(key, @"\AMainCommand#[1-9][0-9]{0,9}\.[56]\z"));
-            Require(uint.TryParse(key.AsSpan(12, key.Length - 14), out uint id));
+            var match = Regex.Match(key, categories
+                ? @"\AMainCommandCategory#([1-7])\z"
+                : @"\AMainCommand#([1-9][0-9]{0,9})\.[56]\z");
+            Require(match.Success);
+            Require(uint.TryParse(match.Groups[1].Value, out uint id));
             Require(Regex.IsMatch(entry.GetProperty("hash").GetString() ?? string.Empty, @"\A[A-F0-9]{16}\z"));
             var target = entry.GetProperty("target").GetString();
             Require(!string.IsNullOrWhiteSpace(target) && target.Length <= 4096 && !target.Any(char.IsControl));
-            Require(fields.TryAdd((id, key[^1] - '0'), target!));
+            Require(fields.TryAdd((id, categories ? 5 : key[^1] - '0'), target!));
         }
 
         return fields;
@@ -51,6 +61,14 @@ public static class GubalMainCommandProbe
 
     /// <summary>Indexes a bounded, single-disk, comment-free release ZIP and reads only its MainCommand page.</summary>
     public static Dictionary<(uint Id, int Field), string> ReadRelease(Stream input)
+    {
+        var files = ReadReleaseFiles(input);
+        Require(files.ContainsKey(Page));
+        return ReadPage(files[Page], false);
+    }
+
+    /// <summary>Bounds the central directory before indexing and only expands known data files.</summary>
+    internal static Dictionary<string, byte[]> ReadReleaseFiles(Stream input)
     {
         Require(input.CanSeek && input.Length is >= 22 and <= 805306368);
         Span<byte> end = stackalloc byte[22];
@@ -66,22 +84,40 @@ public static class GubalMainCommandProbe
         input.Position = 0;
         using var archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
         Require(archive.Entries.Count == count);
-        var pages = archive.Entries.Where(e => e.FullName.Equals(Page, StringComparison.OrdinalIgnoreCase)).ToArray();
-        Require(pages.Length == 1);
-        var page = pages[0];
-        Require(page.FullName == Page && page.Length is >= 32 and <= 1048576 && page.CompressedLength <= 1048576 &&
-            ((page.ExternalAttributes >> 16) & 0xF000) is 0 or 0x8000 && (page.ExternalAttributes & 0x410) == 0);
-        var bytes = new byte[page.Length];
-        using var stream = page.Open();
-        stream.ReadExactly(bytes);
-        Require(stream.ReadByte() == -1);
-        return ReadPage(bytes);
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in archive.Entries)
+        {
+            var path = file.FullName;
+            Require(path.Length is > 0 and <= 512 && names.Add(path) &&
+                !path.StartsWith('/') && !path.Contains('\\') && !path.Contains(':') &&
+                !path.Any(char.IsControl) && !path.Split('/').Any(segment => segment is ".." or ".") &&
+                ((file.ExternalAttributes >> 16) & 0xF000) is 0 or 0x8000 or 0x4000 &&
+                (file.ExternalAttributes & 0x400) == 0);
+            if (path is not (Page or Categories or "gubal-manifest.json" or "gubal-compatibility.json"))
+            {
+                continue;
+            }
+
+            int limit = path == "gubal-compatibility.json" ? 6291456 : 1048576;
+            Require(((file.ExternalAttributes >> 16) & 0xF000) != 0x4000 &&
+                (file.ExternalAttributes & 0x10) == 0 && file.Length > 0 &&
+                file.Length <= limit && file.CompressedLength <= limit);
+            var bytes = new byte[file.Length];
+            using var stream = file.Open();
+            stream.ReadExactly(bytes);
+            Require(stream.ReadByte() == -1);
+            files.Add(path, bytes);
+        }
+
+        return files;
     }
 
     /// <summary>Decodes the observed EXDF v2 layout, skipping empty fields and structured game strings.</summary>
-    private static Dictionary<(uint Id, int Field), string> ReadPage(ReadOnlySpan<byte> data)
+    internal static Dictionary<(uint Id, int Field), string> ReadPage(ReadOnlySpan<byte> data, bool categories)
     {
-        Require(data[..6].SequenceEqual("EXDF\0\x02"u8));
+        Require(data.Length >= 32 && data[..6].SequenceEqual("EXDF\0\x02"u8));
+        int fixedBytes = categories ? 8 : 16;
         int index = BinaryPrimitives.ReadInt32BigEndian(data[8..]);
         Require(index is > 0 and <= 2048 && index % 8 == 0 && data.Length >= 32 + index &&
             BinaryPrimitives.ReadInt32BigEndian(data[12..]) == data.Length - 32 - index);
@@ -94,12 +130,12 @@ public static class GubalMainCommandProbe
             Require((pos == 32 || id > previous) && BinaryPrimitives.ReadInt32BigEndian(data[(pos + 4)..]) == next);
             previous = id;
             var row = data[next..];
-            Require(row.Length >= 22 && BinaryPrimitives.ReadUInt16BigEndian(row[4..]) == 1);
+            Require(row.Length >= 6 + fixedBytes && BinaryPrimitives.ReadUInt16BigEndian(row[4..]) == 1);
             int length = BinaryPrimitives.ReadInt32BigEndian(row);
-            Require(length >= 16 && length <= row.Length - 6);
+            Require(length >= fixedBytes && length <= row.Length - 6);
             next += 6 + length;
-            var strings = row.Slice(22, length - 16);
-            for (int i = 0; i < 2; i++)
+            var strings = row.Slice(6 + fixedBytes, length - fixedBytes);
+            for (int i = 0; i < (categories ? 1 : 2); i++)
             {
                 int offset = BinaryPrimitives.ReadInt32BigEndian(row[(6 + (4 * i))..]);
                 Require(offset >= 0 && offset < strings.Length);

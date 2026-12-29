@@ -50968,6 +50968,84 @@
             <summary>Gets whether the captured provider may receive a new translation request.</summary>
             <param name="engineId">The engine captured when work was admitted.</param>
         </member>
+        <member name="T:Echoglossian.LocalizationPackages.GubalMainCommandReader">
+            <summary>
+                Reads bounded, plain MainCommand fields. Installation separately checks
+                compatibility and binds each field to an original game row.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadCorpus(System.IO.Stream)">
+            <summary>Reads the selected corpus/flat/MainCommand.json without following any paths from its contents.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadCorpus(System.Text.Json.JsonElement,System.Boolean)">
+            <summary>Reads one sheet after the caller has verified its game version.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadRelease(System.IO.Stream)">
+            <summary>Indexes a bounded, single-disk, comment-free release ZIP and reads only its MainCommand page.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadReleaseFiles(System.IO.Stream)">
+            <summary>Bounds the central directory before indexing and only expands known data files.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadPage(System.ReadOnlySpan{System.Byte},System.Boolean)">
+            <summary>Decodes the observed EXDF v2 layout, skipping empty fields and structured game strings.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.Require(System.Boolean)">
+            <summary>Rejects unexpected layouts before exposing any candidate fields.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageVersionException">
+            <summary>Records a declared game revision that cannot be used on this installation.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageVersionException.#ctor(System.String,System.String)">
+            <summary>Records a declared game revision that cannot be used on this installation.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageVersionException.Required">
+            <summary>Gets the version declared by the selected package.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageVersionException.Installed">
+            <summary>Gets the version supplied by the local game repository.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageSource">
+            <summary>Captures detached canonical sources before a worker validates the user's local files.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSource.#ctor(System.String,System.String,System.Collections.Generic.IReadOnlyDictionary{System.ValueTuple{System.String,System.UInt32},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload})">
+            <summary>Captures detached canonical sources before a worker validates the user's local files.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSource.Hash(System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload)">
+            <summary>Uses the same source identity as the owning sheet's persistence helper.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSource.CheckVersion(System.String)">
+            <summary>Reports the required and installed versions without including untrusted text.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.GubalPackageImporter">
+            <summary>Validates the two local Gubal representations without extracting or opening package-defined paths.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.ReadAsync(System.String,System.Boolean,Echoglossian.LocalizationPackages.PackageSource,System.Func{System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{System.Byte[]}},System.Threading.CancellationToken)">
+            <summary>Checks one ZIP or checkout against a captured source before submitting any storage changes.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.ReadSheet(System.Byte[],Echoglossian.LocalizationPackages.PackageSource,System.Boolean)">
+            <summary>Checks each sheet's own version as a checkout may contain mixed revisions.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.CheckOriginalsAsync(System.Collections.Generic.Dictionary{System.String,System.Byte[]},System.Func{System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{System.Byte[]}},System.Threading.CancellationToken)">
+            <summary>Compares the release's declared original EXH and EXD files with local Lumina data.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.PlainText(System.String,System.String)">
+            <summary>Skips incomplete fields and game macros instead of rendering their source notation.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.ReadLabel(System.Text.Json.JsonElement,System.String)">
+            <summary>Bounds package metadata and excludes control characters.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.ReadZip(System.String)">
+            <summary>Opens the user-selected ZIP for bounded random access only.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.ReadFolder(System.String)">
+            <summary>Reads just the four known data files from a checkout.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.OpenLocalFile(System.String)">
+            <summary>Rejects device, network, alternate stream and reparse paths before opening any input.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.Require(System.Boolean)">
+            <summary>Rejects an invalid document without publishing untrusted strings.</summary>
+        </member>
         <member name="T:Echoglossian.LocalizationPackages.PackageField">
             <summary>Contains the validated translations for one canonical source row.</summary>
             <param name="Family">The owning sheet family.</param>
