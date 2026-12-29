@@ -795,6 +795,7 @@ public partial class Echoglossian : IAsyncDalamudPlugin
     PluginInterface.UiBuilder.Draw -= this.BuildUi;
     PluginInterface.UiBuilder.Draw -= this.DrawDbEditorWindow;
     PluginInterface.UiBuilder.Draw -= this.DrawTranslatorMetricsWindow;
+    this.translatorMetricsWindow?.IsOpen = false;
     this.dbEditorWindow?.Dispose();
     this.dbEditorWindow = null;
     this.startupAudit.Mark(PluginStartupStage.PluginUiUnregistered);

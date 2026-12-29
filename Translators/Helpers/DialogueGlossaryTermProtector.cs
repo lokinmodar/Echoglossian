@@ -30,7 +30,11 @@ public static class DialogueGlossaryTermProtector
         string OriginalText,
         string ProtectedText,
         string MarkerPrefix,
-        IReadOnlyList<ProtectedOccurrence> Occurrences);
+        IReadOnlyList<ProtectedOccurrence> Occurrences)
+    {
+        /// <summary>Gets the distinct glossary rows needed for the line and any requested speaker translation.</summary>
+        internal IReadOnlyList<StructuredDialogueGlossaryEntry> MatchedEntries { get; init; } = [];
+    }
 
     /// <summary>
     ///     Captures one protected glossary occurrence.
@@ -66,64 +70,59 @@ public static class DialogueGlossaryTermProtector
         string sourceText,
         IReadOnlyList<StructuredDialogueGlossaryEntry>? glossaryEntries)
     {
-        if (string.IsNullOrEmpty(sourceText) ||
-            glossaryEntries == null ||
-            glossaryEntries.Count == 0)
+        return Protect(sourceText, glossaryEntries, null);
+    }
+
+    /// <summary>Collects glossary rows in the same pass that assigns markers to the line, leaving the speaker visible.</summary>
+    internal static ProtectionResult Protect(
+        string sourceText,
+        IReadOnlyList<StructuredDialogueGlossaryEntry>? glossaryEntries,
+        string? speakerName)
+    {
+        sourceText ??= string.Empty;
+        if (glossaryEntries is not { Count: > 0 })
         {
-            return new ProtectionResult(
-                sourceText ?? string.Empty,
-                sourceText ?? string.Empty,
-                string.Empty,
-                []);
+            return new ProtectionResult(sourceText, sourceText, string.Empty, []);
         }
 
-        var candidates = glossaryEntries
-            .Select(
-                static (entry, index) => new IndexedGlossaryEntry(index, entry))
-            .Where(static indexed => !string.IsNullOrWhiteSpace(indexed.Entry.SourceText))
-            .Where(static indexed => !string.IsNullOrWhiteSpace(indexed.Entry.TargetText))
-            .OrderByDescending(static indexed => indexed.Entry.SourceText.Length)
-            .ThenBy(static indexed => indexed.Index)
-            .ToList();
-        if (candidates.Count == 0)
+        var candidates = SelectCandidates(glossaryEntries, sourceText, speakerName);
+        if (candidates.Length == 0)
         {
-            return new ProtectionResult(
-                sourceText,
-                sourceText,
-                string.Empty,
-                []);
+            return new ProtectionResult(sourceText, sourceText, string.Empty, []);
         }
 
         var markerPrefix = ResolveMarkerPrefix(sourceText);
         var builder = new StringBuilder(sourceText.Length);
         var occurrences = new List<ProtectedOccurrence>();
+        var matchedEntries = new List<StructuredDialogueGlossaryEntry>();
         var cursor = 0;
-        while (cursor < sourceText.Length)
+        foreach (var (offset, entry) in FindCandidateMatches(sourceText, candidates))
         {
-            var match = FindMatch(sourceText, cursor, candidates);
-            if (match == null)
-            {
-                builder.Append(sourceText[cursor]);
-                cursor++;
-                continue;
-            }
-
-            var matchedEntry = match.Value;
+            builder.Append(sourceText, cursor, offset - cursor);
             var marker = BuildMarker(markerPrefix, occurrences.Count);
             builder.Append(marker);
-            occurrences.Add(
-                new ProtectedOccurrence(
-                    marker,
-                    matchedEntry.SourceText,
-                    matchedEntry.TargetText));
-            cursor += matchedEntry.SourceText.Length;
+            occurrences.Add(new ProtectedOccurrence(marker, entry.SourceText, entry.TargetText));
+            matchedEntries.Add(entry);
+            cursor = offset + entry.SourceText.Length;
+        }
+
+        builder.Append(sourceText, cursor, sourceText.Length - cursor);
+        if (!string.IsNullOrWhiteSpace(speakerName))
+        {
+            foreach (var (_, entry) in FindCandidateMatches(speakerName, candidates))
+            {
+                matchedEntries.Add(entry);
+            }
         }
 
         return new ProtectionResult(
             sourceText,
             builder.ToString(),
             markerPrefix,
-            occurrences);
+            occurrences)
+        {
+            MatchedEntries = matchedEntries.Distinct().ToArray(),
+        };
     }
 
     /// <summary>
@@ -137,14 +136,6 @@ public static class DialogueGlossaryTermProtector
         string translatedText,
         ProtectionResult protectionResult)
     {
-        if (protectionResult.Occurrences.Count == 0)
-        {
-            return new RestoreResult(
-                true,
-                translatedText,
-                null);
-        }
-
         foreach (var occurrence in protectionResult.Occurrences)
         {
             var markerCount = CountOccurrences(
@@ -167,26 +158,6 @@ public static class DialogueGlossaryTermProtector
             }
         }
 
-        var unmatchedMarkers = translatedText;
-        foreach (var occurrence in protectionResult.Occurrences)
-        {
-            unmatchedMarkers = unmatchedMarkers.Replace(
-                occurrence.Marker,
-                string.Empty,
-                StringComparison.Ordinal);
-        }
-
-        if (!string.IsNullOrEmpty(protectionResult.MarkerPrefix) &&
-            unmatchedMarkers.Contains(
-                protectionResult.MarkerPrefix,
-                StringComparison.Ordinal))
-        {
-            return new RestoreResult(
-                false,
-                string.Empty,
-                "unexpected-marker");
-        }
-
         var restoredText = translatedText;
         foreach (var occurrence in protectionResult.Occurrences)
         {
@@ -196,58 +167,116 @@ public static class DialogueGlossaryTermProtector
                 StringComparison.Ordinal);
         }
 
+        if (!PreservesMarkers(protectionResult.OriginalText, restoredText))
+        {
+            return new RestoreResult(
+                false,
+                string.Empty,
+                "unexpected-marker");
+        }
+
         return new RestoreResult(
             true,
             restoredText,
             null);
     }
 
-    /// <summary>
-    ///     Holds one glossary row plus its original order so ties remain stable.
-    /// </summary>
-    /// <param name="Index">The original glossary row order.</param>
-    /// <param name="Entry">The glossary row.</param>
-    private readonly record struct IndexedGlossaryEntry(
-        int Index,
-        StructuredDialogueGlossaryEntry Entry);
-
-    /// <summary>
-    ///     Finds the longest glossary entry that matches the current cursor.
-    /// </summary>
-    /// <param name="sourceText">The current source text.</param>
-    /// <param name="cursor">The current cursor position.</param>
-    /// <param name="candidates">The ordered glossary candidates.</param>
-    /// <returns>The matching glossary entry, or <see langword="null"/>.</returns>
-    private static StructuredDialogueGlossaryEntry? FindMatch(
-        string sourceText,
-        int cursor,
-        IReadOnlyList<IndexedGlossaryEntry> candidates)
+    /// <summary>Allows marker reordering but requires the same literal markers with the same multiplicities.</summary>
+    internal static bool PreservesMarkers(string? originalText, string? translatedText)
     {
-        foreach (var candidate in candidates)
+        var remaining = translatedText ?? string.Empty;
+        var source = originalText ?? string.Empty;
+        var offset = source.IndexOf(BaseMarkerPrefix, StringComparison.Ordinal);
+        while (offset >= 0)
         {
-            var sourceTerm = candidate.Entry.SourceText;
-            if (cursor + sourceTerm.Length > sourceText.Length)
+            var end = source.IndexOf(MarkerSuffix, offset + BaseMarkerPrefix.Length, StringComparison.Ordinal);
+            if (end < 0)
             {
-                continue;
+                return false;
             }
 
-            if (!string.Equals(
-                    sourceText.Substring(cursor, sourceTerm.Length),
-                    sourceTerm,
-                    StringComparison.Ordinal))
+            var next = end + MarkerSuffix.Length;
+            var marker = source[offset..next];
+            var position = remaining.IndexOf(marker, StringComparison.Ordinal);
+            if (position < 0)
             {
-                continue;
+                return false;
             }
 
-            if (!IsWholeTermMatch(sourceText, cursor, sourceTerm))
-            {
-                continue;
-            }
-
-            return candidate.Entry;
+            remaining = remaining.Remove(position, marker.Length);
+            offset = source.IndexOf(BaseMarkerPrefix, next, StringComparison.Ordinal);
         }
 
-        return null;
+        return !remaining.Contains(BaseMarkerPrefix, StringComparison.Ordinal);
+    }
+
+    /// <summary>Checks the reviewer's exact target phrase using the same boundaries as the original line.</summary>
+    internal static bool ContainsWholeTerm(string text, string term)
+    {
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            return false;
+        }
+
+        var offset = text.IndexOf(term, StringComparison.Ordinal);
+        while (offset >= 0)
+        {
+            if (IsWholeTermMatch(text, offset, term))
+            {
+                return true;
+            }
+
+            offset = text.IndexOf(term, offset + 1, StringComparison.Ordinal);
+        }
+
+        return false;
+    }
+
+    /// <summary>Enumerates non-overlapping whole terms, preferring the longest match and then file order.</summary>
+    internal static IEnumerable<(int Offset, StructuredDialogueGlossaryEntry Entry)> FindMatches(
+        string sourceText,
+        IReadOnlyList<StructuredDialogueGlossaryEntry> glossaryEntries)
+    {
+        return FindCandidateMatches(sourceText, SelectCandidates(glossaryEntries, sourceText, null));
+    }
+
+    /// <summary>Sorts only potential matches, sharing the filtered list across both fields.</summary>
+    private static StructuredDialogueGlossaryEntry[] SelectCandidates(
+        IReadOnlyList<StructuredDialogueGlossaryEntry> glossaryEntries, string sourceText, string? speakerName)
+    {
+        return glossaryEntries
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.SourceText) && !string.IsNullOrWhiteSpace(entry.TargetText) &&
+                (sourceText.Contains(entry.SourceText, StringComparison.Ordinal) ||
+                 speakerName?.Contains(entry.SourceText, StringComparison.Ordinal) == true))
+            .OrderByDescending(static entry => entry.SourceText.Length)
+            .ToArray();
+    }
+
+    /// <summary>Applies whole-term boundaries and resolves overlaps in a single field.</summary>
+    private static IEnumerable<(int Offset, StructuredDialogueGlossaryEntry Entry)> FindCandidateMatches(
+        string sourceText, StructuredDialogueGlossaryEntry[] candidates)
+    {
+        if (candidates.Length == 0)
+        {
+            yield break;
+        }
+
+        for (var cursor = 0; cursor < sourceText.Length; cursor++)
+        {
+            foreach (var candidate in candidates)
+            {
+                var term = candidate.SourceText;
+                if (!sourceText.AsSpan(cursor).StartsWith(term, StringComparison.Ordinal) ||
+                    !IsWholeTermMatch(sourceText, cursor, term))
+                {
+                    continue;
+                }
+
+                yield return (cursor, candidate);
+                cursor += term.Length - 1;
+                break;
+            }
+        }
     }
 
     /// <summary>
@@ -292,7 +321,18 @@ public static class DialogueGlossaryTermProtector
     /// <returns><see langword="true"/> when the character is word-like.</returns>
     private static bool IsWordLike(char value)
     {
-        return char.IsLetterOrDigit(value) || value == '_';
+        // Kana, ideographs and Hangul can abut names, particles and other terms without a space.
+        if (value is >= '\u3040' and <= '\u30ff' or >= '\u31f0' and <= '\u31ff' or
+            >= '\u3400' and <= '\u4dbf' or >= '\u4e00' and <= '\u9fff' or
+            >= '\uac00' and <= '\ud7a3' or >= '\uf900' and <= '\ufaff' or
+            >= '\uff66' and <= '\uff9f')
+        {
+            return false;
+        }
+
+        return char.IsLetterOrDigit(value) || value == '_' ||
+            char.GetUnicodeCategory(value) is System.Globalization.UnicodeCategory.NonSpacingMark or
+                System.Globalization.UnicodeCategory.SpacingCombiningMark;
     }
 
     /// <summary>

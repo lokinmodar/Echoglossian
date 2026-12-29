@@ -26,6 +26,7 @@ public sealed class TalkHandler :
 
   private readonly Action clearOverlay;
   private readonly Config config;
+  private readonly Func<Action, CancellationToken, Task> dispatchFramework;
   private readonly Dictionary<AddonEvent, List<LocalAddonHandlerDelegate>> eventHandlers = new();
   private readonly Func<TalkMessage, CancellationToken, Task<TalkMessage?>>
       findTalkMessageAsync;
@@ -39,10 +40,12 @@ public sealed class TalkHandler :
   private readonly Action restoreNativeMutation;
   private readonly SourcePublicationLifecycle sourceLifecycle = new();
   private readonly object stateGate = new();
+  private readonly Action<Action>? trackFirstDraw;
   private readonly TranslationService translationService;
   private readonly Action<string, string, string> updateOverlay;
 
-  private int activeRequestId;
+  private readonly DialogueRequestState request = new();
+  private int? rejectedRequestId;
   private DialoguePresentationTiming? presentationTiming;
   private string currentSourceLanguageCode = string.Empty;
   private string currentOriginalName = string.Empty;
@@ -103,6 +106,7 @@ public sealed class TalkHandler :
         clearOverlay,
         normalizeReplacementText,
         resolveInterlocutorHintsAsync,
+        static (publish, _) => FrameworkInterface.RunOnFrameworkThread(publish),
         restoreNativeMutation)
   {
   }
@@ -121,7 +125,9 @@ public sealed class TalkHandler :
   /// <param name="resolveInterlocutorHintsAsync">
   ///     The asynchronous current-line interlocutor hint resolver.
   /// </param>
+  /// <param name="dispatchFramework">Schedules publication on the host framework thread.</param>
   /// <param name="restoreNativeMutation">The optional native restoration override.</param>
+  /// <param name="trackFirstDraw">Registers an optional one-shot overlay draw observation.</param>
   internal TalkHandler(
       Config config,
       TranslationService translationService,
@@ -133,9 +139,13 @@ public sealed class TalkHandler :
       Func<string, string> normalizeReplacementText,
       Func<string, string, SourceClientLanguage, CancellationToken,
           Task<DialogueInterlocutorHints>> resolveInterlocutorHintsAsync,
-      Action? restoreNativeMutation = null)
+      Func<Action, CancellationToken, Task> dispatchFramework,
+      Action? restoreNativeMutation = null,
+      Action<Action>? trackFirstDraw = null)
   {
     this.config = config;
+    this.dispatchFramework = dispatchFramework;
+    this.trackFirstDraw = trackFirstDraw;
     this.translationService = translationService;
     this.findTalkMessageAsync = findTalkMessageAsync;
     this.insertTalkMessageAsync = insertTalkMessageAsync;
@@ -233,10 +243,11 @@ public sealed class TalkHandler :
       this.currentTranslatedName = string.Empty;
       this.currentTranslatedText = string.Empty;
       this.translationInFlight = true;
-      this.activeRequestId++;
-      requestId = this.activeRequestId;
+      this.request.Advance();
+      requestId = this.request.Id;
     }
 
+    var persistenceSucceeded = false;
     try
     {
       var translated = await this.translationService.TranslateDialogueLineAsync(
@@ -262,7 +273,7 @@ public sealed class TalkHandler :
       {
         lock (this.stateGate)
         {
-          if (requestId == this.activeRequestId)
+          if (requestId == this.request.Id)
           {
             this.translationInFlight = false;
           }
@@ -295,30 +306,25 @@ public sealed class TalkHandler :
             false,
             surface,
             surfaceName,
-            VisibleStorySurfaceText.GetPersistedButVisibleChangedMessage(
-                surface));
+            VisibleStorySurfaceText.GetCanceledMessage());
       }
 
-      var persistenceResult = await Echoglossian.UpsertTalkDataAsync(
+      var persistenceResult = await Echoglossian.UpsertVisibleDialogueAsync(
           translatedTalkData,
           sourceOperation.CancellationToken).ConfigureAwait(false);
-      var persistenceSucceeded = !persistenceResult.StartsWith(
-          "ErrorSavingData:",
-          StringComparison.Ordinal) &&
-                                 !string.Equals(
-                                     persistenceResult,
-                                     "No data to save.",
-                                     StringComparison.Ordinal);
+      persistenceSucceeded = persistenceResult.Saved;
       var replacementName = this.NormalizeForReplacement(translatedName);
       var replacementText = this.NormalizeForReplacement(translatedText);
       var stateUpdated = false;
-      var publicationAccepted = this.sourceLifecycle.TryPublish(
+      // A later frame may replace the line while the explicit write is in progress.
+      await this.dispatchFramework(
+          () => this.sourceLifecycle.TryPublish(
           sourceOperation,
           () =>
           {
             lock (this.stateGate)
             {
-              if (requestId != this.activeRequestId ||
+              if (requestId != this.request.Id ||
                   !NativeRuntimeSourceScope.MatchesSource(
                       this.currentSourceLanguageCode,
                       sourceLanguage))
@@ -347,8 +353,7 @@ public sealed class TalkHandler :
                 originalText,
                 translatedName,
                 translatedText);
-          });
-      var sourceChangedBeforeApply = !publicationAccepted || !stateUpdated;
+          }), sourceOperation.CancellationToken).ConfigureAwait(false);
 
       if (!persistenceSucceeded)
       {
@@ -359,10 +364,10 @@ public sealed class TalkHandler :
             surfaceName,
             VisibleStorySurfaceText.GetPersistenceFailedMessage(
                 surface,
-                persistenceResult));
+                persistenceResult.Message));
       }
 
-      if (sourceChangedBeforeApply)
+      if (!stateUpdated)
       {
         return new VisibleDialogueRetranslationResult(
             true,
@@ -380,18 +385,30 @@ public sealed class TalkHandler :
           surfaceName,
           VisibleStorySurfaceText.GetRetranslatedAndPersistedMessage(surface));
     }
+    catch (OperationCanceledException) when (sourceOperation.CancellationToken.IsCancellationRequested)
+    {
+      // Cancellation of a queued framework callback cannot undo a completed write.
+      return new VisibleDialogueRetranslationResult(
+          true,
+          persistenceSucceeded,
+          surface,
+          surfaceName,
+          persistenceSucceeded
+              ? VisibleStorySurfaceText.GetPersistedButVisibleChangedMessage(surface)
+              : VisibleStorySurfaceText.GetCanceledMessage());
+    }
     catch (Exception ex)
     {
       lock (this.stateGate)
       {
-        if (requestId == this.activeRequestId)
+        if (requestId == this.request.Id)
         {
           this.translationInFlight = false;
         }
       }
 
       PluginRuntimeLog.Error(
-          $"[{TalkAddonName}] Error retranslating visible Talk dialogue: {ex}");
+          $"[{TalkAddonName}] Error retranslating visible Talk dialogue: {ex.GetType().Name}");
       return new VisibleDialogueRetranslationResult(
           true,
           false,
@@ -451,13 +468,14 @@ public sealed class TalkHandler :
 
     this.InvalidateStateForSource(sourceLanguage);
 
-    // Release the previous line's dimensions before the game lays out the next one.
-    this.RestoreTrackedNativeMutation();
-
     if (string.IsNullOrWhiteSpace(originalText))
     {
+      this.OnResetState(type, args);
       return;
     }
+
+    // Release the previous line's dimensions before the game lays out the next one.
+    this.RestoreTrackedNativeMutation();
 
     if (this.TryGetCachedTranslation(
             originalName,
@@ -554,7 +572,7 @@ public sealed class TalkHandler :
         textNode->SetHeight(Math.Max(mutation.OriginalHeight, drawHeight));
         mutation.CaptureAppliedState(textNode);
         this.nativeBodyMutation = mutation;
-        timing?.Record(TalkAddonName, Volatile.Read(ref this.activeRequestId), firstNativeApply: true);
+        timing?.Record(TalkAddonName, this.request.Id, DialoguePresentationTiming.NativeApplied);
       }
     }
 
@@ -610,7 +628,7 @@ public sealed class TalkHandler :
 
           lock (this.stateGate)
           {
-            this.activeRequestId++;
+            this.request.Advance();
             this.currentSourceLanguageCode = string.Empty;
             this.currentOriginalName = string.Empty;
             this.currentOriginalText = string.Empty;
@@ -666,7 +684,7 @@ public sealed class TalkHandler :
 
     lock (this.stateGate)
     {
-      this.activeRequestId++;
+      this.request.Advance();
       this.currentSourceLanguageCode = string.Empty;
       this.currentOriginalName = string.Empty;
       this.currentOriginalText = string.Empty;
@@ -947,17 +965,43 @@ public sealed class TalkHandler :
     try
     {
       operationToken.ThrowIfCancellationRequested();
+      if (!this.IsCurrentRequest(requestId, sourceLanguage))
+      {
+        return;
+      }
+
       var operationScope = sourceOperation.Scope ??
                            this.CreateDialogueReuseScope(sourceLanguage);
       var translatorResolution = this.translationService
           .CaptureTranslatorResolution(
               operationScope.TranslationEngine.GetValueOrDefault(),
               TranslationSurfaceGroup.Dialogue);
+      var supportsContext = translatorResolution.Translator is IDialogueContextAwareTranslator;
+      var translateSpeaker = this.ShouldTranslateTalkNpcNames();
+      DialoguePresentationTiming? timing;
+      CancellationToken providerToken;
+      lock (this.stateGate)
+      {
+        if (requestId != this.request.Id)
+        {
+          return;
+        }
+
+        timing = this.presentationTiming;
+
+        // A direct translator may need a second request if it loses the field delimiters.
+        providerToken = supportsContext || translatorResolution.Reviewer != null ||
+                        (translateSpeaker && !string.IsNullOrWhiteSpace(originalName))
+            ? this.request.BeginProvider(operationToken)
+            : operationToken;
+      }
+
       var lookup = this.BuildLookupMessage(
           originalName,
           originalText,
           sourceLanguage,
           operationScope);
+      timing?.Record(TalkAddonName, requestId, "lookup-start");
       var foundTalkMessage = await this.findTalkMessageAsync(
           lookup,
           operationToken).ConfigureAwait(false);
@@ -968,6 +1012,7 @@ public sealed class TalkHandler :
         return;
       }
 
+      timing?.Record(TalkAddonName, requestId, "lookup-complete");
       string translatedName;
       string translatedText;
       VisibleStorySurfaceProvenanceKind provenance;
@@ -975,8 +1020,10 @@ public sealed class TalkHandler :
       var dialogueTranslationEngine = operationScope.TranslationEngine
                                       .GetValueOrDefault();
 
+      int? producingEngine = dialogueTranslationEngine;
       if (foundTalkMessage != null)
       {
+        producingEngine = foundTalkMessage.TranslationEngine;
         translatedName = this.ShouldTranslateTalkNpcNames()
             ? foundTalkMessage.TranslatedSenderName ?? string.Empty
             : string.Empty;
@@ -985,45 +1032,51 @@ public sealed class TalkHandler :
       }
       else
       {
-        var interlocutorHints = await this.ResolveInterlocutorHintsOrDefaultAsync(
-            originalName,
-            originalText,
-            sourceLanguage,
-            operationToken).ConfigureAwait(false);
-        if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
-            !this.IsCurrentRequest(requestId, sourceLanguage))
+        DialogueTranslationContext? dialogueContext = null;
+        if (supportsContext)
         {
-          return;
+          var interlocutorHints = await this.ResolveInterlocutorHintsOrDefaultAsync(
+              originalName,
+              originalText,
+              sourceLanguage,
+              providerToken).ConfigureAwait(false);
+          if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
+              !this.IsCurrentRequest(requestId, sourceLanguage))
+          {
+            return;
+          }
+
+          dialogueContext = DialogueTranslationSessionStore.BuildContext(
+              TalkAddonName,
+              this.BuildDialogueSessionKey(
+                  originalName,
+                  sourceLanguage,
+                  operationScope),
+              originalName,
+              originalText,
+              historyLimits.MaxPriorTurns,
+              DialogueSessionTtl,
+              historyLimits.EstimatedTokenBudget,
+              providerToken,
+              interlocutorHints: interlocutorHints);
         }
 
-        var dialogueContext = DialogueTranslationSessionStore.BuildContext(
-            TalkAddonName,
-            this.BuildDialogueSessionKey(
-                originalName,
-                sourceLanguage,
-                operationScope),
-            originalName,
-            originalText,
-            historyLimits.MaxPriorTurns,
-            DialogueSessionTtl,
-            historyLimits.EstimatedTokenBudget,
-            operationToken,
-            interlocutorHints: interlocutorHints);
         var usesRuntimeOnlyDialogueContext =
             this.translationService.WillUseDialogueContext(
                 dialogueContext,
                 translatorResolution);
         usedRuntimeOnlyDialogueContext = usesRuntimeOnlyDialogueContext;
 
+        timing?.Record(TalkAddonName, requestId, "translation-start");
         var translated = await this.translationService.TranslateDialogueLineAsync(
             originalText,
             originalName,
-            this.ShouldTranslateTalkNpcNames(),
+            translateSpeaker,
             sourceLanguage,
             operationScope.TargetLanguageCode,
             dialogueContext,
             translatorResolution,
-            operationToken,
+            providerToken,
             originContext: "Talk/Text").ConfigureAwait(false);
         translatedText = translated.TextTranslated;
         translatedName = translated.SpeakerTranslated;
@@ -1033,6 +1086,8 @@ public sealed class TalkHandler :
         {
           return;
         }
+
+        timing?.Record(TalkAddonName, requestId, "translation-complete");
 
         var existingTranslatedTalkMessage = await this.findTalkMessageAsync(
             lookup,
@@ -1046,12 +1101,18 @@ public sealed class TalkHandler :
         if (!string.IsNullOrWhiteSpace(
                 existingTranslatedTalkMessage?.TranslatedTalkMessage))
         {
+          producingEngine = existingTranslatedTalkMessage.TranslationEngine;
           translatedName = this.ShouldTranslateTalkNpcNames()
               ? existingTranslatedTalkMessage.TranslatedSenderName ?? string.Empty
               : string.Empty;
           translatedText =
               existingTranslatedTalkMessage.TranslatedTalkMessage ?? string.Empty;
           provenance = VisibleStorySurfaceProvenanceKind.DbReuse;
+          usedRuntimeOnlyDialogueContext = false;
+        }
+        else if (string.IsNullOrWhiteSpace(translatedText))
+        {
+          provenance = VisibleStorySurfaceProvenanceKind.FreshLiveTranslation;
         }
         else if (!usesRuntimeOnlyDialogueContext &&
                  this.sourceLifecycle.IsCurrent(sourceOperation))
@@ -1086,19 +1147,47 @@ public sealed class TalkHandler :
         }
       }
 
-      if (!this.sourceLifecycle.IsCurrent(sourceOperation))
+      operationToken.ThrowIfCancellationRequested();
+      if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
+          !this.IsCurrentRequest(requestId, sourceLanguage))
       {
         return;
       }
 
-      DialoguePresentationTiming? publishedTiming = null;
-      this.sourceLifecycle.TryPublish(
+      timing?.Record(TalkAddonName, requestId, "draft-ready");
+      var draftText = translatedText;
+      var reviewGeneration = translatorResolution.Reviewer == null
+          ? 0
+          : StructuredDialogueGlossaryStore.Generation;
+      translatedText = await this.translationService.ReviewDialogueDraftAsync(
+          originalText,
+          translatedText,
+          sourceLanguage,
+          operationScope.TargetLanguageCode,
+          producingEngine,
+          translatorResolution,
+          providerToken).ConfigureAwait(false);
+      operationToken.ThrowIfCancellationRequested();
+      if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
+          !this.IsCurrentRequest(requestId, sourceLanguage))
+      {
+        return;
+      }
+
+      var replacementName = this.NormalizeForReplacement(translatedName);
+      var replacementText = this.NormalizeForReplacement(translatedText);
+      timing?.Record(TalkAddonName, requestId, "publish-queued");
+
+      // Capture, reset and publication must run on the same thread. A newer line
+      // can replace this request while the framework callback is still queued.
+      await this.dispatchFramework(
+          () => this.sourceLifecycle.TryPublish(
           sourceOperation,
           () =>
           {
             lock (this.stateGate)
             {
-              if (requestId != this.activeRequestId ||
+              if (requestId != this.request.Id ||
                   !NativeRuntimeSourceScope.MatchesSource(
                       this.currentSourceLanguageCode,
                       sourceLanguage))
@@ -1106,11 +1195,18 @@ public sealed class TalkHandler :
                 return;
               }
 
+              // A glossary reload can finish after review but before this framework tick.
+              if (!string.Equals(translatedText, draftText, StringComparison.Ordinal) &&
+                  reviewGeneration != StructuredDialogueGlossaryStore.Generation)
+              {
+                translatedText = draftText;
+                replacementText = this.NormalizeForReplacement(draftText);
+              }
+
               this.translationInFlight = false;
-              this.currentReplacementName =
-                  this.NormalizeForReplacement(translatedName);
-              this.currentReplacementText =
-                  this.NormalizeForReplacement(translatedText);
+              this.rejectedRequestId = string.IsNullOrWhiteSpace(translatedText) ? requestId : null;
+              this.currentReplacementName = replacementName;
+              this.currentReplacementText = replacementText;
               this.currentTranslatedName = translatedName;
               this.currentTranslatedText = translatedText;
             }
@@ -1130,20 +1226,24 @@ public sealed class TalkHandler :
                   originalText,
                   translatedName,
                   translatedText);
-              publishedTiming = Volatile.Read(ref this.presentationTiming);
+              timing?.Record(TalkAddonName, requestId, "published");
+              if (timing != null && TranslationDisplayModeHelper.UsesOverlayPresentation(
+                      this.config.TalkTranslationDisplayMode, this.config.OverlayOnlyLanguage))
+              {
+                timing.TrackFirstDraw(this.trackFirstDraw, TalkAddonName, this.ShouldSwapTexts());
+              }
             }
             else
             {
               this.clearOverlay();
             }
-          });
-      publishedTiming?.Record(TalkAddonName, requestId, firstNativeApply: false);
+          }), operationToken).ConfigureAwait(false);
     }
-    catch (OperationCanceledException) when (operationToken.IsCancellationRequested)
+    catch (OperationCanceledException) when (operationToken.IsCancellationRequested || requestId != this.request.Id)
     {
       lock (this.stateGate)
       {
-        if (requestId == this.activeRequestId)
+        if (requestId == this.request.Id)
         {
           this.translationInFlight = false;
         }
@@ -1153,13 +1253,21 @@ public sealed class TalkHandler :
     {
       lock (this.stateGate)
       {
-        if (requestId == this.activeRequestId)
+        if (requestId == this.request.Id)
         {
           this.translationInFlight = false;
+          this.rejectedRequestId = requestId;
         }
       }
 
-      PluginRuntimeLog.Error($"[{TalkAddonName}] Error resolving Talk translation: {ex}");
+      PluginRuntimeLog.Error($"[{TalkAddonName}] Error resolving Talk translation: {ex.GetType().Name}");
+    }
+    finally
+    {
+      lock (this.stateGate)
+      {
+        this.request.Complete(requestId);
+      }
     }
   }
 
@@ -1437,7 +1545,7 @@ public sealed class TalkHandler :
     {
       lock (this.stateGate)
       {
-        if (requestId == this.activeRequestId)
+        if (requestId == this.request.Id)
         {
           this.translationInFlight = false;
         }
@@ -1481,9 +1589,9 @@ public sealed class TalkHandler :
           originalText);
       var hasTranslation = !string.IsNullOrWhiteSpace(this.currentTranslatedText);
 
-      if (!sourceChanged && (this.translationInFlight || hasTranslation))
+      if (!sourceChanged && (this.translationInFlight || hasTranslation || this.rejectedRequestId == this.request.Id))
       {
-        requestId = this.activeRequestId;
+        requestId = this.request.Id;
         sourceOperation = this.sourceLifecycle.Capture(
             this.CreateDialogueReuseScope(sourceLanguage));
         return false;
@@ -1497,8 +1605,8 @@ public sealed class TalkHandler :
       this.currentTranslatedName = string.Empty;
       this.currentTranslatedText = string.Empty;
       this.translationInFlight = true;
-      this.activeRequestId++;
-      requestId = this.activeRequestId;
+      this.request.Advance();
+      requestId = this.request.Id;
       Volatile.Write(ref this.presentationTiming, DialoguePresentationTiming.Capture(requestId));
       sourceOperation = this.sourceLifecycle.Capture(
           this.CreateDialogueReuseScope(sourceLanguage));
@@ -1522,7 +1630,7 @@ public sealed class TalkHandler :
   {
     lock (this.stateGate)
     {
-      return requestId == this.activeRequestId &&
+      return requestId == this.request.Id &&
              NativeRuntimeSourceScope.MatchesSource(
                  this.currentSourceLanguageCode,
                  sourceLanguage);

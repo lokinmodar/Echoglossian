@@ -52,12 +52,7 @@ public static class ClaudeEngineUI
             400,
             out isApiKeyInvalid);
 
-        bool isBaseUrlInvalid;
-        changed |= FieldValidationHelper.ValidatedInputText(
-            Resources.ModelEndpoint,
-            ref config.ClaudeBaseUrl,
-            400,
-            out isBaseUrlInvalid);
+        changed |= LlmCapabilityUiHelper.DrawApiRoot(Resources.ModelEndpoint, ref config.ClaudeBaseUrl, 400);
 
         var previous = config.UseLiveClaudeModelList;
         if (ImGui.Checkbox(Resources.FetchLiveModels, ref config.UseLiveClaudeModelList))
@@ -134,8 +129,9 @@ public static class ClaudeEngineUI
             string.IsNullOrWhiteSpace(config.ClaudeModel)
                 ? "claude-sonnet-4-20250514"
                 : config.ClaudeModel);
+        var snapshot = LlmCapabilityUiHelper.GetSnapshot(scope);
         var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
-            scope,
+            snapshot.GetDecision(LlmCapabilityParameterName.Temperature),
             0.1f,
             1.0f);
         var temp = config.ClaudeTemperature;
@@ -158,6 +154,7 @@ public static class ClaudeEngineUI
             ImGui.SetTooltip(sliderState.TooltipText);
         }
 
+        changed |= LlmCapabilityUiHelper.DrawReasoningEffort(config, scope, snapshot);
         changed |= PromptEditorUI.Draw(
             promptManager,
             Echoglossian.PromptType.Claude,

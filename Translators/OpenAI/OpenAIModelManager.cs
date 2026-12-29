@@ -4,6 +4,7 @@
 // </copyright>
 
 using Echoglossian.Translators.Capabilities;
+using Echoglossian.Translators.Helpers;
 
 namespace Echoglossian.Translators.OpenAI;
 
@@ -29,7 +30,7 @@ public static class OpenAIModelManager
   ///     The provider label used by the last refresh attempt.
   /// </param>
   /// <param name="LastRefreshUrl">
-  ///     The normalized base URL used by the last refresh attempt.
+  ///     The official OpenAI root, or null for a private or missing endpoint.
   /// </param>
   /// <param name="CurrentModelCount">
   ///     The current model count retained by the shared model manager.
@@ -132,7 +133,7 @@ public static class OpenAIModelManager
   {
     var observedAtUtc = DateTime.UtcNow;
     var providerStateKey = ResolveProviderStateKey(providerName);
-    var normalizedBaseUrl = baseUrl.Trim().TrimEnd('/');
+    var normalizedBaseUrl = baseUrl?.Trim().TrimEnd('/') ?? string.Empty;
     if (string.IsNullOrWhiteSpace(apiKey))
     {
       ResetToDefault(providerStateKey);
@@ -161,6 +162,7 @@ public static class OpenAIModelManager
         return false;
       }
 
+      normalizedBaseUrl = LlmCapabilityScope.RequireApiRoot(normalizedBaseUrl);
       using var request = new HttpRequestMessage(
           HttpMethod.Get,
           $"{normalizedBaseUrl}/models");
@@ -177,7 +179,7 @@ public static class OpenAIModelManager
             providerName,
             normalizedBaseUrl,
             false,
-            $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}");
+            $"HTTP {(int)response.StatusCode}");
         return false;
       }
 
@@ -274,7 +276,7 @@ public static class OpenAIModelManager
           providerName,
           normalizedBaseUrl,
           false,
-          $"{ex.GetType().Name}: {ex.Message}");
+          LlmProviderFailure.Describe(ex));
     }
 
     return false;
@@ -351,9 +353,7 @@ public static class OpenAIModelManager
       state.LastRefreshProviderName = string.IsNullOrWhiteSpace(providerName)
           ? null
           : providerName;
-      state.LastRefreshUrl = string.IsNullOrWhiteSpace(baseUrl)
-          ? null
-          : baseUrl.TrimEnd('/');
+      state.LastRefreshUrl = GetPublicRefreshUrl(baseUrl);
       state.LastRefreshFailureDetail = null;
     }
 
@@ -404,13 +404,19 @@ public static class OpenAIModelManager
       state.LastRefreshProviderName = string.IsNullOrWhiteSpace(providerName)
           ? null
           : providerName;
-      state.LastRefreshUrl = string.IsNullOrWhiteSpace(baseUrl)
-          ? null
-          : baseUrl.TrimEnd('/');
+      state.LastRefreshUrl = GetPublicRefreshUrl(baseUrl);
       state.LastRefreshFailureDetail = succeeded || string.IsNullOrWhiteSpace(failureDetail)
           ? null
           : failureDetail;
     }
+  }
+
+  /// <summary>Limits the diagnostic snapshot to the public API root without changing the request URL.</summary>
+  private static string? GetPublicRefreshUrl(string? baseUrl)
+  {
+    return string.Equals(baseUrl?.TrimEnd('/'), DefaultOpenAiModelsBaseUrl, StringComparison.OrdinalIgnoreCase)
+        ? DefaultOpenAiModelsBaseUrl
+        : null;
   }
 
   /// <summary>

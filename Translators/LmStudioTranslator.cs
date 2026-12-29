@@ -6,7 +6,6 @@
 using Echoglossian.PluginUI.Helpers;
 using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.Helpers;
-
 using Echoglossian.Translators.OpenAI;
 
 namespace Echoglossian.Translators;
@@ -23,7 +22,6 @@ public class LmStudioTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly IPluginLog pluginLog;
     private readonly string prompt;
     private readonly float temperature;
-    private readonly ConcurrentTranslationRequestCache<StructuredDialogueTranslationResponse?> translationCache = new();
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="LmStudioTranslator" /> class.
@@ -62,8 +60,12 @@ public class LmStudioTranslator : ITranslator, IDialogueContextAwareTranslator
         }
 
         this.httpClient.BaseAddress ??= new Uri(baseUrl.TrimEnd('/') + "/");
-        this.sdk = new OpenAiCompatibleTranslationClient(this.httpClient,
-            config.UseLmStudioAuth ? config.LmStudioApiKey : null, this.capabilityScope, this.temperature, this.pluginLog);
+        this.sdk = new OpenAiCompatibleTranslationClient(
+            this.httpClient,
+            config.UseLmStudioAuth ? config.LmStudioApiKey : null,
+            this.capabilityScope,
+            this.temperature,
+            this.pluginLog);
 
         this.httpClient.DefaultRequestHeaders.Add(
             "User-Agent",
@@ -106,10 +108,11 @@ public class LmStudioTranslator : ITranslator, IDialogueContextAwareTranslator
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext dialogueContext)
+        DialogueTranslationContext dialogueContext,
+        CancellationToken cancellationToken = default)
     {
         return this.TranslateCachedAsync(text, sourceLanguage, targetLanguage,
-            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null);
+            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null, cancellationToken);
     }
 
     /// <summary>Shares accepted completions and in-flight requests across projections of the same payload.</summary>
@@ -117,98 +120,16 @@ public class LmStudioTranslator : ITranslator, IDialogueContextAwareTranslator
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext? dialogueContext)
+        DialogueTranslationContext? dialogueContext,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!dialogueContext.HasValue && string.IsNullOrWhiteSpace(text))
         {
             return new StructuredDialogueTranslationResponse(string.Empty, string.Empty);
         }
 
-        var cacheKey = dialogueContext is { } context
-            ? DialogueContextPromptHelper.BuildDialogueContextCacheKey(text, sourceLanguage, targetLanguage, context)
-            : $"{text}_{sourceLanguage}_{targetLanguage}";
-        if (this.translationCache.TryGetValue(cacheKey, out var cached))
-        {
-            return cached;
-        }
-
-        return await this.translationCache.GetOrAddAsync(
-            cacheKey,
-            () => this.TranslateCoreAsync(text, sourceLanguage, targetLanguage, cacheKey, dialogueContext)).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    ///     Performs the actual LM Studio translation request for one cache key.
-    /// </summary>
-    /// <param name="text">The text to translate.</param>
-    /// <param name="sourceLanguage">The source language of the text.</param>
-    /// <param name="targetLanguage">The target language for the translation.</param>
-    /// <param name="cacheKey">The normalized cache key for this request.</param>
-    /// <returns>The translated text or an error placeholder.</returns>
-    private async Task<StructuredDialogueTranslationResponse?> TranslateCoreAsync(
-        string text,
-        string sourceLanguage,
-        string targetLanguage,
-        string cacheKey,
-        DialogueTranslationContext? dialogueContext = null)
-    {
-        try
-        {
-            StructuredDialogueTranslationResponse? translated = null;
-            if (dialogueContext is { } context)
-            {
-                translated = await this.sdk.TryTranslateStructuredAsync(
-                    this.BuildPrompt(text, sourceLanguage, targetLanguage), FixText(text), sourceLanguage, targetLanguage, context).ConfigureAwait(false);
-            }
-
-            if (translated == null)
-            {
-                var prompt = this.BuildPrompt(text, sourceLanguage, targetLanguage, dialogueContext);
-                var plainText = dialogueContext.HasValue
-                    ? await this.sdk.TranslatePlainFallbackAsync(prompt).ConfigureAwait(false)
-                    : await this.sdk.TranslateAsync(prompt).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(plainText))
-                {
-                    PluginRuntimeLog.Warning(this.pluginLog, "LmStudio returned empty translation.");
-                    return null;
-                }
-
-                translated = new StructuredDialogueTranslationResponse(string.Empty, FixText(plainText));
-            }
-
-            if (TranslationResultGuard.IsPersistableTranslation(translated.Value.TextTranslated))
-            {
-                this.translationCache.Remember(cacheKey, translated);
-            }
-
-            return translated;
-        }
-        catch (Exception ex)
-        {
-            PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} {ex.Message}");
-            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {ex.Message}]");
-        }
-    }
-
-    private string BuildPrompt(
-        string text,
-        string sourceLanguage,
-        string targetLanguage,
-        DialogueTranslationContext? dialogueContext = null)
-    {
-        var fixedText = FixText(text);
-        var prompt = this.prompt.Replace("{text}", fixedText)
-            .Replace("{sourceLanguage}", sourceLanguage)
-            .Replace("{targetLanguage}", targetLanguage);
-
-        if (!dialogueContext.HasValue)
-        {
-            return prompt;
-        }
-
-        return DialogueContextPromptHelper.AppendDialogueContext(
-            prompt,
-            dialogueContext.Value,
-            FixText);
+        return await this.sdk.TranslateCachedAsync(
+            this.prompt, text, sourceLanguage, targetLanguage, dialogueContext, cancellationToken).ConfigureAwait(false);
     }
 }

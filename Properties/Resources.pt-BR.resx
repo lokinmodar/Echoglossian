@@ -447,6 +447,24 @@
   <data name="TranslationEngineChoose" xml:space="preserve">
     <value>Escolha o mecanismo de tradução</value>
   </data>
+  <data name="ReasoningEffortLabel" xml:space="preserve">
+    <value>Esforço de raciocínio</value>
+  </data>
+  <data name="ReasoningEffortDefault" xml:space="preserve">
+    <value>Padrão</value>
+  </data>
+  <data name="DialogueHistoryBudget" xml:space="preserve">
+    <value>Orçamento de histórico (tokens estimados)</value>
+  </data>
+  <data name="DialogueHistoryHeading" xml:space="preserve">
+    <value>Histórico de diálogo ({0})</value>
+  </data>
+  <data name="DialogueHistoryHelp" xml:space="preserve">
+    <value>As falas de Talk e BattleTalk usam os turnos completos mais recentes. Selecione 0 turnos para omitir o histórico. Insira um orçamento de 0 a 4096 e pressione Enter para aplicar. Com orçamento 0, vale apenas o limite de turnos.</value>
+  </data>
+  <data name="DialogueHistoryTurns" xml:space="preserve">
+    <value>Turnos de diálogo anteriores</value>
+  </data>
   <data name="DialogueLlmOverrideSectionLabel" xml:space="preserve">
     <value>Override de LLM usada para diálogos</value>
   </data>
@@ -839,23 +857,5 @@
   </data>
   <data name="HideAdvancedTranslationSetup" xml:space="preserve">
     <value>Ocultar configuração avançada</value>
-  </data>
-  <data name="ReasoningEffortLabel" xml:space="preserve">
-    <value>Esforço de raciocínio</value>
-  </data>
-  <data name="ReasoningEffortDefault" xml:space="preserve">
-    <value>Padrão</value>
-  </data>
-  <data name="DialogueHistoryBudget" xml:space="preserve">
-    <value>Orçamento de histórico (tokens estimados)</value>
-  </data>
-  <data name="DialogueHistoryHeading" xml:space="preserve">
-    <value>Histórico de diálogo ({0})</value>
-  </data>
-  <data name="DialogueHistoryHelp" xml:space="preserve">
-    <value>As falas de Talk e BattleTalk usam os turnos completos mais recentes. Selecione 0 turnos para omitir o histórico. Insira um orçamento de 0 a 4096 e pressione Enter para aplicar. Com orçamento 0, vale apenas o limite de turnos.</value>
-  </data>
-  <data name="DialogueHistoryTurns" xml:space="preserve">
-    <value>Turnos de diálogo anteriores</value>
   </data>
 </root>

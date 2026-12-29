@@ -267,8 +267,13 @@ internal sealed class TranslationOverlayRenderer : IDisposable
                 resolvedTitle,
                 overlay.GetHashCode(),
                 useInlineRtlTitle);
-            ImGui.Begin(windowLabel, flags);
+            var visible = ImGui.Begin(windowLabel, flags);
             beganWindow = true;
+            if (!visible)
+            {
+                return NotDrawn(backendKind);
+            }
+
             if (backendKind == TextPresentationBackendKind.PlainImGui)
             {
                 ImGui.SetWindowFontScale(effectiveFontScale);

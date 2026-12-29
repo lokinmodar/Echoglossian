@@ -53,5 +53,9 @@ public static class ClaudeTextModelDefaults
             false,
             false,
             "Claude"),
+        new LlmTextModel("claude-sonnet-4-6", "Claude Sonnet 4.6", true, false, true, false, EngineName: "Claude"),
+        new LlmTextModel("claude-opus-4-6", "Claude Opus 4.6", true, false, false, false, EngineName: "Claude"),
+        new LlmTextModel("claude-opus-4-7", "Claude Opus 4.7", true, false, false, false, EngineName: "Claude"),
+        new LlmTextModel("claude-opus-4-8", "Claude Opus 4.8", true, false, false, false, EngineName: "Claude"),
     };
 }

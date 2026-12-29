@@ -18,7 +18,11 @@ namespace Echoglossian.Tests.TestDoubles;
 internal sealed class CapturingPluginLog : IPluginLog
 {
     private readonly List<string> debugMessages = [];
+    private readonly List<string> errorMessages = [];
     private readonly List<string> warningMessages = [];
+
+    /// <summary>Gets captured error messages.</summary>
+    public IReadOnlyList<string> ErrorMessages => this.errorMessages;
 
     /// <summary>Gets captured warning messages.</summary>
     public IReadOnlyList<string> WarningMessages => this.warningMessages;
@@ -45,10 +49,16 @@ internal sealed class CapturingPluginLog : IPluginLog
     public void Fatal(Exception? exception, string messageTemplate, params object[] values) { }
 
     /// <inheritdoc/>
-    public void Error(string messageTemplate, params object[] values) { }
+    public void Error(string messageTemplate, params object[] values)
+    {
+        this.errorMessages.Add(this.Render(messageTemplate, values));
+    }
 
     /// <inheritdoc/>
-    public void Error(Exception? exception, string messageTemplate, params object[] values) { }
+    public void Error(Exception? exception, string messageTemplate, params object[] values)
+    {
+        this.errorMessages.Add(this.Render(messageTemplate, values));
+    }
 
     /// <inheritdoc/>
     public void Warning(string messageTemplate, params object[] values)

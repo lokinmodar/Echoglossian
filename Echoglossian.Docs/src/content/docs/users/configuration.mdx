@@ -20,23 +20,124 @@ Select any screenshot to open it at full size.
 
 ## Advanced setup
 
-Open **Advanced setup** in the first tab. Choose a translation engine that supports your target language and fill in any fields it requires, such as an API key, model or endpoint. Engines that need no special configuration say so under the selector. The optional dialogue LLM can handle dialogue, battle dialogue, cutscene subtitles and NPC speech bubbles while other text uses the main engine.
-
-Under **Dialogue history**, set how many previous Talk or BattleTalk lines the displayed engine receives (0 to 3, default 3). Each engine remembers its settings. The optional estimated token budget applies to history only (0 to 4096, default 0 for unlimited). Press Enter to apply the budget. The plugin sends the newest complete turns that fit, in chronological order. If the newest line exceeds the budget, it sends the current line with its speaker information and any applicable glossary entries.
+1. Type `/eglo`. In **Translation Engine settings**, click **Advanced setup**
+   next to **Enable recommended translations**.
+2. Scroll past the fonts to **Choose the translation engine**. Select your main
+   engine and fill in any required fields, such as the API key and model.
+3. To use a different engine for dialogue, check
+   **Use a dedicated LLM for dialogue-family surfaces**. Select and configure
+   the **Dialogue LLM engine**. This also covers battle dialogue, cutscene
+   subtitles, and NPC speech bubbles. Until the dedicated engine is ready, the
+   main engine handles these texts.
 
 Scroll down to turn translation on or off manually and set options such as the translation toggle, display during cutscenes and copying translations to the clipboard. The master switch also restores the game's fonts when translation is turned off.
 
 <ConfigScreenshot page="advanced" alt="Advanced setup with game font families, translation engine selection and the manual translation checkbox" />
 
+### DeepL
+
+Select **DeepL**, check **Use API Key (recommended)** and paste the full key in
+**Add your DeepL API Key**. [DeepL API Free](https://developers.deepl.com/docs/getting-started/auth)
+also requires a key. Keep the `:fx` suffix. To test DeepL on NPC dialogue, turn
+off the dedicated dialogue LLM.
+
+With the box unchecked, DeepL can return a client update notice in place of a
+translation. Echoglossian discards that notice and stops sending requests from
+that keyless client. Switch to a valid API key or another engine to resume.
+
 ### Dialogue model and glossary
 
-In the ChatGPT engine settings, **Reasoning effort** appears for the official OpenAI endpoint with `gpt-6.2-sol`. **Default** leaves the effort up to the model. The verified levels are **Low**, **Medium**, **High** and **Extra high**. Start with **Low** to try a shorter response time and compare translations of new dialogue lines. Echoglossian saves the choice for the provider, endpoint and model. If you use a dedicated dialogue engine, change the settings for the model selected there.
+Enter the HTTP or HTTPS base URL for the API. You can include a proxy path,
+such as `http://localhost:1234/proxy/v1`. Leave credentials, query parameters
+and fragments out of the URL. Use the API key field when available.
+If all required fields are filled but the dedicated engine's URL is invalid,
+the plugin blocks the request and keeps the selected dialogue route.
 
-Under **Dialogue glossary**, enable glossary injection and select your JSON file. Use `source_text` for the term in the original dialogue and `target_text` for the exact wording you want in the translation. The structured prompt asks the model to copy that wording verbatim when the term occurs. After editing the file, click **Reload dialogue glossary**, check the loaded entry count and test a new line containing the term.
+#### Limit dialogue history
 
-To check a live request, open `/eglotranslatordebugger`, confirm the **Effective dialogue engine** and advance through several new lines from the same NPC. In the plugin debug log, `structured-start` shows the provider, model, route and `priorTurns`. With zero previous turns, that count should stay at zero. With a limit of three and an unlimited budget, it can rise to three as you advance. Look for `structured-success` or `structured-fallback` at the same time. When sharing results, copy the timestamp and those fields only. Full log lines can include previews of the prompt and dialogue. [Translator debugger](../translator-debugger/)
+When an LLM translates dialogue directly, scroll below its settings to
+**Dialogue history**. Check the engine in parentheses. For example, if you
+selected ChatGPT for dialogue, look for **Dialogue history (ChatGPT)**.
+Each engine remembers its own limits for Talk and BattleTalk.
 
-Keep the debugger open to measure when a new Talk or BattleTalk translation becomes available. Each `[DialogueTiming]` line contains an addon, a request ID and `captureToStageMs`. The `published` stage measures time from capture to publication. In native mode, `native-applied` measures time to the first write to the game text node. Use the request ID and addon to pair these events.
+- **Previous dialogue turns** accepts 0 to 3. The default is 3. Choose **0** to
+  skip history and keep the current line, available speaker details, and
+  applicable glossary terms.
+- **History budget (estimated tokens)** accepts 0 to 4096. Press Enter to apply
+  it. The default of **0** keeps only the turn limit. If you select zero turns,
+  this field is disabled.
+
+The budget covers only previous turns. The plugin takes the newest complete
+turns that fit and sends them in chronological order. If the latest one is too
+long, it sends no history. It makes no extra request to summarize the dialogue.
+
+#### Choose a response format
+
+Use **Response format** for the LLM that translates or reviews dialogue.
+
+- **Auto** (default) tries a structured reply first. If that fails, the plugin
+  can send a second request in plain text.
+- **Structured** requires a valid reply with named fields. A failed attempt
+  skips the plain text retry.
+- **Plain text** requests text directly. Try it if your model often fails to
+  return a structured reply.
+
+With NPC name translation enabled, Talk and BattleTalk request the name and
+line together across all engines. If a non-LLM engine loses the field
+separators, the plugin can retry the line alone and keep the original name.
+
+#### Adjust response time
+
+Look for **Reasoning effort** under the selected model. **Default** lets the
+provider choose. The plugin saves your choice by provider, endpoint, and model.
+
+- For ChatGPT, DeepSeek, Gemini, and Claude, the control appears for verified
+  model and endpoint combinations. On the official OpenAI endpoint,
+  `gpt-6.2-sol` offers **Low**, **Medium**, **High**, and **Extra high**.
+- For Ollama and OpenRouter, enable **Fetch Live Models** and click **Reload**.
+  The control appears only if the service lists effort levels for that model.
+- LM Studio (`LmStudio`) has no effort selector.
+
+Try **Low** if available, then compare several new lines of similar length.
+Shorter history reduces the input, but the model can still take time to reply.
+[Measure where the delay occurs](../translator-debugger/).
+
+#### Load a glossary and optionally review Google translations
+
+For direct LLM translation, go to **Dialogue glossary**. If your main engine
+is **Google** and you want an LLM to review its drafts, set up the reviewer
+first. Under **Dialogue translation and review**, check
+**Review Google translations with an LLM** and configure the
+**Dialogue LLM engine**. Review is off by default. Enabling it turns off direct
+translation by a dedicated LLM and hides the history controls.
+
+Under **Dialogue glossary**, check **Enable dialogue glossary injection**.
+Enter the path to your JSON file in **Dialogue glossary file path**. Use
+`source_text` for the original term and `target_text` for the exact wording you
+want. Click **Reload dialogue glossary** after each edit and check the entry
+count.
+
+For example, this file sets the Portuguese term for an English title.
+
+```json
+[
+  {
+    "source_language": "en",
+    "target_language": "pt-BR",
+    "source_text": "Captain",
+    "target_text": "Capitão"
+  }
+]
+```
+
+The plugin copies `target_text` literally. Remove test labels from that field
+before reloading, or they will appear in the translated line.
+
+For Talk and BattleTalk, only a matching term in the original line triggers
+review. The reviewer receives the original, Google's draft, and the matching
+entries without previous turns. This extra request can increase cost and delay.
+The review changes only the displayed text. If there is no match or the review
+fails or exceeds five seconds, you see Google's draft.
 
 ### Custom fonts
 

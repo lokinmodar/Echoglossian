@@ -27,6 +27,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly string model;
     private readonly IPluginLog pluginLog;
     private readonly string promptTemplate;
+    private readonly string? reasoningEffort;
     private readonly float temperature;
     private readonly ConcurrentTranslationRequestCache<StructuredDialogueTranslationResponse?> translationCache = new();
 
@@ -55,6 +56,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
             "Anthropic",
             baseUrl,
             this.model);
+        this.reasoningEffort = config.GetReasoningEffort(this.capabilityScope);
         this.temperature = config.ClaudeTemperature;
         this.promptTemplate = string.IsNullOrWhiteSpace(config.ClaudePrompt)
             ? PromptTemplateManager.DefaultPrompt
@@ -73,7 +75,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
             this.client = new AnthropicClient
             {
                 ApiKey = config.ClaudeApiKey,
-                BaseUrl = new Uri(baseUrl.TrimEnd('/') + "/").AbsoluteUri,
+                BaseUrl = new Uri(LlmCapabilityScope.RequireApiRoot(baseUrl) + "/").AbsoluteUri,
                 HttpClient = transport ?? new HttpClient(),
                 Timeout = TimeSpan.FromSeconds(100),
                 MaxRetries = 0,
@@ -81,7 +83,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         }
         catch (Exception ex)
         {
-            PluginRuntimeLog.Error(this.pluginLog, $"Failed to initialize Claude HTTP client: {ex.Message}");
+            PluginRuntimeLog.Error(this.pluginLog, $"Failed to initialize Claude HTTP client ({LlmProviderFailure.Describe(ex)}).");
         }
     }
 
@@ -115,10 +117,12 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext dialogueContext)
+        DialogueTranslationContext dialogueContext,
+        CancellationToken cancellationToken = default)
     {
         return this.TranslateCachedAsync(text, sourceLanguage, targetLanguage,
-            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null);
+            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null,
+            cancellationToken);
     }
 
     /// <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
@@ -126,8 +130,10 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext? dialogueContext)
+        DialogueTranslationContext? dialogueContext,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (this.client is null)
         {
             return new StructuredDialogueTranslationResponse(string.Empty, Resources.ClaudeTranslationUnavailablePleaseCheckYourAPIKey);
@@ -141,16 +147,19 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
             return cached;
         }
 
-        return await this.translationCache.GetOrAddAsync(cacheKey, async () =>
+        return await this.translationCache.GetOrAddAsync(cacheKey, async requestToken =>
         {
-            var response = await this.TranslateCoreAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
-            if (response is { } result && TranslationResultGuard.IsPersistableTranslation(result.TextTranslated))
+            var response = await this.TranslateCoreAsync(
+                text, sourceLanguage, targetLanguage, dialogueContext, requestToken).ConfigureAwait(false);
+            requestToken.ThrowIfCancellationRequested();
+            if (response is { } result && (dialogueContext?.CanCache(text, result.TextTranslated) ??
+                TranslationResultGuard.IsPersistableTranslation(result.TextTranslated)))
             {
                 this.translationCache.Remember(cacheKey, result);
             }
 
             return response;
-        }).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -160,22 +169,25 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="sourceLanguage">The source language of the text.</param>
     /// <param name="targetLanguage">The target language for the translation.</param>
     /// <param name="dialogueContext">The optional captured dialogue context.</param>
+    /// <param name="cancellationToken">Cancels the request when no callers remain.</param>
     /// <returns>The translated fields or a text-only error placeholder.</returns>
     private async Task<StructuredDialogueTranslationResponse?> TranslateCoreAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext? dialogueContext = null)
+        DialogueTranslationContext? dialogueContext,
+        CancellationToken cancellationToken)
     {
-        if (dialogueContext.HasValue)
+        if (dialogueContext is { Mode: not StructuredDialogueMode.PlainText } context)
         {
             var structuredTranslation =
                 await this.TryTranslateStructuredDialogueAsync(
                     text,
                     sourceLanguage,
                     targetLanguage,
-                    dialogueContext.Value).ConfigureAwait(false);
-            if (structuredTranslation.HasValue)
+                    context,
+                    cancellationToken).ConfigureAwait(false);
+            if (structuredTranslation.HasValue || context.Mode == StructuredDialogueMode.Structured)
             {
                 return structuredTranslation;
             }
@@ -190,56 +202,44 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         try
         {
             var request = this.BuildRequest(fullPrompt, structured: false);
-            var message = await this.SendMessageAsync(request).ConfigureAwait(false);
+            var message = await this.SendMessageAsync(request, cancellationToken).ConfigureAwait(false);
             string translatedText = string.Concat(message.Content
                 .Select(block => block.TryPickText(out var textBlock) ? textBlock.Text : null)
                 .Where(blockText => !string.IsNullOrWhiteSpace(blockText)));
 
-            translatedText = translatedText.Trim().Trim('"');
+            translatedText = translatedText.Trim();
             if (!string.IsNullOrWhiteSpace(translatedText))
             {
-                translatedText = FixText(translatedText);
-
-                return new StructuredDialogueTranslationResponse(string.Empty, translatedText);
+                return PlainDialogueResponseHelper.Parse(translatedText, dialogueContext, fixText: true);
             }
-        }
-        catch (HttpRequestException httpEx)
-        {
-            PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} HTTP Error: {httpEx.Message}");
-            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} HTTP Error: {httpEx.Message}]");
-        }
-        catch (JsonException jsonEx)
-        {
-            PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} JSON Error: {jsonEx.Message}");
-            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} JSON Error: {jsonEx.Message}]");
         }
         catch (Exception ex)
         {
-            PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} {ex.Message}");
-            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {ex.Message}]");
+            cancellationToken.ThrowIfCancellationRequested();
+            return LlmProviderFailure.Report(this.pluginLog, "Claude", ex);
         }
 
         return new StructuredDialogueTranslationResponse(string.Empty, string.Empty);
     }
 
     /// <summary>
-    ///     Attempts the Anthropic structured dialogue path and falls back to
-    ///     the legacy plain-text request on incompatibility or malformed tool
-    ///     output.
+    ///     Requests and validates a structured Anthropic dialogue translation.
     /// </summary>
     /// <param name="text">The visible source text.</param>
     /// <param name="sourceLanguage">The source language.</param>
     /// <param name="targetLanguage">The target language.</param>
     /// <param name="dialogueContext">The runtime-only dialogue context.</param>
+    /// <param name="cancellationToken">Cancels the request when no callers remain.</param>
     /// <returns>
-    ///     The structured translated text when successful; otherwise
-    ///     <see langword="null" /> so the legacy path can run.
+    ///     The translated fields or a terminal error. Only Auto may retry
+    ///     in plain text when this method returns <see langword="null" />.
     /// </returns>
     private async Task<StructuredDialogueTranslationResponse?> TryTranslateStructuredDialogueAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext dialogueContext)
+        DialogueTranslationContext dialogueContext,
+        CancellationToken cancellationToken)
     {
         if (StructuredDialogueCapabilityHelper.GetPreferredCapability(
                 Echoglossian.TransEngines.Claude) != StructuredDialogueProviderCapability.JsonSchema)
@@ -248,7 +248,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         }
 
         IReadOnlyList<StructuredDialogueGlossaryEntry> glossaryEntries =
-            StructuredDialogueGlossaryStore.GetEntries(
+            dialogueContext.Glossary ?? StructuredDialogueGlossaryStore.GetEntries(
                 sourceLanguage,
                 targetLanguage);
         bool usedGlossary = glossaryEntries.Count > 0;
@@ -264,10 +264,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                     TranslationSurfaceGroup.Dialogue,
                     dialogueContext,
                     glossaryEntries);
-            string basePrompt = this.promptTemplate
-                .Replace("{text}", normalizedText, StringComparison.Ordinal)
-                .Replace("{sourceLanguage}", sourceLanguage, StringComparison.Ordinal)
-                .Replace("{targetLanguage}", targetLanguage, StringComparison.Ordinal);
+            string basePrompt = StructuredDialogueOpenAiToolHelper.RenderBasePrompt(this.promptTemplate, structuredRequest);
             string structuredPrompt =
                 StructuredDialogueOpenAiToolHelper.BuildUserPrompt(
                     basePrompt,
@@ -309,7 +306,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                     normalizedText,
                     capabilityDecisionTokens));
 
-            var message = await this.SendMessageAsync(request).ConfigureAwait(false);
+            var message = await this.SendMessageAsync(request, cancellationToken).ConfigureAwait(false);
             string? rawStructuredPayload = null;
             foreach (var block in message.Content)
             {
@@ -346,7 +343,8 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                         route: "v1/messages",
                         capabilityDecisionTokens: capabilityDecisionTokens,
                         glossaryApplied: usedGlossary,
-                        responseExcerpt: rawStructuredPayload));
+                        responseExcerpt: rawStructuredPayload,
+                        willRetryAsText: dialogueContext.Mode == StructuredDialogueMode.Auto));
                 return null;
             }
 
@@ -390,20 +388,23 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                     route: "v1/messages",
                     capabilityDecisionTokens: capabilityDecisionTokens,
                     glossaryApplied: usedGlossary,
-                    responseExcerpt: rawStructuredPayload));
+                    responseExcerpt: rawStructuredPayload,
+                    willRetryAsText: dialogueContext.Mode == StructuredDialogueMode.Auto));
             return null;
         }
         catch (Exception ex)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var apiError = ex as AnthropicApiException;
             var statusCode = (int?)apiError?.StatusCode;
             var canUsePlainText = statusCode is 400 or 422 &&
                 apiError?.ResponseBody?.Contains("tool", StringComparison.OrdinalIgnoreCase) == true;
+            var failure = LlmProviderFailure.Describe(ex);
             TranslatorMetricsCollector.RecordStructuredAttempt(
                 (int)Echoglossian.TransEngines.Claude,
                 false,
                 usedGlossary,
-                ex.Message);
+                failure);
             PluginRuntimeLog.Debug(
                 this.pluginLog,
                 StructuredDialogueDiagnosticsHelper.FormatStructuredFallbackMessage(
@@ -411,14 +412,15 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                     this.model,
                     StructuredDialogueProviderCapability.JsonSchema,
                     "exception",
-                    ex.Message,
+                    failure,
                     statusCode,
-                    ex.Message,
+                    null,
                     this.capabilityScope.EndpointScope,
                     "v1/messages",
                     capabilityDecisionTokens,
-                    usedGlossary));
-            return canUsePlainText ? null : new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {ex.Message}]");
+                    usedGlossary,
+                    willRetryAsText: canUsePlainText && dialogueContext.Mode == StructuredDialogueMode.Auto));
+            return canUsePlainText ? null : new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {failure}]");
         }
     }
 
@@ -428,10 +430,8 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         string targetLanguage,
         DialogueTranslationContext? dialogueContext = null)
     {
-        string prompt = this.promptTemplate
-            .Replace("{text}", text, StringComparison.Ordinal)
-            .Replace("{sourceLanguage}", sourceLanguage, StringComparison.Ordinal)
-            .Replace("{targetLanguage}", targetLanguage, StringComparison.Ordinal);
+        var prompt = PromptTemplateManager.RenderPrompt(
+            this.promptTemplate, text, sourceLanguage, targetLanguage);
 
         if (!dialogueContext.HasValue)
         {
@@ -453,6 +453,13 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
             MaxTokens = MaxOutputTokens,
             Messages = [new UserMessageParam(prompt)],
         };
+
+        // Effort also controls output without enabling extended thinking on forced tool calls.
+        if (this.reasoningEffort is not null &&
+            LlmCapabilityStaticCatalog.GetReasoningEffortLevels(this.capabilityScope).Contains(this.reasoningEffort))
+        {
+            request = request with { OutputConfig = new OutputConfig { Effort = this.reasoningEffort } };
+        }
 
         if (structured)
         {
@@ -480,20 +487,31 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         return request;
     }
 
-    /// <summary>Dispatches once and records a rejected temperature for this model and endpoint.</summary>
-    private async Task<Message> SendMessageAsync(MessageCreateParams request)
+    /// <summary>Dispatches once and records feedback only for parameters sent to this model and endpoint.</summary>
+    private async Task<Message> SendMessageAsync(MessageCreateParams request, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            return await this.client!.Messages.Create(request).ConfigureAwait(false);
+            var message = await this.client!.Messages.Create(request, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return message;
         }
-        catch (AnthropicApiException ex) when (request.RawBodyData.ContainsKey("temperature"))
+        catch (AnthropicApiException ex) when ((int?)ex.StatusCode == 400)
         {
-            await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
-                this.capabilityScope,
-                LlmCapabilityParameterName.Temperature,
-                (int)ex.StatusCode,
-                ex.ResponseBody).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (request.OutputConfig?.Effort is not null)
+            {
+                await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
+                    this.capabilityScope, LlmCapabilityParameterName.ReasoningEffort, 400, ex.ResponseBody).ConfigureAwait(false);
+            }
+
+            if (request.RawBodyData.ContainsKey("temperature"))
+            {
+                await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
+                    this.capabilityScope, LlmCapabilityParameterName.Temperature, 400, ex.ResponseBody).ConfigureAwait(false);
+            }
+
             throw;
         }
     }

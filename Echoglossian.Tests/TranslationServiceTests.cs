@@ -7,6 +7,7 @@ using Dalamud.Game;
 using Dalamud.Game.Text.Sanitizer;
 using Dalamud.Plugin.Services;
 
+using Echoglossian.Cache;
 using Echoglossian.Translators;
 using Echoglossian.LanguagesHandling;
 using System.Globalization;
@@ -24,6 +25,48 @@ namespace Echoglossian.Tests;
 /// </summary>
 public class TranslationServiceTests
 {
+    /// <summary>Only the LLM service that received a transient error should suppress a repeat attempt.</summary>
+    [Fact]
+    public async Task TranslateDialogueLineAsync_RebuiltLlmDoesNotInheritFailedRequest()
+    {
+        const int engine = (int)Echoglossian.TransEngines.ChatGPT;
+        var config = new Config { ChosenTransEngine = (int)Echoglossian.TransEngines.All };
+        var translator = new ContextAwareRecordingTranslator { AsyncResult = null };
+        var initial = new TranslationService.TranslatorResolution(engine, translator)
+        {
+            Mode = StructuredDialogueMode.Structured,
+        };
+        var source = new SourceClientLanguage("en", "en");
+        var log = new CapturingPluginLog();
+        TranslationFailureCacheManager.Clear();
+        try
+        {
+            var service = new TranslationService(config, log, new Sanitizer(ClientLanguage.English));
+            var rejected = await service.TranslateDialogueLineAsync(
+                "Stay here.", "Guard", false, source, "pt-BR", null, initial, CancellationToken.None, "Talk/Text");
+            Assert.Empty(rejected.TextTranslated);
+            Assert.Equal(1, translator.ContextAwareAsyncCalls);
+
+            translator.AsyncResult = "Fique aqui.";
+            var repeated = await service.TranslateDialogueLineAsync(
+                "Stay here.", "Guard", false, source, "pt-BR", null, initial, CancellationToken.None, "Talk/Text");
+            Assert.Empty(repeated.TextTranslated);
+            Assert.Equal(1, translator.ContextAwareAsyncCalls);
+
+            config.SetDialogueMode(engine, StructuredDialogueMode.PlainText);
+            var rebuilt = new TranslationService(config, log, new Sanitizer(ClientLanguage.English));
+            var result = await rebuilt.TranslateDialogueLineAsync(
+                "Stay here.", "Guard", false, source, "pt-BR", null,
+                initial with { Mode = config.GetDialogueMode(engine) }, CancellationToken.None, "Talk/Text");
+            Assert.Equal("Fique aqui.", result.TextTranslated);
+            Assert.Equal(2, translator.ContextAwareAsyncCalls);
+        }
+        finally
+        {
+            TranslationFailureCacheManager.Clear();
+        }
+    }
+
     /// <summary>Checks the captured Dalamud language at the plain and contextual translator boundaries.</summary>
     [Theory]
     [InlineData(ClientLanguage.English, "en")]
@@ -85,7 +128,8 @@ public class TranslationServiceTests
                 message.StartsWith(
                     "[ActionTooltip/Name] TranslationService: Translate called",
                     StringComparison.Ordinal) &&
-                message.Contains("text: Steel Fangs", StringComparison.Ordinal));
+                message.Contains("textLength=11", StringComparison.Ordinal));
+        Assert.DoesNotContain(pluginLog.DebugMessages, message => message.Contains("Steel Fangs", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -117,7 +161,8 @@ public class TranslationServiceTests
                 message.StartsWith(
                     "[QuestToast/Centre] TranslationService: TranslateAsync called",
                     StringComparison.Ordinal) &&
-                message.Contains("text: Quest accepted.", StringComparison.Ordinal));
+                message.Contains("textLength=15", StringComparison.Ordinal));
+        Assert.DoesNotContain(pluginLog.DebugMessages, message => message.Contains("Quest accepted.", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -154,7 +199,8 @@ public class TranslationServiceTests
                 message.StartsWith(
                     "[Dialogue] TranslationService: TranslateAsync called",
                     StringComparison.Ordinal) &&
-                message.Contains("text: Talk line.", StringComparison.Ordinal));
+                message.Contains("textLength=10", StringComparison.Ordinal));
+        Assert.DoesNotContain(pluginLog.DebugMessages, message => message.Contains("Talk line.", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -1075,6 +1121,86 @@ public class TranslationServiceTests
 
         Assert.Equal("clean:hello", result);
         Assert.Equal(0, translator.SyncCalls);
+    }
+
+    /// <summary>Checks that a failed engine startup keeps the sanitized display fallback and signals failure.</summary>
+    [Fact]
+    public async Task UnavailableTranslator_KeepsSanitizedDisplayFallbackAndReportsTransientFailures()
+    {
+        var failures = new List<string>();
+        var translator = new UnavailableTranslator();
+        var service = new TranslationService(static text => text.Trim(), translator,
+            recordTransientFailedTranslation: (_, _, _, _, reason, _) => failures.Add(reason));
+        var source = new SourceClientLanguage("en", "en");
+
+        Assert.Null(translator.Translate("Follow the guide.", "en", "pt-BR"));
+        Assert.Null(await translator.TranslateAsync("Follow the guide.", "en", "pt-BR"));
+        Assert.Equal("Follow the guide.", service.Translate(" Follow the guide. ", source, "pt-BR"));
+        Assert.Equal("...Wait here.", await service.TranslateAsync(" ...Wait here. ", source, "pt-BR"));
+        Assert.Equal(["empty-result", "empty-result"], failures);
+    }
+
+    /// <summary>Prevents the unavailable engine from echoing a title or a complete encoded batch as a success.</summary>
+    /// <param name="engine">The engine whose field transport would normally handle the request.</param>
+    [Theory]
+    [InlineData(Echoglossian.TransEngines.Google)]
+    [InlineData(Echoglossian.TransEngines.DeepSeek)]
+    public async Task UnavailableTranslator_RejectsQuestAndFieldBatch(Echoglossian.TransEngines engine)
+    {
+        var service = new TranslationService(static text => text, new UnavailableTranslator(), (int)engine);
+        var source = new SourceClientLanguage("en", "en");
+
+        Assert.Empty(await service.TranslateQuestTextAsync("Krile", source, "pt-BR", (int)engine, "Journal/Name"));
+        var failure = await Assert.ThrowsAsync<TranslationFieldRejectedException>(() => service.TranslateFieldsAsync(
+            [new TranslationField("Name", "Guard"), new TranslationField("Body", "Follow the guide.")],
+            source,
+            "pt-BR"));
+        Assert.Equal("Name", failure.FieldName);
+        Assert.Equal("empty-result", failure.FailureReason);
+    }
+
+    /// <summary>Rejects display fallbacks without rejecting a genuine translation equal to the original quest title.</summary>
+    [Theory]
+    [InlineData(Echoglossian.TransEngines.YandexCloud)]
+    [InlineData(Echoglossian.TransEngines.YandexPublic)]
+    [InlineData(Echoglossian.TransEngines.DeepSeek)]
+    public async Task TranslateQuestTextAsync_FailureDoesNotBlockAcceptedIdenticalTitle(Echoglossian.TransEngines engine)
+    {
+        var translator = new RecordingTranslator
+        {
+            AsyncResult = engine == Echoglossian.TransEngines.DeepSeek
+                ? Resources.DeepSeekTranslationUnavailablePleaseCheckYourAPIKey
+                : string.Empty,
+        };
+        int? failedEngine = null;
+        var service = new TranslationService(static text => text, translator,
+            recordTransientFailedTranslation: (_, _, _, captured, _, _) => failedEngine = captured);
+        var source = new SourceClientLanguage("en", "en");
+
+        Assert.Empty(await service.TranslateQuestTextAsync("Krile", source, "pt-BR", (int)engine, "Journal/Name"));
+        Assert.Equal((int)engine, failedEngine);
+
+        translator.AsyncResult = "Krile";
+        Assert.Equal("Krile", await service.TranslateQuestTextAsync("Krile", source, "pt-BR", (int)engine, "Journal/Name"));
+        Assert.Equal(2, translator.AsyncCalls);
+    }
+
+    /// <summary>Preserves Google's negative cache while keeping its fallback out of quest persistence.</summary>
+    [Fact]
+    public async Task TranslateQuestTextAsync_GoogleNoTranslationAndCachedFailure_ReturnEmpty()
+    {
+        var translator = new GoogleV2NoTranslationTranslator();
+        string? failure = null;
+        var service = new TranslationService(static text => text, translator,
+            isKnownFailedTranslation: (_, _, _, _) => failure != null,
+            recordFailedTranslation: (_, _, _, _, reason, _) => failure = reason);
+        var source = new SourceClientLanguage("en", "en");
+        const int engine = (int)Echoglossian.TransEngines.Google;
+
+        Assert.Empty(await service.TranslateQuestTextAsync("Follow the guide.", source, "pt-BR", engine, "Journal/Body"));
+        Assert.Equal("google-v2-no-translation", failure);
+        Assert.Empty(await service.TranslateQuestTextAsync("Follow the guide.", source, "pt-BR", engine, "Journal/Body"));
+        Assert.Equal(1, translator.AsyncCalls);
     }
 
     /// <summary>

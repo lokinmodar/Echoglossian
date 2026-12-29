@@ -77,7 +77,7 @@ When adding a new engine, update all of these surfaces together.
 
 ### LLM providers
 
-`TranslationService` selects the effective engine for each request. For Talk and BattleTalk, that engine's history settings determine the previous turns passed to the adapter. Each adapter reuses the common structured request builder and validates the translated response before caching it.
+`TranslationService` captures the effective model and dialogue settings for each request. Talk and BattleTalk retain up to three previous turns for 30 seconds of inactivity. A zero turn limit removes history while keeping the current speaker and available hints. A separate budget counts four UTF-8 bytes per estimated token in the serialized turn objects and their separating commas. Zero disables this budget. Selection stops at the first turn that does not fit, then restores chronological order. The same selection feeds the cache key, structured request and text prompt. No summarization request is needed.
 
 | Engine | Client and endpoint | Structured dialogue contract |
 | --- | --- | --- |
@@ -89,7 +89,9 @@ When adding a new engine, update all of these surfaces together.
 | Gemini | Google.GenAI SDK, `v1beta/models/{model}:generateContent` | `generationConfig` requests JSON with the response schema. The adapter reads the first candidate's visible text parts and skips thought parts. |
 | Claude | Anthropic SDK, `/v1/messages` | The request selects the translation tool. The adapter extracts its `tool_use` input from the response content blocks. |
 
-The compatible DeepSeek, OpenRouter and LM Studio adapters can send a plain Chat Completions request over HTTP when the structured format is rejected or the structured result fails validation. Authentication failures, quota errors and timeouts terminate the request to avoid duplicate inference.
+**Auto** keeps the existing capability negotiation. DeepSeek, OpenRouter and LM Studio can send a plain Chat Completions request over HTTP when the structured format is rejected or the structured result fails validation. Authentication failures, quota errors and timeouts terminate the request to avoid duplicate inference. **Structured** requires a valid structured result. **Plain text** goes directly to a text request. A response cached for one mode cannot satisfy another.
+
+The reasoning effort preference belongs to a provider, endpoint and model. **Default** preserves the adapter's existing behavior. The capability catalog lists verified levels for ChatGPT, DeepSeek, Gemini and Claude. OpenRouter and Ollama require live evidence for the selected model. LM Studio has no verified effort control. Refreshing a model list cannot override a parameter rejection observed on the same route. Selecting an effort level never switches the model or routes traffic to a different provider.
 
 ### Non-LLM vendor translation engines
 
@@ -122,13 +124,15 @@ flowchart TD
 
 When NPC name translation is enabled, Talk and BattleTalk submit the visible name and line together on a cache miss. This also applies to the debugger's explicit retranslation. On the LLM routes, the plugin reads `speaker_translated` and `text_translated` from the same completion and caches that response. With name translation disabled the speaker can still provide context, and only the translated line is applied.
 
-Direct engines use the existing numbered field format for the two strings. If a provider changes the separators, the plugin requests the line alone once. A Google V2 dictionary miss on the combined input also gets this recovery. When an LLM falls back to plain text or returns no usable speaker, the plugin uses the translated line and leaves the speaker in the original language.
+Direct engines and plain-text LLM prompts use the existing numbered field format for the two strings. If a direct engine changes the separators, the plugin requests the line alone once. A Google V2 dictionary miss on the combined input also gets this recovery. If an LLM returns only a usable line, the original name stays visible.
 
 ## Dialogue Glossary Settings
 
-The Translation Engines tab shows the dialogue glossary when the primary engine
-is an LLM or the dedicated dialogue LLM override is enabled. The glossary path
-and preferences stay saved when the section is hidden.
+The Translation Engines tab shows the dialogue glossary for direct LLM translation and optional Google review. Hiding the section preserves the saved path and preferences.
+
+- For direct translation, the service selects matching terms for the current line and requested speaker. Opaque markers protect the line. Each marker must occur exactly once in the reply. The plugin substitutes the exact configured target, including any literal annotations in the file. The unmasked source, selected terms and glossary generation distinguish otherwise identical masked requests.
+- Google review is off by default. For Talk and BattleTalk it accepts a fresh or reused Google draft only when the original line matches a glossary entry. A dedicated direct translation override takes precedence. The reviewer receives the original, draft and matching terms without prior turns. SQLite stores the Google draft. A usable review only changes the visible translation.
+- The review has a five-second timeout. Failure, a missing target term or a changed glossary leaves the draft available for display. A failed review does not count as a successful cache entry. A later visit can retry without starting a request on every frame.
 
 ## Claude-Specific Notes
 

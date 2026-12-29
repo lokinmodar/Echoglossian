@@ -32,7 +32,7 @@ public static class LlmCapabilityPolicyService
             engine,
             providerScope?.Trim() ?? string.Empty,
             endpointScope?.Trim().TrimEnd('/') ?? string.Empty,
-            modelId?.Trim() ?? string.Empty);
+            modelId?.Trim() ?? string.Empty).WithCanonicalEndpoint();
     }
 
     /// <summary>
@@ -100,7 +100,8 @@ public static class LlmCapabilityPolicyService
         CancellationToken cancellationToken = default)
     {
         var normalizedScope = NormalizeScope(scope);
-        if (string.IsNullOrWhiteSpace(normalizedScope.ModelId))
+        if (string.IsNullOrWhiteSpace(normalizedScope.ModelId) ||
+            !LlmCapabilityScope.IsValidEndpoint(normalizedScope.EndpointScope))
         {
             return new LlmCapabilityLearningResult(
                 false,

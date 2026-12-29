@@ -5,6 +5,9 @@
 
 using Echoglossian.Translators.Gemini;
 
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
 using Xunit;
 
 namespace Echoglossian.Tests;
@@ -15,6 +18,41 @@ namespace Echoglossian.Tests;
 /// </summary>
 public class GeminiTextModelDefaultsTests
 {
+    /// <summary>Honors an explicit selection regardless of the order of saved Gemini keys.</summary>
+    [Theory]
+    [InlineData("{}", "gemini-2.5-flash")]
+    [InlineData("{'GeminiModel':' custom-model '}", "custom-model")]
+    [InlineData("{'GeminiModelId':' gemini-2.5-pro '}", "gemini-2.5-pro")]
+    [InlineData("{'GeminiModel':'old','GeminiModelId':'new'}", "new")]
+    [InlineData("{'GeminiModelId':'new','GeminiModel':'old'}", "new")]
+    [InlineData("{'GeminiModel':'old','GeminiModelId':'gemini-2.5-flash'}", "gemini-2.5-flash")]
+    [InlineData("{'GeminiModel':'old','GeminiModelId':null}", "old")]
+    [InlineData("{'GeminiModel':'old','GeminiModelId':'  '}", "old")]
+    [InlineData("{'GeminiModel':null,'GeminiModelId':'  '}", "gemini-2.5-flash")]
+    public void SavedModel_ResolvesBothKeysBeforeApplyingDefault(string json, string expected)
+    {
+        var config = JsonConvert.DeserializeObject<Config>(json)!;
+
+        Assert.Equal(expected, config.GeminiModelId);
+        Assert.Equal(expected, config.GeminiModel);
+    }
+
+    /// <summary>Saving a new selection updates both persisted names and leaves pending edits isolated.</summary>
+    [Fact]
+    public void SavedModel_PersistsSelectionUnderBothKeysInSnapshot()
+    {
+        var config = JsonConvert.DeserializeObject<Config>("{'GeminiModel':'legacy'}")!;
+        config.GeminiModelId = "gemini-2.5-pro";
+        var snapshot = config.CreatePersistenceSnapshot();
+        config.GeminiModelId = "pending";
+
+        var saved = JObject.FromObject(snapshot);
+
+        Assert.Equal("gemini-2.5-pro", (string?)saved["GeminiModelId"]);
+        Assert.Equal("gemini-2.5-pro", (string?)saved["GeminiModel"]);
+        Assert.Equal("pending", config.GeminiModel);
+    }
+
     /// <summary>
     ///     Ensures the bundled defaults reflect the current Google AI Studio /
     ///     Gemini API text model families instead of the retired

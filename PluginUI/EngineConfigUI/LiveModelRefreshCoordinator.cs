@@ -4,6 +4,7 @@
 // </copyright>
 
 using Echoglossian.NativeUI.Helpers;
+using Echoglossian.Translators.Helpers;
 
 namespace Echoglossian.PluginUI.EngineConfigUI;
 
@@ -396,11 +397,11 @@ public static class LiveModelRefreshCoordinator
     ///     no test-specific observer is installed.
     /// </summary>
     /// <param name="exception">The unexpected refresh failure.</param>
-    private static void ReportUnexpectedExceptionToRuntimeLog(Exception exception)
+    internal static void ReportUnexpectedExceptionToRuntimeLog(Exception exception)
     {
         PluginRuntimeLog.Error(
             "LiveModelRefresh",
-            $"Unexpected live model refresh failure: {exception}");
+            $"Unexpected live model refresh failure: {LlmProviderFailure.Describe(exception)}");
     }
 
     /// <summary>

@@ -15,6 +15,19 @@ public static class OpenRouterEngineUI
 {
     private const string LiveModelRefreshScope = "OpenRouter";
 
+    /// <summary>Shares one model discovery request between startup and the settings panel.</summary>
+    internal static void RequestLiveModelRefresh(Config config)
+    {
+        LiveModelRefreshCoordinator.RequestIfNeeded(
+            LiveModelRefreshScope,
+            config.UseLiveOpenRouterModelList,
+            BuildLiveModelRefreshSignature(config),
+            cancellationToken => OpenRouterModelManager.RefreshAsync(
+                config.OpenRouterApiKey ?? string.Empty,
+                config.OpenRouterBaseUrl ?? string.Empty,
+                cancellationToken));
+    }
+
     public static bool Draw(
         Config config,
         PromptTemplateManager promptManager,
@@ -35,12 +48,7 @@ public static class OpenRouterEngineUI
         config.OpenRouterApiKey = apiKey;
 
         var baseUrl = config.OpenRouterBaseUrl ?? string.Empty;
-        bool isBaseUrlInvalid;
-        changed |= FieldValidationHelper.ValidatedInputText(
-            Resources.ModelEndpoint,
-            ref baseUrl,
-            400,
-            out isBaseUrlInvalid);
+        changed |= LlmCapabilityUiHelper.DrawApiRoot(Resources.ModelEndpoint, ref baseUrl, 400);
         config.OpenRouterBaseUrl = baseUrl;
 
         var newToggle = config.UseLiveOpenRouterModelList;
@@ -83,17 +91,9 @@ public static class OpenRouterEngineUI
             }
         }
 
-        LiveModelRefreshCoordinator.RequestIfNeeded(
-            LiveModelRefreshScope,
-            config.UseLiveOpenRouterModelList,
-            BuildLiveModelRefreshSignature(config),
-            cancellationToken => OpenRouterModelManager.RefreshAsync(
-                config.OpenRouterApiKey ?? string.Empty,
-                config.OpenRouterBaseUrl ?? string.Empty,
-                cancellationToken));
-
+        RequestLiveModelRefresh(config);
         var models = config.UseLiveOpenRouterModelList
-            ? OpenRouterModelManager.CurrentModelList
+            ? OpenRouterModelManager.GetCurrentModelList(baseUrl)
             : OpenRouterTextModelDefaults.PredefinedModels;
 
         var model = config.OpenRouterModel ?? string.Empty;
@@ -111,8 +111,9 @@ public static class OpenRouterEngineUI
                 ? "https://openrouter.ai/api/v1"
                 : config.OpenRouterBaseUrl,
             config.OpenRouterModel ?? "mistral");
+        var snapshot = LlmCapabilityUiHelper.GetSnapshot(scope);
         var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
-            scope,
+            snapshot.GetDecision(LlmCapabilityParameterName.Temperature),
             0.1f,
             1.0f);
         var temp = config.OpenRouterTemperature;
@@ -133,6 +134,11 @@ public static class OpenRouterEngineUI
             ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             ImGui.SetTooltip(sliderState.TooltipText);
+        }
+
+        if (config.UseLiveOpenRouterModelList)
+        {
+            changed |= LlmCapabilityUiHelper.DrawReasoningEffort(config, scope, snapshot);
         }
 
         changed |= PromptEditorUI.Draw(

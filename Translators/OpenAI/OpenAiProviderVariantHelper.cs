@@ -45,14 +45,14 @@ internal static class OpenAiProviderVariantHelper
             "OpenAI-Compatible",
             config.CustomOpenAiCompatibleApiKey,
             config.CustomOpenAiCompatibleBaseUrl,
-            config.CustomOpenAiCompatibleModel,
+            config.CustomOpenAiCompatibleModel?.Trim() ?? string.Empty,
             config.UseLiveCustomOpenAiCompatibleModelList)
         : new OpenAiProviderSettings(
             OpenAiProviderVariant.OfficialOpenAI,
             "OpenAI",
             config.ChatGptApiKey,
             config.ChatGPTBaseUrl,
-            config.OpenAILlmModel,
+            config.OpenAILlmModel?.Trim() ?? string.Empty,
             config.UseLiveOpenAIModelList);
   }
 

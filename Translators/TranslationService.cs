@@ -22,6 +22,7 @@ public class TranslationService
   internal const string KnownFailureCacheReason = "known-failure-cache";
   private const string EmptyResultFailureReason = "empty-result";
   private static readonly TimeSpan TransientFailureTtl = TimeSpan.FromSeconds(30);
+  private static readonly TimeSpan DialogueReviewTimeout = TimeSpan.FromSeconds(5);
   private readonly ConcurrentDictionary<int, byte> describedMetricEngines = new();
   private readonly ConcurrentDictionary<int, ITranslator> translatorsByEngine = new();
   private readonly Action<string>? debugLog;
@@ -59,9 +60,12 @@ public class TranslationService
     this.waitForRuntimePersistencePreload = true;
     var chosenEngine = (Echoglossian.TransEngines)config.ChosenTransEngine;
     this.translationEngineId = (int)chosenEngine;
+    // A new service captures new model settings. Keep its cooldowns separate even if an old request finishes late.
+    var llmFailureScope = new object();
     this.isKnownFailedTranslation = (sourceText, sourceLanguage, targetLanguage, engine) =>
         TranslationFailureCacheManager.Contains(sourceText, sourceLanguage, targetLanguage, engine,
-            row => IsFailureApplicableToGoogleVariant(row, config));
+            row => IsFailureApplicableToGoogleVariant(row, config),
+            llmFailureScope);
     this.isKnownPersistentFailedTranslation = (sourceText, sourceLanguage, targetLanguage, engine) =>
         TranslationFailureCacheManager.ContainsPersistent(sourceText, sourceLanguage, targetLanguage, engine,
             row => IsFailureApplicableToGoogleVariant(row, config));
@@ -77,7 +81,10 @@ public class TranslationService
                 targetLanguage,
                 translationEngine,
                 failureReason,
-                ttl);
+                ttl,
+                LlmSurfaceGroupRoutingPolicy.IsLlmEngine((Echoglossian.TransEngines)translationEngine)
+                    ? llmFailureScope
+                    : null);
     this.recordTranslationMetric =
         (translationEngine, outcome, latency, failureReason, usedDialogueContext) =>
             TranslatorMetricsCollector.Record(
@@ -239,6 +246,33 @@ public class TranslationService
         originContext,
         callerMemberName,
         callerFilePath);
+  }
+
+  /// <summary>Returns only accepted quest translations so a display fallback cannot become a stored quest field.</summary>
+  /// <param name="text">The original quest field.</param>
+  /// <param name="sourceLanguage">The captured client language.</param>
+  /// <param name="targetLanguage">The destination captured for the quest row.</param>
+  /// <param name="translationEngine">The primary engine captured for this operation.</param>
+  /// <param name="originContext">The quest surface or prefetch operation.</param>
+  /// <returns>The accepted text, or an empty string when no translation is available.</returns>
+  internal async Task<string> TranslateQuestTextAsync(
+      string text,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      int? translationEngine,
+      string originContext)
+  {
+    if (!translationEngine.HasValue)
+    {
+      return string.Empty;
+    }
+
+    var resolution = this.CaptureTranslatorResolution(translationEngine.Value, TranslationSurfaceGroup.Default);
+    var result = await this.TranslateAsyncAcceptedCore(
+        text, sourceLanguage.ProviderCode, targetLanguage, null, TranslationSurfaceGroup.Default,
+        sourceLanguage, originContext, nameof(this.TranslateQuestTextAsync), string.Empty,
+        CancellationToken.None, resolution).ConfigureAwait(false);
+    return result.Succeeded ? result.Text : string.Empty;
   }
 
   /// <summary>
@@ -446,19 +480,89 @@ public class TranslationService
   {
     var (name, shouldTranslateName) = this.CheckTextToTranslate(speaker);
     var requestedSpeaker = translateSpeaker && shouldTranslateName ? name : null;
-    if (requestedSpeaker != null && translatorResolution.Translator is IDialogueContextAwareTranslator)
+    if (translatorResolution.Translator is IDialogueContextAwareTranslator)
     {
-      // Explicit retranslation includes the visible speaker but has no live session history.
+      // Manual retranslation still uses the dialogue format and glossary, without live session history.
       dialogueContext = dialogueContext is { } captured
-          ? captured with { SpeakerName = requestedSpeaker }
-          : new DialogueTranslationContext(originContext, string.Empty, requestedSpeaker, []);
+          ? captured with { SpeakerName = requestedSpeaker ?? captured.SpeakerName }
+          : new DialogueTranslationContext(originContext, string.Empty, requestedSpeaker ?? string.Empty, []);
     }
 
     var result = await this.TranslateAsyncAcceptedCore(
         text, sourceLanguage.ProviderCode, targetLanguage, dialogueContext, TranslationSurfaceGroup.Dialogue,
         sourceLanguage, originContext, nameof(this.TranslateDialogueLineAsync), string.Empty,
         cancellationToken, translatorResolution, requestedSpeaker).ConfigureAwait(false);
-    return new StructuredDialogueTranslationResponse(result.Speaker ?? string.Empty, result.Text);
+    // The generic display fallback can change whitespace. It is never a translated native body.
+    return result.Succeeded && TranslationPersistenceGuard.IsUsableDialogueTranslation(
+        text, result.Text, sourceLanguage.PersistenceCode, targetLanguage)
+        ? new StructuredDialogueTranslationResponse(result.Speaker ?? string.Empty, result.Text)
+        : new StructuredDialogueTranslationResponse(string.Empty, string.Empty);
+  }
+
+  /// <summary>Reviews a live Google draft for display while preserving the primary translation in storage.</summary>
+  internal async Task<string> ReviewDialogueDraftAsync(
+      string originalText,
+      string translatedText,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      int? producingEngine,
+      TranslatorResolution translatorResolution,
+      CancellationToken cancellationToken)
+  {
+    cancellationToken.ThrowIfCancellationRequested();
+    if (translatorResolution.Reviewer is not { } reviewer ||
+        producingEngine != (int)Echoglossian.TransEngines.Google ||
+        translatorResolution.TranslationEngineId != (int)Echoglossian.TransEngines.Google ||
+        string.IsNullOrWhiteSpace(originalText) ||
+        string.IsNullOrWhiteSpace(sourceLanguage.ProviderCode) ||
+        string.IsNullOrWhiteSpace(targetLanguage) ||
+        !TranslationResultGuard.IsPersistableTranslation(translatedText) ||
+        string.Equals(originalText.Trim(), translatedText.Trim(), StringComparison.Ordinal))
+    {
+      return translatedText;
+    }
+
+    var entries = StructuredDialogueGlossaryStore.GetEntries(
+        sourceLanguage.ProviderCode, targetLanguage, out var generation);
+    var matches = DialogueGlossaryTermProtector.FindMatches(originalText, entries)
+        .Select(static match => match.Entry)
+        .Distinct()
+        .ToArray();
+    if (matches.Length == 0)
+    {
+      return translatedText;
+    }
+
+    var context = new DialogueTranslationContext("GoogleReview", string.Empty, string.Empty, [])
+    {
+      Mode = translatorResolution.Mode,
+      Draft = translatedText,
+      Glossary = matches,
+      GlossaryGeneration = generation,
+    };
+
+    try
+    {
+      using var review = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+      review.CancelAfter(DialogueReviewTimeout);
+      var response = await reviewer.TranslateDialogueAsync(
+          originalText, sourceLanguage.ProviderCode, targetLanguage, context, review.Token).ConfigureAwait(false);
+      review.Token.ThrowIfCancellationRequested();
+      cancellationToken.ThrowIfCancellationRequested();
+      if (generation == StructuredDialogueGlossaryStore.Generation &&
+          response is { } result &&
+          context.CanCache(originalText, result.TextTranslated))
+      {
+        return result.TextTranslated.Trim();
+      }
+    }
+    catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+    {
+      // An optional reviewer cannot invalidate a usable Google draft or poison its failure cache.
+      this.debugLog?.Invoke($"[Dialogue] Glossary review failed ({ex.GetType().Name}). Keeping the primary draft.");
+    }
+
+    return translatedText;
   }
 
   /// <summary>
@@ -1588,14 +1692,27 @@ public class TranslationService
         resolvedTranslatorResolution.TranslationEngineId,
         surfaceGroup,
         resolvedOriginContext);
-    var glossaryProtection = this.ProtectDialogueGlossaryTerms(
-        parsedText,
-        resolvedSourceLanguage.ProviderCode,
-        targetLanguage,
-        useDialogueContext);
-    var providerInputText = glossaryProtection.Occurrences.Count > 0
-        ? glossaryProtection.ProtectedText
-        : parsedText;
+    DialogueGlossaryTermProtector.ProtectionResult glossaryProtection;
+    if (useDialogueContext && dialogueContext is { } capturedContext)
+    {
+      var entries = StructuredDialogueGlossaryStore.GetEntries(
+          resolvedSourceLanguage.ProviderCode, targetLanguage, out var generation);
+      glossaryProtection = DialogueGlossaryTermProtector.Protect(parsedText, entries, requestedSpeaker);
+      dialogueContext = capturedContext with
+      {
+        Mode = resolvedTranslatorResolution.Mode,
+        TranslateSpeaker = requestedSpeaker != null,
+        Glossary = glossaryProtection.MatchedEntries,
+        GlossarySourceText = glossaryProtection.Occurrences.Count > 0 ? parsedText : null,
+        GlossaryGeneration = generation,
+      };
+    }
+    else
+    {
+      glossaryProtection = DialogueGlossaryTermProtector.Protect(parsedText, null);
+    }
+
+    var providerInputText = glossaryProtection.ProtectedText;
     cancellationToken.ThrowIfCancellationRequested();
     var stopwatch = Stopwatch.StartNew();
     string? finalDialogueText;
@@ -1605,8 +1722,9 @@ public class TranslationService
       if (useDialogueContext && resolvedTranslatorResolution.Translator is IDialogueContextAwareTranslator contextAwareTranslator)
       {
         var reply = await contextAwareTranslator.TranslateDialogueAsync(
-            providerInputText, resolvedSourceLanguage.ProviderCode, targetLanguage, dialogueContext!.Value)
-            .WaitAsync(cancellationToken).ConfigureAwait(false);
+            providerInputText, resolvedSourceLanguage.ProviderCode, targetLanguage, dialogueContext!.Value,
+            cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         finalDialogueText = reply?.TextTranslated;
         if (requestedSpeaker != null)
         {
@@ -1801,9 +1919,7 @@ public class TranslationService
     if (this.runtimeConfig == null)
     {
       var testResolution = this.ResolveTranslator(surfaceGroup);
-      return new TranslatorResolution(
-          translationEngineId,
-          testResolution.Translator);
+      return testResolution with { TranslationEngineId = translationEngineId };
     }
 
     var engine = (Echoglossian.TransEngines)translationEngineId;
@@ -1819,7 +1935,23 @@ public class TranslationService
     var translator = this.translatorsByEngine.GetOrAdd(
         translationEngineId,
         _ => this.CreateTranslatorSafely(engine));
-    return new TranslatorResolution(translationEngineId, translator);
+    var resolution = new TranslatorResolution(translationEngineId, translator)
+    {
+      Mode = this.runtimeConfig.GetDialogueMode(translationEngineId),
+    };
+    if (surfaceGroup == TranslationSurfaceGroup.Dialogue &&
+        engine == Echoglossian.TransEngines.Google &&
+        LlmSurfaceGroupRoutingPolicy.TryResolveGoogleReviewer(this.runtimeConfig, out var reviewer))
+    {
+      resolution = resolution with
+      {
+        Mode = this.runtimeConfig.GetDialogueMode((int)reviewer),
+        Reviewer = this.translatorsByEngine.GetOrAdd(
+            (int)reviewer, _ => this.CreateTranslatorSafely(reviewer)) as IDialogueContextAwareTranslator,
+      };
+    }
+
+    return resolution;
   }
 
   /// <summary>
@@ -1883,7 +2015,7 @@ public class TranslationService
     }
 
     var message =
-        $"TranslationService: {operation} called with text: {text}, sourceLanguage: {sourceLanguage}, targetLanguage: {targetLanguage}, surfaceGroup: {surfaceGroup}";
+        $"TranslationService: {operation} called with textLength={text?.Length ?? 0}, sourceLanguage: {sourceLanguage}, targetLanguage: {targetLanguage}, surfaceGroup: {surfaceGroup}";
     var surfaceScope = GetSurfaceScope(surfaceGroup, originContext);
     this.debugLog($"[{surfaceScope}] {message}");
   }
@@ -1914,8 +2046,10 @@ public class TranslationService
       int translationEngineId,
       TranslationSurfaceGroup surfaceGroup)
   {
-    if (glossaryProtection.Occurrences.Count == 0 ||
-        string.IsNullOrWhiteSpace(translatedText))
+    // An unsuccessful provider response is not expected to echo protected terms.
+    if (string.IsNullOrWhiteSpace(translatedText) ||
+        (glossaryProtection.Occurrences.Count > 0 && !TranslationResultGuard.IsPersistableTranslation(translatedText)) ||
+        (glossaryProtection.Occurrences.Count == 0 && surfaceGroup != TranslationSurfaceGroup.Dialogue))
     {
       return this.AcceptTranslatedResultOrFallback(
           translatedText,
@@ -2004,38 +2138,6 @@ public class TranslationService
     return string.IsNullOrWhiteSpace(originContext)
         ? surfaceGroup.ToString()
         : originContext;
-  }
-
-  /// <summary>
-  ///     Protects exact glossary terms for dialogue-family LLM requests while
-  ///     leaving non-dialogue and glossary-free requests untouched.
-  /// </summary>
-  /// <param name="parsedText">The parsed visible source text.</param>
-  /// <param name="sourceLanguage">The provider source language code.</param>
-  /// <param name="targetLanguage">The requested target language code.</param>
-  /// <param name="useDialogueContext">Whether the active request uses dialogue context.</param>
-  /// <returns>The protected glossary state for the request.</returns>
-  private DialogueGlossaryTermProtector.ProtectionResult ProtectDialogueGlossaryTerms(
-      string parsedText,
-      string sourceLanguage,
-      string targetLanguage,
-      bool useDialogueContext)
-  {
-    if (!useDialogueContext)
-    {
-      return new DialogueGlossaryTermProtector.ProtectionResult(
-          parsedText,
-          parsedText,
-          string.Empty,
-          []);
-    }
-
-    var glossaryEntries = StructuredDialogueGlossaryStore.GetEntries(
-        sourceLanguage,
-        targetLanguage);
-    return DialogueGlossaryTermProtector.Protect(
-        parsedText,
-        glossaryEntries);
   }
 
   /// <summary>
@@ -2507,14 +2609,7 @@ public class TranslationService
         LlmSurfaceGroupRoutingPolicy.ResolveEngine(
             this.runtimeConfig,
             surfaceGroup);
-    var resolvedEngineId = (int)resolvedEngine;
-    this.DescribeMetricsEngineIfNeeded(resolvedEngine);
-    var translator = this.translatorsByEngine.GetOrAdd(
-        resolvedEngineId,
-        _ => this.CreateTranslatorSafely(resolvedEngine));
-    return new TranslatorResolution(
-        resolvedEngineId,
-        translator);
+    return this.CaptureTranslatorResolution((int)resolvedEngine, surfaceGroup);
   }
 
   /// <summary>
@@ -2564,7 +2659,7 @@ public class TranslationService
     catch (Exception ex)
     {
       PluginRuntimeLog.Error(
-          $"Failed to initialize translator for engine {engine}: {ex}");
+          $"Failed to initialize translator for engine {engine}: {LlmProviderFailure.Describe(ex)}");
       return new UnavailableTranslator();
     }
   }
@@ -2614,5 +2709,12 @@ public class TranslationService
   /// <param name="Translator">The effective translator instance.</param>
   internal readonly record struct TranslatorResolution(
       int TranslationEngineId,
-      ITranslator Translator);
+      ITranslator Translator)
+  {
+    /// <summary>Gets the response format of the LLM handling this operation.</summary>
+    internal StructuredDialogueMode Mode { get; init; }
+
+    /// <summary>Gets the optional reviewer selected for live Google drafts.</summary>
+    internal IDialogueContextAwareTranslator? Reviewer { get; init; }
+  }
 }

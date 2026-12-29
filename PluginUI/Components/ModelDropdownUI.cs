@@ -49,6 +49,27 @@ public static class ModelDropdownUI
             out selectedModel);
     }
 
+    /// <summary>Resolves the active ID without selecting a different model when discovery is incomplete.</summary>
+    internal static (int Index, string Label) ResolveSelection(IReadOnlyList<LlmTextModel> models, string? modelId)
+    {
+        var id = modelId?.Trim() ?? string.Empty;
+        for (var i = 0; i < models.Count; i++)
+        {
+            if (string.Equals(models[i].Id, id, StringComparison.Ordinal))
+            {
+                return (i, LabelFor(models[i]));
+            }
+        }
+
+        return (-1, id);
+    }
+
+    /// <summary>Formats a discovered model consistently in the preview and the option list.</summary>
+    private static string LabelFor(LlmTextModel model)
+    {
+        return model.IsDefault ? model.DisplayName + Resources.DefaultTag : model.DisplayName;
+    }
+
     private static bool DrawInternal(
         string label,
         IReadOnlyList<LlmTextModel> models,
@@ -60,33 +81,10 @@ public static class ModelDropdownUI
     {
         selectedModel = null;
 
-        if (models == null || models.Count == 0)
-        {
-            ImGui.TextColored(
-                new Vector4(1f, 0.6f, 0.6f, 1f),
-                Resources.NoModelsAvailable);
-            return false;
-        }
-
-        var sorter = sortOverride ?? BuildDefaultSort;
-        var sortedModels = sorter != null
-            ? models.OrderBy(sorter).ThenBy(m => m.DisplayName).ToList()
-            : models.ToList();
-
-        var selectedModelId = modelId;
-        var currentIndex = sortedModels.FindIndex(m => m.Id == selectedModelId);
-        if (currentIndex == -1)
-        {
-            currentIndex = 0;
-        }
-
-        string LabelFor(LlmTextModel model)
-        {
-            var tag = model.IsDefault
-                ? Resources.DefaultTag
-                : string.Empty;
-            return $"{model.DisplayName}{tag}";
-        }
+        IReadOnlyList<LlmTextModel> sortedModels = models is { Count: > 0 }
+            ? models.OrderBy(sortOverride ?? BuildDefaultSort).ThenBy(m => m.DisplayName).ToList()
+            : [];
+        var (currentIndex, currentLabel) = ResolveSelection(sortedModels, modelId);
 
         string GetEngineTierGroup(LlmTextModel model)
         {
@@ -123,12 +121,21 @@ public static class ModelDropdownUI
             };
         }
 
-        var currentLabel = LabelFor(sortedModels[currentIndex]);
         var changed = false;
-
-        if (ImGui.BeginCombo(label, currentLabel))
+        if (sortedModels.Count == 0)
         {
-            try
+            ImGui.TextColored(
+                new Vector4(1f, 0.6f, 0.6f, 1f),
+                Resources.NoModelsAvailable);
+            if (currentLabel.Length == 0)
+            {
+                return false;
+            }
+        }
+        else
+        {
+            using var combo = ImRaii.Combo(label, currentLabel);
+            if (combo)
             {
                 string? lastGroup = null;
 
@@ -146,6 +153,7 @@ public static class ModelDropdownUI
 
                     var isSelected = i == currentIndex;
                     var labelText = LabelFor(model);
+                    using var optionId = ImRaii.PushId(i);
 
                     ImGui.PushStyleColor(
                         ImGuiCol.Text,
@@ -172,17 +180,13 @@ public static class ModelDropdownUI
                     }
                 }
             }
-            finally
-            {
-                ImGui.EndCombo(); // ✅ Always close!
-            }
         }
 
         ImGui.TextColored(
             new Vector4(1f, 1f, 0.6f, 1f),
             string.Format(
                 Resources.ModelIdLabel,
-                modelId));
+                modelId?.Trim()));
         return changed;
     }
 

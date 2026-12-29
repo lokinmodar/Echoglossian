@@ -31,9 +31,12 @@ public interface IDialogueContextAwareTranslator
       string text,
       string sourceLanguage,
       string targetLanguage,
-      DialogueTranslationContext dialogueContext)
+      DialogueTranslationContext dialogueContext,
+      CancellationToken cancellationToken = default)
   {
-    var translated = await this.TranslateAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
+    cancellationToken.ThrowIfCancellationRequested();
+    var translated = await this.TranslateAsync(text, sourceLanguage, targetLanguage, dialogueContext)
+        .WaitAsync(cancellationToken).ConfigureAwait(false);
     return translated == null ? null : new StructuredDialogueTranslationResponse(string.Empty, translated);
   }
 }

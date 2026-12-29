@@ -44,7 +44,7 @@ public static class StructuredDialogueTranslationRequestBuilder
             turn.SourceText ?? string.Empty))
         .ToList() ?? [];
     IReadOnlyList<StructuredDialogueGlossaryEntry> glossaryRows =
-        glossary?.ToList() ?? [];
+        dialogueContext?.Glossary ?? glossary?.ToList() ?? [];
     string? resolvedSpeakerRoleHint = dialogueContext?.SpeakerRoleHint ?? speakerRoleHint;
 
     return new StructuredDialogueTranslationRequest(
@@ -66,7 +66,10 @@ public static class StructuredDialogueTranslationRequestBuilder
             dialogueContext?.MetadataProvenance,
             dialogueContext?.MetadataConfidenceTier,
             pronounHint,
-            subjectHint));
+            subjectHint))
+    {
+      Draft = dialogueContext?.Draft,
+    };
   }
 
   /// <summary>

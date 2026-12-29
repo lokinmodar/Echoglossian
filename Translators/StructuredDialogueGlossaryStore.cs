@@ -15,6 +15,9 @@ namespace Echoglossian.Translators;
 /// </summary>
 public static class StructuredDialogueGlossaryStore
 {
+    // UI clears and asynchronous loads share the generation and snapshot. Keep file access
+    // and row copying outside this gate so readers can keep using the immutable snapshot.
+    private static readonly Lock PublicationGate = new();
     private static readonly Func<string, CancellationToken, Task<StructuredDialogueGlossaryLoadResult>>
         DefaultLoader = StructuredDialogueGlossaryLoader.LoadFromFileAsync;
     private static Func<string, CancellationToken, Task<StructuredDialogueGlossaryLoadResult>>
@@ -48,8 +51,10 @@ public static class StructuredDialogueGlossaryStore
     /// </summary>
     public static void Clear()
     {
-        var generation = Interlocked.Increment(ref requestedGeneration);
-        PublishState(StoreState.Empty with { Generation = generation });
+        lock (PublicationGate)
+        {
+            PublishState(StoreState.Empty with { Generation = ++requestedGeneration });
+        }
     }
 
     /// <summary>
@@ -63,7 +68,14 @@ public static class StructuredDialogueGlossaryStore
         string? filePath,
         CancellationToken cancellationToken)
     {
-        var generation = Interlocked.Increment(ref requestedGeneration);
+        long generation;
+        Func<string, CancellationToken, Task<StructuredDialogueGlossaryLoadResult>> loader;
+        lock (PublicationGate)
+        {
+            generation = ++requestedGeneration;
+            loader = loadFromFileAsync;
+        }
+
         var observedAtUtc = DateTime.UtcNow;
         string? normalizedPath = null;
         StructuredDialogueGlossaryLoadResult result;
@@ -73,7 +85,7 @@ public static class StructuredDialogueGlossaryStore
             normalizedPath = string.IsNullOrWhiteSpace(filePath)
                 ? null
                 : Path.GetFullPath(filePath.Trim());
-            result = await loadFromFileAsync(
+            result = await loader(
                 normalizedPath ?? string.Empty,
                 cancellationToken).ConfigureAwait(false);
         }
@@ -96,7 +108,7 @@ public static class StructuredDialogueGlossaryStore
             return result.Succeeded;
         }
 
-        PublishState(new StoreState(
+        var snapshot = new StoreState(
             generation,
             result.Succeeded
                 ? result.Entries.ToImmutableArray()
@@ -107,7 +119,15 @@ public static class StructuredDialogueGlossaryStore
             result.SkippedEntryCount,
             result.Succeeded
                 ? null
-                : result.FailureDetail));
+                : result.FailureDetail);
+        lock (PublicationGate)
+        {
+            if (generation == requestedGeneration)
+            {
+                PublishState(snapshot);
+            }
+        }
+
         return result.Succeeded;
     }
 
@@ -122,12 +142,30 @@ public static class StructuredDialogueGlossaryStore
         string? sourceLanguage,
         string? targetLanguage)
     {
+        return GetEntries(sourceLanguage, targetLanguage, out _);
+    }
+
+    /// <summary>Gets a single publication's language-specific rows and version.</summary>
+    internal static IReadOnlyList<StructuredDialogueGlossaryEntry> GetEntries(
+        string? sourceLanguage,
+        string? targetLanguage,
+        out long generation)
+    {
         var state = Volatile.Read(ref currentState);
+        generation = state.Generation;
+        if (state.Entries.IsEmpty)
+        {
+            return [];
+        }
+
         return state.Entries
             .Where(entry => LanguageMatches(entry.SourceLanguage, sourceLanguage))
             .Where(entry => LanguageMatches(entry.TargetLanguage, targetLanguage))
             .ToArray();
     }
+
+    /// <summary>Gets the generation of the last completed glossary load or clear.</summary>
+    internal static long Generation => Volatile.Read(ref currentState).Generation;
 
     /// <summary>
     ///     Gets the current glossary snapshot for debugger inspection.
@@ -153,9 +191,11 @@ public static class StructuredDialogueGlossaryStore
     internal static void ResetForTests(
         Func<string, CancellationToken, Task<StructuredDialogueGlossaryLoadResult>>? loadOverride = null)
     {
-        loadFromFileAsync = loadOverride ?? DefaultLoader;
-        Interlocked.Exchange(ref requestedGeneration, 0);
-        PublishState(StoreState.Empty);
+        lock (PublicationGate)
+        {
+            loadFromFileAsync = loadOverride ?? DefaultLoader;
+            PublishState(StoreState.Empty with { Generation = ++requestedGeneration });
+        }
     }
 
     /// <summary>

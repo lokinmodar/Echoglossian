@@ -8,9 +8,14 @@ namespace Echoglossian.NativeUI.AddonHandlers.Talk;
 /// <summary>Measures one captured dialogue request while its debugger session remains open.</summary>
 internal sealed class DialoguePresentationTiming
 {
+  /// <summary>Only the first successful native write counts, even if the game repaints.</summary>
+  internal const string NativeApplied = "native-applied";
+
   private static object? activeSession;
+  private static long lastSampleId;
   private readonly object session;
   private readonly int requestId;
+  private readonly long sampleId;
   private readonly long capturedAt = Stopwatch.GetTimestamp();
   private int nativeApplied;
 
@@ -19,6 +24,9 @@ internal sealed class DialoguePresentationTiming
   {
     this.session = session;
     this.requestId = requestId;
+
+    // Handler-local request IDs restart when a settings change rebuilds the handlers.
+    this.sampleId = Interlocked.Increment(ref lastSampleId);
   }
 
   /// <summary>Starts or ends a debugger session, invalidating older measurements.</summary>
@@ -34,12 +42,12 @@ internal sealed class DialoguePresentationTiming
     return session == null ? null : new DialoguePresentationTiming(session, requestId);
   }
 
-  /// <summary>Samples this request at overlay publication or its first successful native application.</summary>
-  internal double? GetElapsedMilliseconds(int currentRequestId, bool firstNativeApply)
+  /// <summary>Samples the current request at a pipeline stage or its first native application.</summary>
+  internal double? GetElapsedMilliseconds(int currentRequestId, string stage)
   {
     if (this.requestId != currentRequestId ||
         this.session != Volatile.Read(ref activeSession) ||
-        (firstNativeApply && Interlocked.Exchange(ref this.nativeApplied, 1) != 0))
+        (stage == NativeApplied && Interlocked.Exchange(ref this.nativeApplied, 1) != 0))
     {
       return null;
     }
@@ -47,14 +55,23 @@ internal sealed class DialoguePresentationTiming
     return Stopwatch.GetElapsedTime(this.capturedAt).TotalMilliseconds;
   }
 
-  /// <summary>Emits a content-free sample for the debugger, keyed by addon and request generation.</summary>
-  internal void Record(string addon, int currentRequestId, bool firstNativeApply)
+  /// <summary>Arms a one-shot draw marker containing only this request, the addon and the presentation mode.</summary>
+  internal void TrackFirstDraw(Action<Action>? register, string addon, bool original)
   {
-    if (this.GetElapsedMilliseconds(currentRequestId, firstNativeApply) is double milliseconds)
+    if (register != null && this.session == Volatile.Read(ref activeSession))
     {
-      var stage = firstNativeApply ? "native-applied" : "published";
+      var stage = original ? "overlay-original-drawn" : "overlay-translation-drawn";
+      register(() => this.Record(addon, this.requestId, stage));
+    }
+  }
+
+  /// <summary>Emits a content-free event with the same log key for every stage of a capture.</summary>
+  internal void Record(string addon, int currentRequestId, string stage)
+  {
+    if (this.GetElapsedMilliseconds(currentRequestId, stage) is double milliseconds)
+    {
       PluginRuntimeLog.Information(FormattableString.Invariant(
-          $"[DialogueTiming] addon={addon} request={this.requestId} stage={stage} captureToStageMs={milliseconds:F1}"));
+          $"[DialogueTiming] addon={addon} request={this.sampleId} stage={stage} captureToStageMs={milliseconds:F1}"));
     }
   }
 }

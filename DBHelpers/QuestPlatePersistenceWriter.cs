@@ -181,6 +181,14 @@ internal sealed class QuestPlatePersistenceWriter
                         existing = await context.QuestPlate.FindAsync([captured.Id], token).ConfigureAwait(false);
                     }
 
+                    // A merge reloads serialized rows. Filter that same input before
+                    // provider failures can replace valid translations in SQLite.
+                    if (existing is not null && !string.IsNullOrWhiteSpace(captured.CanonicalRowsAsText))
+                    {
+                        captured.UpdateFieldsFromText();
+                    }
+
+                    Echoglossian.RemoveFailedQuestTranslations(captured);
                     if (existing is null)
                     {
                         persisted = captured.Clone();
@@ -191,6 +199,8 @@ internal sealed class QuestPlatePersistenceWriter
 
                     var previousUpdate = existing.UpdatedDate;
                     Echoglossian.MergeQuestPlateValues(existing, captured);
+                    // A partial update can inherit a provider notice from a stored canonical row.
+                    Echoglossian.RemoveFailedQuestTranslations(existing);
                     existing.UpdatedDate = previousUpdate;
                     existing.UpdateFieldsAsText();
                     persisted = existing;
@@ -264,6 +274,11 @@ internal sealed class QuestPlatePersistenceWriter
         var projection = result.Status is PersistenceCompletionStatus.Succeeded or PersistenceCompletionStatus.Unchanged
             ? persisted()?.Clone()
             : null;
+        if (projection is not null)
+        {
+            Echoglossian.RemoveFailedQuestTranslations(projection);
+        }
+
         this.CompleteCacheOperation(key, generation, gate, new QuestPlateRuntimeResult(result.Status, projection));
         return result;
     }

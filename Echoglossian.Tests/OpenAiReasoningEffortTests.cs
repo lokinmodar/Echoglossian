@@ -5,6 +5,7 @@
 
 using System.Net;
 using System.Text.Json;
+using Echoglossian.Cache;
 using Echoglossian.Tests.TestDoubles;
 using Echoglossian.Translators;
 using Echoglossian.Translators.Capabilities;
@@ -20,6 +21,41 @@ public sealed class OpenAiReasoningEffortTests
     private const string SolModel = "gpt-6.2-sol";
     private static readonly LlmCapabilityScope Sol = LlmCapabilityPolicyService.CreateScope(
         Echoglossian.TransEngines.ChatGPT, "OpenAI", "https://api.openai.com/v1", SolModel);
+
+    /// <summary>Discovery preserves the official tool exception without overriding feedback or default-only rules.</summary>
+    [Theory]
+    [InlineData("LiveRefresh", "https://api.openai.com/v1", false, "none")]
+    [InlineData("Observed400", "https://api.openai.com/v1", false, null)]
+    [InlineData("LiveRefresh", "https://api.openai.com/v1", true, null)]
+    [InlineData("LiveRefresh", "https://custom.example/v1", false, null)]
+    public async Task StructuredEffort_DisablesOnlyForTheOfficialToolRule(
+        string source, string endpoint, bool defaultOnly, string? expected)
+    {
+        const string model = "gpt-5.6-terra";
+        var config = new Config { ChatGptApiKey = "synthetic", ChatGPTBaseUrl = endpoint, OpenAILlmModel = model };
+        var handler = new CaptureCompletion(true);
+        using var http = new HttpClient(handler);
+        LlmCapabilityCacheManager.Clear();
+        try
+        {
+            LlmCapabilityCacheManager.PublishRule(LlmCapabilityRuleDefinition.ExactModel(
+                "ChatGPT", "OpenAI", endpoint, model, LlmCapabilityParameterName.ReasoningEffort,
+                LlmCapabilitySupportState.Unsupported, omitWhenDefaultOnly: defaultOnly, source: source));
+            var translator = new ChatGPTTranslator(new NoOpPluginLog(), config, new System.ClientModel.Primitives.HttpClientPipelineTransport(http));
+            var context = new DialogueTranslationContext("Talk", "session", "Guide", []) { Mode = StructuredDialogueMode.Structured };
+
+            var result = await translator.TranslateAsync("Stay.", "en", "pt", context);
+
+            Assert.Equal("Fique.", result);
+            Assert.Equal(1, handler.Count);
+            Assert.Equal(expected, handler.Effort);
+            Assert.Empty(config.ReasoningEffortByModel);
+        }
+        finally
+        {
+            LlmCapabilityCacheManager.Clear();
+        }
+    }
 
     /// <summary>Legacy settings omit effort and saved choices survive model changes without leaking across endpoints.</summary>
     [Fact]

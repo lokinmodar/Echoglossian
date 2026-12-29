@@ -166,6 +166,19 @@ internal static class LlmSurfaceGroupRoutingPolicy
            TranslationEngineConfigurationHelper.IsConfigured(config, engine);
   }
 
+  /// <summary>Resolves the optional second pass without changing the primary dialogue engine.</summary>
+  internal static bool TryResolveGoogleReviewer(Config config, out Echoglossian.TransEngines reviewer)
+  {
+    reviewer = default;
+    return config.ReviewGoogleDialogueWithLlm &&
+           !config.UseDialogueLlmOverride &&
+           config.EnableDialogueGlossaryInjection &&
+           config.ChosenTransEngine == (int)Echoglossian.TransEngines.Google &&
+           TryResolvePersistedOverrideEngine(config.DialogueLlmEngine, config.DialogueLlmEngineKey, out reviewer) &&
+           IsLlmEngine(reviewer) &&
+           TranslationEngineConfigurationHelper.IsConfigured(config, reviewer);
+  }
+
   /// <summary>
   ///     Determines whether the given engine belongs to the current LLM family
   ///     allowed for first-pass surface-group override routing.

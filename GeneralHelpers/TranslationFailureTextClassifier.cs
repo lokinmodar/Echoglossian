@@ -43,23 +43,30 @@ internal sealed record TranslationFailureClassification(
 /// </summary>
 internal static class TranslationFailureTextClassifier
 {
-  private static readonly string[] KnownCultureNames =
-  {
-    string.Empty,
-    "da",
-    "de",
-    "el",
-    "es",
-    "eu",
-    "fr",
-    "it",
-    "pt",
-    "pt-BR",
-    "ru",
-  };
+  private const string DeepLUpdateNotice =
+      "You're using an older version of DeepL. To continue using the app, please update to the latest version.";
 
   private static readonly Lazy<HashSet<string>> KnownUnavailableMessages =
       new(BuildKnownUnavailableMessages);
+
+  /// <summary>Recognizes the complete first line of the multilingual notice returned as a successful keyless reply.</summary>
+  internal static bool IsDeepLUpdateNotice(string? text)
+  {
+    if (text == null || text.Length < DeepLUpdateNotice.Length)
+    {
+      return false;
+    }
+
+    var value = text.AsSpan().Trim();
+    if (value.StartsWith("...", StringComparison.Ordinal))
+    {
+      // Older stored translations can have their source ellipsis restored by TranslationService.
+      value = value[3..];
+    }
+
+    return value.StartsWith(DeepLUpdateNotice, StringComparison.Ordinal) &&
+           (value.Length == DeepLUpdateNotice.Length || value[DeepLUpdateNotice.Length] is '\r' or '\n');
+  }
 
   /// <summary>
   ///     Determines whether the specified text is one of the known localized
@@ -117,6 +124,16 @@ internal static class TranslationFailureTextClassifier
       return true;
     }
 
+    if (IsDeepLUpdateNotice(text))
+    {
+      classification = new TranslationFailureClassification(
+          TranslationFailureKind.ProviderFailure,
+          TranslationResultGuard.SyntheticErrorFailureReason,
+          string.Empty,
+          false);
+      return true;
+    }
+
     if (IsKnownUnavailableTranslation(text))
     {
       classification = new TranslationFailureClassification(
@@ -142,6 +159,7 @@ internal static class TranslationFailureTextClassifier
             "rate limit",
             "rate-limit",
             "too many requests",
+            "http 402",
             "429"))
     {
       classification = new TranslationFailureClassification(
@@ -174,6 +192,8 @@ internal static class TranslationFailureTextClassifier
             loweredMessage,
             "timed out",
             "timeout",
+            "http 408",
+            "http 504",
             "taskcanceled",
             "task canceled",
             "task cancelled",
@@ -225,11 +245,8 @@ internal static class TranslationFailureTextClassifier
   private static HashSet<string> BuildKnownUnavailableMessages()
   {
     var messages = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var cultureName in KnownCultureNames)
+    foreach (var culture in PluginCultureLocaleHelper.EnumerateResourceCultures())
     {
-      var culture = string.IsNullOrEmpty(cultureName)
-          ? CultureInfo.InvariantCulture
-          : CultureInfo.GetCultureInfo(cultureName);
       AddUnavailableMessage(
           messages,
           nameof(Resources.ChatGPTTranslationUnavailablePleaseCheckYourAPIKey),

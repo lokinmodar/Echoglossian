@@ -3,13 +3,14 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
-using Echoglossian.Translators.Helpers;
 using Echoglossian.PluginUI.Helpers;
 using Echoglossian.Translators.Capabilities;
+using Echoglossian.Translators.Helpers;
 using Echoglossian.Translators.OpenAI;
 
 namespace Echoglossian.Translators;
 
+/// <summary>Translates plain text and dialogue using DeepSeek's OpenAI-compatible API.</summary>
 public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
 {
     private readonly OpenAiCompatibleTranslationClient? sdk;
@@ -21,7 +22,6 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly IPluginLog pluginLog;
     private readonly string promptTemplate;
     private readonly float temperature = 0.1f;
-    private readonly ConcurrentTranslationRequestCache<StructuredDialogueTranslationResponse?> translationCache = new();
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="DeepSeekTranslator" /> class.
@@ -36,9 +36,9 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <summary>Creates the provider with an optional HTTP transport.</summary>
     internal DeepSeekTranslator(IPluginLog pluginLog, Config config, HttpClient? transport)
     {
-        this.baseUrl = config.DeepSeekBaseUrl ?? "https://api.deepseek.com/v1";
-        this.apiKey = config.DeepSeekTranslatorApiKey ?? string.Empty;
-        this.model = config.DeepSeekModel ?? "deepseek-chat";
+        this.baseUrl = config.DeepSeekBaseUrl?.Trim() ?? "https://api.deepseek.com/v1";
+        this.apiKey = config.DeepSeekTranslatorApiKey?.Trim() ?? string.Empty;
+        this.model = config.DeepSeekModel?.Trim() ?? "deepseek-chat";
         this.capabilityScope = LlmCapabilityPolicyService.CreateScope(
             Echoglossian.TransEngines.DeepSeek,
             "DeepSeek",
@@ -65,7 +65,7 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
                 this.httpClient = transport ?? new HttpClient();
                 this.httpClient.BaseAddress ??= new Uri(this.baseUrl.TrimEnd('/') + "/");
                 this.sdk = new OpenAiCompatibleTranslationClient(this.httpClient, this.apiKey,
-                    this.capabilityScope, this.temperature, this.pluginLog);
+                    this.capabilityScope, this.temperature, this.pluginLog, config.GetReasoningEffort(this.capabilityScope));
                 this.httpClient.DefaultRequestHeaders.Authorization =
                     new AuthenticationHeaderValue("Bearer", this.apiKey);
                 this.httpClient.DefaultRequestHeaders.Accept.Add(
@@ -75,7 +75,12 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
             {
                 PluginRuntimeLog.Error(
                     this.pluginLog,
-                    $"Failed to initialize DeepSeek HTTP client: {ex.Message}");
+                    $"Failed to initialize DeepSeek HTTP client ({LlmProviderFailure.Describe(ex)}).");
+                if (transport == null)
+                {
+                    this.httpClient?.Dispose();
+                }
+
                 this.httpClient = null;
             }
         }
@@ -115,10 +120,11 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext dialogueContext)
+        DialogueTranslationContext dialogueContext,
+        CancellationToken cancellationToken = default)
     {
         return this.TranslateCachedAsync(text, sourceLanguage, targetLanguage,
-            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null);
+            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null, cancellationToken);
     }
 
     /// <summary>Shares accepted completions and in-flight requests across projections of the same payload.</summary>
@@ -126,93 +132,19 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext? dialogueContext)
+        DialogueTranslationContext? dialogueContext,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (this.httpClient == null)
         {
-            return new StructuredDialogueTranslationResponse(string.Empty, Resources.DeepSeekTranslationUnavailablePleaseCheckYourAPIKey);
+            var unavailable = this.apiKey.Length == 0
+                ? Resources.DeepSeekTranslationUnavailablePleaseCheckYourAPIKey
+                : Resources.OpenAiCompatibleTranslationUnavailablePleaseCheckProviderConfiguration;
+            return new StructuredDialogueTranslationResponse(string.Empty, unavailable);
         }
 
-        var cacheKey = dialogueContext is { } context
-            ? DialogueContextPromptHelper.BuildDialogueContextCacheKey(text, sourceLanguage, targetLanguage, context)
-            : $"{text}_{sourceLanguage}_{targetLanguage}";
-        if (this.translationCache.TryGetValue(cacheKey, out var cached))
-        {
-            return cached;
-        }
-
-        return await this.translationCache.GetOrAddAsync(
-            cacheKey,
-            () => this.TranslateCoreAsync(text, sourceLanguage, targetLanguage, cacheKey, dialogueContext)).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    ///     Performs the actual DeepSeek translation request for one cache key.
-    /// </summary>
-    /// <param name="text">The text to translate.</param>
-    /// <param name="sourceLanguage">The source language of the text.</param>
-    /// <param name="targetLanguage">The target language for the translation.</param>
-    /// <param name="cacheKey">The normalized cache key for this request.</param>
-    /// <returns>The translated text or an error placeholder.</returns>
-    private async Task<StructuredDialogueTranslationResponse?> TranslateCoreAsync(
-        string text,
-        string sourceLanguage,
-        string targetLanguage,
-        string cacheKey,
-        DialogueTranslationContext? dialogueContext = null)
-    {
-        try
-        {
-            StructuredDialogueTranslationResponse? translated = null;
-            if (dialogueContext is { } context)
-            {
-                translated = await this.sdk!.TryTranslateStructuredAsync(
-                    this.BuildPrompt(text, sourceLanguage, targetLanguage), FixText(text), sourceLanguage, targetLanguage, context).ConfigureAwait(false);
-            }
-
-            if (translated == null)
-            {
-                var prompt = this.BuildPrompt(text, sourceLanguage, targetLanguage, dialogueContext);
-                var plainText = dialogueContext.HasValue
-                    ? await this.sdk!.TranslatePlainFallbackAsync(prompt).ConfigureAwait(false)
-                    : await this.sdk!.TranslateAsync(prompt).ConfigureAwait(false);
-                translated = new StructuredDialogueTranslationResponse(string.Empty, plainText);
-            }
-
-            if (TranslationResultGuard.IsPersistableTranslation(translated.Value.TextTranslated))
-            {
-                this.translationCache.Remember(cacheKey, translated);
-            }
-
-            return translated;
-        }
-        catch (Exception ex)
-        {
-            PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} {ex.Message}");
-            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {ex.Message}]");
-        }
-    }
-
-    private string BuildPrompt(
-        string text,
-        string sourceLanguage,
-        string targetLanguage,
-        DialogueTranslationContext? dialogueContext = null)
-    {
-        var prompt = PromptTemplateManager.RenderPrompt(
-            this.promptTemplate,
-            FixText(text),
-            sourceLanguage,
-            targetLanguage);
-
-        if (!dialogueContext.HasValue)
-        {
-            return prompt;
-        }
-
-        return DialogueContextPromptHelper.AppendDialogueContext(
-            prompt,
-            dialogueContext.Value,
-            FixText);
+        return await this.sdk!.TranslateCachedAsync(
+            this.promptTemplate, text, sourceLanguage, targetLanguage, dialogueContext, cancellationToken).ConfigureAwait(false);
     }
 }

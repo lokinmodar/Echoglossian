@@ -148,7 +148,7 @@ public static class DeepSeekModelManager
     /// <returns>The normalized DeepSeek models endpoint.</returns>
     internal static string BuildModelsEndpoint(string baseUrl)
     {
-        return $"{baseUrl.Trim().TrimEnd('/')}/models";
+        return $"{LlmCapabilityScope.RequireApiRoot(baseUrl)}/models";
     }
 
     /// <summary>

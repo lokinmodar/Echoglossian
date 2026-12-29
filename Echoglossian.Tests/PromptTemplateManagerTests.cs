@@ -71,6 +71,19 @@ public class PromptTemplateManagerTests
         rendered);
   }
 
+  /// <summary>Every placeholder accepted by the editor renders without expanding literal dialogue data.</summary>
+  [Fact]
+  public void ApplyPromptVariables_MixedCaseAndRepeatedFields_LeavesSourceDataIntact()
+  {
+    var manager = new PromptTemplateManager(new Config());
+    const string template = "{SourceLanguage}/{TARGETLANGUAGE}: {Text} ({targetLanguage}) {unknown}";
+    const string line = "「{sourceLanguage}」 {TARGETLANGUAGE} {text}";
+
+    Assert.True(manager.IsPromptValid(template));
+    Assert.Equal($"ja/pt-BR: {line} (pt-BR) {{unknown}}",
+        manager.ApplyPromptVariables(template, line, "ja", "pt-BR"));
+  }
+
   /// <summary>
   ///     Ensures prompt preview helpers can resolve the configured target
   ///     language display name from the runtime language registry.

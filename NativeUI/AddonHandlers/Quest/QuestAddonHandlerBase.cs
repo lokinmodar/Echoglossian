@@ -1095,11 +1095,9 @@ internal abstract class QuestAddonHandlerBase
   protected Task<string> TranslateCapturedQuestTextAsync(
       string text, SourceClientLanguage sourceLanguage, string? target, int? engine)
   {
-    return !string.IsNullOrWhiteSpace(target) && engine.HasValue
-        ? this.TranslationService.TranslateAsync(
-            text, sourceLanguage, target, TranslationSurfaceGroup.Default,
-            this.TranslationService.CaptureTranslatorResolution(
-                engine.Value, TranslationSurfaceGroup.Default),
+    return !string.IsNullOrWhiteSpace(target)
+        ? this.TranslationService.TranslateQuestTextAsync(
+            text, sourceLanguage, target, engine,
             originContext: $"{this.GetType().Name}/Text")
         : Task.FromResult(string.Empty);
   }

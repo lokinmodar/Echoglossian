@@ -9,11 +9,30 @@ namespace Echoglossian.UIOverlays.TranslationOverlay;
 internal class TranslationOverlay : IDisposable
 {
   private int display;
+  private Action? firstDraw;
 
   private TranslationOverlayRenderContentState renderContentState =
       TranslationOverlayRenderContentState.Empty;
 
   public bool IsDisposed { get; private set; }
+
+  /// <summary>Gets the one-shot observation associated with the current content before drawing.</summary>
+  internal Action? PendingFirstDraw => Volatile.Read(ref this.firstDraw);
+
+  /// <summary>Replaces or cancels the observation when dialogue content changes.</summary>
+  internal void TrackFirstDraw(Action? observation)
+  {
+    Volatile.Write(ref this.firstDraw, observation);
+  }
+
+  /// <summary>Consumes only the observation captured before a successful draw of that same content.</summary>
+  internal void CompleteFirstDraw(Action observation, bool wasDrawn)
+  {
+    if (wasDrawn && ReferenceEquals(Interlocked.CompareExchange(ref this.firstDraw, null, observation), observation))
+    {
+      observation();
+    }
+  }
 
   /// <summary>
   /// Gets or sets whether the overlay currently owns displayable content.
@@ -240,6 +259,7 @@ internal class TranslationOverlay : IDisposable
   public void Dispose()
   {
     this.IsDisposed = true;
+    this.TrackFirstDraw(null);
     this.Semaphore.Dispose();
     this.NameSemaphore.Dispose();
   }

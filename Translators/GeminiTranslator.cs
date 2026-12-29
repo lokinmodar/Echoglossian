@@ -19,6 +19,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly IPluginLog pluginLog;
     private readonly string promptTemplate;
     private readonly LlmCapabilityScope capabilityScope;
+    private readonly string? reasoningEffort;
     private readonly float temperature = 0.1f;
     private readonly ConcurrentTranslationRequestCache<StructuredDialogueTranslationResponse?> translationCache = new();
 
@@ -31,12 +32,13 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <summary>Creates a translator with optional SDK transport options.</summary>
     internal GeminiTranslator(IPluginLog pluginLog, Config config, ClientOptions? clientOptions)
     {
-        this.model = config.GeminiModel ?? "gemini-2.5-flash";
+        this.model = config.GeminiModelId;
         this.capabilityScope = LlmCapabilityPolicyService.CreateScope(
             Echoglossian.TransEngines.Gemini,
             "Gemini",
             "https://generativelanguage.googleapis.com",
             this.model);
+        this.reasoningEffort = config.GetReasoningEffort(this.capabilityScope);
         this.temperature = config.GeminiTemperature;
         this.promptTemplate = string.IsNullOrWhiteSpace(config.GeminiPrompt)
             ? PromptTemplateManager.GetDefaultPrompt(Echoglossian.PromptType.Gemini)
@@ -96,10 +98,12 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext dialogueContext)
+        DialogueTranslationContext dialogueContext,
+        CancellationToken cancellationToken = default)
     {
         return this.TranslateCachedAsync(text, sourceLanguage, targetLanguage,
-            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null);
+            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null,
+            cancellationToken);
     }
 
     /// <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
@@ -107,8 +111,10 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext? dialogueContext)
+        DialogueTranslationContext? dialogueContext,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (this.client is null)
         {
             return new StructuredDialogueTranslationResponse(string.Empty, Resources.GeminiTranslationUnavailablePleaseCheckYourAPIKey);
@@ -122,16 +128,19 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
             return cached;
         }
 
-        return await this.translationCache.GetOrAddAsync(cacheKey, async () =>
+        return await this.translationCache.GetOrAddAsync(cacheKey, async requestToken =>
         {
-            var response = await this.TranslateCoreAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
-            if (response is { } result && TranslationResultGuard.IsPersistableTranslation(result.TextTranslated))
+            var response = await this.TranslateCoreAsync(
+                text, sourceLanguage, targetLanguage, dialogueContext, requestToken).ConfigureAwait(false);
+            requestToken.ThrowIfCancellationRequested();
+            if (response is { } result && (dialogueContext?.CanCache(text, result.TextTranslated) ??
+                TranslationResultGuard.IsPersistableTranslation(result.TextTranslated)))
             {
                 this.translationCache.Remember(cacheKey, result);
             }
 
             return response;
-        }).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -141,30 +150,34 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="sourceLanguage">The source language of the text.</param>
     /// <param name="targetLanguage">The target language for the translation.</param>
     /// <param name="dialogueContext">The optional captured dialogue context.</param>
+    /// <param name="cancellationToken">Cancels the request when no callers remain.</param>
     /// <returns>The translated fields or a text-only error placeholder.</returns>
     private async Task<StructuredDialogueTranslationResponse?> TranslateCoreAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext? dialogueContext = null)
+        DialogueTranslationContext? dialogueContext,
+        CancellationToken cancellationToken)
     {
         try
         {
-            if (dialogueContext.HasValue)
+            if (dialogueContext is { Mode: not StructuredDialogueMode.PlainText } context)
             {
                 var structuredTranslation = await this.TryTranslateStructuredDialogueAsync(
                     text,
                     sourceLanguage,
                     targetLanguage,
-                    dialogueContext.Value).ConfigureAwait(false);
-                if (structuredTranslation.HasValue)
+                    context,
+                    cancellationToken).ConfigureAwait(false);
+                if (structuredTranslation.HasValue || context.Mode == StructuredDialogueMode.Structured)
                 {
                     return structuredTranslation;
                 }
             }
 
             var prompt = this.BuildPrompt(text, sourceLanguage, targetLanguage, dialogueContext);
-            var response = await this.GenerateAsync(prompt, this.CreateGenerationConfig(out _)).ConfigureAwait(false);
+            var response = await this.GenerateAsync(
+                prompt, this.CreateGenerationConfig(out _), cancellationToken).ConfigureAwait(false);
             var translatedText = ReadVisibleText(response).Trim();
             if (string.IsNullOrEmpty(translatedText))
             {
@@ -172,35 +185,33 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                 return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} Gemini API returned an empty translated text.]");
             }
 
-            translatedText = FixText(translatedText.Trim('"'));
-
-            return new StructuredDialogueTranslationResponse(string.Empty, translatedText);
+            return PlainDialogueResponseHelper.Parse(translatedText, dialogueContext, fixText: true);
         }
         catch (Exception ex)
         {
-            PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} {ex.Message}");
-            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {ex.Message}]");
+            cancellationToken.ThrowIfCancellationRequested();
+            return LlmProviderFailure.Report(this.pluginLog, "Gemini", ex);
         }
     }
 
     /// <summary>
-    ///     Attempts the Gemini structured dialogue path and falls back to the
-    ///     legacy plain-text request on incompatibility or malformed provider
-    ///     output.
+    ///     Requests and validates a structured Gemini dialogue translation.
     /// </summary>
     /// <param name="text">The visible source text.</param>
     /// <param name="sourceLanguage">The source language.</param>
     /// <param name="targetLanguage">The target language.</param>
     /// <param name="dialogueContext">The runtime-only dialogue context.</param>
+    /// <param name="cancellationToken">Cancels the request when no callers remain.</param>
     /// <returns>
-    ///     The structured translated text when successful; otherwise
-    ///     <see langword="null" /> so the legacy path can run.
+    ///     The translated fields or a terminal error. Only Auto may retry
+    ///     in plain text when this method returns <see langword="null" />.
     /// </returns>
     private async Task<StructuredDialogueTranslationResponse?> TryTranslateStructuredDialogueAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext dialogueContext)
+        DialogueTranslationContext dialogueContext,
+        CancellationToken cancellationToken)
     {
         if (StructuredDialogueCapabilityHelper.GetPreferredCapability(
                 Echoglossian.TransEngines.Gemini) != StructuredDialogueProviderCapability.JsonSchema)
@@ -208,7 +219,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
             return null;
         }
 
-        var glossaryEntries = StructuredDialogueGlossaryStore.GetEntries(
+        var glossaryEntries = dialogueContext.Glossary ?? StructuredDialogueGlossaryStore.GetEntries(
             sourceLanguage,
             targetLanguage);
         var usedGlossary = glossaryEntries.Count > 0;
@@ -225,11 +236,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                     TranslationSurfaceGroup.Dialogue,
                     dialogueContext,
                     glossaryEntries);
-            var basePrompt = PromptTemplateManager.RenderPrompt(
-                this.promptTemplate,
-                normalizedText,
-                sourceLanguage,
-                targetLanguage);
+            var basePrompt = StructuredDialogueOpenAiToolHelper.RenderBasePrompt(this.promptTemplate, structuredRequest);
             var structuredPrompt =
                 $"{basePrompt}\n\n" +
                 "Return only a JSON object that matches the provided response schema. " +
@@ -273,7 +280,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                     normalizedText,
                     capabilityDecisionTokens));
 
-            var response = await this.GenerateAsync(structuredPrompt, generationConfig).ConfigureAwait(false);
+            var response = await this.GenerateAsync(structuredPrompt, generationConfig, cancellationToken).ConfigureAwait(false);
             var rawStructuredPayload = ReadVisibleText(response);
             var structuredValidation =
                 StructuredDialogueTranslationResponseValidator.ParseAndValidate(
@@ -301,7 +308,8 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                         route: route,
                         capabilityDecisionTokens: capabilityDecisionTokens,
                         glossaryApplied: usedGlossary,
-                        responseExcerpt: rawStructuredPayload));
+                        responseExcerpt: rawStructuredPayload,
+                        willRetryAsText: dialogueContext.Mode == StructuredDialogueMode.Auto));
                 return null;
             }
 
@@ -345,18 +353,21 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                     route: route,
                     capabilityDecisionTokens: capabilityDecisionTokens,
                     glossaryApplied: usedGlossary,
-                    responseExcerpt: rawStructuredPayload));
+                    responseExcerpt: rawStructuredPayload,
+                    willRetryAsText: dialogueContext.Mode == StructuredDialogueMode.Auto));
             return null;
         }
         catch (ApiException ex) when (ex.StatusCode is 400 or 422 &&
             (ex.Message.Contains("schema", StringComparison.OrdinalIgnoreCase) ||
              ex.Message.Contains("mime", StringComparison.OrdinalIgnoreCase)))
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            var failure = LlmProviderFailure.Describe(ex);
             TranslatorMetricsCollector.RecordStructuredAttempt(
                 (int)Echoglossian.TransEngines.Gemini,
                 false,
                 usedGlossary,
-                ex.Message);
+                failure);
             PluginRuntimeLog.Debug(
                 this.pluginLog,
                 StructuredDialogueDiagnosticsHelper.FormatStructuredFallbackMessage(
@@ -364,13 +375,14 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                     this.model,
                     StructuredDialogueProviderCapability.JsonSchema,
                     "exception",
-                    ex.Message,
+                    failure,
                     ex.StatusCode,
-                    ex.Message,
+                    null,
                     this.capabilityScope.EndpointScope,
                     route,
                     capabilityDecisionTokens,
-                    usedGlossary));
+                    usedGlossary,
+                    willRetryAsText: dialogueContext.Mode == StructuredDialogueMode.Auto));
             return null;
         }
     }
@@ -405,26 +417,52 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
         return string.Concat(response.Parts?.Where(part => part.Thought != true).Select(part => part.Text) ?? []);
     }
 
-    /// <summary>Applies the effective temperature policy to the SDK generation options.</summary>
+    /// <summary>Applies the current parameter policy to the options captured for this Gemini model.</summary>
     private GenerateContentConfig CreateGenerationConfig(out LlmCapabilityParameterDecision decision)
     {
         var sendTemperature = LlmCapabilityPolicyService.TryResolveTemperature(
             this.capabilityScope, this.temperature, out var temperature, out decision);
-        return new GenerateContentConfig { Temperature = sendTemperature ? temperature : null };
+        var options = new GenerateContentConfig { Temperature = sendTemperature ? temperature : null };
+        if (this.reasoningEffort is not null &&
+            LlmCapabilityStaticCatalog.GetReasoningEffortLevels(this.capabilityScope).Contains(this.reasoningEffort))
+        {
+            options = options with
+            {
+                ThinkingConfig = new ThinkingConfig { ThinkingLevel = this.reasoningEffort.ToUpperInvariant() },
+            };
+        }
+
+        return options;
     }
 
-    /// <summary>Generates one response and records provider feedback on the temperature parameter.</summary>
-    private async Task<GenerateContentResponse> GenerateAsync(string prompt, GenerateContentConfig config)
+    /// <summary>Generates one response and records provider feedback only for parameters sent.</summary>
+    private async Task<GenerateContentResponse> GenerateAsync(
+        string prompt, GenerateContentConfig config, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            return await this.client!.Models.GenerateContentAsync(this.model, prompt, config).ConfigureAwait(false);
+            var response = await this.client!.Models.GenerateContentAsync(
+                this.model, prompt, config, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return response;
         }
-        catch (ApiException ex) when (config.Temperature.HasValue)
+        catch (ApiException ex) when (ex.StatusCode == 400)
         {
-            var learning = await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
-                this.capabilityScope, LlmCapabilityParameterName.Temperature, ex.StatusCode, ex.Message).ConfigureAwait(false);
-            PluginRuntimeLog.Debug(this.pluginLog, $"Capability learning: promoted={learning.RulePromoted}, kind={learning.FailureKind}");
+            cancellationToken.ThrowIfCancellationRequested();
+            if (config.ThinkingConfig?.ThinkingLevel != null)
+            {
+                await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
+                    this.capabilityScope, LlmCapabilityParameterName.ReasoningEffort, ex.StatusCode, ex.Message).ConfigureAwait(false);
+            }
+
+            if (config.Temperature.HasValue)
+            {
+                var learning = await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
+                    this.capabilityScope, LlmCapabilityParameterName.Temperature, ex.StatusCode, ex.Message).ConfigureAwait(false);
+                PluginRuntimeLog.Debug(this.pluginLog, $"Capability learning: promoted={learning.RulePromoted}, kind={learning.FailureKind}");
+            }
+
             throw;
         }
     }
