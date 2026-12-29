@@ -242,7 +242,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             };
 
             ChatCompletion completion =
-                await this.chatClient.CompleteChatAsync(
+                await this.chatClient!.CompleteChatAsync(
                     messages,
                     chatCompletionOptions).ConfigureAwait(false);
             var translatedText = completion.Content.Count > 0
@@ -622,11 +622,14 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             !decision.OmitWhenDefaultOnly)
         {
 #pragma warning disable OPENAI001
-            return options.ReasoningEffortLevel is not null;
+            return this.ApplyConfiguredReasoningEffort(options) || options.ReasoningEffortLevel is not null;
 #pragma warning restore OPENAI001
         }
 
-        if (decision.SupportState == LlmCapabilitySupportState.Unsupported)
+        // Only the documented chat tool exception requires an explicit disable.
+        // A learned rejection means that sending even "none" may fail.
+        if (decision is { SupportState: LlmCapabilitySupportState.Unsupported, Source: "StaticDefault" } &&
+            this.capabilityScope.ModelId.StartsWith("gpt-5.6-", StringComparison.Ordinal))
         {
 #pragma warning disable OPENAI001
             options.ReasoningEffortLevel = ChatReasoningEffortLevel.None;

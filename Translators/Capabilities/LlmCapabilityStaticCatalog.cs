@@ -12,7 +12,35 @@ public static class LlmCapabilityStaticCatalog
 {
   private const string OfficialOpenAiEndpoint = "https://api.openai.com/v1";
   private const string SolModel = "gpt-6.2-sol";
-  private static readonly string[] SolReasoningEffortLevels = ["low", "medium", "high", "xhigh"];
+  private const string GeminiEndpoint = "https://generativelanguage.googleapis.com";
+  private const string AnthropicEndpoint = "https://api.anthropic.com";
+  private static readonly string[] DeepSeekEfforts = ["none", "low", "high", "max"];
+  private static readonly string[] GeminiFlashEfforts = ["minimal", "low", "medium", "high"];
+  private static readonly string[] Claude46Efforts = ["low", "medium", "high", "max"];
+  private static readonly string[] Claude47Efforts = ["low", "medium", "high", "xhigh", "max"];
+
+  // Only include levels supported on both the text and structured routes of each SDK.
+  private static readonly Dictionary<LlmCapabilityScope, string[]> Efforts = new()
+  {
+    [new(Echoglossian.TransEngines.ChatGPT, "OpenAI", OfficialOpenAiEndpoint, SolModel)] = ["low", "medium", "high", "xhigh"],
+    [new(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "https://api.deepseek.com", "deepseek-flash")] = DeepSeekEfforts,
+    [new(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "https://api.deepseek.com/v1", "deepseek-flash")] = DeepSeekEfforts,
+    [new(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "https://api.deepseek.com", "deepseek-v4-pro")] = DeepSeekEfforts,
+    [new(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "https://api.deepseek.com/v1", "deepseek-v4-pro")] = DeepSeekEfforts,
+    [new(Echoglossian.TransEngines.Gemini, "Gemini", GeminiEndpoint, "gemini-3.1-pro-preview")] = ["low", "medium", "high"],
+    [new(Echoglossian.TransEngines.Gemini, "Gemini", GeminiEndpoint, "gemini-3-flash-preview")] = GeminiFlashEfforts,
+    [new(Echoglossian.TransEngines.Gemini, "Gemini", GeminiEndpoint, "gemini-3.1-flash-lite")] = GeminiFlashEfforts,
+    [new(Echoglossian.TransEngines.Claude, "Anthropic", AnthropicEndpoint, "claude-opus-4-6")] = Claude46Efforts,
+    [new(Echoglossian.TransEngines.Claude, "Anthropic", AnthropicEndpoint, "claude-sonnet-4-6")] = Claude46Efforts,
+    [new(Echoglossian.TransEngines.Claude, "Anthropic", AnthropicEndpoint, "claude-opus-4-7")] = Claude47Efforts,
+    [new(Echoglossian.TransEngines.Claude, "Anthropic", AnthropicEndpoint, "claude-opus-4-8")] = Claude47Efforts,
+  };
+
+  /// <summary>Identifies the DeepSeek models that enable thinking by default.</summary>
+  internal static bool UsesDeepSeekReasoning(LlmCapabilityScope scope)
+  {
+    return scope.Engine == Echoglossian.TransEngines.DeepSeek && Efforts.ContainsKey(scope);
+  }
 
   /// <summary>Identifies the OpenAI model and route verified with native response schemas.</summary>
   internal static bool UsesOpenAiResponseSchema(LlmCapabilityScope scope)
@@ -21,14 +49,14 @@ public static class LlmCapabilityStaticCatalog
         string.Equals(scope.EndpointScope, OfficialOpenAiEndpoint, StringComparison.OrdinalIgnoreCase);
   }
 
-  /// <summary>Gets the wire values verified for both plain and structured Chat Completions.</summary>
+  /// <summary>Gets supported wire values for the selected model unless a more specific rule disallows them.</summary>
   internal static ReadOnlySpan<string> GetReasoningEffortLevels(LlmCapabilityScope scope, LlmCapabilitySnapshot? snapshot = null)
   {
-    if (UsesOpenAiResponseSchema(scope) &&
+    if (Efforts.TryGetValue(scope, out var levels) &&
         (snapshot ?? LlmCapabilityPolicyService.GetSnapshot(scope)).GetDecision(LlmCapabilityParameterName.ReasoningEffort) is
         { SupportState: LlmCapabilitySupportState.Supported, OmitWhenDefaultOnly: false })
     {
-      return SolReasoningEffortLevels;
+      return levels;
     }
 
     return [];
@@ -43,17 +71,26 @@ public static class LlmCapabilityStaticCatalog
   internal static IEnumerable<LlmCapabilityRuleDefinition> GetDefinitions(
       Echoglossian.TransEngines engine)
   {
-    if (engine == Echoglossian.TransEngines.ChatGPT)
+    foreach (var scope in Efforts.Keys)
     {
+      if (scope.Engine != engine)
+      {
+        continue;
+      }
+
       yield return LlmCapabilityRuleDefinition.ExactModel(
-          "ChatGPT",
-          "OpenAI",
-          OfficialOpenAiEndpoint,
-          SolModel,
+          scope.Engine.ToString(),
+          scope.ProviderScope,
+          scope.EndpointScope,
+          scope.ModelId,
           LlmCapabilityParameterName.ReasoningEffort,
           LlmCapabilitySupportState.Supported,
-          reason: "OpenAI Chat Completions accepts low, medium, high and xhigh for this model.");
+          source: "StaticDefault",
+          reason: "The provider supports model-specific effort settings for dialogue and plain text.");
+    }
 
+    if (engine == Echoglossian.TransEngines.ChatGPT)
+    {
       yield return LlmCapabilityRuleDefinition.FamilyPrefix(
           "ChatGPT",
           "OpenAI",
@@ -79,7 +116,7 @@ public static class LlmCapabilityStaticCatalog
       yield return LlmCapabilityRuleDefinition.FamilyPrefix(
           "Gemini",
           "Gemini",
-          "https://generativelanguage.googleapis.com",
+          GeminiEndpoint,
           "gemini-3",
           LlmCapabilityParameterName.Temperature,
           LlmCapabilitySupportState.Unsupported,

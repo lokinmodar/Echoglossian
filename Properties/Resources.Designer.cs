@@ -1194,6 +1194,21 @@ namespace Echoglossian.Properties
         }
 
         /// <summary>
+        ///     Gets the localized text for disabled reasoning.
+        /// </summary>
+        public static string ReasoningEffortNone => ResourceManager.GetString("ReasoningEffortNone", resourceCulture);
+
+        /// <summary>
+        ///     Gets the localized text for minimal reasoning.
+        /// </summary>
+        public static string ReasoningEffortMinimal => ResourceManager.GetString("ReasoningEffortMinimal", resourceCulture);
+
+        /// <summary>
+        ///     Gets the localized text for maximum reasoning.
+        /// </summary>
+        public static string ReasoningEffortMax => ResourceManager.GetString("ReasoningEffortMax", resourceCulture);
+
+        /// <summary>
         ///     Gets the localized text for Low
         /// </summary>
         public static string ReasoningEffortLow

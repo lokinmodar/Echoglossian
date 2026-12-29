@@ -36,7 +36,7 @@ namespace Echoglossian.Tests;
 ///     learning.
 /// </summary>
 [Collection(CapabilityRuntimeCollection.Name)]
-public sealed class LlmCapabilityPolicyServiceTests
+public sealed partial class LlmCapabilityPolicyServiceTests
 {
     /// <summary>Verifies the structured request serialized by the SDK for each model and endpoint.</summary>
     [Theory]

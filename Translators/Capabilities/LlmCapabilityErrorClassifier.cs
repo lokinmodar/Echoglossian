@@ -29,8 +29,6 @@ public static partial class LlmCapabilityErrorClassifier
         int? statusCode,
         string? responseText)
     {
-        _ = scope;
-
         if (statusCode != 400)
         {
             return new LlmCapabilityFailureClassification(
@@ -42,7 +40,15 @@ public static partial class LlmCapabilityErrorClassifier
         }
 
         var (providerErrorCode, message) = ExtractResponseDetails(responseText);
-        var parameterToken = GetParameterToken(parameterName);
+        var parameterToken = parameterName == LlmCapabilityParameterName.ReasoningEffort
+            ? scope.Engine switch
+            {
+                Echoglossian.TransEngines.Gemini when message.Contains("thinkingLevel", StringComparison.OrdinalIgnoreCase) => "thinkingLevel",
+                Echoglossian.TransEngines.Gemini => "thinking_level",
+                Echoglossian.TransEngines.Claude => "output_config.effort",
+                _ => "reasoning_effort",
+            }
+            : GetParameterToken(parameterName);
         var explicitlyUnsupported = !string.IsNullOrEmpty(parameterToken) &&
             ContainsParameter(message, parameterToken) &&
             (message.Contains("unsupported", StringComparison.OrdinalIgnoreCase) ||
@@ -74,9 +80,9 @@ public static partial class LlmCapabilityErrorClassifier
         try
         {
             var root = JObject.Parse(responseText ?? string.Empty);
-            var error = root["error"] ?? root;
-            providerErrorCode = error.Value<string>("code") ?? string.Empty;
-            message = error.Value<string>("message") ?? message;
+            var error = root["error"] as JObject ?? root;
+            providerErrorCode = error["code"] is JValue code ? code.ToString() : string.Empty;
+            message = error["message"]?.Type == JTokenType.String ? error["message"]!.ToString() : message;
         }
         catch (Newtonsoft.Json.JsonReaderException)
         {
@@ -102,7 +108,6 @@ public static partial class LlmCapabilityErrorClassifier
             LlmCapabilityParameterName.TopK => "top_k",
             LlmCapabilityParameterName.PresencePenalty => "presence_penalty",
             LlmCapabilityParameterName.FrequencyPenalty => "frequency_penalty",
-            LlmCapabilityParameterName.ReasoningEffort => "reasoning_effort",
             LlmCapabilityParameterName.StructuredToolCalling => "tool",
             _ => string.Empty,
         };

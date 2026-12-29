@@ -3,6 +3,7 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.Cache;
 using Echoglossian.Translators.Capabilities;
 
 namespace Echoglossian.PluginUI.EngineConfigUI;
@@ -13,6 +14,74 @@ namespace Echoglossian.PluginUI.EngineConfigUI;
 /// </summary>
 public static class LlmCapabilityUiHelper
 {
+    // Only the configuration UI thread owns these snapshots. Each engine retains its latest selection.
+    private static readonly Dictionary<Echoglossian.TransEngines,
+        (LlmCapabilityScope Scope, IReadOnlyList<LlmCapabilityRuleDefinition> Rules, LlmCapabilitySnapshot Snapshot)> Snapshots = [];
+
+    /// <summary>Shares one capability lookup across controls until the model or published rules change.</summary>
+    internal static LlmCapabilitySnapshot GetSnapshot(LlmCapabilityScope scope)
+    {
+        var rules = LlmCapabilityCacheManager.GetRuleDefinitions();
+        if (Snapshots.TryGetValue(scope.Engine, out var cached) && cached.Scope == scope && ReferenceEquals(cached.Rules, rules))
+        {
+            return cached.Snapshot;
+        }
+
+        var snapshot = LlmCapabilityResolver.Resolve(scope, rules);
+        Snapshots[scope.Engine] = (scope, rules, snapshot);
+        return snapshot;
+    }
+
+    /// <summary>Shows the levels accepted by the selected endpoint, model and request modes.</summary>
+    internal static bool DrawReasoningEffort(Config config, LlmCapabilityScope scope, LlmCapabilitySnapshot snapshot)
+    {
+        var levels = LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope, snapshot);
+        if (levels.IsEmpty)
+        {
+            return false;
+        }
+
+        var selected = config.GetReasoningEffort(scope, snapshot);
+        using var combo = ImRaii.Combo(Resources.ReasoningEffortLabel, GetReasoningEffortLabel(selected));
+        if (!combo)
+        {
+            return false;
+        }
+
+        var changed = ImGui.Selectable(Resources.ReasoningEffortDefault, selected is null);
+        if (changed)
+        {
+            config.SetReasoningEffort(scope, null);
+        }
+
+        foreach (var level in levels)
+        {
+            if (ImGui.Selectable(GetReasoningEffortLabel(level), selected == level))
+            {
+                config.SetReasoningEffort(scope, level);
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>Gets the localized label for a reasoning-effort wire value.</summary>
+    private static string GetReasoningEffortLabel(string? level)
+    {
+        return level switch
+        {
+            "none" => Resources.ReasoningEffortNone,
+            "minimal" => Resources.ReasoningEffortMinimal,
+            "max" => Resources.ReasoningEffortMax,
+            "low" => Resources.ReasoningEffortLow,
+            "medium" => Resources.ReasoningEffortMedium,
+            "high" => Resources.ReasoningEffortHigh,
+            "xhigh" => Resources.ReasoningEffortExtraHigh,
+            _ => Resources.ReasoningEffortDefault,
+        };
+    }
+
     /// <summary>
     ///     Gets the temperature slider state for the active LLM capability
     ///     scope.
