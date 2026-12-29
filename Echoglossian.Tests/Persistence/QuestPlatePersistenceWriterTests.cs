@@ -117,6 +117,73 @@ public sealed class QuestPlatePersistenceWriterTests
         }
     }
 
+    /// <summary>Checks the stored row before a read projection can hide provider failures.</summary>
+    /// <param name="merge">Whether a valid title and sequence already exist.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TryPersist_MixedProviderResults_WritesOnlyValidTranslations(bool merge)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "EchoglossianTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var factory = new EchoglossianDbContextRuntimeFactory(directory);
+            await using (var context = await factory.CreateDbContextAsync())
+            {
+                await context.Database.MigrateAsync();
+                if (merge)
+                {
+                    var stored = CreatePlate();
+                    stored.CanonicalRows.Add(new QuestPlateCanonicalRow(
+                        QuestPlateCanonicalRowSection.Summary, "SEQ_01", stored.OriginalQuestMessage!, 1, true, "Mensagem traduzida"));
+                    stored.UpdateFieldsAsText();
+                    context.QuestPlate.Add(stored);
+                    await context.SaveChangesAsync();
+                }
+            }
+
+            var unavailable = Resources.DeepSeekTranslationUnavailablePleaseCheckYourAPIKey;
+            var incoming = CreatePlate();
+            incoming.TranslatedQuestName = unavailable;
+            incoming.CanonicalRows.Add(new QuestPlateCanonicalRow(
+                QuestPlateCanonicalRowSection.Summary, "SEQ_01", incoming.OriginalQuestMessage!, 1, true, "[Translation Error: HTTP 401]"));
+            incoming.CanonicalRows.Add(new QuestPlateCanonicalRow(
+                QuestPlateCanonicalRowSection.Objective, "TODO_01", "Talk to Krile.", 1, false, "Fale com Krile."));
+            incoming.UpdateFieldsAsText();
+            if (merge)
+            {
+                // Exercise the serialized payload that the merge reloads.
+                incoming.CanonicalRows.Clear();
+            }
+
+            await using var coordinator = new PersistenceCoordinator(factory, CreateOptions());
+            var cache = new QuestPlateRuntimeCache();
+            var writer = new QuestPlatePersistenceWriter(coordinator, cache);
+            var scope = new TranslationReuseScope("en", "pt-BR", 1, true);
+            _ = writer.TryPersist(incoming, scope, PersistencePriority.Interactive, out var write);
+            Assert.Equal(PersistenceCompletionStatus.Succeeded, (await write.WaitAsync(TimeSpan.FromSeconds(5))).Status);
+            Assert.Equal(unavailable, incoming.TranslatedQuestName);
+
+            await using var verification = await factory.CreateDbContextAsync();
+            var persisted = await verification.QuestPlate.AsNoTracking().SingleAsync();
+            Assert.Equal(merge ? "Missão traduzida" : null, persisted.TranslatedQuestName);
+            Assert.Equal(merge ? "Mensagem traduzida" : string.Empty, persisted.TranslatedQuestMessage);
+            persisted.UpdateFieldsFromText();
+            var sequence = Assert.Single(persisted.CanonicalRows, row => row.RowKey == "SEQ_01");
+            Assert.Equal(merge ? "Mensagem traduzida" : null, sequence.TranslatedText);
+            Assert.Equal("Fale com Krile.", persisted.TranslatedObjectiveRowsByKey["TODO_01"]);
+            Assert.True(cache.TryGet(incoming, scope, out var cached));
+            Assert.Equal(persisted.TranslatedQuestName, cached.TranslatedQuestName);
+            Assert.Equal(persisted.TranslatedQuestMessage, cached.TranslatedQuestMessage);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     /// <summary>Protects an existing SEQ from mismatched, redundant or failed popup writes.</summary>
     /// <param name="sameSource">Whether the incoming body belongs to the current step.</param>
     /// <param name="validStored">Whether the stored SEQ is already translated.</param>

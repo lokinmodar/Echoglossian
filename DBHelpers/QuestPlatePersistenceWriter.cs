@@ -181,6 +181,14 @@ internal sealed class QuestPlatePersistenceWriter
                         existing = await context.QuestPlate.FindAsync([captured.Id], token).ConfigureAwait(false);
                     }
 
+                    // A merge reloads serialized rows. Filter that same input before
+                    // provider failures can replace valid translations in SQLite.
+                    if (existing is not null && !string.IsNullOrWhiteSpace(captured.CanonicalRowsAsText))
+                    {
+                        captured.UpdateFieldsFromText();
+                    }
+
+                    Echoglossian.RemoveFailedQuestTranslations(captured);
                     if (existing is null)
                     {
                         persisted = captured.Clone();
