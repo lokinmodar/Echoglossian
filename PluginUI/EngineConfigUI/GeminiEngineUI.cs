@@ -101,8 +101,9 @@ public static class GeminiEngineUI
             "Gemini",
             "https://generativelanguage.googleapis.com",
             config.GeminiModel ?? "gemini-2.5-flash");
+        var snapshot = LlmCapabilityUiHelper.GetSnapshot(scope);
         var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
-            scope,
+            snapshot.GetDecision(LlmCapabilityParameterName.Temperature),
             0.1f,
             1.0f);
         var temp = config.GeminiTemperature;
@@ -125,6 +126,7 @@ public static class GeminiEngineUI
             ImGui.SetTooltip(sliderState.TooltipText);
         }
 
+        changed |= LlmCapabilityUiHelper.DrawReasoningEffort(config, scope, snapshot);
         changed |= PromptEditorUI.Draw(
             promptManager,
             Echoglossian.PromptType.Gemini,

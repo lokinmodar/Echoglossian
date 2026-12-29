@@ -134,8 +134,9 @@ public static class ClaudeEngineUI
             string.IsNullOrWhiteSpace(config.ClaudeModel)
                 ? "claude-sonnet-4-20250514"
                 : config.ClaudeModel);
+        var snapshot = LlmCapabilityUiHelper.GetSnapshot(scope);
         var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
-            scope,
+            snapshot.GetDecision(LlmCapabilityParameterName.Temperature),
             0.1f,
             1.0f);
         var temp = config.ClaudeTemperature;
@@ -158,6 +159,7 @@ public static class ClaudeEngineUI
             ImGui.SetTooltip(sliderState.TooltipText);
         }
 
+        changed |= LlmCapabilityUiHelper.DrawReasoningEffort(config, scope, snapshot);
         changed |= PromptEditorUI.Draw(
             promptManager,
             Echoglossian.PromptType.Claude,

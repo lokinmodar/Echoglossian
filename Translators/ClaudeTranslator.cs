@@ -27,6 +27,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly string model;
     private readonly IPluginLog pluginLog;
     private readonly string promptTemplate;
+    private readonly string? reasoningEffort;
     private readonly float temperature;
     private readonly ConcurrentTranslationRequestCache<StructuredDialogueTranslationResponse?> translationCache = new();
 
@@ -55,6 +56,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
             "Anthropic",
             baseUrl,
             this.model);
+        this.reasoningEffort = config.GetReasoningEffort(this.capabilityScope);
         this.temperature = config.ClaudeTemperature;
         this.promptTemplate = string.IsNullOrWhiteSpace(config.ClaudePrompt)
             ? PromptTemplateManager.DefaultPrompt
@@ -441,6 +443,13 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
             Messages = [new UserMessageParam(prompt)],
         };
 
+        // Effort also controls output without enabling extended thinking on forced tool calls.
+        if (this.reasoningEffort is not null &&
+            LlmCapabilityStaticCatalog.GetReasoningEffortLevels(this.capabilityScope).Contains(this.reasoningEffort))
+        {
+            request = request with { OutputConfig = new OutputConfig { Effort = this.reasoningEffort } };
+        }
+
         if (structured)
         {
             var schema = SdkJson.Deserialize<InputSchema>(StructuredDialogueAnthropicToolHelper.BuildInputSchemaJson())!;
@@ -467,20 +476,27 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         return request;
     }
 
-    /// <summary>Dispatches once and records a rejected temperature for this model and endpoint.</summary>
+    /// <summary>Dispatches once and records feedback only for parameters sent to this model and endpoint.</summary>
     private async Task<Message> SendMessageAsync(MessageCreateParams request)
     {
         try
         {
             return await this.client!.Messages.Create(request).ConfigureAwait(false);
         }
-        catch (AnthropicApiException ex) when (request.RawBodyData.ContainsKey("temperature"))
+        catch (AnthropicApiException ex) when ((int?)ex.StatusCode == 400)
         {
-            await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
-                this.capabilityScope,
-                LlmCapabilityParameterName.Temperature,
-                (int)ex.StatusCode,
-                ex.ResponseBody).ConfigureAwait(false);
+            if (request.OutputConfig?.Effort is not null)
+            {
+                await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
+                    this.capabilityScope, LlmCapabilityParameterName.ReasoningEffort, 400, ex.ResponseBody).ConfigureAwait(false);
+            }
+
+            if (request.RawBodyData.ContainsKey("temperature"))
+            {
+                await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
+                    this.capabilityScope, LlmCapabilityParameterName.Temperature, 400, ex.ResponseBody).ConfigureAwait(false);
+            }
+
             throw;
         }
     }

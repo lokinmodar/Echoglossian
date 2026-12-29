@@ -19,6 +19,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly IPluginLog pluginLog;
     private readonly string promptTemplate;
     private readonly LlmCapabilityScope capabilityScope;
+    private readonly string? reasoningEffort;
     private readonly float temperature = 0.1f;
     private readonly ConcurrentTranslationRequestCache<StructuredDialogueTranslationResponse?> translationCache = new();
 
@@ -37,6 +38,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
             "Gemini",
             "https://generativelanguage.googleapis.com",
             this.model);
+        this.reasoningEffort = config.GetReasoningEffort(this.capabilityScope);
         this.temperature = config.GeminiTemperature;
         this.promptTemplate = string.IsNullOrWhiteSpace(config.GeminiPrompt)
             ? PromptTemplateManager.GetDefaultPrompt(Echoglossian.PromptType.Gemini)
@@ -401,26 +403,46 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
         return string.Concat(response.Parts?.Where(part => part.Thought != true).Select(part => part.Text) ?? []);
     }
 
-    /// <summary>Applies the effective temperature policy to the SDK generation options.</summary>
+    /// <summary>Applies the current parameter policy to the options captured for this Gemini model.</summary>
     private GenerateContentConfig CreateGenerationConfig(out LlmCapabilityParameterDecision decision)
     {
         var sendTemperature = LlmCapabilityPolicyService.TryResolveTemperature(
             this.capabilityScope, this.temperature, out var temperature, out decision);
-        return new GenerateContentConfig { Temperature = sendTemperature ? temperature : null };
+        var options = new GenerateContentConfig { Temperature = sendTemperature ? temperature : null };
+        if (this.reasoningEffort is not null &&
+            LlmCapabilityStaticCatalog.GetReasoningEffortLevels(this.capabilityScope).Contains(this.reasoningEffort))
+        {
+            options = options with
+            {
+                ThinkingConfig = new ThinkingConfig { ThinkingLevel = this.reasoningEffort.ToUpperInvariant() },
+            };
+        }
+
+        return options;
     }
 
-    /// <summary>Generates one response and records provider feedback on the temperature parameter.</summary>
+    /// <summary>Generates one response and records provider feedback only for parameters sent.</summary>
     private async Task<GenerateContentResponse> GenerateAsync(string prompt, GenerateContentConfig config)
     {
         try
         {
             return await this.client!.Models.GenerateContentAsync(this.model, prompt, config).ConfigureAwait(false);
         }
-        catch (ApiException ex) when (config.Temperature.HasValue)
+        catch (ApiException ex) when (ex.StatusCode == 400)
         {
-            var learning = await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
-                this.capabilityScope, LlmCapabilityParameterName.Temperature, ex.StatusCode, ex.Message).ConfigureAwait(false);
-            PluginRuntimeLog.Debug(this.pluginLog, $"Capability learning: promoted={learning.RulePromoted}, kind={learning.FailureKind}");
+            if (config.ThinkingConfig?.ThinkingLevel != null)
+            {
+                await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
+                    this.capabilityScope, LlmCapabilityParameterName.ReasoningEffort, ex.StatusCode, ex.Message).ConfigureAwait(false);
+            }
+
+            if (config.Temperature.HasValue)
+            {
+                var learning = await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
+                    this.capabilityScope, LlmCapabilityParameterName.Temperature, ex.StatusCode, ex.Message).ConfigureAwait(false);
+                PluginRuntimeLog.Debug(this.pluginLog, $"Capability learning: promoted={learning.RulePromoted}, kind={learning.FailureKind}");
+            }
+
             throw;
         }
     }

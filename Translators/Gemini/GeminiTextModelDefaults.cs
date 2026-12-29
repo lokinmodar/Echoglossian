@@ -38,5 +38,8 @@ public static class GeminiTextModelDefaults
             false,
             false,
             "Gemini"),
+        new LlmTextModel("gemini-3.1-pro-preview", "Gemini 3.1 Pro Preview", true, false, true, false, EngineName: "Gemini"),
+        new LlmTextModel("gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite", true, false, true, true, EngineName: "Gemini"),
+        new LlmTextModel("gemini-3-flash-preview", "Gemini 3 Flash Preview", true, false, true, true, EngineName: "Gemini"),
     };
 }
