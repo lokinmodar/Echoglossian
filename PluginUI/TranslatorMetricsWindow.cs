@@ -5,6 +5,7 @@
 
 using Echoglossian.PluginUI.Helpers;
 using Echoglossian.Translators;
+using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.OpenAI;
 using System.Globalization;
 
@@ -66,7 +67,19 @@ public sealed class TranslatorMetricsWindow
   /// <summary>
   ///     Gets or sets a value indicating whether the metrics window is open.
   /// </summary>
-  public bool IsOpen { get; set; }
+  public bool IsOpen
+  {
+    get;
+    set
+    {
+      if (field != value && this.runtimeActionsAvailable)
+      {
+        NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.SetDebuggerOpen(value);
+      }
+
+      field = value;
+    }
+  }
 
   /// <summary>
   ///     Gets the bounds captured during the most recent successful draw.
@@ -498,7 +511,7 @@ public sealed class TranslatorMetricsWindow
         string.Format(
             CultureInfo.CurrentCulture,
             Resources.TranslatorDebuggerOpenAiEndpoint,
-            string.IsNullOrWhiteSpace(settings.BaseUrl) ? "-" : settings.BaseUrl));
+            LlmCapabilityScope.IsValidEndpoint(settings.BaseUrl) ? settings.BaseUrl : "-"));
     ImGui.TextWrapped(
         string.Format(
             CultureInfo.CurrentCulture,

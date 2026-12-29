@@ -75,71 +75,25 @@ When adding a new engine, update all of these surfaces together.
 
 ## Engine Families
 
-### 1. OpenAI-style Chat Completions Engines
+### LLM providers
 
-This family currently includes:
+`TranslationService` captures the effective model and dialogue settings for each request. Talk and BattleTalk retain up to three previous turns for 30 seconds of inactivity. A zero turn limit removes history while keeping the current speaker and available hints. A separate budget counts four UTF-8 bytes per estimated token in the serialized turn objects and their separating commas. Zero disables this budget. Selection stops at the first turn that does not fit, then restores chronological order. The same selection feeds the cache key, structured request and text prompt. No summarization request is needed.
 
-- ChatGPT / OpenAI
-- OpenRouter
-- DeepSeek
-- LM Studio
+| Engine | Client and endpoint | Structured dialogue contract |
+| --- | --- | --- |
+| ChatGPT | OpenAI .NET SDK, Chat Completions | The official `gpt-6.2-sol` route uses strict JSON schema output. Other supported routes request a translation function call. |
+| DeepSeek | OpenAI .NET SDK, Chat Completions | The stable API receives `response_format.type=json_object` and the expected field names in the prompt. |
+| OpenRouter | OpenAI .NET SDK, Chat Completions | The plug-in specifies the translation function and validates the returned arguments. Actual tool support depends on the route and model. |
+| LM Studio | OpenAI .NET SDK, Chat Completions | The local server receives the response JSON schema. |
+| Ollama | OpenAI .NET SDK, Chat Completions, with native `/api/generate` compatibility | Chat Completions receives a JSON schema in `response_format`. The native endpoint receives its schema in `format` and returns text in `response`. |
+| Gemini | Google.GenAI SDK, `v1beta/models/{model}:generateContent` | `generationConfig` requests JSON with the response schema. The adapter reads the first candidate's visible text parts and skips thought parts. |
+| Claude | Anthropic SDK, `/v1/messages` | The request selects the translation tool. The adapter extracts its `tool_use` input from the response content blocks. |
 
-They all follow the same broad request pattern: a single prompt is packed into one user message and sent to a chat-completions-like endpoint.
+**Auto** keeps the existing capability negotiation. DeepSeek, OpenRouter and LM Studio can send a plain Chat Completions request over HTTP when the structured format is rejected or the structured result fails validation. Authentication failures, quota errors and timeouts terminate the request to avoid duplicate inference. **Structured** requires a valid structured result. **Plain text** goes directly to a text request. A response cached for one mode cannot satisfy another.
 
-```mermaid
-flowchart TD
-    A[Config fields: API key, base URL, model, prompt, temperature] --> B[Concrete translator constructor]
-    B --> C[Build prompt text]
-    C --> D[POST chat completions style endpoint]
-    D --> E[Parse first assistant message text]
-    E --> F[Trim quotes, normalize text]
-    F --> G[Per-translator in-memory cache]
-```
+The reasoning effort preference belongs to a provider, endpoint and model. **Default** preserves the adapter's existing behavior. The capability catalog lists verified levels for ChatGPT, DeepSeek, Gemini and Claude. OpenRouter and Ollama require live evidence for the selected model. LM Studio has no verified effort control. Refreshing a model list cannot override a parameter rejection observed on the same route. Selecting an effort level never switches the model or routes traffic to a different provider.
 
-### 2. Gemini GenerateContent Engine
-
-Gemini does not use OpenAI-style chat completions.
-
-```mermaid
-flowchart TD
-    A[Config fields: API key, model, prompt, temperature] --> B[GeminiTranslator]
-    B --> C[Build prompt text]
-    C --> D[POST v1beta models/{model}:generateContent]
-    D --> E[Parse candidates[0].content.parts[0].text]
-    E --> F[Trim quotes, normalize text]
-    F --> G[Per-translator in-memory cache]
-```
-
-### 3. Ollama Local Generate Engine
-
-Ollama is local and uses its own generate endpoint.
-
-```mermaid
-flowchart TD
-    A[Config fields: local URL, model, prompt, temperature] --> B[OllamaTranslator]
-    B --> C[Build prompt text]
-    C --> D[POST /api/generate]
-    D --> E[Parse response field]
-    E --> F[Normalize text]
-    F --> G[Per-translator in-memory cache]
-```
-
-### 4. Claude Messages Engine
-
-Claude is its own family.
-
-```mermaid
-flowchart TD
-    A[Config fields: API key, base URL, model, prompt, temperature] --> B[ClaudeTranslator]
-    B --> C[Build prompt text from template placeholders]
-    C --> D[POST /v1/messages]
-    D --> E[Headers: x-api-key + anthropic-version]
-    E --> F[Parse content[] text blocks]
-    F --> G[Trim quotes, normalize text]
-    G --> H[Per-translator in-memory cache]
-```
-
-### 5. Non-LLM Vendor Translation Engines
+### Non-LLM vendor translation engines
 
 This family includes:
 
@@ -154,6 +108,10 @@ This family includes:
 
 They do not use model dropdowns, live model managers, or prompt-template editing in the same way as the LLM-backed engines.
 
+For a Japanese, English, German or French game client, Dalamud supplies the source language. The translation service passes the captured provider code (`ja`, `en`, `de` or `fr`) to the effective engine. Google V2 detects the source at its dictionary endpoint. The other vendor adapters use the source in their request, and the LLM adapters use it in the prompt or structured input.
+
+In DeepL settings, enable **Use API Key (recommended)** for both API Free and API Pro keys. The SDK selects the API Free endpoint for keys ending in `:fx`. With this setting off, the plugin uses its keyless JSON-RPC client. For Japanese, for example, the SDK sends `ja` and the keyless client sends `JA`.
+
 ```mermaid
 flowchart TD
     A[Config fields: vendor-specific credentials and endpoint] --> B[Concrete non-LLM translator]
@@ -162,11 +120,19 @@ flowchart TD
     D --> E[Normalized translated text]
 ```
 
+## Speaker and line translation
+
+When NPC name translation is enabled, Talk and BattleTalk submit the visible name and line together on a cache miss. This also applies to the debugger's explicit retranslation. On the LLM routes, the plugin reads `speaker_translated` and `text_translated` from the same completion and caches that response. With name translation disabled the speaker can still provide context, and only the translated line is applied.
+
+Direct engines and plain-text LLM prompts use the existing numbered field format for the two strings. If a direct engine changes the separators, the plugin requests the line alone once. A Google V2 dictionary miss on the combined input also gets this recovery. If an LLM returns only a usable line, the original name stays visible.
+
 ## Dialogue Glossary Settings
 
-The Translation Engines tab shows the dialogue glossary when the primary engine
-is an LLM or the dedicated dialogue LLM override is enabled. The glossary path
-and preferences stay saved when the section is hidden.
+The Translation Engines tab shows the dialogue glossary for direct LLM translation and optional Google review. Hiding the section preserves the saved path and preferences.
+
+- For direct translation, the service selects matching terms for the current line and requested speaker. Opaque markers protect the line. Each marker must occur exactly once in the reply. The plugin substitutes the exact configured target, including any literal annotations in the file. The unmasked source, selected terms and glossary generation distinguish otherwise identical masked requests.
+- Google review is off by default. For Talk and BattleTalk it accepts a fresh or reused Google draft only when the original line matches a glossary entry. A dedicated direct translation override takes precedence. The reviewer receives the original, draft and matching terms without prior turns. SQLite stores the Google draft. A usable review only changes the visible translation.
+- The review has a five-second timeout. Failure, a missing target term or a changed glossary leaves the draft available for display. A failed review does not count as a successful cache entry. A later visit can retry without starting a request on every frame.
 
 ## Claude-Specific Notes
 

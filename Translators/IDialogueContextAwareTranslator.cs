@@ -25,4 +25,18 @@ public interface IDialogueContextAwareTranslator
       string sourceLanguage,
       string targetLanguage,
       DialogueTranslationContext dialogueContext);
+
+  /// <summary>Returns the speaker and line supplied by the same dialogue request, when available.</summary>
+  async Task<StructuredDialogueTranslationResponse?> TranslateDialogueAsync(
+      string text,
+      string sourceLanguage,
+      string targetLanguage,
+      DialogueTranslationContext dialogueContext,
+      CancellationToken cancellationToken = default)
+  {
+    cancellationToken.ThrowIfCancellationRequested();
+    var translated = await this.TranslateAsync(text, sourceLanguage, targetLanguage, dialogueContext)
+        .WaitAsync(cancellationToken).ConfigureAwait(false);
+    return translated == null ? null : new StructuredDialogueTranslationResponse(string.Empty, translated);
+  }
 }

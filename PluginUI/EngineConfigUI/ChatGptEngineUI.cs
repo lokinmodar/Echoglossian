@@ -78,8 +78,9 @@ public static class ChatGPTEngineUI
             settings.ProviderName,
             settings.BaseUrl,
             settings.Model);
+        var snapshot = LlmCapabilityUiHelper.GetSnapshot(scope);
         var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
-            scope,
+            snapshot.GetDecision(LlmCapabilityParameterName.Temperature),
             0.1f,
             1.0f);
         var temp = config.ChatGptTemperature;
@@ -102,6 +103,7 @@ public static class ChatGPTEngineUI
             ImGui.SetTooltip(sliderState.TooltipText);
         }
 
+        changed |= LlmCapabilityUiHelper.DrawReasoningEffort(config, scope, snapshot);
         changed |= PromptEditorUI.Draw(
             promptManager,
             Echoglossian.PromptType.ChatGPT,
@@ -222,12 +224,7 @@ public static class ChatGPTEngineUI
             ? config.CustomOpenAiCompatibleBaseUrl
             : config.ChatGPTBaseUrl;
 
-        bool isInvalid;
-        changed |= FieldValidationHelper.ValidatedInputText(
-            Resources.ModelEndpoint,
-            ref value,
-            400,
-            out isInvalid);
+        changed |= LlmCapabilityUiHelper.DrawApiRoot(Resources.ModelEndpoint, ref value, 400);
 
         if (variant == OpenAiProviderVariant.CustomOpenAICompatible)
         {

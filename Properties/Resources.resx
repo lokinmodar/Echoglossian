@@ -475,6 +475,75 @@
   <data name="TranslationEngineChoose" xml:space="preserve">
     <value>Choose the translation engine</value>
   </data>
+  <data name="DialogueModeLabel" xml:space="preserve">
+    <value>Response format ({0})</value>
+  </data>
+  <data name="DialogueModeAuto" xml:space="preserve">
+    <value>Auto</value>
+  </data>
+  <data name="DialogueModePlainText" xml:space="preserve">
+    <value>Plain text</value>
+  </data>
+  <data name="DialogueModeHelp" xml:space="preserve">
+    <value>Auto can retry in plain text if structured output fails. Structured requires a valid reply with named fields and skips the plain text retry. Plain text requests text directly.</value>
+  </data>
+  <data name="InvalidLlmApiRoot" xml:space="preserve">
+    <value>Enter an HTTP or HTTPS API base URL without credentials, query parameters or a fragment. Use the API key field when available.</value>
+  </data>
+  <data name="GoogleDialogueOptions" xml:space="preserve">
+    <value>Dialogue translation and review</value>
+  </data>
+  <data name="ReviewGoogleDialogueWithLlmLabel" xml:space="preserve">
+    <value>Review Google translations with an LLM</value>
+  </data>
+  <data name="GoogleDialogueReviewHelp" xml:space="preserve">
+    <value>For Talk and BattleTalk, review sends the original line, Google's draft and matching JSON glossary terms to the selected LLM. This extra request can increase cost and latency. Without a matching term, you see Google's draft.</value>
+  </data>
+  <data name="GoogleDialogueReviewNeedsConfiguration" xml:space="preserve">
+    <value>Complete the reviewer settings below.</value>
+  </data>
+  <data name="GoogleDialogueReviewNeedsGlossary" xml:space="preserve">
+    <value>Enable the dialogue glossary below and load a JSON file with matching terms.</value>
+  </data>
+  <data name="DialogueHistoryBudget" xml:space="preserve">
+    <value>History budget (estimated tokens)</value>
+  </data>
+  <data name="DialogueHistoryHeading" xml:space="preserve">
+    <value>Dialogue history ({0})</value>
+  </data>
+  <data name="DialogueHistoryHelp" xml:space="preserve">
+    <value>Talk and BattleTalk use the most recent complete turns. Choose 0 turns to omit history. Enter a budget from 0 to 4096 and press Enter to apply. A budget of 0 keeps only the turn limit.</value>
+  </data>
+  <data name="DialogueHistoryTurns" xml:space="preserve">
+    <value>Previous dialogue turns</value>
+  </data>
+  <data name="ReasoningEffortLabel" xml:space="preserve">
+    <value>Reasoning effort</value>
+  </data>
+  <data name="ReasoningEffortDefault" xml:space="preserve">
+    <value>Default</value>
+  </data>
+  <data name="ReasoningEffortNone" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="ReasoningEffortMinimal" xml:space="preserve">
+    <value>Minimal</value>
+  </data>
+  <data name="ReasoningEffortMax" xml:space="preserve">
+    <value>Maximum</value>
+  </data>
+  <data name="ReasoningEffortLow" xml:space="preserve">
+    <value>Low</value>
+  </data>
+  <data name="ReasoningEffortMedium" xml:space="preserve">
+    <value>Medium</value>
+  </data>
+  <data name="ReasoningEffortHigh" xml:space="preserve">
+    <value>High</value>
+  </data>
+  <data name="ReasoningEffortExtraHigh" xml:space="preserve">
+    <value>Extra high</value>
+  </data>
   <data name="DialogueLlmOverrideSectionLabel" xml:space="preserve">
     <value>Dialogue LLM override</value>
   </data>

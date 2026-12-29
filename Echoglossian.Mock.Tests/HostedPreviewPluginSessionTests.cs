@@ -8,6 +8,8 @@ using Echoglossian.NativeUI.AddonHandlers.Quest;
 using Echoglossian.NativeUI.AddonHandlers.SelectionDialogs;
 using Echoglossian.NativeUI.AddonHandlers.Toasts;
 using Echoglossian.NativeUI.Handlers;
+using Echoglossian.Translators;
+using Echoglossian.Translators.Capabilities;
 using DalaMock.Core.Mocks.DalamudServices;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
@@ -19,6 +21,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
+using PluginEntry = Echoglossian.Echoglossian;
 
 namespace Echoglossian.Mock.Tests;
 
@@ -62,6 +65,59 @@ public sealed class HostedPreviewPluginSessionTests
         activeConfiguration.Should().NotBeNull();
         activeConfiguration!.Lang.Should().Be(7);
         activeConfiguration.FontSize.Should().Be(31);
+    }
+
+    /// <summary>Checks the production dialogue route after loading a saved ChatGPT preference without sending a request.</summary>
+    /// <param name="direct">Whether the direct dialogue override takes precedence over Google review.</param>
+    /// <returns>A task that completes after the hosted session shuts down.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartAsync_RestoresChatGptEffortAndRoutesGoogleDialogue(bool direct)
+    {
+        const int google = (int)PluginEntry.TransEngines.Google;
+        const int chatGpt = (int)PluginEntry.TransEngines.ChatGPT;
+        var config = new Config
+        {
+            Translate = true,
+            ChosenTransEngine = google,
+            ChosenTransEngineKey = nameof(PluginEntry.TransEngines.Google),
+            EnableDialogueGlossaryInjection = true,
+            ReviewGoogleDialogueWithLlm = true,
+            UseDialogueLlmOverride = direct,
+            DialogueLlmEngine = chatGpt,
+            DialogueLlmEngineKey = nameof(PluginEntry.TransEngines.ChatGPT),
+            ChatGptApiKey = "synthetic",
+            OpenAILlmModel = "gpt-6.2-sol",
+            UseLiveOpenAIModelList = false,
+        };
+        var scope = LlmCapabilityPolicyService.CreateScope(
+            PluginEntry.TransEngines.ChatGPT, "OpenAI", config.ChatGPTBaseUrl, config.OpenAILlmModel);
+        config.SetReasoningEffort(scope, "low");
+        config.SetDialogueMode(chatGpt, StructuredDialogueMode.PlainText);
+        using var fixture = PreviewOwnedHostedSessionFixture.Create(config: config);
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(fixture.Options);
+
+        var active = GetActiveConfiguration(session.Plugin);
+        active.OpenAILlmModel.Should().Be("gpt-6.2-sol");
+        active.GetReasoningEffort(scope).Should().Be("low");
+        var service = PluginEntry.TranslationService;
+        service.GetEffectiveTranslationEngineId().Should().Be(google);
+        service.CaptureTranslatorResolution(google, TranslationSurfaceGroup.Default).Reviewer.Should().BeNull();
+        var engine = service.GetEffectiveTranslationEngineId(TranslationSurfaceGroup.Dialogue);
+        engine.Should().Be(direct ? chatGpt : google);
+        var dialogue = service.CaptureTranslatorResolution(engine, TranslationSurfaceGroup.Dialogue);
+        dialogue.Mode.Should().Be(StructuredDialogueMode.PlainText);
+        if (direct)
+        {
+            dialogue.Translator.Should().BeOfType<ChatGPTTranslator>();
+            dialogue.Reviewer.Should().BeNull();
+        }
+        else
+        {
+            dialogue.Translator.Should().BeOfType<GoogleTranslator>();
+            dialogue.Reviewer.Should().BeOfType<ChatGPTTranslator>();
+        }
     }
 
     /// <summary>

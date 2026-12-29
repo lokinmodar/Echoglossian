@@ -1547,6 +1547,40 @@ public class QuestAddonHandlerLifecycleTests
     }
 
     /// <summary>
+    /// Ensures a provider error in one stored field requires only that field to be translated.
+    /// </summary>
+    /// <param name="failedTitle">Whether the failed field is the title instead of the body.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task JournalAcceptHandler_PartialProviderFailure_TranslatesOnlyFailedField(bool failedTitle)
+    {
+        const string error = "[Translation Error: unavailable]";
+        var row = new QuestPlate(
+            "A new adventure", "Meet the guildmaster.", "en",
+            failedTitle ? error : "Uma nova aventura",
+            failedTitle ? "Fale com o mestre da guilda." : error,
+            "123", "pt", 1, null, null);
+        PluginEntry.RemoveFailedQuestTranslations(row);
+        var requested = new List<string>();
+
+        var result = await JournalAcceptHandler.TranslateMissingFieldsAsync(
+            "A new adventure",
+            "Meet the guildmaster.",
+            row.TranslatedQuestName,
+            row.TranslatedQuestMessage,
+            text =>
+            {
+                requested.Add(text);
+                return Task.FromResult(failedTitle ? "A aventura começa" : "Encontre o mestre.");
+            });
+
+        Assert.Equal(failedTitle ? "A new adventure" : "Meet the guildmaster.", Assert.Single(requested));
+        Assert.Equal(failedTitle ? "A aventura começa" : "Uma nova aventura", result.Name);
+        Assert.Equal(failedTitle ? "Fale com o mestre da guilda." : "Encontre o mestre.", result.Body);
+    }
+
+    /// <summary>
     /// Ensures JournalAccept tooltips wait until both title and body
     /// translations are available.
     /// </summary>

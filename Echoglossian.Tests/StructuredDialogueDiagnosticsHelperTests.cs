@@ -52,15 +52,17 @@ public class StructuredDialogueDiagnosticsHelperTests
         message.Should().Contain("endpointScope=https://api.openai.com/v1");
         message.Should().Contain("route=chat-completions");
         message.Should().Contain("glossaryCount=2");
+        message.Should().Contain("requestPromptLength=420").And.Contain("requestJsonLength=640");
+        message.Should().Contain("promptPreview=[redacted]").And.Contain("sourcePreview=[redacted]");
+        message.Should().NotContain("Return only").And.NotContain("bright lights");
         message.Should().Contain("capabilityDecisions=temperature=omitted(default-only)|reasoning_effort=explicit-none(unsupported)");
     }
 
     /// <summary>
-    ///     Ensures response diagnostics retain useful output context without
-    ///     exposing a credential-like response token.
+    ///     Ensures response diagnostics retain lengths without exposing the payload or translation.
     /// </summary>
     [Fact]
-    public void FormatStructuredSuccessMessage_ShouldIncludeSanitizedResponsePreview()
+    public void FormatStructuredSuccessMessage_ShouldKeepLengthsWithoutResponseContent()
     {
         var scope = new LlmCapabilityScope(
             Echoglossian.TransEngines.OpenRouter,
@@ -82,7 +84,9 @@ public class StructuredDialogueDiagnosticsHelperTests
         message.Should().Contain("glossaryApplied=true");
         message.Should().Contain("rawPayloadLength=218");
         message.Should().Contain("translatedLength=84");
-        message.Should().NotContain("sk-secret");
+        message.Should().Contain("model=openai/gpt-5-mini");
+        message.Should().Contain("rawPayloadPreview=[redacted]").And.Contain("translatedPreview=[redacted]");
+        message.Should().NotContain("sk-secret").And.NotContain("textTranslated").And.NotContain("Texto traduzido");
     }
 
     /// <summary>
@@ -114,16 +118,20 @@ public class StructuredDialogueDiagnosticsHelperTests
     }
 
     /// <summary>
-    ///     Ensures endpoint diagnostics retain a readable endpoint while
-    ///     removing user information, query secrets, fragments, and newlines.
+    ///     Ensures private hosts, paths, user information and query strings never reach diagnostics.
     /// </summary>
-    [Fact]
-    public void FormatStructuredStartMessage_ShouldSanitizeEndpointScope()
+    [Theory]
+    [InlineData(@"https://user:password@api.openai.com/v1?api_key=secret#fragment\r\nforged=true")]
+    [InlineData("http://private-machine:11434")]
+    [InlineData("https://api.openai.com/v1/private-tenant")]
+    [InlineData("https://api.openai.com/v1?key=private-key")]
+    [InlineData("https://api.openai.com.private-tenant.example/v1")]
+    public void StructuredMessages_ShouldRedactNonstandardEndpoints(string endpoint)
     {
         var scope = new LlmCapabilityScope(
             Echoglossian.TransEngines.ChatGPT,
             "OpenAI",
-            "https://user:password@api.openai.com/v1?api_key=secret#fragment\r\nforged=true",
+            endpoint.Replace(@"\r\n", "\r\n", StringComparison.Ordinal),
             "gpt-5.6-terra");
 
         string startMessage = StructuredDialogueDiagnosticsHelper.FormatStructuredStartMessage(
@@ -148,14 +156,34 @@ public class StructuredDialogueDiagnosticsHelperTests
             "bad-request",
             endpointScope: scope.EndpointScope);
 
-        startMessage.Should().Contain("endpointScope=https://api.openai.com/v1");
-        fallbackMessage.Should().Contain("endpointScope=https://api.openai.com/v1");
-        startMessage.Should().NotContain("user");
-        startMessage.Should().NotContain("password");
-        startMessage.Should().NotContain("secret");
-        startMessage.Should().NotContain("forged");
-        fallbackMessage.Should().NotContain("\r");
-        fallbackMessage.Should().NotContain("\n");
+        var successMessage = StructuredDialogueDiagnosticsHelper.FormatStructuredSuccessMessage(
+            scope, "chat/completions", StructuredDialogueProviderCapability.JsonSchema, false, 16, 7,
+            "Private payload", "Private translation");
+        foreach (var message in new[] { startMessage, fallbackMessage, successMessage })
+        {
+            message.Should().Contain("endpointScope=[redacted]").And.NotContain("://");
+            message.Should().NotContain("user").And.NotContain("password").And.NotContain("secret");
+            message.Should().NotContain("private").And.NotContain("forged");
+            message.Should().NotContain("\r").And.NotContain("\n");
+        }
+    }
+
+    /// <summary>Untrusted catalog identifiers must not leak through the model field or the Gemini route.</summary>
+    [Theory]
+    [InlineData("https://private.example")]
+    [InlineData("model?key=private")]
+    [InlineData("sk-private")]
+    [InlineData("AIzaPrivate")]
+    public void FormatStructuredSuccessMessage_UnsafeModelAndRoute_AreRedacted(string model)
+    {
+        var scope = new LlmCapabilityScope(
+            Echoglossian.TransEngines.Gemini, "Gemini", "https://generativelanguage.googleapis.com", model);
+        var message = StructuredDialogueDiagnosticsHelper.FormatStructuredSuccessMessage(
+            scope, $"v1beta/models/{model}:generateContent", StructuredDialogueProviderCapability.JsonSchema,
+            false, 20, 2, "Payload", "Ok");
+
+        message.Should().Contain("model=[redacted]").And.Contain("route=[redacted]");
+        message.Should().NotContain("private");
     }
 
     /// <summary>
@@ -215,32 +243,32 @@ public class StructuredDialogueDiagnosticsHelperTests
             400);
 
         message.Should().Contain("structured-fallback");
-        message.Should().Contain("reason=");
+        message.Should().Contain("reason=unknown");
+        message.Should().NotContain("provider-rejected");
         message.Should().NotContain("correct-horse");
         message.Should().NotContain("plain-secret");
         message.Should().NotContain("gemini-secret");
     }
 
     /// <summary>
-    ///     Ensures free-form excerpts are redacted and truncated before they
-    ///     reach runtime logs.
+    ///     Ensures fallback logs keep failure codes but never include rejected content.
     /// </summary>
     [Fact]
-    public void FormatStructuredFallbackMessage_ShouldRedactAndTruncateExcerpt()
+    public void FormatStructuredFallbackMessage_ShouldRedactExcerptAndKeepFailureCode()
     {
         string message = StructuredDialogueDiagnosticsHelper.FormatStructuredFallbackMessage(
             "Gemini",
             "gemini-2.5-flash",
             StructuredDialogueProviderCapability.JsonSchema,
-            "exception",
-            "bad-request",
+            "validation",
+            "invalid-structured-dialogue-json",
             400,
-            "apiKey=sk-secret-1234567890 token=abc123 this-is-a-very-long-excerpt-that-should-be-truncated-before-it-reaches-the-log-line");
+            "Private line. apiKey=sk-secret-1234567890 token=abc123");
 
-        message.Should().Contain("excerpt=");
+        message.Should().Contain("excerpt=[redacted]").And.Contain("reason=invalid-structured-dialogue-json");
+        message.Should().NotContain("Private line");
         message.Should().NotContain("sk-secret-1234567890");
         message.Should().NotContain("token=abc123");
-        message.Should().Contain("[redacted]");
         message.Length.Should().BeLessThan(240);
     }
 

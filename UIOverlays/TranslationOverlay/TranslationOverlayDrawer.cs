@@ -58,6 +58,7 @@ namespace Echoglossian
               nextCurrentName,
               StringComparison.Ordinal))
       {
+        overlay.TrackFirstDraw(null);
         overlay.OriginalName = nextOriginalName;
         overlay.CurrentName = nextCurrentName;
         Interlocked.Increment(ref overlay.CurrentNameId);
@@ -87,6 +88,7 @@ namespace Echoglossian
       overlay.Display = hasValidText;
       if (textChanged || presentationChanged || displayChanged)
       {
+        overlay.TrackFirstDraw(null);
         Interlocked.Increment(ref overlay.CurrentTextId);
       }
     }
@@ -125,6 +127,7 @@ namespace Echoglossian
         return;
       }
 
+      overlay.TrackFirstDraw(null);
       overlay.Display = false;
       overlay.ClearRuntimePresentation();
 
@@ -577,7 +580,8 @@ namespace Echoglossian
         string? customTitle = null)
     {
       var viewport = ImGui.GetMainViewport();
-      this.translationOverlayRenderer.Draw(
+      var firstDraw = overlay.PendingFirstDraw;
+      var result = this.translationOverlayRenderer.Draw(
           new TranslationOverlayRenderRequest(
               overlay,
               config,
@@ -589,6 +593,10 @@ namespace Echoglossian
               ScaleMultiplier: overlay.RenderScale,
               AlphaMultiplier: overlay.RenderAlpha),
           customTitle);
+      if (firstDraw != null)
+      {
+        overlay.CompleteFirstDraw(firstDraw, result.WasDrawn);
+      }
     }
   }
 }

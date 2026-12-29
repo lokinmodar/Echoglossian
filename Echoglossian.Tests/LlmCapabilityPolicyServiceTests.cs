@@ -21,6 +21,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 using OpenAI.Chat;
 
@@ -35,8 +36,54 @@ namespace Echoglossian.Tests;
 ///     learning.
 /// </summary>
 [Collection(CapabilityRuntimeCollection.Name)]
-public sealed class LlmCapabilityPolicyServiceTests
+public sealed partial class LlmCapabilityPolicyServiceTests
 {
+    /// <summary>Verifies the structured request serialized by the SDK for each model and endpoint.</summary>
+    [Theory]
+    [InlineData("gpt-6.2-sol", "https://api.openai.com/v1/", true, null)]
+    [InlineData("gpt-6.2-sol", "https://API.OPENAI.COM/v1", true, "low")]
+    [InlineData("gpt-6.2-sol", "https://api.openai.com/V1", false, "low")]
+    [InlineData("gpt-6.2-sol", "https://proxy.example/v1", false, "low")]
+    [InlineData("test-model", "https://api.openai.com/v1", false, "low")]
+    public async Task ChatGptTranslator_SendsBoundedHistoryThroughSdk(
+        string model, string endpoint, bool useResponseSchema, string? savedEffort)
+    {
+        var config = new Config { ChatGptApiKey = "synthetic", OpenAILlmModel = model, ChatGPTBaseUrl = endpoint };
+        config.SetReasoningEffort(new LlmCapabilityScope(
+            Echoglossian.TransEngines.ChatGPT, "OpenAI", "https://api.openai.com/v1", "gpt-6.2-sol"), savedEffort);
+        var response = new StructuredDialogueResponseHandler(
+            """
+            {"id":"chatcmpl-test","created":1,"model":"test-model","object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{\"text_translated\":\"Fique perto.\"}"}}]}
+            """);
+        using var http = new HttpClient(response);
+        var translator = new ChatGPTTranslator(
+            new NoOpPluginLog(), config, new System.ClientModel.Primitives.HttpClientPipelineTransport(http));
+
+        var translated = await translator.TranslateAsync("Stay close.", "English", "Portuguese", CreateBoundedContext());
+        translated.Should().Be("Fique perto.");
+        response.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
+        using var document = System.Text.Json.JsonDocument.Parse(response.RequestBody);
+        var body = document.RootElement;
+        body.TryGetProperty("tool_choice", out _).Should().Be(!useResponseSchema);
+        body.TryGetProperty("tools", out _).Should().Be(!useResponseSchema);
+        body.TryGetProperty("response_format", out var format).Should().Be(useResponseSchema);
+        body.TryGetProperty("reasoning_effort", out var effort).Should().Be(useResponseSchema && savedEffort != null);
+        if (useResponseSchema && savedEffort != null)
+        {
+            effort.GetString().Should().Be(savedEffort);
+        }
+
+        if (useResponseSchema)
+        {
+            format.GetProperty("type").GetString().Should().Be("json_schema");
+            var spec = format.GetProperty("json_schema");
+            spec.GetProperty("strict").GetBoolean().Should().BeTrue();
+            spec.GetProperty("schema").GetProperty("required").EnumerateArray()
+                .Select(field => field.GetString()).Should().BeEquivalentTo("speaker_translated", "text_translated");
+            response.RequestBody.Should().NotContain("calling the translation tool");
+        }
+    }
+
     /// <summary>
     ///     Ensures unknown capability scopes omit temperature from both plain
     ///     and structured OpenAI-compatible request payloads.
@@ -135,6 +182,9 @@ public sealed class LlmCapabilityPolicyServiceTests
     public async Task OpenRouterTranslator_StructuredDialogue_LogsRequestShapeAndSuccess()
     {
         var pluginLog = new CapturingPluginLog();
+        var responseHandler = new StructuredDialogueResponseHandler(
+            isStructuredStartLogged: () => pluginLog.DebugMessages.Any(
+                message => message.Contains("structured-start", StringComparison.Ordinal)));
         var translator = new OpenRouterTranslator(
             pluginLog,
             new Config
@@ -142,12 +192,7 @@ public sealed class LlmCapabilityPolicyServiceTests
                 OpenRouterApiKey = "test-key",
                 OpenRouterBaseUrl = "https://openrouter.example/v1",
                 OpenRouterModel = "test-model",
-            });
-        var responseHandler = new StructuredDialogueResponseHandler(
-            isStructuredStartLogged: () => pluginLog.DebugMessages.Any(
-                message => message.Contains("structured-start", StringComparison.Ordinal)));
-        this.ReplaceHttpClient(
-            translator,
+            },
             new HttpClient(responseHandler)
             {
                 BaseAddress = new Uri("https://openrouter.example/v1/"),
@@ -157,30 +202,33 @@ public sealed class LlmCapabilityPolicyServiceTests
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext(
-                "Talk",
-                "quest-1",
-                "Krile",
-                [],
-                SpeakerGenderHint: "female"));
+            CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
         responseHandler.RequestMethod.Should().Be(HttpMethod.Post);
         responseHandler.RequestUri.Should().Be("https://openrouter.example/v1/chat/completions");
         responseHandler.RequestBody.Should().Contain("\"model\":\"test-model\"");
         responseHandler.RequestBody.Should().Contain("\"tool_choice\"");
+        responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
+        var parameters = Newtonsoft.Json.Linq.JObject.Parse(responseHandler.RequestBody)["tools"]![0]!["function"]!["parameters"]!;
+        parameters["type"]!.Value<string>().Should().Be("object");
+        parameters["required"]!.Values<string>().Should().Contain("text_translated");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
                 message.Contains("route=chat-completions", StringComparison.Ordinal) &&
-                message.Contains("endpointScope=https://openrouter.example/v1", StringComparison.Ordinal) &&
+                message.Contains("endpointScope=[redacted]", StringComparison.Ordinal) &&
                 message.Contains("glossaryApplied=false", StringComparison.Ordinal) &&
-                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal) &&
-                message.Contains($"requestJsonLength={responseHandler.RequestBody.Length}", StringComparison.Ordinal));
+                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal));
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-success", StringComparison.Ordinal) &&
                 message.Contains("route=chat-completions", StringComparison.Ordinal) &&
                 message.Contains("translatedLength=12", StringComparison.Ordinal));
+        pluginLog.DebugMessages.Should().OnlyContain(message =>
+            !message.Contains("openrouter.example", StringComparison.Ordinal) &&
+            !message.Contains("Stay close.", StringComparison.Ordinal) &&
+            !message.Contains("RecentTurn", StringComparison.Ordinal) &&
+            !message.Contains("Fique perto.", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -191,6 +239,10 @@ public sealed class LlmCapabilityPolicyServiceTests
     public async Task OpenRouterTranslator_WhenStructuredResponseIsRejected_LogsFallbackRequestShape()
     {
         var pluginLog = new CapturingPluginLog();
+        var responseHandler = new StructuredDialogueResponseHandler(
+            """
+            {"id":"test","model":"test-model","created":1,"object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{}"}}]}
+            """);
         var translator = new OpenRouterTranslator(
             pluginLog,
             new Config
@@ -198,31 +250,25 @@ public sealed class LlmCapabilityPolicyServiceTests
                 OpenRouterApiKey = "test-key",
                 OpenRouterBaseUrl = "https://openrouter.example/v1",
                 OpenRouterModel = "test-model",
-            });
-        this.ReplaceHttpClient(
-            translator,
-            new HttpClient(new StructuredDialogueResponseHandler(
-                """
-                {"choices":[{"message":{"content":"{}"}}]}
-                """))
-            {
-                BaseAddress = new Uri("https://openrouter.example/v1/"),
-            });
+            },
+            new HttpClient(responseHandler) { BaseAddress = new Uri("https://openrouter.example/v1/") });
 
         await translator.TranslateAsync(
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
+        responseHandler.RequestBody.Should().Contain("[1] Krile: RecentTurn")
+            .And.NotContain("DiscardedTurn").And.NotContain("tool_choice");
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-fallback", StringComparison.Ordinal) &&
                 message.Contains("stage=validation", StringComparison.Ordinal) &&
-                message.Contains("endpointScope=https://openrouter.example/v1", StringComparison.Ordinal) &&
+                message.Contains("endpointScope=[redacted]", StringComparison.Ordinal) &&
                 message.Contains("route=chat-completions", StringComparison.Ordinal) &&
                 message.Contains("glossaryApplied=false", StringComparison.Ordinal) &&
                 message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal) &&
-                message.Contains("excerpt={}", StringComparison.Ordinal));
+                message.Contains("excerpt=[redacted]", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -282,9 +328,7 @@ public sealed class LlmCapabilityPolicyServiceTests
                 DeepSeekTranslatorApiKey = new string('k', 25),
                 DeepSeekBaseUrl = "https://deepseek.example/v1",
                 DeepSeekModel = "test-model",
-            });
-        this.ReplaceHttpClient(
-            translator,
+            },
             new HttpClient(responseHandler)
             {
                 BaseAddress = new Uri("https://deepseek.example/v1/"),
@@ -294,18 +338,18 @@ public sealed class LlmCapabilityPolicyServiceTests
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
         responseHandler.RequestMethod.Should().Be(HttpMethod.Post);
         responseHandler.RequestUri.Should().Be("https://deepseek.example/v1/chat/completions");
-        responseHandler.RequestBody.Should().Contain("\"tool_choice\"");
+        responseHandler.RequestBody.Should().Contain("\"json_object\"").And.NotContain("\"tool_choice\"");
+        responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
                 message.Contains("provider=DeepSeek", StringComparison.Ordinal) &&
-                message.Contains("route=chat-completions", StringComparison.Ordinal) &&
-                message.Contains("requestJsonLength=", StringComparison.Ordinal));
+                message.Contains("route=chat-completions", StringComparison.Ordinal));
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-success", StringComparison.Ordinal) &&
                 message.Contains("provider=DeepSeek", StringComparison.Ordinal) &&
@@ -322,7 +366,7 @@ public sealed class LlmCapabilityPolicyServiceTests
         var pluginLog = new CapturingPluginLog();
         var responseHandler = new StructuredDialogueResponseHandler(
             """
-            {"candidates":[{"content":{"parts":[{"text":"{\"text_translated\":\"Fique perto.\"}"}]}}]}
+            {"candidates":[{"content":{"parts":[{"thought":true,"text":"Synthetic thought."},{"text":"{\"text_translated\":\"Fique perto.\"}"}]}}]}
             """,
             () => pluginLog.DebugMessages.Any(
                 message => message.Contains("structured-start", StringComparison.Ordinal)));
@@ -332,24 +376,30 @@ public sealed class LlmCapabilityPolicyServiceTests
             {
                 GeminiTranslatorApiKey = new string('k', 25),
                 GeminiModel = "test-model",
-            });
-        this.ReplaceHttpClient(translator, new HttpClient(responseHandler));
+            },
+            new Google.GenAI.Types.ClientOptions { HttpClientFactory = () => new HttpClient(responseHandler) });
 
         var translated = await translator.TranslateAsync(
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
         responseHandler.RequestUri.Should().Contain("v1beta/models/test-model:generateContent");
+        responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
+        using var document = System.Text.Json.JsonDocument.Parse(responseHandler.RequestBody);
+        var generation = document.RootElement.GetProperty("generationConfig");
+        generation.GetProperty("responseMimeType").GetString().Should().Be("application/json");
+        generation.GetProperty("responseJsonSchema").GetProperty("required").EnumerateArray()
+            .Select(field => field.GetString()).Should().BeEquivalentTo("text_translated", "speaker_translated");
+        generation.TryGetProperty("temperature", out _).Should().BeFalse();
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
                 message.Contains("provider=Gemini", StringComparison.Ordinal) &&
                 message.Contains("route=v1beta-models-test-model-generatecontent", StringComparison.Ordinal) &&
-                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal) &&
-                message.Contains($"requestJsonLength={responseHandler.RequestBody.Length}", StringComparison.Ordinal));
+                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal));
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-success", StringComparison.Ordinal) &&
                 message.Contains("provider=Gemini", StringComparison.Ordinal) &&
@@ -366,7 +416,7 @@ public sealed class LlmCapabilityPolicyServiceTests
         var pluginLog = new CapturingPluginLog();
         var responseHandler = new StructuredDialogueResponseHandler(
             """
-            {"content":[{"type":"tool_use","name":"submit_dialogue_translation","input":{"text_translated":"Fique perto."}}]}
+            {"id":"msg_test","role":"assistant","type":"message","model":"test-model","stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":9},"content":[{"type":"tool_use","id":"toolu_test","name":"submit_dialogue_translation","input":{"text_translated":"Fique perto.","speaker_translated":"Krile"}}]}
             """,
             () => pluginLog.DebugMessages.Any(
                 message => message.Contains("structured-start", StringComparison.Ordinal)));
@@ -375,31 +425,33 @@ public sealed class LlmCapabilityPolicyServiceTests
             new Config
             {
                 ClaudeApiKey = "test-key",
-                ClaudeBaseUrl = "https://claude.example",
+                ClaudeBaseUrl = "https://claude.example/gateway",
                 ClaudeModel = "test-model",
-            });
-        this.ReplaceHttpClient(
-            translator,
-            new HttpClient(responseHandler)
-            {
-                BaseAddress = new Uri("https://claude.example/"),
-            });
+            },
+            new HttpClient(responseHandler));
 
         var translated = await translator.TranslateAsync(
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
-        responseHandler.RequestUri.Should().Be("https://claude.example/v1/messages");
+        responseHandler.RequestUri.Should().Be("https://claude.example/gateway/v1/messages");
+        using var document = System.Text.Json.JsonDocument.Parse(responseHandler.RequestBody);
+        var body = document.RootElement;
+        body.GetProperty("model").GetString().Should().Be("test-model");
+        body.GetProperty("max_tokens").GetInt32().Should().Be(1024);
+        body.GetProperty("tool_choice").GetProperty("name").GetString().Should().Be("submit_dialogue_translation");
+        body.GetProperty("tools")[0].GetProperty("input_schema").GetProperty("type").GetString().Should().Be("object");
+        body.TryGetProperty("temperature", out _).Should().BeFalse();
+        responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
                 message.Contains("provider=Anthropic", StringComparison.Ordinal) &&
                 message.Contains("route=v1-messages", StringComparison.Ordinal) &&
-                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal) &&
-                message.Contains($"requestJsonLength={responseHandler.RequestBody.Length}", StringComparison.Ordinal));
+                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal));
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-success", StringComparison.Ordinal) &&
                 message.Contains("provider=Anthropic", StringComparison.Ordinal) &&
@@ -414,6 +466,10 @@ public sealed class LlmCapabilityPolicyServiceTests
     public async Task ClaudeTranslator_WhenStructuredResponseIsRejected_LogsScopeProviderAndDecision()
     {
         var pluginLog = new CapturingPluginLog();
+        var handler = new StructuredDialogueResponseHandler(
+            """
+            {"id":"msg_test","role":"assistant","type":"message","model":"test-model","stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":8,"output_tokens":3},"content":[{"type":"text","text":"Fique "},{"type":"text","text":"perto."}]}
+            """);
         var translator = new ClaudeTranslator(
             pluginLog,
             new Config
@@ -421,23 +477,17 @@ public sealed class LlmCapabilityPolicyServiceTests
                 ClaudeApiKey = "test-key",
                 ClaudeBaseUrl = "https://claude.example",
                 ClaudeModel = "test-model",
-            });
-        this.ReplaceHttpClient(
-            translator,
-            new HttpClient(new StructuredDialogueResponseHandler(
-                """
-                {"content":[]}
-                """))
-            {
-                BaseAddress = new Uri("https://claude.example/"),
-            });
+            },
+            new HttpClient(handler));
 
-        await translator.TranslateAsync(
+        var translated = await translator.TranslateAsync(
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
+        translated.Should().Be("Fique perto.");
+        handler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn").And.NotContain("tool_choice");
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-fallback", StringComparison.Ordinal) &&
                 message.Contains("provider=Anthropic", StringComparison.Ordinal) &&
@@ -446,7 +496,7 @@ public sealed class LlmCapabilityPolicyServiceTests
     }
 
     /// <summary>
-    ///     Ensures Ollama records the generate endpoint used by its structured
+    ///     Ensures Ollama records the compatible endpoint used by its structured
     ///     JSON-schema request.
     /// </summary>
     [Fact]
@@ -455,43 +505,43 @@ public sealed class LlmCapabilityPolicyServiceTests
         var pluginLog = new CapturingPluginLog();
         var responseHandler = new StructuredDialogueResponseHandler(
             """
-            {"response":"{\"text_translated\":\"Fique perto.\"}"}
+            {"id":"chatcmpl-test","created":1,"model":"test-model","object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{\"speaker_translated\":\"\",\"text_translated\":\"Fique perto.\"}"}}]}
             """,
             () => pluginLog.DebugMessages.Any(
                 message => message.Contains("structured-start", StringComparison.Ordinal)));
+        using var transport = new HttpClient(responseHandler);
         var translator = new OllamaTranslator(
             pluginLog,
             new Config
             {
                 OllamaUrl = "http://ollama.example",
                 OllamaModel = "test-model",
-            });
-        this.ReplaceHttpClient(
-            translator,
-            new HttpClient(responseHandler)
-            {
-                BaseAddress = new Uri("http://ollama.example/"),
-            });
+            },
+            transport);
 
         var translated = await translator.TranslateAsync(
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
-        responseHandler.RequestUri.Should().Be("http://ollama.example/api/generate");
+        responseHandler.RequestUri.Should().Be("http://ollama.example/v1/chat/completions");
+        using var payload = System.Text.Json.JsonDocument.Parse(responseHandler.RequestBody);
+        var format = payload.RootElement.GetProperty("response_format");
+        format.GetProperty("type").GetString().Should().Be("json_schema");
+        format.GetProperty("json_schema").GetProperty("schema").GetProperty("type").GetString().Should().Be("object");
+        responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
                 message.Contains("provider=Ollama", StringComparison.Ordinal) &&
-                message.Contains("route=api-generate", StringComparison.Ordinal) &&
-                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal) &&
-                message.Contains($"requestJsonLength={responseHandler.RequestBody.Length}", StringComparison.Ordinal));
+                message.Contains("route=chat-completions", StringComparison.Ordinal) &&
+                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal));
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-success", StringComparison.Ordinal) &&
                 message.Contains("provider=Ollama", StringComparison.Ordinal) &&
-                message.Contains("route=api-generate", StringComparison.Ordinal));
+                message.Contains("route=chat-completions", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -511,9 +561,7 @@ public sealed class LlmCapabilityPolicyServiceTests
             {
                 LmStudioBaseUrl = "http://lmstudio.example/v1",
                 LmStudioModel = "test-model",
-            });
-        this.ReplaceHttpClient(
-            translator,
+            },
             new HttpClient(responseHandler)
             {
                 BaseAddress = new Uri("http://lmstudio.example/v1/"),
@@ -523,17 +571,19 @@ public sealed class LlmCapabilityPolicyServiceTests
             "Stay close.",
             "English",
             "Portuguese",
-            new DialogueTranslationContext("Talk", "quest-1", "Krile", []));
+            CreateBoundedContext());
 
         translated.Should().Be("Fique perto.");
         responseHandler.RequestUri.Should().Be("http://lmstudio.example/v1/chat/completions");
+        responseHandler.RequestBody.Should().Contain("RecentTurn").And.NotContain("DiscardedTurn");
+        var format = Newtonsoft.Json.Linq.JObject.Parse(responseHandler.RequestBody)["response_format"]!;
+        format["json_schema"]!["schema"]!["properties"]!["text_translated"]!["type"]!.Value<string>().Should().Be("string");
         responseHandler.StructuredStartWasLoggedAtDispatch.Should().BeTrue();
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
                 message.Contains("provider=LmStudio", StringComparison.Ordinal) &&
                 message.Contains("route=chat-completions", StringComparison.Ordinal) &&
-                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal) &&
-                message.Contains($"requestJsonLength={responseHandler.RequestBody.Length}", StringComparison.Ordinal));
+                message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal));
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-success", StringComparison.Ordinal) &&
                 message.Contains("provider=LmStudio", StringComparison.Ordinal) &&
@@ -664,6 +714,99 @@ public sealed class LlmCapabilityPolicyServiceTests
         scope.ProviderScope.Should().Be("OpenAI");
         scope.EndpointScope.Should().Be("https://api.openai.com/v1");
         scope.ModelId.Should().Be("gpt-5.6-terra");
+    }
+
+    /// <summary>Reads the existing lowercase settings key and honors old observations regardless of host case.</summary>
+    [Theory]
+    [InlineData("https://API.OPENAI.COM/v1", "OpenAI", true)]
+    [InlineData("https://api.openai.com/V1", "OpenAI", false)]
+    [InlineData("https://api.openai.com/v1", "OpenAI-Compatible", false)]
+    [InlineData("https://proxy.example/v1", "OpenAI", false)]
+    public void CreateScope_OpenAiEffortHonorsOnlyMatchingLegacyRules(
+        string ruleEndpoint, string ruleProvider, bool rejected)
+    {
+        var config = JsonConvert.DeserializeObject<Config>(
+            """{"ReasoningEffortByModel":{"ChatGPT|OpenAI|https://api.openai.com/v1|gpt-6.2-sol":"low"}}""")!;
+        var scope = LlmCapabilityPolicyService.CreateScope(
+            Echoglossian.TransEngines.ChatGPT, "OpenAI", " HTTPS://Api.OpenAI.com/v1/ ", "gpt-6.2-sol");
+        var rejection = LlmCapabilityRuleDefinition.ExactModel(
+            "ChatGPT", ruleProvider, ruleEndpoint, scope.ModelId, LlmCapabilityParameterName.ReasoningEffort,
+            LlmCapabilitySupportState.Unsupported, source: "Observed400");
+
+        var snapshot = LlmCapabilityResolver.Resolve(scope, [rejection]);
+
+        Assert.Equal("https://api.openai.com/v1", scope.EndpointScope);
+        Assert.Equal("low", config.GetSavedReasoningEffort(scope));
+        Assert.Equal(rejected ? LlmCapabilitySupportState.Unsupported : LlmCapabilitySupportState.Supported,
+            snapshot.GetDecision(LlmCapabilityParameterName.ReasoningEffort).SupportState);
+        Assert.Equal(rejected ? null : "low", config.GetReasoningEffort(scope, snapshot));
+    }
+
+    /// <summary>Official host case preserves saved effort and matching provider rejections on each exact API root.</summary>
+    [Theory]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "api.deepseek.com", "", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "api.deepseek.com", "/v1", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.Claude, "Anthropic", "api.anthropic.com", "", "claude-sonnet-4-6")]
+    [InlineData(Echoglossian.TransEngines.Gemini, "Gemini", "generativelanguage.googleapis.com", "", "gemini-3-flash-preview")]
+    public void CreateScope_OfficialHostCasePreservesEffortAndProviderRejections(
+        Echoglossian.TransEngines engine, string provider, string host, string path, string model)
+    {
+        var canonical = $"https://{host}{path}";
+        var variant = $"HTTPS://{host.ToUpperInvariant()}{path}";
+        var config = new Config();
+        config.SetReasoningEffort(new LlmCapabilityScope(engine, provider, canonical, model), "low");
+        var scope = LlmCapabilityPolicyService.CreateScope(engine, provider, variant, model);
+        var rejection = LlmCapabilityRuleDefinition.ExactModel(
+            engine.ToString(), provider, variant, model, LlmCapabilityParameterName.ReasoningEffort,
+            LlmCapabilitySupportState.Unsupported, source: "Observed400");
+
+        Assert.Equal(canonical, scope.EndpointScope);
+        Assert.Equal("low", config.GetReasoningEffort(scope, LlmCapabilityResolver.Resolve(scope, [])));
+        Assert.Null(config.GetReasoningEffort(scope, LlmCapabilityResolver.Resolve(scope, [rejection])));
+    }
+
+    /// <summary>Rejects alternate profiles and URLs that merely resemble official API roots.</summary>
+    [Theory]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "https://API.DEEPSEEK.COM/V1", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "https://API.DEEPSEEK.COM/tenant/../v1", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "https://API.DEEPSEEK.COM:443/v1", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "DeepSeek", "https://API.DEEPSEEK.COM/v1?x=1", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.DeepSeek, "Custom", "https://API.DEEPSEEK.COM/v1", "deepseek-flash")]
+    [InlineData(Echoglossian.TransEngines.Claude, "Anthropic", "http://API.ANTHROPIC.COM", "claude-sonnet-4-6")]
+    [InlineData(Echoglossian.TransEngines.Claude, "Anthropic", "https://user@API.ANTHROPIC.COM", "claude-sonnet-4-6")]
+    [InlineData(Echoglossian.TransEngines.Claude, "Anthropic", "https://API.ANTHROPIC.COM/v1", "claude-sonnet-4-6")]
+    [InlineData(Echoglossian.TransEngines.Gemini, "Gemini", "https://PROXY.EXAMPLE", "gemini-3-flash-preview")]
+    [InlineData(Echoglossian.TransEngines.Gemini, "Gemini", "https://GENERATIVELANGUAGE.GOOGLEAPIS.COM#x", "gemini-3-flash-preview")]
+    public void CreateScope_AlternateRoutesDoNotInheritOfficialEffort(
+        Echoglossian.TransEngines engine, string provider, string endpoint, string model)
+    {
+        var scope = LlmCapabilityPolicyService.CreateScope(engine, provider, endpoint, model);
+        var snapshot = LlmCapabilityResolver.Resolve(scope, []);
+
+        Assert.Equal(endpoint, scope.EndpointScope);
+        Assert.Empty(LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope, snapshot).ToArray());
+        Assert.Equal(LlmCapabilitySupportState.Unknown,
+            snapshot.GetDecision(LlmCapabilityParameterName.ReasoningEffort).SupportState);
+    }
+
+    /// <summary>Custom or noncanonical routes retain their original identity and receive no official defaults.</summary>
+    [Theory]
+    [InlineData("OpenAI-Compatible", "https://API.OPENAI.COM/v1")]
+    [InlineData("OpenAI", "https://API.OPENAI.COM/V1")]
+    [InlineData("OpenAI", "https://API.OPENAI.COM:8443/v1")]
+    [InlineData("OpenAI", "https://API.OPENAI.COM/tenant/../v1")]
+    [InlineData("OpenAI", "https://PROXY.EXAMPLE/Tenant/v1")]
+    public void CreateScope_DoesNotBroadenOpenAiCapabilities(string provider, string endpoint)
+    {
+        var scope = LlmCapabilityPolicyService.CreateScope(
+            Echoglossian.TransEngines.ChatGPT, provider, endpoint, "gpt-6.2-sol");
+        var snapshot = LlmCapabilityResolver.Resolve(scope, []);
+
+        Assert.Equal(endpoint, scope.EndpointScope);
+        Assert.False(LlmCapabilityStaticCatalog.UsesOpenAiResponseSchema(scope));
+        Assert.Empty(LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope, snapshot).ToArray());
+        Assert.Equal(LlmCapabilitySupportState.Unknown,
+            snapshot.GetDecision(LlmCapabilityParameterName.ReasoningEffort).SupportState);
     }
 
     /// <summary>
@@ -997,13 +1140,6 @@ public sealed class LlmCapabilityPolicyServiceTests
         }
     }
 
-    private void ReplaceHttpClient(OpenRouterTranslator translator, HttpClient httpClient)
-    {
-        typeof(OpenRouterTranslator)
-            .GetField("httpClient", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .SetValue(translator, httpClient);
-    }
-
     private sealed class InterceptingFactory : IDbContextFactory<EchoglossianDbContext>
     {
         private readonly DbContextOptions<EchoglossianDbContext> options;
@@ -1034,13 +1170,6 @@ public sealed class LlmCapabilityPolicyServiceTests
         }
     }
 
-    private void ReplaceHttpClient(DeepSeekTranslator translator, HttpClient httpClient)
-    {
-        typeof(DeepSeekTranslator)
-            .GetField("httpClient", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .SetValue(translator, httpClient);
-    }
-
     private HttpClient GetHttpClient<TTranslator>(TTranslator translator)
         where TTranslator : class
     {
@@ -1049,18 +1178,22 @@ public sealed class LlmCapabilityPolicyServiceTests
             .GetValue(translator)!;
     }
 
-    private void ReplaceHttpClient<TTranslator>(TTranslator translator, HttpClient httpClient)
-        where TTranslator : class
+    /// <summary>Builds a context whose token budget admits exactly the newest synthetic line.</summary>
+    private static DialogueTranslationContext CreateBoundedContext()
     {
-        typeof(TTranslator)
-            .GetField("httpClient", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .SetValue(translator, httpClient);
+        var session = Guid.NewGuid().ToString();
+        var ttl = TimeSpan.FromSeconds(30);
+        DialogueTranslationSessionStore.BuildContext("Talk", session, "Krile", "DiscardedTurn", 3, ttl);
+        DialogueTranslationSessionStore.BuildContext("Talk", session, "Krile", "RecentTurn", 3, ttl);
+        return DialogueTranslationSessionStore.BuildContext(
+            "Talk", session, "Krile", "Stay close.", 3, ttl, 20, CancellationToken.None,
+            interlocutorHints: new DialogueInterlocutorHints(null, "female", null, null, null, null, null));
     }
 
     private sealed class StructuredDialogueResponseHandler : HttpMessageHandler
     {
         private const string DefaultResponseBody = """
-            {"choices":[{"message":{"content":"{\"text_translated\":\"Fique perto.\"}"}}]}
+            {"id":"test","model":"test-model","created":1,"object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{\"text_translated\":\"Fique perto.\"}"}}]}
             """;
 
         private readonly Func<bool>? isStructuredStartLogged;

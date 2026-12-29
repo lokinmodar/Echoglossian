@@ -15,10 +15,10 @@ namespace Echoglossian.Translators.Helpers;
 /// </summary>
 public static partial class StructuredDialogueDiagnosticsHelper
 {
-    private const int MaxExcerptLength = 72;
+    private const string Redacted = "[redacted]";
 
     /// <summary>
-    ///     Builds one standardized structured-dialogue fallback diagnostic.
+    ///     Distinguishes a text retry from a terminal structured failure.
     /// </summary>
     /// <param name="providerName">The provider family name.</param>
     /// <param name="modelName">The selected model name when known.</param>
@@ -26,11 +26,12 @@ public static partial class StructuredDialogueDiagnosticsHelper
     /// <param name="stage">The downgrade stage such as validation or exception.</param>
     /// <param name="failureReason">The failure reason or message.</param>
     /// <param name="statusCode">The HTTP status code when available.</param>
-    /// <param name="responseExcerpt">The short provider error excerpt when available.</param>
+    /// <param name="responseExcerpt">Only its presence is recorded. The response may contain private text.</param>
     /// <param name="endpointScope">The effective provider endpoint identity.</param>
     /// <param name="route">The provider request route when known.</param>
     /// <param name="capabilityDecisionTokens">The effective capability decision tokens.</param>
     /// <param name="glossaryApplied">Whether glossary entries were included.</param>
+    /// <param name="willRetryAsText">Whether the caller will issue a plain text request.</param>
     /// <returns>The formatted diagnostic message.</returns>
     public static string FormatStructuredFallbackMessage(
         string providerName,
@@ -43,11 +44,12 @@ public static partial class StructuredDialogueDiagnosticsHelper
         string? endpointScope = null,
         string? route = null,
         IReadOnlyList<string>? capabilityDecisionTokens = null,
-        bool? glossaryApplied = null)
+        bool? glossaryApplied = null,
+        bool willRetryAsText = true)
     {
         var parts = new List<string>
         {
-            "structured-fallback",
+            willRetryAsText ? "structured-fallback" : "structured-failure",
             $"provider={providerName}",
             $"capability={FormatCapability(capability)}",
             $"stage={NormalizeToken(stage)}",
@@ -56,7 +58,7 @@ public static partial class StructuredDialogueDiagnosticsHelper
 
         if (!string.IsNullOrWhiteSpace(modelName))
         {
-            parts.Add($"model={modelName}");
+            parts.Add($"model={SanitizeIdentifier(modelName)}");
         }
 
         if (!string.IsNullOrWhiteSpace(endpointScope))
@@ -84,15 +86,15 @@ public static partial class StructuredDialogueDiagnosticsHelper
             parts.Add($"status={statusCode.Value}");
         }
 
-        var sanitizedExcerpt = SanitizeExcerpt(responseExcerpt);
-        if (!string.IsNullOrWhiteSpace(sanitizedExcerpt))
+        if (!string.IsNullOrEmpty(responseExcerpt))
         {
-            parts.Add($"excerpt={sanitizedExcerpt}");
+            parts.Add($"excerpt={Redacted}");
         }
 
         return string.Join(", ", parts);
     }
 
+    /// <summary>Uses the existing capability labels understood by support tools.</summary>
     private static string FormatCapability(StructuredDialogueProviderCapability capability)
     {
         return capability switch
@@ -104,6 +106,7 @@ public static partial class StructuredDialogueDiagnosticsHelper
         };
     }
 
+    /// <summary>Retains plugin failure codes without copying provider messages into a diagnostic.</summary>
     private static string FormatFailureReason(string stage, string? failureReason)
     {
         if (string.Equals(
@@ -114,14 +117,27 @@ public static partial class StructuredDialogueDiagnosticsHelper
             return "provider-exception";
         }
 
-        return NormalizeToken(SanitizeExcerpt(failureReason));
+        return failureReason switch
+        {
+            "invalid-structured-dialogue-json" or "missing-structured-dialogue-text" or
+            "missing-structured-dialogue-speaker" or "non-persistable-structured-result" or
+            "unknown-structured-dialogue-failure" or "unsupported-structured-format" or
+            "unsupported-parameter" or "bad-request" => failureReason,
+            _ => "unknown",
+        };
     }
 
+    /// <summary>Normalizes fixed route and stage labels, including the model component of Gemini routes.</summary>
     private static string NormalizeToken(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
             return "unknown";
+        }
+
+        if (SanitizeIdentifier(value) == Redacted)
+        {
+            return Redacted;
         }
 
         var normalized = NonTokenCharacterPattern().Replace(
@@ -131,38 +147,15 @@ public static partial class StructuredDialogueDiagnosticsHelper
         return string.IsNullOrWhiteSpace(normalized) ? "unknown" : normalized;
     }
 
-    private static string? SanitizeExcerpt(string? responseExcerpt)
+    /// <summary>Excludes credentials, URLs and control characters in identifiers supplied by model catalogs.</summary>
+    private static string SanitizeIdentifier(string? value)
     {
-        if (string.IsNullOrWhiteSpace(responseExcerpt))
-        {
-            return null;
-        }
-
-        var sanitized = responseExcerpt
-            .Replace('\r', ' ')
-            .Replace('\n', ' ')
-            .Replace('\t', ' ');
-        sanitized = BearerCredentialPattern().Replace(
-            sanitized,
-            "[redacted]");
-        sanitized = SecretAssignmentPattern().Replace(
-            sanitized,
-            "$1=[redacted]");
-        sanitized = BearerTokenPattern().Replace(
-            sanitized,
-            "[redacted]");
-        sanitized = MultiWhitespacePattern().Replace(
-            sanitized,
-            " ").Trim();
-
-        if (sanitized.Length > MaxExcerptLength)
-        {
-            sanitized = $"{sanitized[..(MaxExcerptLength - 3)]}...";
-        }
-
-        return sanitized;
+        return value is { Length: > 0 and <= 160 } && !value.Contains("://", StringComparison.Ordinal) &&
+            IdentifierPattern().IsMatch(value) && !BearerTokenPattern().IsMatch(value)
+            ? value : Redacted;
     }
 
+    /// <summary>Reports only known public API roots. Private hosts and paths may themselves be sensitive.</summary>
     private static string SanitizeEndpointScope(string? endpointScope)
     {
         if (string.IsNullOrWhiteSpace(endpointScope))
@@ -170,37 +163,25 @@ public static partial class StructuredDialogueDiagnosticsHelper
             return "unknown";
         }
 
-        var singleLineEndpoint = endpointScope.Split(['\r', '\n', '\t'])[0].Trim();
-        if (!Uri.TryCreate(singleLineEndpoint, UriKind.Absolute, out var endpointUri) ||
-            (endpointUri.Scheme != Uri.UriSchemeHttp && endpointUri.Scheme != Uri.UriSchemeHttps))
+        var endpoint = endpointScope.TrimEnd('/');
+        return endpoint switch
         {
-            return "unknown";
-        }
-
-        var sanitizedUri = new UriBuilder(endpointUri)
-        {
-            UserName = string.Empty,
-            Password = string.Empty,
-            Query = string.Empty,
-            Fragment = string.Empty,
+            "https://api.openai.com/v1" or "https://api.anthropic.com" or
+            "https://generativelanguage.googleapis.com" or "https://openrouter.ai/api/v1" or
+            "https://api.deepseek.com" or "https://api.deepseek.com/v1" => endpoint,
+            _ => Redacted,
         };
-        return sanitizedUri.Uri.GetLeftPart(UriPartial.Path);
     }
 
-    [GeneratedRegex(@"\b(?<key>api[_-]?key|token|authorization|password|secret|key)\b""?\s*[=:]\s*(?:""[^""]*""|'[^']*'|[^,\s;}\]]+)", RegexOptions.IgnoreCase)]
-    private static partial Regex SecretAssignmentPattern();
+    [GeneratedRegex(@"\A[A-Za-z0-9._:/+-]+\z")]
+    private static partial Regex IdentifierPattern();
 
-    [GeneratedRegex(@"\bBearer\s+[A-Za-z0-9._~+/=-]+", RegexOptions.IgnoreCase)]
-    private static partial Regex BearerCredentialPattern();
-
-    [GeneratedRegex(@"\b(?:sk|rk)-[A-Za-z0-9_-]+\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:(?:sk|rk)-|AIza)[A-Za-z0-9_-]+\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BearerTokenPattern();
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex MultiWhitespacePattern();
 
     [GeneratedRegex(@"[^a-z0-9]+")]
     private static partial Regex NonTokenCharacterPattern();
+
     /// <summary>
     ///     Builds a structured-dialogue request-start diagnostic.
     /// </summary>
@@ -214,8 +195,8 @@ public static partial class StructuredDialogueDiagnosticsHelper
     /// <param name="addresseeMetadataPresent">Whether addressee metadata was present.</param>
     /// <param name="requestPromptLength">The generated prompt length.</param>
     /// <param name="requestJsonLength">The serialized request length when applicable.</param>
-    /// <param name="promptPreview">The generated prompt preview.</param>
-    /// <param name="sourcePreview">The source text preview.</param>
+    /// <param name="promptPreview">The private prompt, omitted from diagnostics.</param>
+    /// <param name="sourcePreview">The source line, omitted from diagnostics.</param>
     /// <param name="capabilityDecisionTokens">The effective capability decision tokens.</param>
     /// <returns>The formatted diagnostic message.</returns>
     public static string FormatStructuredStartMessage(
@@ -239,7 +220,7 @@ public static partial class StructuredDialogueDiagnosticsHelper
             $"provider={scope.ProviderScope}",
             $"endpointScope={SanitizeEndpointScope(scope.EndpointScope)}",
             $"route={NormalizeToken(route)}",
-            $"model={scope.ModelId}",
+            $"model={SanitizeIdentifier(scope.ModelId)}",
             $"capability={FormatCapability(capability)}",
             $"sessionNamespace={NormalizeToken(sessionNamespace)}",
             $"priorTurns={priorTurns}",
@@ -248,8 +229,8 @@ public static partial class StructuredDialogueDiagnosticsHelper
             $"speakerMetadataPresent={speakerMetadataPresent.ToString().ToLowerInvariant()}",
             $"addresseeMetadataPresent={addresseeMetadataPresent.ToString().ToLowerInvariant()}",
             $"requestPromptLength={requestPromptLength}",
-            $"promptPreview={SanitizeExcerpt(promptPreview)}",
-            $"sourcePreview={SanitizeExcerpt(sourcePreview)}",
+            $"promptPreview={Redacted}",
+            $"sourcePreview={Redacted}",
             $"capabilityDecisions={string.Join("|", capabilityDecisionTokens)}",
         };
 
@@ -270,8 +251,8 @@ public static partial class StructuredDialogueDiagnosticsHelper
     /// <param name="glossaryApplied">Whether glossary entries were included.</param>
     /// <param name="rawPayloadLength">The raw provider payload length.</param>
     /// <param name="translatedLength">The extracted translation length.</param>
-    /// <param name="rawPayloadPreview">The raw provider payload preview.</param>
-    /// <param name="translatedPreview">The translated text preview.</param>
+    /// <param name="rawPayloadPreview">The raw response, omitted from diagnostics.</param>
+    /// <param name="translatedPreview">The translated line, omitted from diagnostics.</param>
     /// <returns>The formatted diagnostic message.</returns>
     public static string FormatStructuredSuccessMessage(
         LlmCapabilityScope scope,
@@ -289,13 +270,13 @@ public static partial class StructuredDialogueDiagnosticsHelper
             $"provider={scope.ProviderScope}",
             $"endpointScope={SanitizeEndpointScope(scope.EndpointScope)}",
             $"route={NormalizeToken(route)}",
-            $"model={scope.ModelId}",
+            $"model={SanitizeIdentifier(scope.ModelId)}",
             $"capability={FormatCapability(capability)}",
             $"glossaryApplied={glossaryApplied.ToString().ToLowerInvariant()}",
             $"rawPayloadLength={rawPayloadLength}",
             $"translatedLength={translatedLength}",
-            $"rawPayloadPreview={SanitizeExcerpt(rawPayloadPreview)}",
-            $"translatedPreview={SanitizeExcerpt(translatedPreview)}",
+            $"rawPayloadPreview={Redacted}",
+            $"translatedPreview={Redacted}",
         });
     }
 }

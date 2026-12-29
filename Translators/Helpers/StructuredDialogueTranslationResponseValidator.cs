@@ -17,6 +17,7 @@ public static class StructuredDialogueTranslationResponseValidator
   private static readonly System.Text.Json.JsonSerializerOptions SerializerOptions = new()
   {
     PropertyNameCaseInsensitive = true,
+    AllowDuplicateProperties = false,
   };
 
   /// <summary>
@@ -88,9 +89,46 @@ public static class StructuredDialogueTranslationResponseValidator
           MissingStructuredSpeakerFailureReason);
     }
 
+    if (ContainsProtocolMarkup(response.TextTranslated) || ContainsProtocolMarkup(response.SpeakerTranslated))
+    {
+      return new StructuredDialogueResponseValidationResult(false, null, InvalidStructuredJsonFailureReason);
+    }
+
     return new StructuredDialogueResponseValidationResult(
         true,
         response,
         null);
+  }
+
+  /// <summary>Rejects leaked response fields, code fences and JSON wrappers in decoded dialogue text.</summary>
+  internal static bool ContainsProtocolMarkup(string? text)
+  {
+    var content = text.AsSpan().TrimStart().TrimStart('\uFEFF').TrimStart();
+    if (content.Contains("```", StringComparison.Ordinal) ||
+        HasResponseKey(content, "\"text_translated\"") || HasResponseKey(content, "\"speaker_translated\""))
+    {
+      return true;
+    }
+
+    if (content.StartsWith("\""))
+    {
+      content = content[1..].TrimStart();
+    }
+
+    var array = false;
+    while (content.StartsWith("["))
+    {
+      array = true;
+      content = content[1..].TrimStart();
+    }
+
+    return content.StartsWith("{") || (array && content.StartsWith("\""));
+  }
+
+  /// <summary>Looks for a JSON property delimiter, so dialogue mentioning a quoted field name remains valid.</summary>
+  private static bool HasResponseKey(ReadOnlySpan<char> content, string key)
+  {
+    var index = content.IndexOf(key, StringComparison.OrdinalIgnoreCase);
+    return index >= 0 && content[(index + key.Length)..].TrimStart().StartsWith(":");
   }
 }

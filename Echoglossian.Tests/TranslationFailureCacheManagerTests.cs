@@ -17,6 +17,39 @@ namespace Echoglossian.Tests;
 /// </summary>
 public class TranslationFailureCacheManagerTests
 {
+  /// <summary>A late error from a retired model cannot overwrite the new model's cooldown.</summary>
+  [Fact]
+  public void Contains_OverlappingLlmServices_KeepIndependentCooldowns()
+  {
+    const int engine = (int)Echoglossian.TransEngines.ChatGPT;
+    var retired = new object();
+    var active = new object();
+    var ttl = TimeSpan.FromSeconds(30);
+    TranslationFailureCacheManager.Clear();
+    try
+    {
+      TranslationFailureCacheManager.RememberTransientFailure("line", "en", "pt-BR", engine, "llm-timeout", ttl, active);
+      TranslationFailureCacheManager.RememberTransientFailure("line", "en", "pt-BR", engine, "empty-result", ttl, retired);
+
+      Assert.True(TranslationFailureCacheManager.Contains("line", "en", "pt-BR", engine,
+          row => row.FailureReason == "llm-timeout", active));
+      Assert.False(TranslationFailureCacheManager.Contains("line", "en", "pt-BR", engine,
+          row => row.FailureReason == "empty-result", active));
+      Assert.True(TranslationFailureCacheManager.Contains("line", "en", "pt-BR", engine,
+          row => row.FailureReason == "empty-result", retired));
+
+      const int google = (int)Echoglossian.TransEngines.Google;
+      TranslationFailureCacheManager.RememberTransientFailure("term", "en", "pt-BR", google, "google-v2-no-translation", ttl);
+      Assert.True(TranslationFailureCacheManager.Contains("term", "en", "pt-BR", google, null, active));
+      Assert.False(TranslationFailureCacheManager.Contains("term", "en", "pt-BR", google,
+          row => row.FailureReason != "google-v2-no-translation", active));
+    }
+    finally
+    {
+      TranslationFailureCacheManager.Clear();
+    }
+  }
+
   /// <summary>
   ///     Ensures transient failures become visible to the shared exact-failure
   ///     gate without being persisted through the database preload path.

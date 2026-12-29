@@ -3,10 +3,12 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using System.Collections.Immutable;
 using System.ComponentModel;
 
 using Dalamud.Configuration;
 
+using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.LibreTranslate;
 
 using Newtonsoft.Json;
@@ -113,6 +115,9 @@ public class Config : IPluginConfiguration
   /// </summary>
   [DefaultValue(false)] public bool UseDialogueLlmOverride = false;
 
+  /// <summary>Review Google dialogue drafts containing glossary terms with the selected dialogue LLM.</summary>
+  [DefaultValue(false)] public bool ReviewGoogleDialogueWithLlm = false;
+
   /// <summary>
   ///     Selected LLM override engine for dialogue-family surfaces.
   /// </summary>
@@ -125,6 +130,106 @@ public class Config : IPluginConfiguration
   ///     changes.
   /// </summary>
   [DefaultValue("ChatGPT")] public string DialogueLlmEngineKey = "ChatGPT";
+
+  /// <summary>Gets explicit dialogue response formats by LLM engine.</summary>
+  [JsonProperty]
+  public ImmutableDictionary<int, StructuredDialogueMode> DialogueModeByEngine { get; private set; } =
+      ImmutableDictionary<int, StructuredDialogueMode>.Empty;
+
+  /// <summary>Resolves the response format, retaining automatic negotiation for legacy settings.</summary>
+  internal StructuredDialogueMode GetDialogueMode(int engineId)
+  {
+    return LlmSurfaceGroupRoutingPolicy.IsLlmEngine((Echoglossian.TransEngines)engineId) &&
+           this.DialogueModeByEngine?.TryGetValue(engineId, out var mode) == true &&
+           Enum.IsDefined(mode)
+        ? mode
+        : StructuredDialogueMode.Auto;
+  }
+
+  /// <summary>Changes the response format without modifying pending configuration snapshots.</summary>
+  internal void SetDialogueMode(int engineId, StructuredDialogueMode mode)
+  {
+    var settings = this.DialogueModeByEngine ?? ImmutableDictionary<int, StructuredDialogueMode>.Empty;
+    this.DialogueModeByEngine = mode is StructuredDialogueMode.Structured or StructuredDialogueMode.PlainText &&
+        LlmSurfaceGroupRoutingPolicy.IsLlmEngine((Echoglossian.TransEngines)engineId)
+        ? settings.SetItem(engineId, mode)
+        : settings.Remove(engineId);
+  }
+
+  /// <summary>Gets explicit reasoning-effort choices by provider, endpoint and model.</summary>
+  [JsonProperty]
+  public ImmutableDictionary<string, string> ReasoningEffortByModel { get; private set; } =
+      ImmutableDictionary<string, string>.Empty;
+
+  /// <summary>Reads the stored preference before live discovery, without permitting it on the wire.</summary>
+  internal string? GetSavedReasoningEffort(LlmCapabilityScope scope)
+  {
+    return this.ReasoningEffortByModel?.TryGetValue(GetReasoningEffortKey(scope), out var value) == true
+        ? value
+        : null;
+  }
+
+  /// <summary>Gets an explicit supported level or the provider default.</summary>
+  internal string? GetReasoningEffort(LlmCapabilityScope scope, LlmCapabilitySnapshot? snapshot = null)
+  {
+    var value = this.GetSavedReasoningEffort(scope);
+    return value != null && LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope, snapshot).Contains(value)
+        ? value
+        : null;
+  }
+
+  /// <summary>Updates one supported level while preserving pending configuration snapshots.</summary>
+  internal void SetReasoningEffort(LlmCapabilityScope scope, string? level)
+  {
+    var settings = this.ReasoningEffortByModel ?? ImmutableDictionary<string, string>.Empty;
+    var key = GetReasoningEffortKey(scope);
+    if (level is null)
+    {
+      this.ReasoningEffortByModel = settings.Remove(key);
+    }
+    else if (LlmCapabilityScope.IsValidEndpoint(scope.EndpointScope) &&
+             LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope).Contains(level))
+    {
+      this.ReasoningEffortByModel = settings.SetItem(key, level);
+    }
+  }
+
+  /// <summary>Identifies one model selection on the normalized provider endpoint.</summary>
+  private static string GetReasoningEffortKey(LlmCapabilityScope scope)
+  {
+    // Preserve existing OpenAI keys. Distinct paths on a model server can serve different catalogs.
+    var endpoint = scope.Engine == Echoglossian.TransEngines.ChatGPT
+        ? scope.EndpointScope.ToLowerInvariant()
+        : scope.EndpointScope;
+    return $"{scope.Engine}|{scope.ProviderScope}|{endpoint}|{scope.ModelId}";
+  }
+
+  /// <summary>Gets per-engine dialogue history overrides shared safely by save snapshots.</summary>
+  [JsonProperty]
+  public ImmutableDictionary<int, DialogueHistoryLimits> DialogueHistoryByEngine { get; private set; } =
+      ImmutableDictionary<int, DialogueHistoryLimits>.Empty;
+
+  /// <summary>Resolves normalized limits for the engine captured by a dialogue operation.</summary>
+  internal DialogueHistoryLimits GetDialogueHistoryLimits(int engineId)
+  {
+    if (LlmSurfaceGroupRoutingPolicy.IsLlmEngine((Echoglossian.TransEngines)engineId) &&
+        this.DialogueHistoryByEngine?.TryGetValue(engineId, out var limits) == true &&
+        limits is not null)
+    {
+      return limits;
+    }
+
+    return DialogueHistoryLimits.Default;
+  }
+
+  /// <summary>Replaces one engine's limits without mutating pending save snapshots.</summary>
+  internal void SetDialogueHistoryLimits(int engineId, DialogueHistoryLimits limits)
+  {
+    var settings = this.DialogueHistoryByEngine ?? ImmutableDictionary<int, DialogueHistoryLimits>.Empty;
+    this.DialogueHistoryByEngine = limits == DialogueHistoryLimits.Default
+        ? settings.Remove(engineId)
+        : settings.SetItem(engineId, limits);
+  }
 
   /// <summary>
   ///     Enables structured dialogue glossary injection for dialogue-family
@@ -333,15 +438,31 @@ public class Config : IPluginConfiguration
   /// <summary>Always show the BattleTalk overlay title bar.</summary>
   [DefaultValue(false)] public bool BattleTalkForceShowTitle = false;
 
-  /// <summary>Gemini model ID used for translations.</summary>
-  [DefaultValue("gemini-2.5-flash")]
-  public string? GeminiModel = "gemini-2.5-flash";
+  private const string DefaultGeminiModel = "gemini-2.5-flash";
+  private string? legacyGeminiModel;
+  private string? geminiModelId;
 
   /// <summary>
-  ///     Model identifier for Gemini translations.
+  ///     Gets the selected model for older clients and accepts their saved
+  ///     choice when the configuration has no explicit GeminiModelId.
   /// </summary>
-  [DefaultValue("gemini-2.5-flash")]
-  public string GeminiModelId = "gemini-2.5-flash";
+  [DefaultValue(DefaultGeminiModel)]
+  public string? GeminiModel
+  {
+    get => this.GeminiModelId;
+    set => this.legacyGeminiModel = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+  }
+
+  /// <summary>
+  ///     Gets or sets the model shared by the Gemini UI, SDK and metrics.
+  ///     Resolve the default only after checking both keys, in either JSON order.
+  /// </summary>
+  [DefaultValue(DefaultGeminiModel)]
+  public string GeminiModelId
+  {
+    get => this.geminiModelId ?? this.legacyGeminiModel ?? DefaultGeminiModel;
+    set => this.geminiModelId = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+  }
 
   /// <summary>Prompt passed to Gemini for translation context.</summary>
   [DefaultValue("")] public string? GeminiPrompt = string.Empty;

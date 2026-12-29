@@ -151,7 +151,9 @@ public partial class Echoglossian
                   text => this.RemoveDiacritics(
                       text,
                       this.SpecialCharsSupportedByGameFont),
-                  this.ResolveDialogueInterlocutorHintsAsync)));
+                  this.ResolveDialogueInterlocutorHintsAsync,
+                  this.dispatchFramework,
+                  trackFirstDraw: this.talkOverlay.TrackFirstDraw)));
     }
 
     if (this.configuration.TranslateBattleTalk)
@@ -178,7 +180,9 @@ public partial class Echoglossian
                   text => this.RemoveDiacritics(
                       text,
                       this.SpecialCharsSupportedByGameFont),
-                  this.ResolveDialogueInterlocutorHintsAsync)));
+                  this.ResolveDialogueInterlocutorHintsAsync,
+                  this.dispatchFramework,
+                  trackFirstDraw: this.battleTalkOverlay.TrackFirstDraw)));
     }
 
     if (this.configuration.TranslateTalkSubtitle)

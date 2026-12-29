@@ -12,32 +12,32 @@ namespace Echoglossian.Translators;
 internal sealed class UnavailableTranslator : ITranslator
 {
   /// <summary>
-  ///     Returns the original input text unchanged.
+  ///     Signals that no translation is available so the caller can choose its display fallback.
   /// </summary>
   /// <param name="text">The source text.</param>
   /// <param name="sourceLanguage">The source language code.</param>
   /// <param name="targetLanguage">The target language code.</param>
-  /// <returns>The original input text.</returns>
+  /// <returns><see langword="null"/> because no engine handled the request.</returns>
   public string? Translate(
       string text,
       string sourceLanguage,
       string targetLanguage)
   {
-    return text;
+    return null;
   }
 
   /// <summary>
-  ///     Returns the original input text unchanged.
+  ///     Signals that no translation is available so the caller can choose its display fallback.
   /// </summary>
   /// <param name="text">The source text.</param>
   /// <param name="sourceLanguage">The source language code.</param>
   /// <param name="targetLanguage">The target language code.</param>
-  /// <returns>The original input text.</returns>
+  /// <returns>A completed task containing <see langword="null"/>.</returns>
   public Task<string?> TranslateAsync(
       string text,
       string sourceLanguage,
       string targetLanguage)
   {
-    return Task.FromResult<string?>(text);
+    return Task.FromResult<string?>(null);
   }
 }

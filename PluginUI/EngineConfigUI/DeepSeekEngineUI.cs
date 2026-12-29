@@ -33,12 +33,7 @@ public static class DeepSeekEngineUI
         config.DeepSeekTranslatorApiKey = apiKey;
 
         var endpoint = config.DeepSeekBaseUrl;
-        bool isEndpointInvalid;
-        changed |= FieldValidationHelper.ValidatedInputText(
-            Resources.Endpoint,
-            ref endpoint,
-            300,
-            out isEndpointInvalid);
+        changed |= LlmCapabilityUiHelper.DrawApiRoot(Resources.Endpoint, ref endpoint, 300);
         config.DeepSeekBaseUrl = endpoint;
 
         var prev = config.UseLiveDeepSeekModelList;
@@ -114,8 +109,9 @@ public static class DeepSeekEngineUI
             "DeepSeek",
             config.DeepSeekBaseUrl ?? "https://api.deepseek.com/v1",
             config.DeepSeekModel ?? "deepseek-chat");
+        var snapshot = LlmCapabilityUiHelper.GetSnapshot(scope);
         var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
-            scope,
+            snapshot.GetDecision(LlmCapabilityParameterName.Temperature),
             0.1f,
             1.0f);
         var temp = config.DeepSeekTemperature;
@@ -138,6 +134,7 @@ public static class DeepSeekEngineUI
             ImGui.SetTooltip(sliderState.TooltipText);
         }
 
+        changed |= LlmCapabilityUiHelper.DrawReasoningEffort(config, scope, snapshot);
         changed |= PromptEditorUI.Draw(
             promptManager,
             Echoglossian.PromptType.DeepSeek,

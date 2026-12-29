@@ -76,15 +76,16 @@ Please provide only the translated text in your response, without any explanatio
   /// </summary>
   /// <param name="template">The template containing prompt placeholders.</param>
   /// <param name="text">The source text to translate.</param>
-  /// <param name="sourceLang">The source language display name.</param>
-  /// <param name="targetLang">The target language display name.</param>
+  /// <param name="sourceLang">The captured source code or preview language name.</param>
+  /// <param name="targetLang">The target code or preview language name.</param>
   /// <returns>The rendered prompt.</returns>
   public static string RenderPrompt(string template, string text, string sourceLang, string targetLang)
   {
+    // Match the editor's validation and insert the line last so its literal placeholders survive.
     return template
-      .Replace("{sourceLanguage}", sourceLang, StringComparison.Ordinal)
-      .Replace("{targetLanguage}", targetLang, StringComparison.Ordinal)
-      .Replace("{text}", text, StringComparison.Ordinal);
+      .Replace("{sourceLanguage}", sourceLang, StringComparison.OrdinalIgnoreCase)
+      .Replace("{targetLanguage}", targetLang, StringComparison.OrdinalIgnoreCase)
+      .Replace("{text}", text, StringComparison.OrdinalIgnoreCase);
   }
 
   public string? GetPrompt(Echoglossian.PromptType type)

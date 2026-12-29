@@ -166,6 +166,18 @@ public static class TranslationFailureCacheManager
         int translationEngine,
         Func<TranslationFailure, bool>? isApplicable)
     {
+        return Contains(sourceText, sourceLanguage, targetLanguage, translationEngine, isApplicable, null);
+    }
+
+    /// <summary>Scopes temporary errors to the requesting service without changing persistent lookups.</summary>
+    internal static bool Contains(
+        string sourceText,
+        string sourceLanguage,
+        string targetLanguage,
+        int translationEngine,
+        Func<TranslationFailure, bool>? isApplicable,
+        object? transientScope)
+    {
         if (string.IsNullOrWhiteSpace(sourceText))
         {
             return false;
@@ -179,16 +191,7 @@ public static class TranslationFailureCacheManager
             translationEngine);
         lock (SyncLock)
         {
-            if (!Cache.TryGetValue(lookupKey, out var rows) || rows.Count == 0)
-            {
-                return ContainsTransientFailure(
-                    lookupKey,
-                    sourceText,
-                    isApplicable,
-                    translationEngine);
-            }
-
-            if (rows.Any(row =>
+            if (Cache.TryGetValue(lookupKey, out var rows) && rows.Any(row =>
                 TranslationPersistenceGuard.IsPersistentFailureReason(
                     row.FailureReason) &&
                 (isApplicable == null || isApplicable(row)) &&
@@ -204,7 +207,8 @@ public static class TranslationFailureCacheManager
                 lookupKey,
                 sourceText,
                 isApplicable,
-                translationEngine);
+                translationEngine,
+                transientScope);
         }
     }
 
@@ -280,6 +284,19 @@ public static class TranslationFailureCacheManager
         string failureReason,
         TimeSpan ttl)
     {
+        RememberTransientFailure(sourceText, sourceLanguage, targetLanguage, translationEngine, failureReason, ttl, null);
+    }
+
+    /// <summary>Records a temporary error for one service or a shared pending database entry.</summary>
+    internal static void RememberTransientFailure(
+        string sourceText,
+        string sourceLanguage,
+        string targetLanguage,
+        int translationEngine,
+        string failureReason,
+        TimeSpan ttl,
+        object? transientScope)
+    {
         if (string.IsNullOrWhiteSpace(sourceText) ||
             string.IsNullOrWhiteSpace(failureReason) ||
             ttl <= TimeSpan.Zero)
@@ -295,20 +312,15 @@ public static class TranslationFailureCacheManager
                 sourceLanguage,
                 targetLanguage,
                 translationEngine);
-            var existing = bucket.FirstOrDefault(entry =>
-                string.Equals(
-                    entry.SourceText,
-                    sourceText,
-                    StringComparison.Ordinal));
-            if (existing != null)
-            {
-                bucket.Remove(existing);
-            }
-
+            var now = DateTime.UtcNow;
+            bucket.RemoveAll(entry => entry.ExpiresAtUtc <= now ||
+                (ReferenceEquals(entry.Scope, transientScope) &&
+                 string.Equals(entry.SourceText, sourceText, StringComparison.Ordinal)));
             bucket.Add(new TransientTranslationFailure(
                 sourceText,
                 failureReason,
-                DateTime.UtcNow.Add(ttl)));
+                now.Add(ttl),
+                transientScope));
         }
     }
 
@@ -362,7 +374,8 @@ public static class TranslationFailureCacheManager
         string lookupKey,
         string sourceText,
         Func<TranslationFailure, bool>? isApplicable,
-        int translationEngine)
+        int translationEngine,
+        object? transientScope)
     {
         if (!TransientCache.TryGetValue(lookupKey, out var entries) ||
             entries.Count == 0)
@@ -379,6 +392,7 @@ public static class TranslationFailureCacheManager
         }
 
         return entries.Any(entry =>
+            (entry.Scope == null || ReferenceEquals(entry.Scope, transientScope)) &&
             string.Equals(entry.SourceText, sourceText, StringComparison.Ordinal) &&
             (isApplicable == null || isApplicable(new TranslationFailure
             {
@@ -437,7 +451,8 @@ public static class TranslationFailureCacheManager
     private sealed record TransientTranslationFailure(
         string SourceText,
         string FailureReason,
-        DateTime ExpiresAtUtc);
+        DateTime ExpiresAtUtc,
+        object? Scope);
 }
 
 

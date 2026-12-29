@@ -16,6 +16,96 @@ namespace Echoglossian.Tests;
 public sealed class AcceptedQuestPrefetchRuntimeContractTests
 {
     /// <summary>
+    /// Ensures the current description is requested once, before other distinct SEQ keys.
+    /// </summary>
+    [Fact]
+    public void DispatchAcceptedQuestSequences_ColdQuest_RequestsEachRowOnceWithCurrentFirst()
+    {
+        var quest = CreateSequenceQuest(1);
+        var stored = quest.ToQuestPlate("en", "pt-BR", 1, DateTime.UnixEpoch);
+        var requests = new List<string>();
+
+        Echoglossian.DispatchAcceptedQuestSequences(
+            quest,
+            stored,
+            entry => requests.Add(entry.KeyText),
+            (_, _) => Assert.Fail("A cold quest has no translation to reuse."));
+
+        Assert.Equal(new[] { "SEQ_01", "SEQ_00", "SEQ_02" }, requests);
+    }
+
+    /// <summary>
+    /// Ensures a valid description or keyed summary fills its missing counterpart with no request.
+    /// </summary>
+    /// <param name="hasMessage">Whether the description is the populated field.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DispatchAcceptedQuestSequences_PartialCurrentRow_ReusesOnlyMatchingField(bool hasMessage)
+    {
+        var quest = CreateSequenceQuest(1);
+        var stored = quest.ToQuestPlate("en", "pt-BR", 1, DateTime.UnixEpoch);
+        if (hasMessage)
+        {
+            stored.TranslatedQuestMessage = "Fale com Krile.";
+        }
+        else
+        {
+            stored.SetTranslatedSummaryText("SEQ_01", "Talk to Krile.", "Fale com Krile.");
+        }
+
+        stored.SetTranslatedSummaryText("SEQ_02", "Return home.", "Volte para casa.");
+        var requests = new List<string>();
+        var reused = new List<(string Key, string Text)>();
+
+        Echoglossian.DispatchAcceptedQuestSequences(
+            quest,
+            stored,
+            entry => requests.Add(entry.KeyText),
+            (entry, text) => reused.Add((entry.KeyText, text)));
+
+        Assert.Equal(("SEQ_01", "Fale com Krile."), Assert.Single(reused));
+        Assert.Equal("SEQ_00", Assert.Single(requests));
+    }
+
+    /// <summary>
+    /// Ensures another step with the same source text cannot supply the current description.
+    /// </summary>
+    [Fact]
+    public void DispatchAcceptedQuestSequences_ProgressChanges_DoesNotReusePreviousIdenticalText()
+    {
+        var stored = CreateSequenceQuest(0).ToQuestPlate("en", "pt-BR", 1, DateTime.UnixEpoch);
+        stored.SetTranslatedSummaryText("SEQ_00", "Talk to Krile.", "Fale com Krile.");
+        stored.SetTranslatedSummaryText("SEQ_02", "Return home.", "Volte para casa.");
+        stored.SynchronizeLegacyTextProjections();
+        var requests = new List<string>();
+
+        Echoglossian.DispatchAcceptedQuestSequences(
+            CreateSequenceQuest(1),
+            stored,
+            entry => requests.Add(entry.KeyText),
+            (_, _) => Assert.Fail("The previous step cannot repair the current step."));
+
+        Assert.Equal("SEQ_01", Assert.Single(requests));
+    }
+
+    /// <summary>Creates a quest whose first two distinct SEQ keys have identical source text.</summary>
+    /// <param name="sequence">The current quest step.</param>
+    /// <returns>The canonical payload captured for that step.</returns>
+    private static QuestCanonicalData CreateSequenceQuest(byte sequence)
+    {
+        var progress = new QuestProgressSnapshot(
+            69966, sequence, "An adventure", "quest/044/AktKme112_04430", [],
+            [
+                new QuestProgressEntry(default, default, "SEQ_00", "Talk to Krile."),
+                new QuestProgressEntry(default, default, "SEQ_01", "Talk to Krile."),
+                new QuestProgressEntry(default, default, "SEQ_02", "Return home."),
+            ],
+            [], "source-hash");
+        return QuestCanonicalData.Create(progress, "test-version");
+    }
+
+    /// <summary>
     /// Ensures dialogue metadata generation follows dialogue settings while
     /// canonical quest prefetch remains gated by quest-window settings.
     /// </summary>

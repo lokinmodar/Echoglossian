@@ -39,6 +39,21 @@ internal static partial class PluginCultureLocaleHelper
         ["ru"] = "ru-RU",
       };
 
+  /// <summary>Enumerates the English root, shipped satellites and their neutral fallbacks for cached resource lookups.</summary>
+  internal static IEnumerable<CultureInfo> EnumerateResourceCultures()
+  {
+    yield return CultureInfo.InvariantCulture;
+    foreach (var locale in SupportedLocales)
+    {
+      yield return CultureInfo.GetCultureInfo(locale);
+    }
+
+    foreach (var alias in LocaleAliases.Keys)
+    {
+      yield return CultureInfo.GetCultureInfo(alias);
+    }
+  }
+
   /// <summary>Applies the effective display language to plugin resources.</summary>
   /// <param name="persistedCultureName">The normalized configuration value.</param>
   /// <param name="getSystemUiLocale">Reads the display language in automatic mode.</param>

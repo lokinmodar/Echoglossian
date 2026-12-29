@@ -88,21 +88,26 @@ public static class GeminiEngineUI
             ? GeminiModelManager.CurrentModelList
             : GeminiTextModelDefaults.PredefinedModels;
 
-        changed |= ModelDropdownUI.Draw(
-            Resources.LLMModel,
-            ref config.GeminiModelId,
-            models,
-            "Gemini",
-            tooltips);
-        config.GeminiModel = config.GeminiModelId;
+        var modelId = config.GeminiModelId;
+        if (ModelDropdownUI.Draw(
+                Resources.LLMModel,
+                ref modelId,
+                models,
+                "Gemini",
+                tooltips))
+        {
+            config.GeminiModelId = modelId;
+            changed = true;
+        }
 
         var scope = LlmCapabilityPolicyService.CreateScope(
             Echoglossian.TransEngines.Gemini,
             "Gemini",
             "https://generativelanguage.googleapis.com",
-            config.GeminiModel ?? "gemini-2.5-flash");
+            config.GeminiModelId);
+        var snapshot = LlmCapabilityUiHelper.GetSnapshot(scope);
         var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
-            scope,
+            snapshot.GetDecision(LlmCapabilityParameterName.Temperature),
             0.1f,
             1.0f);
         var temp = config.GeminiTemperature;
@@ -125,6 +130,7 @@ public static class GeminiEngineUI
             ImGui.SetTooltip(sliderState.TooltipText);
         }
 
+        changed |= LlmCapabilityUiHelper.DrawReasoningEffort(config, scope, snapshot);
         changed |= PromptEditorUI.Draw(
             promptManager,
             Echoglossian.PromptType.Gemini,

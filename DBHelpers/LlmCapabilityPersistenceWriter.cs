@@ -229,13 +229,15 @@ internal sealed class LlmCapabilityPersistenceWriter
         var snapshots = rules
             .Select(CloneRule)
             .GroupBy(BuildRuleIdentity, StringComparer.Ordinal)
-            .Select(static group => group.Last())
+            .Select(static group => group.Aggregate(static (current, next) => CanReplaceRule(current, next) ? next : current))
             .ToArray();
+        // The coordinator replaces pending writes by key before checking the database.
+        // A model-list refresh cannot stand in for an observed rejection of the same parameter.
         var key = new PersistenceWorkKey(
             RuleDomain,
             string.Join(
                 "|",
-                snapshots.Select(BuildRuleIdentity).OrderBy(
+                snapshots.Select(static rule => BuildRuleIdentity(rule) + Segment(rule.Source)).OrderBy(
                     static identity => identity,
                     StringComparer.Ordinal)));
 
@@ -317,10 +319,22 @@ internal sealed class LlmCapabilityPersistenceWriter
         }
     }
 
+    /// <summary>Discovery copies catalog defaults. It cannot supersede provider feedback or manual rules.</summary>
+    private static bool CanReplaceRule(LlmModelCapabilityRule current, LlmModelCapabilityRule next)
+    {
+        return next.Source != "LiveRefresh" || current.Source is "LiveRefresh" or "StaticDefault";
+    }
+
+    /// <summary>Applies a replacement only if its evidence can supersede the persisted rule.</summary>
     private static bool ApplyRule(
         LlmModelCapabilityRule target,
         LlmModelCapabilityRule source)
     {
+        if (!CanReplaceRule(target, source))
+        {
+            return false;
+        }
+
         var changed =
             target.SupportState != source.SupportState ||
             target.MinValue != source.MinValue ||

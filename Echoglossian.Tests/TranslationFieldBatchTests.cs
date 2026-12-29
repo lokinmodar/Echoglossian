@@ -15,6 +15,42 @@ namespace Echoglossian.Tests;
 /// </summary>
 public sealed class TranslationFieldBatchTests
 {
+    /// <summary>Checks the single combined request at the dialogue entry point on each direct engine.</summary>
+    [Theory]
+    [InlineData(Echoglossian.TransEngines.Google)]
+    [InlineData(Echoglossian.TransEngines.Deepl)]
+    [InlineData(Echoglossian.TransEngines.YandexCloud)]
+    [InlineData(Echoglossian.TransEngines.GTranslate)]
+    [InlineData(Echoglossian.TransEngines.Amazon)]
+    [InlineData(Echoglossian.TransEngines.Microsoft)]
+    [InlineData(Echoglossian.TransEngines.LibreTranslate)]
+    [InlineData(Echoglossian.TransEngines.YandexPublic)]
+    public async Task TranslateDialogueLineAsync_DirectEngine_SeparatesBothFields(Echoglossian.TransEngines engine)
+    {
+        var translator = new RawResponseTranslator(_ => "0|Guarda|1|Pare!");
+        var service = this.CreateService(translator, engine);
+        var result = await service.TranslateDialogueLineAsync("Stop!", "Guard", true,
+            new SourceClientLanguage("en", "en"), "pt-BR", null,
+            new TranslationService.TranslatorResolution((int)engine, translator), default, "Talk/Text");
+
+        Assert.Equal(["0|Guard|1|Stop!"], translator.Requests);
+        Assert.Equal(new StructuredDialogueTranslationResponse("Guarda", "Pare!"), result);
+    }
+
+    /// <summary>A miss on a compound dictionary query recovers the line without caching a false line failure.</summary>
+    [Fact]
+    public async Task TranslateDialogueLineAsync_GoogleV2BatchMiss_RetriesOnlyBody()
+    {
+        var translator = new RawResponseTranslator(text => text == "Stop!" ? "Pare!" : throw new GoogleV2NoTranslationException());
+        var service = this.CreateService(translator);
+        var result = await service.TranslateDialogueLineAsync("Stop!", "Guard", true,
+            new SourceClientLanguage("en", "en"), "pt-BR", null,
+            new TranslationService.TranslatorResolution((int)Echoglossian.TransEngines.Google, translator), default, "Talk/Text");
+
+        Assert.Equal(["0|Guard|1|Stop!", "Stop!"], translator.Requests);
+        Assert.Equal(new StructuredDialogueTranslationResponse(string.Empty, "Pare!"), result);
+    }
+
     /// <summary>Individual fallback must preserve rejection rather than returning source text as accepted output.</summary>
     [Theory]
     [InlineData("")]

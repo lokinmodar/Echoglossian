@@ -18,6 +18,49 @@ public class DialogueContextPromptHelperTests
     private static readonly DateTime FixedObservedAtUtc =
         new(2026, 5, 13, 12, 0, 0, DateTimeKind.Utc);
 
+    /// <summary>Different unmasked lines can share the same ordered glossary rows and placeholder sequence.</summary>
+    [Fact]
+    public void BuildDialogueContextCacheKey_DistinguishesIdenticallyMaskedLinesAndSelectedTerms()
+    {
+        StructuredDialogueGlossaryEntry[] glossary = [new("Sea", "Mar"), new("Sky", "Céu")];
+        var first = DialogueGlossaryTermProtector.Protect("Sea Sky Sea", glossary);
+        var second = DialogueGlossaryTermProtector.Protect("Sea Sky Sky", glossary);
+        first.ProtectedText.Should().Be(second.ProtectedText);
+        first.MatchedEntries.Should().Equal(second.MatchedEntries);
+        var context = new DialogueTranslationContext("Talk", "session", "Guide", [])
+        {
+            GlossarySourceText = first.OriginalText,
+            Glossary = first.MatchedEntries,
+        };
+
+        var key = DialogueContextPromptHelper.BuildDialogueContextCacheKey(first.ProtectedText, "en", "pt", context);
+        key.Should().NotBe(DialogueContextPromptHelper.BuildDialogueContextCacheKey(
+            second.ProtectedText, "en", "pt", context with { GlossarySourceText = second.OriginalText }));
+        key.Should().NotBe(DialogueContextPromptHelper.BuildDialogueContextCacheKey(
+            first.ProtectedText, "en", "pt", context with { Glossary = [new("Sea", "Oceano"), glossary[1]] }));
+    }
+
+    /// <summary>Plain text uses glossary targets for a requested speaker and keeps the unmasked line local.</summary>
+    [Fact]
+    public void AppendDialogueContext_PreservesSpeakerGlossaryAndKeepsBodyMarkersOpaque()
+    {
+        var context = new DialogueTranslationContext("BattleTalk", "session", "Guild Guide", [])
+        {
+            TranslateSpeaker = true,
+            Glossary = [new("Guide", "Guia"), new("Guild Guide", "Mentor")],
+            GlossarySourceText = "Go to the Guide.",
+        };
+        const string prompt = "Go to the [[EGLO_GLOSS_0_0000]].";
+
+        var named = DialogueContextPromptHelper.AppendDialogueContext(prompt, context, static text => text);
+        var unnamed = DialogueContextPromptHelper.AppendDialogueContext(
+            prompt, context with { TranslateSpeaker = false }, static text => text);
+
+        named.Should().Contain("\"target_text\":\"Mentor\"").And.Contain(prompt);
+        named.Should().NotContain("Go to the Guide.").And.NotContain("\"target_text\":\"Guia\"");
+        unnamed.Should().NotContain("Mentor").And.Contain(prompt);
+    }
+
     /// <summary>
     ///     Ensures a first dialogue turn contributes speaker context to prompts
     ///     and cache identity without requiring prior history.

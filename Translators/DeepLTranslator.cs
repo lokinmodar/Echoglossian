@@ -18,32 +18,49 @@ public class DeepLTranslator : ITranslator
 
   private readonly HttpClient? httpClient;
 
+  // Keyless workers share this instance. Only the first update notice should emit a warning.
+  private int keylessUpdateRequired;
+
   private readonly bool isUsingAPIKey;
   private readonly IPluginLog pluginLog;
 
   private readonly Random? rndId;
 
+  /// <summary>Creates the configured DeepL translation client.</summary>
   public DeepLTranslator(
       IPluginLog pluginLog,
       bool isUsingAPIKey,
       string translatorKey)
+      : this(pluginLog, isUsingAPIKey, translatorKey, null)
+  {
+  }
+
+  /// <summary>Creates the configured client with an optional caller-owned transport.</summary>
+  internal DeepLTranslator(IPluginLog pluginLog, bool isUsingAPIKey, string translatorKey, HttpClient? transport)
   {
     this.pluginLog = pluginLog;
     this.isUsingAPIKey = isUsingAPIKey;
-    if (isUsingAPIKey && !string.IsNullOrEmpty(translatorKey))
+    if (isUsingAPIKey)
     {
-      this.deeplClient = new Translator(translatorKey);
+      if (!string.IsNullOrWhiteSpace(translatorKey))
+      {
+        var options = transport == null ? null : new TranslatorOptions
+        {
+          ClientFactory = () => new HttpClientAndDisposeFlag { HttpClient = transport, DisposeClient = false },
+        };
+        this.deeplClient = new Translator(translatorKey, options);
+      }
+
       return;
     }
 
     this.rndId = new Random(Guid.NewGuid().GetHashCode());
-    var handler = new HttpClientHandler
+    this.httpClient = transport ?? new HttpClient(new HttpClientHandler
     {
       AutomaticDecompression = DecompressionMethods.GZip |
                                  DecompressionMethods.Deflate |
                                  DecompressionMethods.Brotli,
-    };
-    this.httpClient = new HttpClient(handler);
+    });
 
     // Setting HTTP headers to mimic a request from the DeepL iOS App
     this.httpClient.DefaultRequestHeaders.Add("Accept", "*/*");
@@ -72,23 +89,11 @@ public class DeepLTranslator : ITranslator
   /// <param name="sourceLanguage"></param>
   /// <param name="targetLanguage"></param>
   /// <returns></returns>
-  async Task<string?> ITranslator.TranslateAsync(
-      string text,
-      string sourceLanguage,
-      string targetLanguage)
+  Task<string?> ITranslator.TranslateAsync(string text, string sourceLanguage, string targetLanguage)
   {
-    if (this.isUsingAPIKey)
-    {
-      return await this.TranslateAsync(
-          text,
-          sourceLanguage,
-          targetLanguage);
-    }
-
-    return await this.FreeTranslateAsync(
-        text,
-        sourceLanguage,
-        targetLanguage);
+    return this.isUsingAPIKey
+        ? this.TranslateAsync(text, sourceLanguage, targetLanguage)
+        : this.FreeTranslateAsync(text, sourceLanguage, targetLanguage);
   }
 
   /// <summary>
@@ -126,23 +131,20 @@ public class DeepLTranslator : ITranslator
       string sourceLanguage,
       string targetLanguage)
   {
-    PluginRuntimeLog.Debug(this.pluginLog, "inside DeepLTranslator Translate method");
-
     try
     {
       var translation = this.deeplClient?.TranslateTextAsync(
           text,
           FormatSourceLanguageCode(sourceLanguage),
           FormatTargetLanguageCode(targetLanguage)).Result;
-      PluginRuntimeLog.Debug(this.pluginLog, $"FinalTranslatedText: {translation?.Text}");
       return translation?.Text;
     }
     catch (Exception exception)
     {
       PluginRuntimeLog.Error(
           this.pluginLog,
-          $"DeepLTranslator Translate: {exception.Message}");
-      return text;
+          $"DeepL SDK translation failed ({exception.GetBaseException().GetType().Name}).");
+      return null;
     }
   }
 
@@ -160,8 +162,6 @@ public class DeepLTranslator : ITranslator
       string sourceLanguage,
       string targetLanguage)
   {
-    PluginRuntimeLog.Debug(this.pluginLog, "inside DeepLTranslator TranslateAsync method");
-
     try
     {
       if (this.deeplClient == null)
@@ -173,16 +173,15 @@ public class DeepLTranslator : ITranslator
       var translation = await this.deeplClient.TranslateTextAsync(
           text,
           FormatSourceLanguageCode(sourceLanguage),
-          FormatTargetLanguageCode(targetLanguage));
-      PluginRuntimeLog.Debug(this.pluginLog, $"FinalTranslatedText: {translation.Text}");
+          FormatTargetLanguageCode(targetLanguage)).ConfigureAwait(false);
       return translation.Text;
     }
     catch (Exception exception)
     {
       PluginRuntimeLog.Error(
           this.pluginLog,
-          $"DeepLTranslator TranslateAsync: {exception.Message}");
-      return text;
+          $"DeepL SDK translation failed ({exception.GetType().Name}).");
+      return null;
     }
   }
 
@@ -224,14 +223,15 @@ public class DeepLTranslator : ITranslator
   ///     A <see cref="Task{TResult}" /> representing the result of the
   ///     asynchronous operation.
   /// </returns>
-  private async Task<string> FreeTranslateAsync(
+  private async Task<string?> FreeTranslateAsync(
       string text,
       string sourceLanguage,
       string targetLanguage)
   {
-    PluginRuntimeLog.Debug(
-        this.pluginLog,
-        "inside DeepLTranslator FreeTranslateAsync method");
+    if (Volatile.Read(ref this.keylessUpdateRequired) != 0)
+    {
+      return null;
+    }
 
     try
     {
@@ -294,16 +294,16 @@ public class DeepLTranslator : ITranslator
             "DeepL HttpClient is not initialized.");
       }
 
-      var response = await this.httpClient.PostAsync(
+      using var response = await this.httpClient.PostAsync(
           FreeEndpoint,
           new StringContent(
               requestBodyText,
               Encoding.UTF8,
-              "application/json"));
+              "application/json")).ConfigureAwait(false);
 
       if (response.IsSuccessStatusCode)
       {
-        var jsonString = await response.Content.ReadAsStringAsync();
+        var jsonString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
         var deepLResponse =
             JsonConvert.DeserializeObject<DeepLResponse>(jsonString);
         if (deepLResponse?.Result?.Texts != null &&
@@ -311,29 +311,38 @@ public class DeepLTranslator : ITranslator
         {
           var finalTranslatedText =
               deepLResponse.Result.Texts[0].Text;
-          PluginRuntimeLog.Debug(
-              this.pluginLog,
-              $"FinalTranslatedText: {finalTranslatedText}");
-          return finalTranslatedText ?? text;
+          if (TranslationFailureTextClassifier.IsDeepLUpdateNotice(finalTranslatedText))
+          {
+            if (Interlocked.Exchange(ref this.keylessUpdateRequired, 1) == 0)
+            {
+              PluginRuntimeLog.Warning(
+                  this.pluginLog,
+                  "DeepL requires a client update. Keyless requests disabled for this instance.");
+            }
+
+            return null;
+          }
+
+          return finalTranslatedText;
         }
 
         PluginRuntimeLog.Warning(
             this.pluginLog,
             "DeepLTranslator FreeTranslateAsync: No translation result found.");
-        return text;
+        return null;
       }
 
       PluginRuntimeLog.Warning(
           this.pluginLog,
-          $"DeepLTranslator FreeTranslateAsync error: {response.StatusCode}");
-      return text;
+          $"DeepL keyless translation failed (HTTP {(int)response.StatusCode}).");
+      return null;
     }
     catch (Exception exception)
     {
       PluginRuntimeLog.Error(
           this.pluginLog,
-          $"DeepLTranslator FreeTranslateAsync: {exception.Message}");
-      return text;
+          $"DeepL keyless translation failed ({exception.GetType().Name}).");
+      return null;
     }
   }
 
@@ -344,19 +353,12 @@ public class DeepLTranslator : ITranslator
   /// <returns>Returns the formatted source language.</returns>
   internal static string FormatSourceLanguageCode(string source)
   {
-    switch (source)
+    var code = RuntimeLanguageHelper.NormalizeLanguage(source);
+    return code switch
     {
-      case "Japanese":
-        return "JA";
-      case "English":
-        return "EN";
-      case "German":
-        return "DE";
-      case "French":
-        return "FR";
-      default:
-        return "EN";
-    }
+      "zh-CN" or "zh-TW" => "ZH",
+      _ => code.ToUpperInvariant(),
+    };
   }
 
   /// <summary>

@@ -186,6 +186,71 @@ public class StructuredDialogueGlossaryStoreTests
     }
 
     /// <summary>
+    ///     Exercises the interval after a successful load while its immutable rows are being copied.
+    /// </summary>
+    /// <param name="clear">Whether to clear the glossary or publish a second file.</param>
+    /// <returns>A task that completes when both operations have settled.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RefreshAsync_NewerPublicationDuringCopyWins(bool clear)
+    {
+        var copying = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var resume = new ManualResetEventSlim();
+        var timeout = TimeSpan.FromSeconds(10);
+        IReadOnlyList<StructuredDialogueGlossaryEntry> olderRows = new DeferredRows(() =>
+        {
+            copying.SetResult();
+            if (!resume.Wait(timeout))
+            {
+                throw new TimeoutException("The newer publication was blocked by the glossary copy.");
+            }
+        });
+        var newerRow = new StructuredDialogueGlossaryEntry("Gold Saucer", "Disco de Ouro");
+        StructuredDialogueGlossaryStore.ResetForTests((path, _) => Task.FromResult(
+            new StructuredDialogueGlossaryLoadResult(
+                true, Path.GetFileName(path) == "older.json" ? olderRows : [newerRow], 0, null)));
+        var older = Task.Run(() => StructuredDialogueGlossaryStore.RefreshAsync(
+            "older.json", CancellationToken.None));
+        try
+        {
+            await copying.Task.WaitAsync(timeout);
+            if (clear)
+            {
+                StructuredDialogueGlossaryStore.Clear();
+            }
+            else
+            {
+                (await StructuredDialogueGlossaryStore.RefreshAsync(
+                    "newer.json", CancellationToken.None)).Should().BeTrue();
+            }
+
+            var generation = StructuredDialogueGlossaryStore.Generation;
+            resume.Set();
+            (await older.WaitAsync(timeout)).Should().BeTrue();
+            StructuredDialogueGlossaryStore.Generation.Should().Be(generation);
+            var snapshot = StructuredDialogueGlossaryStore.GetSnapshot();
+            var entries = StructuredDialogueGlossaryStore.GetEntries("en", "pt-BR");
+            if (clear)
+            {
+                snapshot.LastLoadPath.Should().BeNull();
+                entries.Should().BeEmpty();
+            }
+            else
+            {
+                snapshot.LastLoadPath.Should().Be(Path.GetFullPath("newer.json"));
+                entries.Should().Equal(newerRow);
+            }
+        }
+        finally
+        {
+            resume.Set();
+            StructuredDialogueGlossaryStore.ResetForTests();
+            await older.WaitAsync(timeout);
+        }
+    }
+
+    /// <summary>
     ///     Ensures an invalid operator-provided glossary path publishes the
     ///     standard failure snapshot instead of faulting the returned task
     ///     before the guarded load path runs.
@@ -214,5 +279,27 @@ public class StructuredDialogueGlossaryStoreTests
         {
             StructuredDialogueGlossaryStore.ResetForTests();
         }
+    }
+
+    /// <summary>Pauses the load only when the store starts materializing its snapshot.</summary>
+    private sealed class DeferredRows(Action onCopy) : IReadOnlyList<StructuredDialogueGlossaryEntry>
+    {
+        /// <inheritdoc />
+        public int Count => 1;
+
+        /// <inheritdoc />
+        public StructuredDialogueGlossaryEntry this[int index] => index == 0
+            ? new("Gold Saucer", "Pires dourado")
+            : throw new ArgumentOutOfRangeException(nameof(index));
+
+        /// <inheritdoc />
+        public IEnumerator<StructuredDialogueGlossaryEntry> GetEnumerator()
+        {
+            onCopy();
+            yield return this[0];
+        }
+
+        /// <inheritdoc />
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => this.GetEnumerator();
     }
 }

@@ -8,6 +8,7 @@ using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models.Journal;
 using Echoglossian.NativeUI.Helpers;
 using Echoglossian.Persistence;
+using Echoglossian.Properties;
 
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +23,233 @@ namespace Echoglossian.Tests.Persistence;
 /// </summary>
 public sealed class QuestPlatePersistenceWriterTests
 {
+    /// <summary>Checks that the detached journal projection can recover individual fields without changing stored rows on read.</summary>
+    /// <param name="deepLNotice">Whether the stored failure is the multiline DeepL upgrade notice.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TryFind_LegacyProviderFailures_KeepValidRowsAndAllowRecovery(bool deepLNotice)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "EchoglossianTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var factory = new EchoglossianDbContextRuntimeFactory(directory);
+            var unavailable = deepLNotice
+                ? "You're using an older version of DeepL. To continue using the app, please update to the latest version.\r\n" +
+                  "Está a utilizar uma versão mais antiga do DeepL. Para continuar a utilizar a aplicação, atualize-a para a versão mais recente."
+                : Resources.DeepSeekTranslationUnavailablePleaseCheckYourAPIKey;
+            var plate = CreatePlate();
+            plate.TranslatedQuestName = unavailable;
+            plate.CanonicalRows.Add(new QuestPlateCanonicalRow(
+                QuestPlateCanonicalRowSection.Summary, "SEQ_01", plate.OriginalQuestMessage!, 1, true, unavailable));
+            plate.CanonicalRows.Add(new QuestPlateCanonicalRow(
+                QuestPlateCanonicalRowSection.Objective, "TODO_01", "Talk to Krile.", 1, false, "Fale com Krile."));
+            plate.UpdateFieldsAsText();
+            var popup = new QuestPopupText
+            {
+                SurfaceName = "JournalAccept",
+                OriginalTitle = "Quest original",
+                OriginalBody = "Meet the guide.",
+                OriginalLang = "en",
+                TranslatedTitle = "Missão traduzida",
+                TranslatedBody = "[Translation Error: HTTP 401]",
+                TranslationLang = "pt-BR",
+                TranslationEngine = 1,
+                GameVersion = "7.4",
+            };
+            await using (var context = await factory.CreateDbContextAsync())
+            {
+                await context.Database.MigrateAsync();
+                context.QuestPlate.Add(plate);
+                context.QuestPopupTexts.Add(popup);
+                await context.SaveChangesAsync();
+            }
+
+            await using var coordinator = new PersistenceCoordinator(factory, CreateOptions());
+            var cache = new QuestPlateRuntimeCache();
+            var writer = new QuestPlatePersistenceWriter(coordinator, cache);
+            var scope = new TranslationReuseScope("en", "pt-BR", 1, true);
+            var probe = CreatePlate();
+            Assert.Equal(PersistenceAdmissionStatus.Accepted,
+                writer.TryFind(probe, scope, PersistencePriority.Interactive, out var read));
+            var projection = (await read.WaitAsync(TimeSpan.FromSeconds(5))).Value;
+            Assert.NotNull(projection);
+            Assert.Null(projection.TranslatedQuestName);
+            Assert.False(projection.TryGetTranslatedSummaryText("SEQ_01", plate.OriginalQuestMessage, out _));
+            Assert.True(cache.TryGet(probe, scope, out var cached));
+            cached.UpdateFieldsFromText();
+            Assert.True(string.IsNullOrEmpty(cached.TranslatedQuestMessage));
+            Assert.Equal("Fale com Krile.", cached.TranslatedObjectiveRowsByKey["TODO_01"]);
+
+            await using (var context = await factory.CreateDbContextAsync())
+            {
+                var projectedPopup = await Echoglossian.ReadQuestPopupAsync(context, popup, scope, CancellationToken.None);
+                Assert.NotNull(projectedPopup);
+                Assert.Equal("Missão traduzida", projectedPopup.TranslatedTitle);
+                Assert.Null(projectedPopup.TranslatedBody);
+                var stored = await context.QuestPlate.AsNoTracking().SingleAsync();
+                Assert.Equal(unavailable, stored.TranslatedQuestName);
+                Assert.Equal(unavailable, stored.TranslatedQuestMessage);
+                Assert.Equal(popup.TranslatedBody, (await context.QuestPopupTexts.SingleAsync()).TranslatedBody);
+            }
+
+            projection.TranslatedQuestName = "Título recuperado";
+            _ = writer.TryPersist(projection, scope, PersistencePriority.Interactive, out var write);
+            Assert.Equal(PersistenceCompletionStatus.Succeeded, (await write.WaitAsync(TimeSpan.FromSeconds(5))).Status);
+            Assert.True(cache.TryGet(probe, scope, out var repaired));
+            Assert.Equal("Título recuperado", repaired.TranslatedQuestName);
+            Assert.True(string.IsNullOrEmpty(repaired.TranslatedQuestMessage));
+            Assert.Equal("Fale com Krile.", repaired.TranslatedObjectiveRowsByKey["TODO_01"]);
+
+            // Inspect SQLite before the later body repair can hide a failed merge.
+            await using (var context = await factory.CreateDbContextAsync())
+            {
+                var stored = await context.QuestPlate.AsNoTracking().SingleAsync();
+                Assert.Equal("Título recuperado", stored.TranslatedQuestName);
+                Assert.True(string.IsNullOrEmpty(stored.TranslatedQuestMessage));
+                stored.UpdateFieldsFromText();
+                Assert.Null(Assert.Single(stored.CanonicalRows, row => row.RowKey == "SEQ_01").TranslatedText);
+                Assert.Equal("Fale com Krile.", stored.TranslatedObjectiveRowsByKey["TODO_01"]);
+            }
+
+            var acceptance = CreatePlate();
+            acceptance.TranslatedQuestName = repaired.TranslatedQuestName;
+            acceptance.TranslatedQuestMessage = "Descrição recuperada.";
+            _ = writer.TryPersist(acceptance, scope, PersistencePriority.Interactive, out var bodyWrite);
+            Assert.Equal(PersistenceCompletionStatus.Succeeded, (await bodyWrite.WaitAsync(TimeSpan.FromSeconds(5))).Status);
+            Assert.True(cache.TryGet(probe, scope, out var completed));
+            Assert.Equal("Descrição recuperada.", completed.TranslatedQuestMessage);
+
+            await using var reopened = await factory.CreateDbContextAsync();
+            var persisted = await reopened.QuestPlate.AsNoTracking().SingleAsync();
+            Assert.Equal("Descrição recuperada.", persisted.TranslatedQuestMessage);
+            persisted.UpdateFieldsFromText();
+            Assert.Equal("Descrição recuperada.", persisted.TranslatedSummaryRowsByKey["SEQ_01"]);
+            Assert.Equal("Título recuperado", persisted.TranslatedQuestName);
+            Assert.Equal("Fale com Krile.", persisted.TranslatedObjectiveRowsByKey["TODO_01"]);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>Checks the stored row before a read projection can hide provider failures.</summary>
+    /// <param name="merge">Whether a valid title and sequence already exist.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TryPersist_MixedProviderResults_WritesOnlyValidTranslations(bool merge)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "EchoglossianTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var factory = new EchoglossianDbContextRuntimeFactory(directory);
+            await using (var context = await factory.CreateDbContextAsync())
+            {
+                await context.Database.MigrateAsync();
+                if (merge)
+                {
+                    var stored = CreatePlate();
+                    stored.CanonicalRows.Add(new QuestPlateCanonicalRow(
+                        QuestPlateCanonicalRowSection.Summary, "SEQ_01", stored.OriginalQuestMessage!, 1, true, "Mensagem traduzida"));
+                    stored.UpdateFieldsAsText();
+                    context.QuestPlate.Add(stored);
+                    await context.SaveChangesAsync();
+                }
+            }
+
+            var unavailable = Resources.DeepSeekTranslationUnavailablePleaseCheckYourAPIKey;
+            var incoming = CreatePlate();
+            incoming.TranslatedQuestName = unavailable;
+            incoming.CanonicalRows.Add(new QuestPlateCanonicalRow(
+                QuestPlateCanonicalRowSection.Summary, "SEQ_01", incoming.OriginalQuestMessage!, 1, true, "[Translation Error: HTTP 401]"));
+            incoming.CanonicalRows.Add(new QuestPlateCanonicalRow(
+                QuestPlateCanonicalRowSection.Objective, "TODO_01", "Talk to Krile.", 1, false, "Fale com Krile."));
+            incoming.UpdateFieldsAsText();
+            if (merge)
+            {
+                // Exercise the serialized payload that the merge reloads.
+                incoming.CanonicalRows.Clear();
+            }
+
+            await using var coordinator = new PersistenceCoordinator(factory, CreateOptions());
+            var cache = new QuestPlateRuntimeCache();
+            var writer = new QuestPlatePersistenceWriter(coordinator, cache);
+            var scope = new TranslationReuseScope("en", "pt-BR", 1, true);
+            _ = writer.TryPersist(incoming, scope, PersistencePriority.Interactive, out var write);
+            Assert.Equal(PersistenceCompletionStatus.Succeeded, (await write.WaitAsync(TimeSpan.FromSeconds(5))).Status);
+            Assert.Equal(unavailable, incoming.TranslatedQuestName);
+
+            await using var verification = await factory.CreateDbContextAsync();
+            var persisted = await verification.QuestPlate.AsNoTracking().SingleAsync();
+            Assert.Equal(merge ? "Missão traduzida" : null, persisted.TranslatedQuestName);
+            Assert.Equal(merge ? "Mensagem traduzida" : string.Empty, persisted.TranslatedQuestMessage);
+            persisted.UpdateFieldsFromText();
+            var sequence = Assert.Single(persisted.CanonicalRows, row => row.RowKey == "SEQ_01");
+            Assert.Equal(merge ? "Mensagem traduzida" : null, sequence.TranslatedText);
+            Assert.Equal("Fale com Krile.", persisted.TranslatedObjectiveRowsByKey["TODO_01"]);
+            Assert.True(cache.TryGet(incoming, scope, out var cached));
+            Assert.Equal(persisted.TranslatedQuestName, cached.TranslatedQuestName);
+            Assert.Equal(persisted.TranslatedQuestMessage, cached.TranslatedQuestMessage);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>Protects an existing SEQ from mismatched, redundant or failed popup writes.</summary>
+    /// <param name="sameSource">Whether the incoming body belongs to the current step.</param>
+    /// <param name="validStored">Whether the stored SEQ is already translated.</param>
+    /// <param name="validIncoming">Whether the incoming body is a usable translation.</param>
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    public void MergeQuestPlateValues_FlatBody_ProtectsUnrelatedOrValidSequence(
+        bool sameSource, bool validStored, bool validIncoming)
+    {
+        var target = CreatePlate();
+        var original = target.OriginalQuestMessage!;
+        var existing = validStored ? "Descrição válida." : "[Translation Error: HTTP 401]";
+        target.CanonicalRows.Add(new QuestPlateCanonicalRow(
+            QuestPlateCanonicalRowSection.Summary, "SEQ_01", original, 1, true, existing));
+        target.UpdateFieldsAsText();
+        var incoming = CreatePlate();
+        incoming.OriginalQuestMessage = sameSource ? original : "A different stage.";
+        incoming.TranslatedQuestMessage = validIncoming ? "Outra descrição." : "[Translation Error: HTTP 403]";
+
+        Echoglossian.MergeQuestPlateValues(target, incoming);
+        target.UpdateFieldsAsText();
+        target.UpdateFieldsFromText();
+
+        Assert.Equal(original, target.OriginalQuestMessage);
+        Assert.Equal(existing, target.TranslatedQuestMessage);
+        Assert.Equal(existing, Assert.Single(target.CanonicalRows).TranslatedText);
+    }
+
+    /// <summary>Checks serialized text and row-key maps used by older quest records.</summary>
+    [Fact]
+    public void SelectForRead_LegacyMaps_DiscardsOnlyProviderErrors()
+    {
+        var plate = CreatePlate();
+        plate.TranslatedSummariesAsText = """{"First":"[Translation Error: HTTP 401]","Second":"Segundo"}""";
+        plate.TranslatedObjectiveRowsByKeyAsText = """{"TODO_01":"[Translation Error: HTTP 402]","TODO_02":"Fale com Krile."}""";
+        var projection = QuestPlatePersistencePolicy.SelectForRead(
+            [plate], CreatePlate(), new TranslationReuseScope("en", "pt-BR", 1, true));
+
+        Assert.NotNull(projection);
+        projection.UpdateFieldsFromText();
+        Assert.Equal("Segundo", Assert.Single(projection.TranslatedSummaries).Value);
+        Assert.Equal("Fale com Krile.", Assert.Single(projection.TranslatedObjectiveRowsByKey).Value);
+        Assert.Equal("Missão traduzida", projection.TranslatedQuestName);
+    }
+
     /// <summary>
     ///     Ensures a cache miss schedules one asynchronous lookup and publishes
     ///     its immutable projection only after the read completes.

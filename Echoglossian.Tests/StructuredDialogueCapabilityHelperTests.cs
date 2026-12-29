@@ -23,7 +23,6 @@ public class StructuredDialogueCapabilityHelperTests
   [Theory]
   [InlineData(Echoglossian.TransEngines.ChatGPT)]
   [InlineData(Echoglossian.TransEngines.OpenRouter)]
-  [InlineData(Echoglossian.TransEngines.DeepSeek)]
   [InlineData(Echoglossian.TransEngines.LmStudio)]
   [InlineData(Echoglossian.TransEngines.Ollama)]
   [InlineData(Echoglossian.TransEngines.Gemini)]
@@ -33,6 +32,14 @@ public class StructuredDialogueCapabilityHelperTests
   {
     StructuredDialogueCapabilityHelper.GetPreferredCapability(engine)
         .Should().Be(StructuredDialogueProviderCapability.JsonSchema);
+  }
+
+  /// <summary>Checks the JSON-object mode supported by the stable DeepSeek endpoint.</summary>
+  [Fact]
+  public void GetPreferredCapability_DeepSeek_ReturnsJsonObject()
+  {
+    StructuredDialogueCapabilityHelper.GetPreferredCapability(Echoglossian.TransEngines.DeepSeek)
+        .Should().Be(StructuredDialogueProviderCapability.JsonObject);
   }
 
   /// <summary>

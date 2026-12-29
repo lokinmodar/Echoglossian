@@ -1172,6 +1172,241 @@ namespace Echoglossian.Properties
         }
         
         /// <summary>
+        ///     Gets the localized text for Reasoning effort
+        /// </summary>
+        public static string ReasoningEffortLabel
+        {
+            get
+            {
+                return ResourceManager.GetString("ReasoningEffortLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Default
+        /// </summary>
+        public static string ReasoningEffortDefault
+        {
+            get
+            {
+                return ResourceManager.GetString("ReasoningEffortDefault", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for disabled reasoning.
+        /// </summary>
+        public static string ReasoningEffortNone => ResourceManager.GetString("ReasoningEffortNone", resourceCulture);
+
+        /// <summary>
+        ///     Gets the localized text for minimal reasoning.
+        /// </summary>
+        public static string ReasoningEffortMinimal => ResourceManager.GetString("ReasoningEffortMinimal", resourceCulture);
+
+        /// <summary>
+        ///     Gets the localized text for maximum reasoning.
+        /// </summary>
+        public static string ReasoningEffortMax => ResourceManager.GetString("ReasoningEffortMax", resourceCulture);
+
+        /// <summary>
+        ///     Gets the localized text for Low
+        /// </summary>
+        public static string ReasoningEffortLow
+        {
+            get
+            {
+                return ResourceManager.GetString("ReasoningEffortLow", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Medium
+        /// </summary>
+        public static string ReasoningEffortMedium
+        {
+            get
+            {
+                return ResourceManager.GetString("ReasoningEffortMedium", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for High
+        /// </summary>
+        public static string ReasoningEffortHigh
+        {
+            get
+            {
+                return ResourceManager.GetString("ReasoningEffortHigh", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Extra high
+        /// </summary>
+        public static string ReasoningEffortExtraHigh
+        {
+            get
+            {
+                return ResourceManager.GetString("ReasoningEffortExtraHigh", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Response format ({0})
+        /// </summary>
+        public static string DialogueModeLabel
+        {
+            get
+            {
+                return ResourceManager.GetString("DialogueModeLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Auto
+        /// </summary>
+        public static string DialogueModeAuto
+        {
+            get
+            {
+                return ResourceManager.GetString("DialogueModeAuto", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Plain text
+        /// </summary>
+        public static string DialogueModePlainText
+        {
+            get
+            {
+                return ResourceManager.GetString("DialogueModePlainText", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Auto can retry in plain text if structured output fails. Structured requires a valid reply with named fields and skips the plain text retry. Plain text requests text directly.
+        /// </summary>
+        public static string DialogueModeHelp
+        {
+            get
+            {
+                return ResourceManager.GetString("DialogueModeHelp", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized warning for an invalid LLM API root.
+        /// </summary>
+        public static string InvalidLlmApiRoot
+        {
+            get
+            {
+                return ResourceManager.GetString("InvalidLlmApiRoot", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Dialogue translation and review
+        /// </summary>
+        public static string GoogleDialogueOptions
+        {
+            get
+            {
+                return ResourceManager.GetString("GoogleDialogueOptions", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Review Google translations with an LLM
+        /// </summary>
+        public static string ReviewGoogleDialogueWithLlmLabel
+        {
+            get
+            {
+                return ResourceManager.GetString("ReviewGoogleDialogueWithLlmLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for For Talk and BattleTalk, review sends the original line, Google's draft and matching JSON glossary terms to the selected LLM. This extra request can increase cost and latency. Without a matching term, you see Google's draft.
+        /// </summary>
+        public static string GoogleDialogueReviewHelp
+        {
+            get
+            {
+                return ResourceManager.GetString("GoogleDialogueReviewHelp", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Complete the reviewer settings below.
+        /// </summary>
+        public static string GoogleDialogueReviewNeedsConfiguration
+        {
+            get
+            {
+                return ResourceManager.GetString("GoogleDialogueReviewNeedsConfiguration", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Enable the dialogue glossary below and load a JSON file with matching terms.
+        /// </summary>
+        public static string GoogleDialogueReviewNeedsGlossary
+        {
+            get
+            {
+                return ResourceManager.GetString("GoogleDialogueReviewNeedsGlossary", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for History budget (estimated tokens)
+        /// </summary>
+        public static string DialogueHistoryBudget
+        {
+            get
+            {
+                return ResourceManager.GetString("DialogueHistoryBudget", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Dialogue history ({0})
+        /// </summary>
+        public static string DialogueHistoryHeading
+        {
+            get
+            {
+                return ResourceManager.GetString("DialogueHistoryHeading", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Talk and BattleTalk use the most recent complete turns. Choose 0 turns to omit history. Enter a budget from 0 to 4096 and press Enter to apply. A budget of 0 keeps only the turn limit.
+        /// </summary>
+        public static string DialogueHistoryHelp
+        {
+            get
+            {
+                return ResourceManager.GetString("DialogueHistoryHelp", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Gets the localized text for Previous dialogue turns
+        /// </summary>
+        public static string DialogueHistoryTurns
+        {
+            get
+            {
+                return ResourceManager.GetString("DialogueHistoryTurns", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///     Pesquisa uma cadeia de caracteres localizada semelhante a Dialogue LLM override.
         /// </summary>
         public static string DialogueLlmOverrideSectionLabel

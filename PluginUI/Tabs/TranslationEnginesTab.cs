@@ -16,6 +16,9 @@ namespace Echoglossian.PluginUI.Tabs;
 /// </summary>
 public static class TranslationEnginesTab
 {
+    private static readonly string[] DialogueHistoryTurnOptions = ["0", "1", "2", "3"];
+    private static readonly StructuredDialogueMode[] DialogueModes = Enum.GetValues<StructuredDialogueMode>();
+
     /// <summary>
     ///     Draws the translation engine settings UI, allowing users to select and
     ///     configure translation engines.
@@ -132,9 +135,23 @@ public static class TranslationEnginesTab
             promptManager,
             engine,
             rebuildTranslationService,
-            runtimeActionsAvailable);
+            runtimeActionsAvailable,
+            out var reviewGoogle);
 
-        if (LlmSurfaceGroupRoutingPolicy.IsLlmEngine(engine) || config.UseDialogueLlmOverride)
+        var dialogueEngine = reviewGoogle
+            ? (Echoglossian.TransEngines)config.DialogueLlmEngine
+            : LlmSurfaceGroupRoutingPolicy.ResolveEngine(config, TranslationSurfaceGroup.Dialogue);
+        var usesDialogueLlm = LlmSurfaceGroupRoutingPolicy.IsLlmEngine(dialogueEngine);
+        if (usesDialogueLlm)
+        {
+            changed |= DrawDialogueMode(config, dialogueEngine);
+            if (!reviewGoogle)
+            {
+                changed |= DrawDialogueHistorySettings(config, dialogueEngine);
+            }
+        }
+
+        if (usesDialogueLlm || config.UseDialogueLlmOverride)
         {
             ImGui.Separator();
             ImGui.Spacing();
@@ -157,6 +174,8 @@ public static class TranslationEnginesTab
         Echoglossian.TransEngines engine,
         bool runtimeActionsAvailable = true)
     {
+        // The primary and dialogue engines can show controls with the same label in one window.
+        using var id = ImRaii.PushId((int)engine);
         var changed = false;
         switch (engine)
         {
@@ -247,8 +266,7 @@ public static class TranslationEnginesTab
     }
 
     /// <summary>
-    ///     Draws the first-pass operator-facing LLM-only routing override for
-    ///     dialogue-family surfaces.
+    ///     Selects the shared dialogue LLM for direct translation or Google draft review.
     /// </summary>
     /// <param name="config">The active plugin configuration.</param>
     /// <param name="promptManager">The shared prompt template manager.</param>
@@ -257,25 +275,48 @@ public static class TranslationEnginesTab
     ///     The action used to rebuild runtime
     ///     translator instances immediately after routing changes.
     /// </param>
+    /// <param name="runtimeActionsAvailable">Whether live provider actions are available.</param>
+    /// <param name="reviewGoogle">Whether the selected LLM reviews Google drafts.</param>
     /// <returns><see langword="true" /> when the configuration changed.</returns>
     private static bool DrawDialogueOverrideSection(
         Config config,
         PromptTemplateManager promptManager,
         Echoglossian.TransEngines primaryEngine,
         Action rebuildTranslationService,
-        bool runtimeActionsAvailable)
+        bool runtimeActionsAvailable,
+        out bool reviewGoogle)
     {
-        var changed = false;
-        DrawSubsectionHeader(
-            Resources.DialogueLlmOverrideSectionLabel);
+        var isGoogle = primaryEngine == Echoglossian.TransEngines.Google;
+        DrawSubsectionHeader(isGoogle ? Resources.GoogleDialogueOptions : Resources.DialogueLlmOverrideSectionLabel);
         ImGui.TextWrapped(
             Resources.DialogueLlmOverrideDescription);
 
-        var overrideToggleChanged = ImGui.Checkbox(
+        var changed = ImGui.Checkbox(
             Resources.UseDialogueLlmOverrideLabel,
             ref config.UseDialogueLlmOverride);
-        changed |= overrideToggleChanged;
-        if (overrideToggleChanged)
+        if (changed && config.UseDialogueLlmOverride)
+        {
+            config.ReviewGoogleDialogueWithLlm = false;
+        }
+
+        reviewGoogle = isGoogle && !config.UseDialogueLlmOverride && config.ReviewGoogleDialogueWithLlm;
+        if (isGoogle)
+        {
+            if (ImGui.Checkbox(Resources.ReviewGoogleDialogueWithLlmLabel, ref reviewGoogle))
+            {
+                config.ReviewGoogleDialogueWithLlm = reviewGoogle;
+                if (reviewGoogle)
+                {
+                    config.UseDialogueLlmOverride = false;
+                }
+
+                changed = true;
+            }
+
+            ImGui.TextWrapped(Resources.GoogleDialogueReviewHelp);
+        }
+
+        if (changed)
         {
             rebuildTranslationService();
         }
@@ -295,21 +336,24 @@ public static class TranslationEnginesTab
             selected = 0;
         }
 
-        ImGui.BeginDisabled(!config.UseDialogueLlmOverride);
-        if (ImGui.Combo(
-                Resources.DialogueLlmEngineLabel,
-                ref selected,
-                llmEngineOptions.Select(option => option.Label).ToArray(),
-                llmEngineOptions.Length))
+        var configureLlm = config.UseDialogueLlmOverride || reviewGoogle;
+        using (ImRaii.Disabled(!configureLlm))
         {
-            config.DialogueLlmEngine = llmEngineOptions[selected].EngineId;
-            config.DialogueLlmEngineKey =
-                ((Echoglossian.TransEngines)config.DialogueLlmEngine).ToString();
-            rebuildTranslationService();
-            changed = true;
+            if (ImGui.Combo(
+                    Resources.DialogueLlmEngineLabel,
+                    ref selected,
+                    llmEngineOptions.Select(option => option.Label).ToArray(),
+                    llmEngineOptions.Length))
+            {
+                config.DialogueLlmEngine = llmEngineOptions[selected].EngineId;
+                config.DialogueLlmEngineKey =
+                    ((Echoglossian.TransEngines)config.DialogueLlmEngine).ToString();
+                rebuildTranslationService();
+                changed = true;
+            }
         }
 
-        if (config.UseDialogueLlmOverride)
+        if (configureLlm)
         {
             var overrideEngine =
                 (Echoglossian.TransEngines)config.DialogueLlmEngine;
@@ -321,7 +365,15 @@ public static class TranslationEnginesTab
             {
                 ImGui.TextColored(
                     new Vector4(1f, 0.4f, 0.4f, 1f),
-                    Resources.DialogueLlmOverrideNeedsConfigurationText);
+                    reviewGoogle
+                        ? Resources.GoogleDialogueReviewNeedsConfiguration
+                        : Resources.DialogueLlmOverrideNeedsConfigurationText);
+            }
+
+            if (reviewGoogle && (!config.EnableDialogueGlossaryInjection ||
+                                 StructuredDialogueGlossaryStore.GetSnapshot().EntryCount == 0))
+            {
+                ImGui.TextWrapped(Resources.GoogleDialogueReviewNeedsGlossary);
             }
 
             if (overrideEngine == primaryEngine)
@@ -340,9 +392,78 @@ public static class TranslationEnginesTab
             }
         }
 
-        ImGui.EndDisabled();
-
         return changed;
+    }
+
+    /// <summary>Edits the response format for the LLM that translates or reviews the current dialogue.</summary>
+    private static bool DrawDialogueMode(Config config, Echoglossian.TransEngines engine)
+    {
+        using var id = ImRaii.PushId((int)engine);
+        var selected = config.GetDialogueMode((int)engine);
+        var changed = false;
+        ImGui.Spacing();
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X * 0.4f);
+        var label = string.Format(CultureInfo.CurrentCulture, Resources.DialogueModeLabel, GetDisplayName(engine));
+        using (var combo = ImRaii.Combo(label, GetDialogueModeLabel(selected)))
+        {
+            if (combo)
+            {
+                foreach (var mode in DialogueModes)
+                {
+                    if (ImGui.Selectable(GetDialogueModeLabel(mode), mode == selected) && mode != selected)
+                    {
+                        config.SetDialogueMode((int)engine, mode);
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        ImGui.TextWrapped(Resources.DialogueModeHelp);
+        return changed;
+    }
+
+    /// <summary>Resolves response format labels using the current plugin language.</summary>
+    private static string GetDialogueModeLabel(StructuredDialogueMode mode)
+    {
+        return mode switch
+        {
+            StructuredDialogueMode.Structured => Resources.TranslatorDebuggerMetricsTableStructured,
+            StructuredDialogueMode.PlainText => Resources.DialogueModePlainText,
+            _ => Resources.DialogueModeAuto,
+        };
+    }
+
+    /// <summary>Edits the history used by Talk and BattleTalk on the effective dialogue engine.</summary>
+    private static bool DrawDialogueHistorySettings(Config config, Echoglossian.TransEngines engine)
+    {
+        DrawSubsectionHeader(string.Format(
+            CultureInfo.CurrentCulture, Resources.DialogueHistoryHeading, GetDisplayName(engine)));
+        ImGui.TextWrapped(Resources.DialogueHistoryHelp);
+
+        using var id = ImRaii.PushId((int)engine);
+        var limits = config.GetDialogueHistoryLimits((int)engine);
+        var turns = limits.MaxPriorTurns;
+        var budget = limits.EstimatedTokenBudget;
+        var changed = ImGui.Combo(
+            Resources.DialogueHistoryTurns, ref turns, DialogueHistoryTurnOptions, DialogueHistoryTurnOptions.Length);
+        using (ImRaii.Disabled(turns == 0))
+        {
+            changed |= ImGui.InputInt(
+                Resources.DialogueHistoryBudget, ref budget, 0, 0, "%d", ImGuiInputTextFlags.EnterReturnsTrue);
+        }
+
+        if (changed)
+        {
+            var updated = new DialogueHistoryLimits { MaxPriorTurns = turns, EstimatedTokenBudget = budget };
+            if (updated != limits)
+            {
+                config.SetDialogueHistoryLimits((int)engine, updated);
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

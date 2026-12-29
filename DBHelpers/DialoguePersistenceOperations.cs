@@ -6,6 +6,7 @@
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.EFCoreSqlite.Models.Journal;
 using Echoglossian.Persistence;
+using Echoglossian.Translators.Helpers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Echoglossian;
@@ -38,15 +39,21 @@ public partial class Echoglossian
                 row.TranslationEngine))
             .AsQueryable())
         .FirstOrDefault();
-    return found != null &&
-           found.OriginalTalkMessage == requested.OriginalTalkMessage &&
-           TranslationPersistenceGuard.IsUsableDialogueTranslation(
-               found.OriginalTalkMessage,
-               found.TranslatedTalkMessage,
-               found.OriginalTalkMessageLang,
-               found.TranslationLang)
-        ? CloneTalkMessage(found)
-        : null;
+    if (found == null ||
+        found.OriginalTalkMessage != requested.OriginalTalkMessage ||
+        !TranslationPersistenceGuard.IsUsableDialogueTranslation(
+            found.OriginalTalkMessage,
+            found.TranslatedTalkMessage,
+            found.OriginalTalkMessageLang,
+            found.TranslationLang) ||
+        !HasValidStoredDialogueFormat(found.OriginalTalkMessage, found.TranslatedTalkMessage))
+    {
+      return null;
+    }
+
+    var projection = CloneTalkMessage(found);
+    projection.TranslatedSenderName = ReadStoredSpeaker(found.SenderName, found.TranslatedSenderName);
+    return projection;
   }
 
   /// <summary>Finds one reusable BattleTalk row using the historical lookup contract.</summary>
@@ -76,16 +83,35 @@ public partial class Echoglossian
                 row.TranslationEngine))
             .AsQueryable())
         .FirstOrDefault();
-    return found != null &&
-           found.OriginalBattleTalkMessage == requested.OriginalBattleTalkMessage &&
-           TranslationPersistenceGuard.IsUsableDialogueTranslation(
-               found.OriginalBattleTalkMessage,
-               found.TranslatedBattleTalkMessage,
-               found.OriginalBattleTalkMessageLang,
-               found.TranslationLang)
-        ? CloneBattleTalkMessage(found)
-        : null;
+    if (found == null ||
+        found.OriginalBattleTalkMessage != requested.OriginalBattleTalkMessage ||
+        !TranslationPersistenceGuard.IsUsableDialogueTranslation(
+            found.OriginalBattleTalkMessage,
+            found.TranslatedBattleTalkMessage,
+            found.OriginalBattleTalkMessageLang,
+            found.TranslationLang) ||
+        !HasValidStoredDialogueFormat(found.OriginalBattleTalkMessage, found.TranslatedBattleTalkMessage))
+    {
+      return null;
+    }
+
+    var projection = CloneBattleTalkMessage(found);
+    projection.TranslatedSenderName = ReadStoredSpeaker(found.SenderName, found.TranslatedSenderName);
+    return projection;
   }
+
+  /// <summary>Applies the live dialogue format checks to fields from older database rows.</summary>
+  private static bool HasValidStoredDialogueFormat(string? original, string? translated) =>
+      !StructuredDialogueTranslationResponseValidator.ContainsProtocolMarkup(translated) &&
+      DialogueGlossaryTermProtector.PreservesMarkers(original, translated);
+
+  /// <summary>Discards an invalid name independently of the line. Proper names can stay unchanged.</summary>
+  private static string? ReadStoredSpeaker(string? original, string? translated) =>
+      string.IsNullOrEmpty(translated) ||
+      (TranslationResultGuard.IsPersistableTranslation(translated) &&
+       HasValidStoredDialogueFormat(original, translated))
+          ? translated
+          : null;
 
   /// <summary>Finds one reusable TalkSubtitle row using the historical lookup contract.</summary>
   /// <param name="context">The coordinator-owned context.</param>
@@ -713,6 +739,12 @@ public partial class Echoglossian
     };
   }
 
+  /// <summary>Only committed writes or matching existing rows count as saved dialogue.</summary>
+  internal static bool WasDialogueSaved(PersistenceWriteResult result)
+  {
+    return result.Status is PersistenceCompletionStatus.Succeeded or PersistenceCompletionStatus.Unchanged;
+  }
+
   /// <summary>Publishes the optional clipboard side effect after persistence succeeds.</summary>
   /// <typeparam name="T">The dialogue row type.</typeparam>
   /// <param name="row">The detached caller-owned row.</param>
@@ -721,9 +753,7 @@ public partial class Echoglossian
       T row,
       PersistenceWriteResult result)
   {
-    if ((result.Status is PersistenceCompletionStatus.Succeeded or
-         PersistenceCompletionStatus.Unchanged) &&
-        ShouldCopyTranslationToClipboard())
+    if (WasDialogueSaved(result) && ShouldCopyTranslationToClipboard())
     {
       ImGui.SetClipboardText(row?.ToString() ?? string.Empty);
     }

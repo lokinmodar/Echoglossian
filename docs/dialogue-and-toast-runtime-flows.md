@@ -125,6 +125,23 @@ dialogue persistence delegates pass that token into the EF commit. A late
 completion may finish its provider call, but it cannot commit a new row or
 replace visible text after its captured scope is no longer current.
 
+Talk and BattleTalk track a separate request ID for the visible line. Advancing
+the dialogue stops waiting for an obsolete LLM completion. Other callers of
+the same shared request can still finish, and a database write already admitted
+for the current language scope can complete. Both automatic and explicit
+retranslations check the scope and line ID again on the framework thread before
+publishing. A rejected result leaves the original text alone until the line
+changes or the user requests a retranslation.
+
+With the translator debugger open, group `[DialogueTiming]` events by addon
+and request ID. The elapsed values share the same capture time. Compare
+`translation-start` and `translation-complete` for primary translation,
+`draft-ready` and `publish-queued` for the optional review interval, and
+`published` with `native-applied` or `overlay-translation-drawn` for the first
+application. In swap mode `overlay-original-drawn` measures the original text.
+These events measure plugin work, including the first draw call. They cannot
+measure monitor presentation or separate network time from model generation.
+
 ## Dialogue-family overview
 
 ```mermaid

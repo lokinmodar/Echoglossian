@@ -4,6 +4,7 @@
 // </copyright>
 
 using System.ClientModel;
+using System.ClientModel.Primitives;
 using System.Text;
 using Echoglossian.PluginUI.Helpers;
 using Echoglossian.Translators.Capabilities;
@@ -19,10 +20,11 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
     private readonly LlmCapabilityScope capabilityScope;
     private readonly ChatClient? chatClient;
     private readonly string model;
+    private readonly string? reasoningEffort;
     private readonly IPluginLog pluginLog;
     private readonly string promptTemplate;
     private readonly float temperature;
-    private readonly ConcurrentTranslationRequestCache translationCache = new();
+    private readonly ConcurrentTranslationRequestCache<StructuredDialogueTranslationResponse?> translationCache = new();
     private readonly string unavailableMessage;
 
     /// <summary>
@@ -31,6 +33,12 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="pluginLog"></param>
     /// <param name="config">The active plugin configuration.</param>
     public ChatGPTTranslator(IPluginLog pluginLog, Config config)
+        : this(pluginLog, config, null)
+    {
+    }
+
+    /// <summary>Creates a translator with an optional SDK transport.</summary>
+    internal ChatGPTTranslator(IPluginLog pluginLog, Config config, PipelineTransport? transport)
     {
         this.pluginLog = pluginLog;
         this.temperature = config.ChatGptTemperature;
@@ -48,6 +56,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             providerSettings.ProviderName,
             baseUrl,
             this.model);
+        this.reasoningEffort = config.GetReasoningEffort(this.capabilityScope);
         this.unavailableMessage =
             OpenAiProviderVariantHelper.ResolveUnavailableMessage(
                 providerSettings.Variant);
@@ -68,16 +77,17 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             {
                 PluginRuntimeLog.Debug(
                     this.pluginLog,
-                    $"ChatGPTTranslator: provider={providerSettings.ProviderName}, {baseUrl}, {MaskApiKeyForDebugLog(apiKey)}, {this.temperature}");
+                    $"ChatGPTTranslator: provider={providerSettings.ProviderName}, temperature={this.temperature}");
 
                 var clientOptions = new OpenAIClientOptions
                 {
-                    Endpoint = new Uri(baseUrl),
+                    Endpoint = new Uri(LlmCapabilityScope.RequireApiRoot(baseUrl)),
+                    RetryPolicy = new ClientRetryPolicy(0),
                 };
-
-                PluginRuntimeLog.Debug(
-                    this.pluginLog,
-                    $"ChatGPTTranslator: Endpoint={clientOptions.Endpoint}");
+                if (transport is not null)
+                {
+                    clientOptions.Transport = transport;
+                }
 
                 this.chatClient = new ChatClient(
                     this.model,
@@ -88,33 +98,10 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             {
                 PluginRuntimeLog.Error(
                     this.pluginLog,
-                    $"Failed to initialize GPT ChatClient: {ex.Message}");
+                    $"Failed to initialize GPT ChatClient ({LlmProviderFailure.Describe(ex)}).");
                 this.chatClient = null;
             }
         }
-    }
-
-    /// <summary>
-    ///     Masks an API key for debug logging without assuming a minimum key
-    ///     length.
-    /// </summary>
-    /// <param name="apiKey">The API key to mask.</param>
-    /// <returns>A masked representation safe for debug logs.</returns>
-    private static string MaskApiKeyForDebugLog(string apiKey)
-    {
-        if (string.IsNullOrEmpty(apiKey))
-        {
-            return "<empty>";
-        }
-
-        if (apiKey.Length <= 8)
-        {
-            return $"{apiKey[0]}***{apiKey[^1]}";
-        }
-
-        var prefixLength = Math.Min(20, Math.Max(1, apiKey.Length - 5));
-        var suffixLength = Math.Min(5, Math.Max(1, apiKey.Length - prefixLength));
-        return $"{apiKey[..prefixLength]}***{apiKey[^suffixLength..]}";
     }
 
     /// <summary>
@@ -145,31 +132,10 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
     ///     A task that represents the asynchronous translation operation. The
     ///     task result contains the translated text.
     /// </returns>
-    public async Task<string?> TranslateAsync(
-        string text,
-        string sourceLanguage,
-        string targetLanguage)
+    public async Task<string?> TranslateAsync(string text, string sourceLanguage, string targetLanguage)
     {
-        if (this.chatClient == null)
-        {
-            return this.unavailableMessage;
-        }
-
-        var cacheKey = $"{text}_{sourceLanguage}_{targetLanguage}";
-        if (this.translationCache.TryGetValue(
-                cacheKey,
-                out var cachedTranslation))
-        {
-            return cachedTranslation;
-        }
-
-        return await this.translationCache.GetOrAddAsync(
-            cacheKey,
-            () => this.TranslateCoreAsync(
-                text,
-                sourceLanguage,
-                targetLanguage,
-                cacheKey)).ConfigureAwait(false);
+        var response = await this.TranslateCachedAsync(text, sourceLanguage, targetLanguage, null).ConfigureAwait(false);
+        return response?.TextTranslated;
     }
 
     /// <inheritdoc/>
@@ -179,39 +145,58 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
         string targetLanguage,
         DialogueTranslationContext dialogueContext)
     {
-        if (!DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext))
-        {
-            return await this.TranslateAsync(
-                text,
-                sourceLanguage,
-                targetLanguage).ConfigureAwait(false);
-        }
+        var response = await this.TranslateDialogueAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
+        return response?.TextTranslated;
+    }
 
+    /// <inheritdoc/>
+    public Task<StructuredDialogueTranslationResponse?> TranslateDialogueAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        DialogueTranslationContext dialogueContext,
+        CancellationToken cancellationToken = default)
+    {
+        return this.TranslateCachedAsync(text, sourceLanguage, targetLanguage,
+            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null,
+            cancellationToken);
+    }
+
+    /// <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
+    private async Task<StructuredDialogueTranslationResponse?> TranslateCachedAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        DialogueTranslationContext? dialogueContext,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         if (this.chatClient == null)
         {
-            return this.unavailableMessage;
+            return new StructuredDialogueTranslationResponse(string.Empty, this.unavailableMessage);
         }
 
-        var cacheKey = DialogueContextPromptHelper.BuildDialogueContextCacheKey(
-            text,
-            sourceLanguage,
-            targetLanguage,
-            dialogueContext);
-        if (this.translationCache.TryGetValue(
-                cacheKey,
-                out var cachedTranslation))
+        var cacheKey = dialogueContext is { } context
+            ? DialogueContextPromptHelper.BuildDialogueContextCacheKey(text, sourceLanguage, targetLanguage, context)
+            : $"{text}_{sourceLanguage}_{targetLanguage}";
+        if (this.translationCache.TryGetValue(cacheKey, out var cached))
         {
-            return cachedTranslation;
+            return cached;
         }
 
-        return await this.translationCache.GetOrAddAsync(
-            cacheKey,
-            () => this.TranslateCoreAsync(
-                text,
-                sourceLanguage,
-                targetLanguage,
-                cacheKey,
-                dialogueContext)).ConfigureAwait(false);
+        return await this.translationCache.GetOrAddAsync(cacheKey, async requestToken =>
+        {
+            var response = await this.TranslateCoreAsync(
+                text, sourceLanguage, targetLanguage, dialogueContext, requestToken).ConfigureAwait(false);
+            requestToken.ThrowIfCancellationRequested();
+            if (response is { } result && (dialogueContext?.CanCache(text, result.TextTranslated) ??
+                TranslationResultGuard.IsPersistableTranslation(result.TextTranslated)))
+            {
+                this.translationCache.Remember(cacheKey, result);
+            }
+
+            return response;
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -222,24 +207,25 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="text">The text to translate.</param>
     /// <param name="sourceLanguage">The source language of the text.</param>
     /// <param name="targetLanguage">The target language for the translation.</param>
-    /// <param name="cacheKey">The normalized cache key for this request.</param>
-    /// <returns>The translated text, or a synthetic error placeholder.</returns>
-    private async Task<string?> TranslateCoreAsync(
+    /// <param name="dialogueContext">The optional captured dialogue context.</param>
+    /// <param name="cancellationToken">Cancels the request when no callers remain.</param>
+    /// <returns>The translated fields or a text-only error placeholder.</returns>
+    private async Task<StructuredDialogueTranslationResponse?> TranslateCoreAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
-        string cacheKey,
-        DialogueTranslationContext? dialogueContext = null)
+        DialogueTranslationContext? dialogueContext,
+        CancellationToken cancellationToken)
     {
-        if (dialogueContext.HasValue)
+        if (dialogueContext is { Mode: not StructuredDialogueMode.PlainText } context)
         {
             var structuredTranslation = await this.TryTranslateStructuredDialogueAsync(
                 text,
                 sourceLanguage,
                 targetLanguage,
-                cacheKey,
-                dialogueContext.Value).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(structuredTranslation))
+                context,
+                cancellationToken).ConfigureAwait(false);
+            if (structuredTranslation.HasValue || context.Mode == StructuredDialogueMode.Structured)
             {
                 return structuredTranslation;
             }
@@ -252,70 +238,73 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             dialogueContext);
 
         var temperatureWasSent = false;
+        var reasoningEffortWasSent = false;
         try
         {
             var chatCompletionOptions = new ChatCompletionOptions();
             temperatureWasSent = this.ApplyTemperaturePolicy(chatCompletionOptions);
+            reasoningEffortWasSent = this.ApplyConfiguredReasoningEffort(chatCompletionOptions);
 
             var messages = new List<ChatMessage>
             {
                 ChatMessage.CreateUserMessage(prompt),
             };
 
+            cancellationToken.ThrowIfCancellationRequested();
             ChatCompletion completion =
-                await this.chatClient.CompleteChatAsync(
+                await this.chatClient!.CompleteChatAsync(
                     messages,
-                    chatCompletionOptions).ConfigureAwait(false);
+                    chatCompletionOptions,
+                    cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             var translatedText = completion.Content.Count > 0
                 ? completion.Content[0].Text?.Trim() ?? string.Empty
                 : string.Empty;
 
-            translatedText = translatedText.Trim('"');
-
             if (!string.IsNullOrEmpty(translatedText))
             {
-                if (TranslationResultGuard.IsPersistableTranslation(translatedText))
-                {
-                    this.translationCache.Remember(cacheKey, translatedText);
-                }
-
-                return translatedText;
+                return PlainDialogueResponseHelper.Parse(translatedText, dialogueContext);
             }
         }
         catch (Exception ex)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (reasoningEffortWasSent)
+            {
+                await this.LearnReasoningEffortFailureAsync(ex).ConfigureAwait(false);
+            }
+
             if (temperatureWasSent)
             {
                 await this.LearnTemperatureFailureAsync(ex).ConfigureAwait(false);
             }
 
-            PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} {ex.Message}");
-            return $"[{Resources.TranslationError} {ex.Message}]";
+            return LlmProviderFailure.Report(this.pluginLog, "ChatGPT", ex);
         }
 
-        return string.Empty;
+        return new StructuredDialogueTranslationResponse(string.Empty, string.Empty);
     }
 
     /// <summary>
     ///     Attempts the first live structured dialogue path for OpenAI-family
-    ///     providers by forcing one tool call that returns JSON arguments.
-    ///     Any failure falls back to the existing plain-text path.
+    ///     providers using a strict response schema or a forced tool call.
+    ///     Auto mode can retry in plain text after an incompatible format.
     /// </summary>
     /// <param name="text">The visible source text.</param>
     /// <param name="sourceLanguage">The source language.</param>
     /// <param name="targetLanguage">The target language.</param>
-    /// <param name="cacheKey">The cache key for this request.</param>
     /// <param name="dialogueContext">The runtime-only dialogue context.</param>
+    /// <param name="cancellationToken">Cancels the request when no callers remain.</param>
     /// <returns>
-    ///     The structured translated text when successful; otherwise
-    ///     <see langword="null" /> so the caller can use the plain-text path.
+    ///     The translated fields or a terminal error. Only Auto may retry
+    ///     in plain text when this method returns <see langword="null" />.
     /// </returns>
-    private async Task<string?> TryTranslateStructuredDialogueAsync(
+    private async Task<StructuredDialogueTranslationResponse?> TryTranslateStructuredDialogueAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
-        string cacheKey,
-        DialogueTranslationContext dialogueContext)
+        DialogueTranslationContext dialogueContext,
+        CancellationToken cancellationToken)
     {
         if (StructuredDialogueCapabilityHelper.GetPreferredCapability(
                 Echoglossian.TransEngines.ChatGPT) != StructuredDialogueProviderCapability.JsonSchema)
@@ -323,7 +312,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             return null;
         }
 
-        var glossaryEntries = StructuredDialogueGlossaryStore.GetEntries(
+        var glossaryEntries = dialogueContext.Glossary ?? StructuredDialogueGlossaryStore.GetEntries(
             sourceLanguage,
             targetLanguage);
         var usedGlossary = glossaryEntries.Count > 0;
@@ -340,31 +329,31 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
                 TranslationSurfaceGroup.Dialogue,
                 dialogueContext,
                 glossaryEntries);
-            var structuredPrompt =
-                StructuredDialogueOpenAiToolHelper.BuildUserPrompt(
-                    PromptTemplateManager.RenderPrompt(
-                        this.promptTemplate,
-                        normalizedText,
-                        sourceLanguage,
-                        targetLanguage),
-                    structuredRequest);
-
-            var structuredTool = ChatTool.CreateFunctionTool(
-                StructuredDialogueOpenAiToolHelper.ToolFunctionName,
-                StructuredDialogueOpenAiToolHelper.ToolFunctionDescription,
-                BinaryData.FromString(
-                    StructuredDialogueOpenAiToolHelper.BuildFunctionParametersSchemaJson()),
-                true);
-
-            var chatCompletionOptions = new ChatCompletionOptions
+            var basePrompt = StructuredDialogueOpenAiToolHelper.RenderBasePrompt(this.promptTemplate, structuredRequest);
+            var schema = BinaryData.FromString(StructuredDialogueOpenAiToolHelper.BuildFunctionParametersSchemaJson());
+            var schemaName = StructuredDialogueOpenAiToolHelper.ToolFunctionName;
+            var chatCompletionOptions = new ChatCompletionOptions();
+            string structuredPrompt;
+            // This model rejects forced functions with its default reasoning effort on Chat Completions.
+            if (LlmCapabilityStaticCatalog.UsesOpenAiResponseSchema(this.capabilityScope))
             {
-                ToolChoice = ChatToolChoice.CreateFunctionChoice(
-                    StructuredDialogueOpenAiToolHelper.ToolFunctionName),
-            };
+                reasoningEffortWasSent = this.ApplyConfiguredReasoningEffort(chatCompletionOptions);
+                chatCompletionOptions.ResponseFormat = ChatResponseFormat.CreateJsonSchemaFormat(
+                    schemaName, schema, jsonSchemaIsStrict: true);
+                structuredPrompt = $"{basePrompt}\n\nReturn only JSON matching the response schema.\n\n" +
+                    "Structured dialogue request JSON:\n" +
+                    StructuredDialogueOpenAiToolHelper.SerializeRequestPayload(structuredRequest);
+            }
+            else
+            {
+                chatCompletionOptions.Tools.Add(ChatTool.CreateFunctionTool(
+                    schemaName, StructuredDialogueOpenAiToolHelper.ToolFunctionDescription, schema, true));
+                chatCompletionOptions.ToolChoice = ChatToolChoice.CreateFunctionChoice(schemaName);
+                reasoningEffortWasSent = this.ApplyStructuredReasoningEffortPolicy(chatCompletionOptions);
+                structuredPrompt = StructuredDialogueOpenAiToolHelper.BuildUserPrompt(basePrompt, structuredRequest);
+            }
+
             temperatureWasSent = this.ApplyTemperaturePolicy(chatCompletionOptions);
-            reasoningEffortWasSent = this.ApplyStructuredReasoningEffortPolicy(
-                chatCompletionOptions);
-            chatCompletionOptions.Tools.Add(structuredTool);
 
             var capabilitySnapshot = LlmCapabilityPolicyService.GetSnapshot(
                 this.capabilityScope);
@@ -426,10 +415,13 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
                     normalizedText,
                     capabilityDecisionTokens));
 
+            cancellationToken.ThrowIfCancellationRequested();
             ChatCompletion completion =
                 await this.chatClient!.CompleteChatAsync(
                     messages,
-                    chatCompletionOptions).ConfigureAwait(false);
+                    chatCompletionOptions,
+                    cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
 
             var rawStructuredPayload = this.ExtractStructuredPayload(
                 completion);
@@ -459,7 +451,8 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
                         route: "chat/completions",
                         capabilityDecisionTokens: capabilityDecisionTokens,
                         glossaryApplied: usedGlossary,
-                        responseExcerpt: rawStructuredPayload));
+                        responseExcerpt: rawStructuredPayload,
+                        willRetryAsText: dialogueContext.Mode == StructuredDialogueMode.Auto));
                 return null;
             }
 
@@ -471,9 +464,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
                     (int)Echoglossian.TransEngines.ChatGPT,
                     true,
                     usedGlossary);
-                this.translationCache.Remember(
-                    cacheKey,
-                    translatedText);
+
                 PluginRuntimeLog.Debug(
                     this.pluginLog,
                     StructuredDialogueDiagnosticsHelper.FormatStructuredSuccessMessage(
@@ -485,7 +476,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
                         translatedText.Length,
                         rawStructuredPayload,
                         translatedText));
-                return translatedText;
+                return structuredValidation.Response.Value with { TextTranslated = translatedText };
             }
 
             TranslatorMetricsCollector.RecordStructuredAttempt(
@@ -505,11 +496,13 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
                     route: "chat/completions",
                     capabilityDecisionTokens: capabilityDecisionTokens,
                     glossaryApplied: usedGlossary,
-                    responseExcerpt: rawStructuredPayload));
+                    responseExcerpt: rawStructuredPayload,
+                    willRetryAsText: dialogueContext.Mode == StructuredDialogueMode.Auto));
             return null;
         }
         catch (Exception ex)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (reasoningEffortWasSent)
             {
                 await this.LearnReasoningEffortFailureAsync(ex).ConfigureAwait(false);
@@ -520,20 +513,19 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
                 await this.LearnTemperatureFailureAsync(ex).ConfigureAwait(false);
             }
 
+            var failure = LlmProviderFailure.Describe(ex);
             TranslatorMetricsCollector.RecordStructuredAttempt(
                 (int)Echoglossian.TransEngines.ChatGPT,
                 false,
                 usedGlossary,
-                ex.Message);
-            int? statusCode = ex is ClientResultException clientResultException
-                ? clientResultException.Status
-                : ex is HttpRequestException httpRequestException &&
-                httpRequestException.StatusCode.HasValue
-                    ? (int)httpRequestException.StatusCode.Value
-                    : null;
-            var responseExcerpt = ex is ClientResultException responseException
-                ? responseException.GetRawResponse()?.Content?.ToString()
-                : ex.Message;
+                failure);
+            if (ex is not ClientResultException providerError ||
+                !OpenAiCompatibleTranslationClient.IsUnsupportedFormat(providerError))
+            {
+                PluginRuntimeLog.Error(this.pluginLog, $"OpenAI structured translation failed ({failure}).");
+                return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {failure}]");
+            }
+
             PluginRuntimeLog.Debug(
                 this.pluginLog,
                 StructuredDialogueDiagnosticsHelper.FormatStructuredFallbackMessage(
@@ -541,13 +533,14 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
                     this.model,
                     StructuredDialogueProviderCapability.JsonSchema,
                     "exception",
-                    ex.Message,
-                    statusCode,
-                    responseExcerpt,
+                    failure,
+                    providerError.Status,
+                    null,
                     this.capabilityScope.EndpointScope,
                     "chat/completions",
                     capabilityDecisionTokens,
-                    usedGlossary));
+                    usedGlossary,
+                    willRetryAsText: dialogueContext.Mode == StructuredDialogueMode.Auto));
             return null;
         }
     }
@@ -610,6 +603,21 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
         return true;
     }
 
+    /// <summary>Applies the explicit value only while this route and model support it.</summary>
+    private bool ApplyConfiguredReasoningEffort(ChatCompletionOptions options)
+    {
+        if (this.reasoningEffort is null ||
+            !LlmCapabilityStaticCatalog.GetReasoningEffortLevels(this.capabilityScope).Contains(this.reasoningEffort))
+        {
+            return false;
+        }
+
+#pragma warning disable OPENAI001
+        options.ReasoningEffortLevel = new ChatReasoningEffortLevel(this.reasoningEffort);
+#pragma warning restore OPENAI001
+        return true;
+    }
+
     /// <summary>
     ///     Applies the effective structured reasoning-effort capability policy
     ///     to an OpenAI SDK completion request.
@@ -631,11 +639,15 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             !decision.OmitWhenDefaultOnly)
         {
 #pragma warning disable OPENAI001
-            return options.ReasoningEffortLevel is not null;
+            return this.ApplyConfiguredReasoningEffort(options) || options.ReasoningEffortLevel is not null;
 #pragma warning restore OPENAI001
         }
 
-        if (decision.SupportState == LlmCapabilitySupportState.Unsupported)
+        // Discovery copies the official family rule into an exact-model overlay.
+        // An observed rejection or a default-only rule still prohibits sending even "none".
+        if (decision is { SupportState: LlmCapabilitySupportState.Unsupported, OmitWhenDefaultOnly: false, Source: "StaticDefault" or "LiveRefresh" } &&
+            this.capabilityScope is { ProviderScope: "OpenAI", EndpointScope: "https://api.openai.com/v1" } &&
+            this.capabilityScope.ModelId.StartsWith("gpt-5.6-", StringComparison.Ordinal))
         {
 #pragma warning disable OPENAI001
             options.ReasoningEffortLevel = ChatReasoningEffortLevel.None;
@@ -656,12 +668,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="exception">The provider exception associated with the request.</param>
     private async Task LearnTemperatureFailureAsync(Exception exception)
     {
-        int? statusCode = exception is ClientResultException clientResultException
-            ? clientResultException.Status
-            : exception is HttpRequestException httpRequestException &&
-            httpRequestException.StatusCode.HasValue
-                ? (int)httpRequestException.StatusCode.Value
-                : null;
+        var statusCode = LlmProviderFailure.GetStatusCode(exception);
         var responseText = exception is ClientResultException responseException
             ? responseException.GetRawResponse()?.Content?.ToString()
             : null;
@@ -682,12 +689,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="exception">The provider exception associated with the request.</param>
     private async Task LearnReasoningEffortFailureAsync(Exception exception)
     {
-        int? statusCode = exception is ClientResultException clientResultException
-            ? clientResultException.Status
-            : exception is HttpRequestException httpRequestException &&
-            httpRequestException.StatusCode.HasValue
-                ? (int)httpRequestException.StatusCode.Value
-                : null;
+        var statusCode = LlmProviderFailure.GetStatusCode(exception);
         var responseText = exception is ClientResultException responseException
             ? responseException.GetRawResponse()?.Content?.ToString()
             : null;
