@@ -63,6 +63,10 @@ public sealed class ActionTooltipCanonicalPayload
     /// </summary>
     public string? TranslatedDescription { get; set; }
 
+    /// <summary>Gets or sets native formatting supplied by the current package projection.</summary>
+    [JsonIgnore]
+    internal LocalizationPackages.PackageTooltip? PackageTooltip { get; set; }
+
     /// <summary>
     ///     Gets whether the canonical payload has every translated field required
     ///     for UI usage and does not retain source text as translated content.

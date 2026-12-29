@@ -5,6 +5,11 @@
 
 namespace Echoglossian.LocalizationPackages;
 
+/// <summary>Keeps native payloads out of the canonical database, providers and overlay strings.</summary>
+internal sealed record PackageTooltip(
+    Lumina.Text.ReadOnly.ReadOnlySeString? Name,
+    Lumina.Text.ReadOnly.ReadOnlySeString? Description);
+
 /// <summary>Owns the current package's verified rows inside the reference-text cache registry.</summary>
 internal sealed class PackageProjection
 {
@@ -24,10 +29,14 @@ internal sealed class PackageProjection
         foreach (var field in package.Fields)
         {
             var key = (field.Family, field.ReferenceId);
+            var command = field.Family == nameof(MainCommandText);
             if (source.Rows.TryGetValue(key, out var original) &&
-                field.SourceHash == PackageSource.Hash(field.Family, original))
+                field.SourceHash == PackageSource.Hash(field.Family, original) &&
+                PackageSeString.TryBind(field.Name, command ? source.Structured.GetValueOrDefault((field.ReferenceId, 5)) : default, out var name) &&
+                PackageSeString.TryBind(field.Description, command ? source.Structured.GetValueOrDefault((field.ReferenceId, 6)) : default, out var description) &&
+                (command || (name == null && field.Description == null)))
             {
-                this.rows.Add(key, new Row(field, original));
+                this.rows.Add(key, new Row(field, original, name, description));
             }
         }
     }
@@ -56,16 +65,36 @@ internal sealed class PackageProjection
     }
 
     /// <summary>Combines only the fields needed for presentation. The local row remains untouched.</summary>
-    internal sealed record Row(PackageField Field, ReferenceTextCanonicalPayload Original)
+    internal sealed record Row(
+        PackageField Field, ReferenceTextCanonicalPayload Original, PackageSeString? Name, PackageSeString? Description)
     {
         /// <summary>Builds a detached command tooltip from package fields and any reusable local gaps.</summary>
         internal bool TryResolveCommand(TranslationReuseScope scope, string? gameVersion, out ReferenceTextCanonicalPayload payload)
         {
+            var name = this.Name?.Resolve();
+            var description = this.Description?.Resolve();
+            if ((this.Name != null && name == null) || (this.Description != null && description == null))
+            {
+                payload = new ReferenceTextCanonicalPayload();
+                return false;
+            }
+
             var local = ReferenceTextCacheRegistry.MainCommandTexts.TryFindCanonicalMatch(
                 this.Field.ReferenceId, scope, gameVersion, this.Field.SourceHash);
             payload = this.Original.WithTranslations(
-                this.Field.Name ?? local?.TranslatedName,
-                this.Field.Description ?? local?.TranslatedDescription);
+                name?.Text ?? this.Field.Name ?? local?.TranslatedName,
+                description?.Text ?? this.Field.Description ?? local?.TranslatedDescription);
+            if (name?.Original is { Length: > 0 } originalName)
+            {
+                payload.Name = originalName;
+            }
+
+            if (description?.Original is { Length: > 0 } originalDescription)
+            {
+                payload.Description = originalDescription;
+            }
+
+            payload.PackageTooltip = new PackageTooltip(name?.Native, description?.Native);
             return !string.IsNullOrWhiteSpace(payload.TranslatedName) &&
                 (string.IsNullOrWhiteSpace(payload.Description) || !string.IsNullOrWhiteSpace(payload.TranslatedDescription));
         }

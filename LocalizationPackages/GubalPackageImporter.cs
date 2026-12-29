@@ -5,6 +5,7 @@
 
 using System.Security.Cryptography;
 using System.Text.Json;
+using Lumina.Text.ReadOnly;
 
 namespace Echoglossian.LocalizationPackages;
 
@@ -24,6 +25,9 @@ internal sealed record PackageSource(
     string TargetLanguage,
     IReadOnlyDictionary<(string Family, uint Id), ReferenceTextCanonicalPayload> Rows)
 {
+    /// <summary>Gets detached originals for fields where ExtractText would lose game expressions.</summary>
+    internal Dictionary<(uint Id, int Field), ReadOnlySeString> Structured { get; } = [];
+
     /// <summary>Uses the same source identity as the owning sheet's persistence helper.</summary>
     internal static string Hash(string family, ReferenceTextCanonicalPayload payload) =>
         family == nameof(MainCommandText)
@@ -93,7 +97,8 @@ internal static class GubalPackageImporter
             string family = categories ? nameof(MainCommandCategoryText) : nameof(MainCommandText);
             var candidates = release
                 ? GubalMainCommandReader.ReadPage(
-                    files[categories ? GubalMainCommandReader.Categories : GubalMainCommandReader.Page], categories)
+                    files[categories ? GubalMainCommandReader.Categories : GubalMainCommandReader.Page],
+                    categories, PackageSeString.Decode)
                 : ReadSheet(files[categories ? "MainCommandCategory.json" : "MainCommand.json"], source, categories);
             foreach (var id in candidates.Keys.Select(key => key.Id).Distinct())
             {
@@ -102,11 +107,24 @@ internal static class GubalPackageImporter
                     continue;
                 }
 
-                var title = PlainText(candidates.GetValueOrDefault((id, 5)), original.Name);
-                var description = PlainText(candidates.GetValueOrDefault((id, 6)), original.Description);
+                var title = ReadTarget(5, original.Name);
+                var description = ReadTarget(6, original.Description);
                 if (title != null || description != null)
                 {
                     fields.Add(new PackageField(family, id, PackageSource.Hash(family, original), title, description));
+                }
+
+                string? ReadTarget(int column, string? text)
+                {
+                    var candidate = candidates.GetValueOrDefault((id, column));
+                    if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(candidate))
+                    {
+                        return null;
+                    }
+
+                    var structured = categories ? default : source.Structured.GetValueOrDefault((id, column));
+                    return PackageSeString.TryBind(candidate, structured, out var formatted) &&
+                        (!categories || formatted == null) ? candidate : null;
                 }
             }
         }
@@ -145,18 +163,6 @@ internal static class GubalPackageImporter
                 Convert.ToHexString(SHA256.HashData(original)),
                 sources.GetProperty(file).GetString(), StringComparison.OrdinalIgnoreCase));
         }
-    }
-
-    /// <summary>Skips incomplete fields and game macros instead of rendering their source notation.</summary>
-    private static string? PlainText(string? candidate, string? original)
-    {
-        if (string.IsNullOrWhiteSpace(original) || string.IsNullOrWhiteSpace(candidate) ||
-            candidate.Contains('<') || candidate.Contains('>'))
-        {
-            return null;
-        }
-
-        return candidate;
     }
 
     /// <summary>Bounds package metadata and excludes control characters.</summary>

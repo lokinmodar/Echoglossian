@@ -50963,8 +50963,14 @@
             <summary>Gets whether the captured provider may receive a new translation request.</summary>
             <param name="engineId">The engine captured when work was admitted.</param>
         </member>
+        <member name="P:Echoglossian.Echoglossian.PackageManager">
+            <summary>Gets the lifetime-owned local package manager shared by the settings and Framework callbacks.</summary>
+        </member>
         <member name="M:Echoglossian.Echoglossian.CapturePackageSource(System.String)">
             <summary>Captures only the supported English sheets before package I/O leaves the Framework.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryBuildMainCommandPayload(Lumina.Excel.Sheets.MainCommand,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload@)">
+            <summary>Uses the identical canonical source for normal prefetch and package capture.</summary>
         </member>
         <member name="T:Echoglossian.LocalizationPackages.GubalMainCommandReader">
             <summary>
@@ -50984,8 +50990,8 @@
         <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadReleaseFiles(System.IO.Stream)">
             <summary>Bounds the central directory before indexing and only expands known data files.</summary>
         </member>
-        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadPage(System.ReadOnlySpan{System.Byte},System.Boolean)">
-            <summary>Decodes the observed EXDF v2 layout, skipping empty fields and structured game strings.</summary>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadPage(System.ReadOnlySpan{System.Byte},System.Boolean,System.Func{System.Byte[],System.String})">
+            <summary>Decodes EXDF v2. Only the plugin supplies a bounded SeString decoder for non-plain fields.</summary>
         </member>
         <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.Require(System.Boolean)">
             <summary>Rejects unexpected layouts before exposing any candidate fields.</summary>
@@ -51008,6 +51014,9 @@
         <member name="M:Echoglossian.LocalizationPackages.PackageSource.#ctor(System.String,System.String,System.Collections.Generic.IReadOnlyDictionary{System.ValueTuple{System.String,System.UInt32},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload})">
             <summary>Captures detached canonical sources before a worker validates the user's local files.</summary>
         </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSource.Structured">
+            <summary>Gets detached originals for fields where ExtractText would lose game expressions.</summary>
+        </member>
         <member name="M:Echoglossian.LocalizationPackages.PackageSource.Hash(System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload)">
             <summary>Uses the same source identity as the owning sheet's persistence helper.</summary>
         </member>
@@ -51025,9 +51034,6 @@
         </member>
         <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.CheckOriginalsAsync(System.Collections.Generic.Dictionary{System.String,System.Byte[]},System.Func{System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{System.Byte[]}},System.Threading.CancellationToken)">
             <summary>Compares the release's declared original EXH and EXD files with local Lumina data.</summary>
-        </member>
-        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.PlainText(System.String,System.String)">
-            <summary>Skips incomplete fields and game macros instead of rendering their source notation.</summary>
         </member>
         <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.ReadLabel(System.Text.Json.JsonElement,System.String)">
             <summary>Bounds package metadata and excludes control characters.</summary>
@@ -51227,6 +51233,12 @@
             <param name="cancellationToken">Cancels opening or initialization.</param>
             <returns>A task completed when the connection is ready.</returns>
         </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageTooltip">
+            <summary>Keeps native payloads out of the canonical database, providers and overlay strings.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageTooltip.#ctor(System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString},System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString})">
+            <summary>Keeps native payloads out of the canonical database, providers and overlay strings.</summary>
+        </member>
         <member name="T:Echoglossian.LocalizationPackages.PackageProjection">
             <summary>Owns the current package's verified rows inside the reference-text cache registry.</summary>
         </member>
@@ -51245,11 +51257,80 @@
         <member name="T:Echoglossian.LocalizationPackages.PackageProjection.Row">
             <summary>Combines only the fields needed for presentation. The local row remains untouched.</summary>
         </member>
-        <member name="M:Echoglossian.LocalizationPackages.PackageProjection.Row.#ctor(Echoglossian.LocalizationPackages.PackageField,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload)">
+        <member name="M:Echoglossian.LocalizationPackages.PackageProjection.Row.#ctor(Echoglossian.LocalizationPackages.PackageField,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.LocalizationPackages.PackageSeString,Echoglossian.LocalizationPackages.PackageSeString)">
             <summary>Combines only the fields needed for presentation. The local row remains untouched.</summary>
         </member>
         <member name="M:Echoglossian.LocalizationPackages.PackageProjection.Row.TryResolveCommand(Echoglossian.TranslationReuseScope,System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload@)">
             <summary>Builds a detached command tooltip from package fields and any reusable local gaps.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageSeString">
+            <summary>
+            Binds a formatted translation to its Lumina source. Only literal styling and
+            the original command's own expressions may reach the native presentation.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.#ctor(Lumina.Text.ReadOnly.ReadOnlySeString,Lumina.Text.ReadOnly.ReadOnlySeString,System.Boolean)">
+            <summary>Retains the checked payloads, never pointers into the input archive or game.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSeString.Original">
+            <summary>Gets the original expressions for live matching and swap presentation.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSeString.Target">
+            <summary>Gets the validated target, including its native formatting.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSeString.RequiresEvaluation">
+            <summary>Gets whether the current game context must resolve a dynamic expression.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.Resolve">
+            <summary>Resolves game context only on the Framework. Repaints share one evaluation, including failures.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.Decode(System.Byte[])">
+            <summary>Converts EXD bytes losslessly to the same notation used by the JSON corpus.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.TryBind(System.String,Lumina.Text.ReadOnly.ReadOnlySeString,Echoglossian.LocalizationPackages.PackageSeString@)">
+            <summary>Checks both fresh imports and stored fields before they can be published.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.TryParse(System.String,Lumina.Text.ReadOnly.ReadOnlySeString@)">
+            <summary>Limits parser recursion, rejects malformed markup and requires a lossless representation.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.IsWellFormed(Lumina.Text.ReadOnly.ReadOnlySeString,System.Int32)">
+            <summary>
+            Checks each expression, including strings in conditional branches. The shipped
+            Lumina ReadOnlySeStringSpan.Validate returns false even after every payload passed.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.Matches(Lumina.Text.ReadOnly.ReadOnlySeString,Lumina.Text.ReadOnly.ReadOnlySeString,System.Int32,System.Boolean@)">
+            <summary>Requires the same dynamic operations in order, including each nested branch.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.IsDynamic(Lumina.Text.Payloads.MacroCode)">
+            <summary>Lists the runtime expressions verified in the English command sheet.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.MatchesExpression(Lumina.Text.ReadOnly.ReadOnlySePayload,Lumina.Text.ReadOnly.ReadOnlySePayload,System.Int32)">
+            <summary>Allows translated string arguments only. Selectors, comparisons and constants must match byte for byte.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.AcceptStyle(Lumina.Text.ReadOnly.ReadOnlySePayload,System.Collections.Generic.Stack{Lumina.Text.Payloads.MacroCode})">
+            <summary>Allows bounded display-only values and balanced styles. Links, sound, sheet reads and unknown opcodes fail closed.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageSeString.Display">
+            <summary>Separates the native bytes from the text used for matching and overlay rendering.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.Display.#ctor(Lumina.Text.ReadOnly.ReadOnlySeString,Lumina.Text.ReadOnly.ReadOnlySeString)">
+            <summary>Separates the native bytes from the text used for matching and overlay rendering.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSeString.Display.Original">
+            <summary>Gets the matching original, if an expression needed evaluation.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSeString.Display.Text">
+            <summary>Gets the translated visible text without literal macro notation.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSeString.Display.Native">
+            <summary>Gets the exact translated presentation, including style payloads.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.ActionTooltipCanonicalPayload.PackageTooltip">
+            <summary>Gets or sets native formatting supplied by the current package projection.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.PackageTooltip">
+            <summary>Gets or sets checked, presentation-only package data for the current hover.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.WithTranslations(System.String,System.String)">
             <summary>Copies the source and attaches presentation fields without modifying stored translations.</summary>

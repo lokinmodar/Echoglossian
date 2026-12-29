@@ -1479,18 +1479,28 @@ public unsafe partial class Echoglossian
         if (!RuntimeLanguageHelper.TryResolveCurrentSourceLanguage(out var source) ||
             source.PersistenceCode != "en" || string.IsNullOrWhiteSpace(targetLanguage) ||
             GetGameVersion()?.Trim() is not { Length: > 0 } version ||
-            !TryCollectMainCommandIds(out var commands) ||
+            DManager.GetExcelSheet<MainCommandSheet>(ClientStateInterface.ClientLanguage) is not { } commands ||
             !TryCollectMainCommandCategoryIds(out var categories))
         {
             throw new InvalidDataException();
         }
 
         var rows = new Dictionary<(string, uint), ReferenceTextCanonicalPayload>();
-        foreach (var id in commands)
+        var snapshot = new LocalizationPackages.PackageSource(version, targetLanguage, rows);
+        foreach (var command in commands)
         {
-            if (TryBuildMainCommandPayload(id, out var payload))
+            if (command.RowId != 0 && TryBuildMainCommandPayload(command, out var payload))
             {
-                rows.Add((nameof(MainCommandText), id), payload);
+                rows.Add((nameof(MainCommandText), command.RowId), payload);
+                if (command.Name.Data.Span.Contains((byte)2))
+                {
+                    snapshot.Structured[(command.RowId, 5)] = new(command.Name.Data.Span);
+                }
+
+                if (command.Description.Data.Span.Contains((byte)2))
+                {
+                    snapshot.Structured[(command.RowId, 6)] = new(command.Description.Data.Span);
+                }
             }
         }
 
@@ -1502,7 +1512,7 @@ public unsafe partial class Echoglossian
             }
         }
 
-        return new LocalizationPackages.PackageSource(version, targetLanguage, rows);
+        return snapshot;
     }
 
     /// <summary>
@@ -1997,6 +2007,12 @@ public unsafe partial class Echoglossian
             return false;
         }
 
+        return TryBuildMainCommandPayload(row, out payload);
+    }
+
+    /// <summary>Uses the identical canonical source for normal prefetch and package capture.</summary>
+    private static bool TryBuildMainCommandPayload(MainCommandSheet row, out ReferenceTextCanonicalPayload payload)
+    {
         if (!TryBuildDirectReferenceTextPayload(
                 row.RowId,
                 row.Name.ExtractText(),

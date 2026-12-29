@@ -113,8 +113,9 @@ public static class GubalMainCommandReader
         return files;
     }
 
-    /// <summary>Decodes the observed EXDF v2 layout, skipping empty fields and structured game strings.</summary>
-    internal static Dictionary<(uint Id, int Field), string> ReadPage(ReadOnlySpan<byte> data, bool categories)
+    /// <summary>Decodes EXDF v2. Only the plugin supplies a bounded SeString decoder for non-plain fields.</summary>
+    internal static Dictionary<(uint Id, int Field), string> ReadPage(
+        ReadOnlySpan<byte> data, bool categories, Func<byte[], string?>? decodeStructured = null)
     {
         Require(data.Length >= 32 && data[..6].SequenceEqual("EXDF\0\x02"u8));
         int fixedBytes = categories ? 8 : 16;
@@ -142,10 +143,26 @@ public static class GubalMainCommandReader
                 var text = strings[offset..];
                 int end = text.IndexOf((byte)0);
                 Require(end is >= 0 and <= 4096);
-                if (id != 0 && end > 0 && !text[..end].ContainsAnyInRange((byte)0, (byte)31))
+                if (id == 0 || end == 0)
                 {
-                    var target = StrictUtf8.GetString(text[..end]);
-                    Require(!string.IsNullOrWhiteSpace(target) && !target.Any(char.IsControl));
+                    continue;
+                }
+
+                if (text[..end].ContainsAnyInRange((byte)0, (byte)31))
+                {
+                    if (!categories && decodeStructured?.Invoke(text[..end].ToArray()) is { } structured)
+                    {
+                        fields.Add((id, 5 + i), structured);
+                    }
+
+                    continue;
+                }
+
+                var target = StrictUtf8.GetString(text[..end]);
+                Require(!string.IsNullOrWhiteSpace(target) && !target.Any(char.IsControl));
+                // Plain EXD text containing angle brackets must never become executable macro syntax.
+                if (decodeStructured == null || !target.AsSpan().ContainsAny('<', '>'))
+                {
                     fields.Add((id, 5 + i), target);
                 }
             }
