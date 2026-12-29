@@ -63,7 +63,8 @@ public sealed class HoverTooltipManager
         bool useGeneralFont = false,
         bool displaysOriginalSwapText = false,
         RichOriginalTextCaptureRequest? richOriginalTextCaptureRequest = null,
-        HoverTooltipAnchorKind anchorKind = HoverTooltipAnchorKind.Unspecified)
+        HoverTooltipAnchorKind anchorKind = HoverTooltipAnchorKind.Unspecified,
+        Lumina.Text.ReadOnly.ReadOnlySeString? packageBody = null)
     {
         this.entries.TryGetValue(key, out var previousEntry);
         var updatedUtc = DateTime.UtcNow;
@@ -78,6 +79,12 @@ public sealed class HoverTooltipManager
                 richOriginalTextCaptureRequest,
                 this.richOriginalTextPresentationCapturer,
                 out var richOriginalBodyCaptureResolved);
+        if (!displaysOriginalSwapText && packageBody is { } label)
+        {
+            richOriginalBodyPresentation = RichOriginalTextPresentation.ForPackage(
+                body, label.Data.Span, previousEntry?.RichOriginalBodyPresentation);
+        }
+
         var newEntry = HoverTooltipEntry.RefreshOrCreate(
             previousEntry,
             topLeft,

@@ -21,6 +21,12 @@ public partial class Echoglossian
     this.TickAddonProbeInfrastructure();
 #endif
 
+    if (this.PackageManager is { IsBusy: true } packages &&
+        packages.Tick(this.configuration, RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(this.configuration.Lang)))
+    {
+      SaveConfig(this.configuration);
+    }
+
     this.ApplyPendingRuntimeConfigurationChanges();
     this.TickNativeFonts();
 
@@ -81,6 +87,7 @@ public partial class Echoglossian
   private void BuildUi()
   {
     this.rtlTexturePresentationService.BeginDrawFrame();
+    PluginUI.Tabs.LocalizationPackageSettings.DrawVersionMismatch(this.PackageManager);
 
     if (this.config)
     {

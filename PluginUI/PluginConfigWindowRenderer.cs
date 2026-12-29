@@ -15,6 +15,7 @@ namespace Echoglossian.PluginUI;
 public sealed class PluginConfigWindowRenderer
 {
     private readonly NativeFontSettings nativeFontSettings = new();
+    private readonly LocalizationPackageSettings packageSettings = new();
     private bool showAdvancedTranslationSetup;
 
     /// <summary>
@@ -101,6 +102,7 @@ public sealed class PluginConfigWindowRenderer
         }
 
         changed |= this.nativeFontSettings.DrawDialogs();
+        this.packageSettings.DrawDialogs();
         PluginConfigWindowFooter.DrawFooter(
             ref isOpen,
             ref changed,
@@ -254,6 +256,10 @@ public sealed class PluginConfigWindowRenderer
             languages,
             context.RebuildTranslationService,
             context.RuntimeActionsAvailable);
+        if (context.Configuration.UseCustomLocalizationPackage)
+        {
+            this.packageSettings.Draw(context);
+        }
 
         this.DrawTranslationSetupSectionBreak();
         this.DrawTranslationSetupSectionHeader(Resources.EnableTranslation);

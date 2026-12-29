@@ -6223,6 +6223,54 @@ namespace Echoglossian.Properties
             }
         }
 
+        /// <summary>This package requires FFXIV {0}. Your installed version is {1}. Choose a package built for {1} or update the game to {0}.</summary>
+        public static string PackageVersionMismatch => ResourceManager.GetString("PackageVersionMismatch", resourceCulture);
+
+        /// <summary>Explains when the selected fallback is unavailable.</summary>
+        public static string PackageFallbackUnavailable => ResourceManager.GetString("PackageFallbackUnavailable", resourceCulture);
+
+        /// <summary>Select release ZIP</summary>
+        public static string PackageImportZip => ResourceManager.GetString("PackageImportZip", resourceCulture);
+
+        /// <summary>Select JSON folder</summary>
+        public static string PackageImportFolder => ResourceManager.GetString("PackageImportFolder", resourceCulture);
+
+        /// <summary>Explains Gubal inputs and the different source checks available for each one.</summary>
+        public static string PackageImportHint => ResourceManager.GetString("PackageImportHint", resourceCulture);
+
+        /// <summary>Reports field counts for the selected input.</summary>
+        public static string PackageValidationSummary => ResourceManager.GetString("PackageValidationSummary", resourceCulture);
+
+        /// <summary>Checking local packages...</summary>
+        public static string PackageWorking => ResourceManager.GetString("PackageWorking", resourceCulture);
+
+        /// <summary>Could not apply this package. Check the selected language, folder structure and source files.</summary>
+        public static string PackageInvalid => ResourceManager.GetString("PackageInvalid", resourceCulture);
+
+        /// <summary>No packages installed. After importing, check the package to activate it.</summary>
+        public static string PackageEmpty => ResourceManager.GetString("PackageEmpty", resourceCulture);
+
+        /// <summary>{0} → {1} · FFXIV {2} · {3} rows · {4}</summary>
+        public static string PackageCoverage => ResourceManager.GetString("PackageCoverage", resourceCulture);
+
+        /// <summary>Skipped {0} rows with missing or changed source data.</summary>
+        public static string PackageStale => ResourceManager.GetString("PackageStale", resourceCulture);
+
+        /// <summary>Remove {0}? Only this package and its translations will be deleted. Your own translations will be kept.</summary>
+        public static string PackageRemoveConfirmation => ResourceManager.GetString("PackageRemoveConfirmation", resourceCulture);
+
+        /// <summary>Custom Localization Package</summary>
+        public static string CustomLocalizationPackage => ResourceManager.GetString("CustomLocalizationPackage", resourceCulture);
+
+        /// <summary>Fill gaps with another engine</summary>
+        public static string FillPackageGaps => ResourceManager.GetString("FillPackageGaps", resourceCulture);
+
+        /// <summary>Fallback engine</summary>
+        public static string PackageFallbackEngine => ResourceManager.GetString("PackageFallbackEngine", resourceCulture);
+
+        /// <summary>Use the package and saved translations only. Uncovered text stays in the original language.</summary>
+        public static string PackageOfflineHint => ResourceManager.GetString("PackageOfflineHint", resourceCulture);
+
         public static string CustomFontsDescription
         {
             get

@@ -8,6 +8,7 @@ using Echoglossian.Cache;
 using Echoglossian.DBManagerUI;
 using Echoglossian.DBHelpers;
 using Echoglossian.EFCoreSqlite;
+using Echoglossian.LocalizationPackages;
 using Echoglossian.NativeUI.Helpers;
 using Echoglossian.Persistence;
 using Echoglossian.Translators;
@@ -23,6 +24,159 @@ public class ReferenceTextPrefetchRuntimeTests
 {
     [ThreadStatic]
     private static bool snapshotCallActive;
+
+    /// <summary>Commands absent from the package must find exactly the local row written by the sheet owner.</summary>
+    [Theory]
+    [InlineData(Dalamud.Game.Gui.DetailKind.MainCommand)]
+    [InlineData(Dalamud.Game.Gui.DetailKind.ExtraCommand)]
+    public void PackageMiss_LocalCommandMatchesWriterHashAndRejectsMetadataDrift(Dalamud.Game.Gui.DetailKind kind)
+    {
+        var source = GubalPackageImporterTests.CreateSource();
+        var field = new PackageField(nameof(MainCommandCategoryText), 1,
+            source.Rows[(nameof(MainCommandCategoryText), 1)].ComputeSourceContentHash(), "Categoria", null);
+        var package = new InstalledPackage("test", "1", "Test", "en", "pt-BR", source.GameVersion, [field]);
+        var original = Harness.Payload(12);
+        var local = Harness.Row("en", "pt", 0, source.GameVersion, original, Harness.TranslatedPayload(12));
+        try
+        {
+            ReferenceTextCacheRegistry.PublishPackage(new PackageProjection(package, source));
+            ReferenceTextCacheRegistry.MainCommandTexts.Update(local);
+            Assert.True(ReferenceTextCacheRegistry.TryFindTranslatedActionCanonicalPayload(
+                kind, original, Harness.Scope, source.GameVersion, out var display));
+            Assert.Equal("Acoes", display.TranslatedName);
+            Assert.Equal("Abre acoes.", display.TranslatedDescription);
+            Assert.Null(display.PackageTooltip);
+            original.MainCommandCategoryId = 72;
+            Assert.False(ReferenceTextCacheRegistry.TryFindTranslatedActionCanonicalPayload(
+                kind, original, Harness.Scope, source.GameVersion, out _));
+        }
+        finally
+        {
+            ReferenceTextCacheRegistry.PublishPackage(null);
+            ReferenceTextCacheRegistry.MainCommandTexts.Clear();
+        }
+    }
+
+    /// <summary>A visible command can request local gaps when only tooltips are enabled, without enabling other sheets.</summary>
+    [Fact]
+    public void PackageMiss_OnlyTooltipsEnabled_AdmitsOneVisibleCommand()
+    {
+        var config = new Config { UseCustomLocalizationPackage = true, TranslateTooltips = true };
+        Assert.False(config.TranslateActionMenuWindow);
+        Assert.False(config.TranslateMainCommandWindow);
+        Assert.True(PluginEntry.CanRequestVisiblePackageCommand(config, "MainCommandPrefetch"));
+        Assert.False(PluginEntry.CanRequestVisiblePackageCommand(config, "MainCommandCategoryPrefetch"));
+        config.UseCustomLocalizationPackage = false;
+        Assert.False(PluginEntry.CanRequestVisiblePackageCommand(config, "MainCommandPrefetch"));
+        config.UseCustomLocalizationPackage = true;
+        config.TranslateTooltips = false;
+        Assert.False(PluginEntry.CanRequestVisiblePackageCommand(config, "MainCommandPrefetch"));
+    }
+
+    /// <summary>Missing game context suppresses the expression only and never sends the source macro to a provider.</summary>
+    [Fact]
+    public async Task PackageCoverage_EvaluatorUnavailable_PreservesSiblingAndLocalFallback()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var source = GubalPackageImporterTests.CreateSource();
+        var original = source.Rows[(nameof(MainCommandText), 12)];
+        source.Structured[(12, 6)] = Lumina.Text.ReadOnly.ReadOnlySeString.FromMacroString("Open <switchplatform(1)>");
+        var field = new PackageField(nameof(MainCommandText), 12, PluginEntry.ComputeMainCommandSourceContentHash(original),
+            "Pacote", "Abrir <switchplatform(1)>");
+        var package = new InstalledPackage("test", "1", "Test", "en", "pt-BR", source.GameVersion, [field]);
+        var row = Assert.IsType<PackageProjection.Row>(
+            new PackageProjection(package, source).Find(field.Family, 12, Harness.Scope, source.GameVersion));
+        try
+        {
+            ReferenceTextCacheRegistry.PublishPackage(new PackageProjection(package, source));
+            Assert.True(row.TryResolveCommand(Harness.Scope, source.GameVersion, out var partial));
+            Assert.Equal("Pacote", partial.TranslatedName);
+            Assert.Null(partial.TranslatedDescription);
+            Assert.Equal("Open the menu", partial.PackageTooltip?.Body);
+            var local = Harness.Row("en", "pt", 0, source.GameVersion, original, Harness.TranslatedPayload(12));
+            await using var db = await harness.Factory.CreateDbContextAsync();
+            db.MainCommandTexts.Add(local);
+            await db.SaveChangesAsync();
+            var calls = 0;
+            Assert.True(await ReferenceTextPrefetchOperation.Start(
+                harness.Writer, harness.Broker, ReferenceTextCacheRegistry.MainCommandTexts,
+                static context => context.MainCommandTexts, Harness.Row, original, source.GameVersion,
+                new SourceClientLanguage("en", "en"), Harness.Scope, "MainCommand/12",
+                (fields, _, _, _, _) =>
+                {
+                    calls++;
+                    return Task.FromResult(Harness.Translate(fields));
+                }, CancellationToken.None));
+            Assert.Equal(0, calls);
+            Assert.True(row.TryResolveCommand(Harness.Scope, source.GameVersion, out var combined));
+            Assert.Equal("Pacote", combined.TranslatedName);
+            Assert.Equal("Abre acoes.", combined.TranslatedDescription);
+            Assert.Null(combined.PackageTooltip?.Description);
+        }
+        finally
+        {
+            ReferenceTextCacheRegistry.PublishPackage(null);
+            ReferenceTextCacheRegistry.MainCommandTexts.Clear();
+        }
+    }
+
+    /// <summary>Provider calls and ordinary SQLite writes contain only gaps, never community fields.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PackageCoverage_OnlyMissingFieldsReachProviderAndLocalDatabase(bool complete)
+    {
+        await using var harness = await Harness.CreateAsync();
+        var source = GubalPackageImporterTests.CreateSource();
+        var payload = source.Rows[(nameof(MainCommandText), 12)];
+        var field = new PackageField(nameof(MainCommandText), 12, PluginEntry.ComputeMainCommandSourceContentHash(payload),
+            "Pacote", complete ? "Descrição do pacote" : null);
+        var package = new InstalledPackage("test", "1.0", "Example", "en", "pt-BR", source.GameVersion, [field]);
+        var calls = 0;
+        try
+        {
+            ReferenceTextCacheRegistry.PublishPackage(new PackageProjection(package, source));
+            var result = await ReferenceTextPrefetchOperation.Start(
+                harness.Writer, harness.Broker, ReferenceTextCacheRegistry.MainCommandTexts,
+                static db => db.MainCommandTexts, Harness.Row, payload, source.GameVersion,
+                new SourceClientLanguage("en", "en"), Harness.Scope, "MainCommand/12",
+                (fields, _, _, _, _) =>
+                {
+                    calls++;
+                    Assert.Equal("Description", Assert.Single(fields).Name);
+                    return Task.FromResult(Harness.Translate(fields));
+                }, CancellationToken.None);
+            Assert.True(result);
+            Assert.Equal(complete ? 0 : 1, calls);
+            await using var db = await harness.Factory.CreateDbContextAsync();
+            var persisted = await db.MainCommandTexts.SingleOrDefaultAsync();
+            if (complete)
+            {
+                Assert.Null(persisted);
+            }
+            else
+            {
+                Assert.NotNull(persisted);
+                Assert.Null(persisted.TranslatedName);
+                Assert.Equal("Abre acoes.", persisted.TranslatedDescription);
+                Assert.DoesNotContain("Pacote", persisted.CanonicalPayloadAsText);
+            }
+
+            Assert.True(ReferenceTextCacheRegistry.TryFindTranslatedActionCanonicalPayload(
+                Dalamud.Game.Gui.DetailKind.MainCommand, payload, Harness.Scope, source.GameVersion, out var display));
+            Assert.Equal("Pacote", display.TranslatedName);
+            Assert.Equal(complete ? "Descrição do pacote" : "Abre acoes.", display.TranslatedDescription);
+            Assert.Null(payload.TranslatedName);
+            payload.IconId = 72;
+            Assert.False(ReferenceTextCacheRegistry.TryFindTranslatedActionCanonicalPayload(
+                Dalamud.Game.Gui.DetailKind.MainCommand, payload, Harness.Scope, source.GameVersion, out _));
+        }
+        finally
+        {
+            ReferenceTextCacheRegistry.PublishPackage(null);
+            ReferenceTextCacheRegistry.MainCommandTexts.Clear();
+        }
+    }
 
     /// <summary>
     ///     MainCommandCategory rows must use the shared broker, coordinator,

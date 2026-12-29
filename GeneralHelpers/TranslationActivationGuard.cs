@@ -44,7 +44,8 @@ internal static class TranslationActivationGuard
       return BlockReason.MissingRequiredAssets;
     }
 
-    if (!TranslationEngineConfigurationHelper.IsConfigured(config))
+    // A missing fallback credential cannot disable an installed offline translation.
+    if (!config.UseCustomLocalizationPackage && !TranslationEngineConfigurationHelper.IsConfigured(config))
     {
       return BlockReason.EngineConfigurationIncomplete;
     }

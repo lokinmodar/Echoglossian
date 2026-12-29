@@ -15,6 +15,51 @@ namespace Echoglossian.Tests;
 /// </summary>
 public class LiveModelRefreshCoordinatorTests
 {
+    /// <summary>Retires pending discovery when switching offline, without releasing preview suppression.</summary>
+    [Fact]
+    public async Task CancelPendingRequests_OfflineSwitch_CancelsCurrentAndDiscardsQueuedRefresh()
+    {
+        var scope = Guid.NewGuid().ToString("N");
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reopened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        try
+        {
+            LiveModelRefreshCoordinator.ResetForTests();
+            Task Refresh(CancellationToken token)
+            {
+                Interlocked.Increment(ref calls);
+                started.TrySetResult(token);
+                return release.Task;
+            }
+
+            LiveModelRefreshCoordinator.ForceRefresh(scope, "first", Refresh);
+            var captured = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            LiveModelRefreshCoordinator.ForceRefresh(scope, "queued", Refresh);
+            using (LiveModelRefreshCoordinator.SuppressRequests())
+            {
+                LiveModelRefreshCoordinator.CancelPendingRequests();
+                Assert.True(captured.IsCancellationRequested);
+                LiveModelRefreshCoordinator.ForceRefresh(scope, "suppressed", Refresh);
+            }
+
+            release.TrySetResult();
+            LiveModelRefreshCoordinator.ForceRefresh(scope, "reopened", _ =>
+            {
+                reopened.TrySetResult();
+                return Task.CompletedTask;
+            });
+            await reopened.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(1, Volatile.Read(ref calls));
+        }
+        finally
+        {
+            release.TrySetResult();
+            LiveModelRefreshCoordinator.ResetForTests();
+        }
+    }
+
     /// <summary>
     ///     Ensures a forced refresh returns immediately even while the refresh
     ///     work is suspended.

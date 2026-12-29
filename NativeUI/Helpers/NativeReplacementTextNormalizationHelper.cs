@@ -35,7 +35,8 @@ internal static class NativeReplacementTextNormalizationHelper
         var normalizedAtkValues = NormalizeMap(
             payload.AtkValues,
             normalizeText,
-            ref atkValuesChanged);
+            ref atkValuesChanged,
+            payload.FormattedAtkValues);
         var normalizedStringArrayValues = NormalizeMap(
             payload.StringArrayValues,
             normalizeText,
@@ -55,7 +56,10 @@ internal static class NativeReplacementTextNormalizationHelper
         return new DbFirstGameWindowPayload(
             normalizedAtkValues,
             normalizedStringArrayValues,
-            normalizedTextNodes);
+            normalizedTextNodes)
+        {
+            FormattedAtkValues = payload.FormattedAtkValues,
+        };
     }
 
     /// <summary>
@@ -66,17 +70,19 @@ internal static class NativeReplacementTextNormalizationHelper
     /// <param name="changed">
     ///     Tracks whether any normalized value differed from the source value.
     /// </param>
+    /// <param name="formatted">Checked native labels whose exact presentation must be retained.</param>
     /// <returns>The normalized payload map.</returns>
     private static SortedDictionary<int, string> NormalizeMap(
         SortedDictionary<int, string> sourceValues,
         Func<string, string> normalizeText,
-        ref bool changed)
+        ref bool changed,
+        IReadOnlyDictionary<int, Lumina.Text.ReadOnly.ReadOnlySeString>? formatted = null)
     {
         var normalizedValues = new SortedDictionary<int, string>();
 
         foreach (var (key, sourceValue) in sourceValues)
         {
-            var normalizedValue = normalizeText(sourceValue);
+            var normalizedValue = formatted?.ContainsKey(key) == true ? sourceValue : normalizeText(sourceValue);
             if (!changed &&
                 !string.Equals(
                     sourceValue,

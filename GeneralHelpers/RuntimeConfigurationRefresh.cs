@@ -48,6 +48,8 @@ public partial class Echoglossian
     TargetLanguageRuntimeState.Synchronize(
         this.configuration,
         this.languagesDictionary);
+    this.PackageManager?.Refresh(
+        this.configuration, RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(this.configuration.Lang));
     this.EnforceTranslationActivationConstraints();
     this.RefreshNativeFontProfile();
     this.TryShowTranslationActivationBlockedNotification();
@@ -120,6 +122,10 @@ public partial class Echoglossian
         new
         {
           this.configuration.ChosenTransEngine,
+          this.configuration.UseCustomLocalizationPackage,
+          this.configuration.FillPackageGaps,
+          PackageId = ReferenceTextCacheRegistry.ActivePackage?.Package.Id,
+          PackageVersion = ReferenceTextCacheRegistry.ActivePackage?.Package.Version,
           this.configuration.Lang,
           this.configuration.Translate,
           this.configuration.TranslateAlreadyTranslatedTexts,

@@ -3,7 +3,12 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Autofac;
+using Dalamud.Game.Gui;
+using DalaMock.Core.Mocks.DalamudServices.SeStringEvaluator.Macros;
+using Echoglossian.Cache;
 using Echoglossian.Mock.Hosting;
+using Echoglossian.NativeUI.Helpers;
 using Echoglossian.NativeUI.AddonHandlers.Quest;
 using Echoglossian.NativeUI.AddonHandlers.SelectionDialogs;
 using Echoglossian.NativeUI.AddonHandlers.Toasts;
@@ -27,6 +32,172 @@ namespace Echoglossian.Mock.Tests;
 /// </summary>
 public sealed class HostedPreviewPluginSessionTests
 {
+    /// <summary>Evaluates both localized branches using only the mock's own numeric global parameters.</summary>
+    [Fact]
+    public async Task LocalPackage_GlobalNumber_SelectsOnlyTheMatchingStyledBranch()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create();
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(fixture.Options);
+        var framework = Assert.IsType<MockFramework>(Echoglossian.FrameworkInterface);
+        framework.FireUpdate();
+        var decoder = session.Container.GetContainer().Resolve<MockMacroDecoder>();
+        var source = Lumina.Text.ReadOnly.ReadOnlySeString.FromMacroString("<if([gnum75>0],Open,Closed)>");
+        const string target = "<if([gnum75>0],<bold(1)>Aberto<bold(0)>,<italic(1)>Fechado<italic(0)>)>";
+        foreach (var enabled in new[] { false, true })
+        {
+            // Macro indices start at one. The mock stores them from zero.
+            decoder.SetGlobalParameter(74, enabled ? 1 : 0);
+            Assert.True(LocalizationPackages.PackageSeString.TryBind(target, source, out var formatted));
+            Assert.NotNull(formatted);
+            var display = Assert.IsType<LocalizationPackages.PackageSeString.Display>(formatted.Resolve());
+            Assert.Equal(enabled ? "Open" : "Closed", display.Original);
+            Assert.Equal(enabled ? "Aberto" : "Fechado", display.Text);
+            Assert.Equal(enabled ? "<bold(1)>Aberto<bold(0)>" : "<italic(1)>Fechado<italic(0)>", display.Native.ToMacroString());
+        }
+    }
+
+    /// <summary>Resolves the platform from Lumina and keeps the package's outer style through the evaluator.</summary>
+    [Fact]
+    public async Task LocalPackage_PlatformExpression_ResolvesOnFrameworkAndPreservesStyleBytes()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create();
+        await using var session = await HostedPreviewPluginSessionFactory.StartAsync(fixture.Options);
+        var framework = Assert.IsType<MockFramework>(Echoglossian.FrameworkInterface);
+        framework.FireUpdate();
+        Assert.True(framework.IsInFrameworkUpdateThread);
+        var source = Lumina.Text.ReadOnly.ReadOnlySeString.FromMacroString("<switchplatform(1)>");
+        var platform = Echoglossian.DManager.GetExcelSheet<Lumina.Excel.Sheets.Platform>(
+            Dalamud.Game.ClientLanguage.English).GetRow(2).Name;
+        Assert.False(string.IsNullOrWhiteSpace(platform.ExtractText()));
+        var styled = new Lumina.Text.SeStringBuilder().AppendBold("Opções").Append(" ").Append(source).ToReadOnlySeString();
+        Assert.True(LocalizationPackages.PackageSeString.TryBind(styled.ToMacroString(), source, out var formatted));
+        Assert.NotNull(formatted);
+        Assert.True(formatted.RequiresEvaluation);
+        var display = Assert.IsType<LocalizationPackages.PackageSeString.Display>(formatted.Resolve());
+        var expected = new Lumina.Text.SeStringBuilder().AppendBold("Opções").Append(" ").Append(platform).ToReadOnlySeString();
+        Assert.Equal(platform.ExtractText(), display.Original);
+        Assert.Equal("Opções " + platform.ExtractText(), display.Text);
+        Assert.Equal(expected.Data.ToArray(), display.Native.Data.ToArray());
+        Assert.Same(display, formatted.Resolve());
+    }
+
+    /// <summary>Exercises Framework publication, real Lumina row IDs and a fresh startup without the input directory.</summary>
+    /// <returns>The two isolated hosted plugin lifetimes.</returns>
+    [Fact]
+    public async Task LocalPackage_FrameworkActivation_RestoresCommandAndCategoryFromSidecar()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create(config: new Config
+        {
+            Lang = 81,
+            UseCustomLocalizationPackage = true,
+            Translate = false,
+        });
+        const string target = "pt-BR";
+        var folder = fixture.StateRoot.CreateSubdirectory("package");
+        string version;
+        await using (var session = await HostedPreviewPluginSessionFactory.StartAsync(fixture.Options))
+        {
+            var framework = Assert.IsType<MockFramework>(Echoglossian.FrameworkInterface);
+            var manager = Assert.IsType<LocalizationPackages.LocalizationPackageRuntime>(session.Plugin.PackageManager);
+            version = Assert.IsType<string>(Echoglossian.GetGameVersion());
+            var root = folder.FullName;
+            var flat = folder.CreateSubdirectory(Path.Combine("corpus", "flat")).FullName;
+            File.WriteAllText(Path.Combine(root, "pack.json"), """{"name":"Hosted","language":"pt-BR"}""");
+            File.WriteAllText(Path.Combine(root, "coverage.json"), JsonConvert.SerializeObject(new { gameVersion = version }));
+            File.WriteAllText(Path.Combine(flat, "MainCommand.json"), $$"""
+                {"gameVersion":"{{version}}","sheet":"MainCommand","entries":[
+                {"gameKey":"MainCommand#3.5","hash":"0000111122223333","target":"<bold(1)>Nome de teste<bold(0)>"},
+                {"gameKey":"MainCommand#3.6","hash":"4444555566667777","target":"<italic(1)>Descrição de teste<italic(0)>"}]}
+                """);
+            File.WriteAllText(Path.Combine(flat, "MainCommandCategory.json"), $$"""
+                {"gameVersion":"{{version}}","sheet":"MainCommandCategory","entries":[
+                {"gameKey":"MainCommandCategory#1","hash":"88889999AAAABBBB","target":"<bold(1)>Categoria de teste<bold(0)>"}]}
+                """);
+
+            manager.Install(root, false, target);
+            framework.FireUpdate();
+            await manager.PendingWork;
+            framework.FireUpdate();
+            Assert.False(manager.Failed);
+            Assert.Null(ReferenceTextCacheRegistry.ActivePackage);
+            var installed = Assert.Single(manager.Installed);
+            Assert.Equal(2, installed.Fields.Count);
+            manager.Select(installed, target);
+            framework.FireUpdate();
+            Assert.Equal(installed.Id, GetActiveConfiguration(session.Plugin).ActiveLocalizationPackages[target]);
+            Assert.True(File.Exists(Path.Combine(fixture.StateRoot.FullName, "Echoglossian", "LocalizationPackages.sqlite")));
+            var config = GetActiveConfiguration(session.Plugin);
+            AssertPackageText(config, version, "de teste");
+            foreach (var sheet in new[] { "MainCommand.json", "MainCommandCategory.json" })
+            {
+                var file = Path.Combine(flat, sheet);
+                File.WriteAllText(file, File.ReadAllText(file).Replace("de teste", "v2", StringComparison.Ordinal));
+            }
+
+            manager.Install(root, false, target);
+            framework.FireUpdate();
+            await manager.PendingWork;
+            // The worker has committed. Only the next Framework tick can publish both sheets.
+            AssertPackageText(config, version, "de teste");
+            framework.FireUpdate();
+            Assert.False(manager.Failed);
+            Assert.Equal((3, 0), manager.LastValidation);
+            var updated = Assert.Single(manager.Installed);
+            Assert.Equal(installed.Id, updated.Id);
+            Assert.NotEqual(installed.Version, updated.Version);
+            AssertPackageText(config, version, "v2");
+
+            var damaged = Path.Combine(root, "damaged.zip");
+            File.WriteAllBytes(damaged, "PK"u8.ToArray());
+            manager.Install(damaged, true, target);
+            framework.FireUpdate();
+            await manager.PendingWork;
+            framework.FireUpdate();
+            Assert.True(manager.Failed);
+            Assert.Same(updated, Assert.Single(manager.Installed));
+            AssertPackageText(config, version, "v2");
+        }
+
+        folder.Delete(recursive: true);
+        Assert.Null(ReferenceTextCacheRegistry.ActivePackage);
+        await using var restarted = await HostedPreviewPluginSessionFactory.StartAsync(fixture.Options);
+        var restored = GetActiveConfiguration(restarted.Plugin);
+        AssertPackageText(restored, version, "v2");
+        var packages = Assert.IsType<LocalizationPackages.LocalizationPackageRuntime>(restarted.Plugin.PackageManager);
+        var updates = Assert.IsType<MockFramework>(Echoglossian.FrameworkInterface);
+        packages.Remove(Assert.Single(packages.Installed));
+        updates.FireUpdate();
+        await packages.PendingWork;
+        updates.FireUpdate();
+        Assert.False(packages.Failed);
+        Assert.Empty(packages.Installed);
+        Assert.Empty(restored.ActiveLocalizationPackages);
+        Assert.Null(ReferenceTextCacheRegistry.ActivePackage);
+    }
+
+    /// <summary>Checks the same two presentation lookups used for action tooltips and live menu categories.</summary>
+    private static void AssertPackageText(Config config, string version, string suffix)
+    {
+        Assert.True(config.UseCustomLocalizationPackage);
+        Assert.False(config.FillPackageGaps);
+        Assert.True(TranslationReuseScope.TryCreate(config, out var scope));
+        Assert.True(ReferenceTextCacheRegistry.TryFindTranslatedActionIdentityPayload(
+            DetailKind.MainCommand, 3, scope, version, out var command));
+        Assert.Equal($"Nome {suffix}", command.TranslatedName);
+        Assert.Equal($"Descrição {suffix}", command.TranslatedDescription);
+        var rich = Assert.IsType<UIOverlays.TextPresentation.RichOriginalTextPresentation>(command.PackageTooltip?.Presentation);
+        Assert.Equal($"Nome {suffix}\n\nDescrição {suffix}", rich.PlainText);
+        Assert.True(rich.TryGetSeStringPayload(out var bytes));
+        var expected = new Lumina.Text.SeStringBuilder().AppendBold($"Nome {suffix}")
+            .AppendNewLine().AppendNewLine().AppendItalicized($"Descrição {suffix}").ToReadOnlySeString();
+        Assert.Equal(expected.Data.ToArray(), bytes.ToArray());
+        Assert.True(MainCommandCanonicalTextResolver.TryResolveTranslatedCategoryIntMap(
+            new() { [3] = "Original" }, scope, version, out var labels, out var formatted));
+        Assert.Equal($"Categoria {suffix}", labels[3]);
+        Assert.NotNull(formatted);
+        Assert.Equal($"<bold(1)>Categoria {suffix}<bold(0)>", formatted[3].ToMacroString());
+    }
+
     /// <summary>
     /// Verifies that hosted startup seeds the plugin config file DalaMock reads.
     /// </summary>

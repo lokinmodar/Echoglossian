@@ -26,7 +26,7 @@ namespace Echoglossian
     /// Whether the current text is original content displayed in swap mode.
     /// </param>
     /// <param name="richOriginalTextPresentation">
-    /// The optional copied original SeString payload for swap presentation.
+    /// The optional copied swap original or checked package translation.
     /// </param>
     private void UpdateOverlayContent(
         TranslationOverlay overlay,
@@ -73,7 +73,7 @@ namespace Echoglossian
           overlay.DisplaysOriginalSwapText != displaysOriginalSwapText ||
           !ReferenceEquals(
               overlay.RichOriginalTextPresentation,
-              displaysOriginalSwapText
+              richOriginalTextPresentation?.MatchesMode(displaysOriginalSwapText) == true
                   ? richOriginalTextPresentation
                   : null);
       var displayChanged = overlay.Display != hasValidText;

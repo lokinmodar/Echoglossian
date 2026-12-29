@@ -38,6 +38,9 @@ public sealed record PluginConfigWindowContext(
     /// </summary>
     public bool RuntimeActionsAvailable { get; init; } = true;
 
+    /// <summary>Gets the host-owned package operations when live game data is available.</summary>
+    internal LocalizationPackages.LocalizationPackageRuntime? Packages { get; init; }
+
     /// <summary>
     /// Gets the host-specific general-font push operation.
     /// </summary>

@@ -1885,4 +1885,52 @@
   <data name="HideAdvancedTranslationSetup" xml:space="preserve">
     <value>Hide advanced setup</value>
   </data>
+  <data name="CustomLocalizationPackage" xml:space="preserve">
+    <value>Custom Localization Package</value>
+  </data>
+  <data name="FillPackageGaps" xml:space="preserve">
+    <value>Fill gaps with another engine</value>
+  </data>
+  <data name="PackageFallbackEngine" xml:space="preserve">
+    <value>Fallback engine</value>
+  </data>
+  <data name="PackageOfflineHint" xml:space="preserve">
+    <value>Use the package and saved translations only. Uncovered text stays in the original language.</value>
+  </data>
+  <data name="PackageFallbackUnavailable" xml:space="preserve">
+    <value>Finish setting up the fallback engine to fill gaps. Your package and saved translations remain available.</value>
+  </data>
+  <data name="PackageVersionMismatch" xml:space="preserve">
+    <value>This package requires FFXIV {0}. Your installed version is {1}. Choose a package built for {1} or update the game to {0}.</value>
+  </data>
+  <data name="PackageImportZip" xml:space="preserve">
+    <value>Select release ZIP</value>
+  </data>
+  <data name="PackageImportFolder" xml:space="preserve">
+    <value>Select JSON folder</value>
+  </data>
+  <data name="PackageImportHint" xml:space="preserve">
+    <value>Install a Gubal pack for main menu commands and categories. Select the same pack again to update it. The English client and a matching game version are required. A release ZIP includes checksums for the original files. For JSON, select the folder containing pack.json. Individual source hashes cannot be verified in this format.</value>
+  </data>
+  <data name="PackageValidationSummary" xml:space="preserve">
+    <value>Last validation accepted {0} fields and skipped {1}. Check a package to activate it.</value>
+  </data>
+  <data name="PackageWorking" xml:space="preserve">
+    <value>Checking local packages...</value>
+  </data>
+  <data name="PackageInvalid" xml:space="preserve">
+    <value>Could not apply this package. Check the selected language, folder structure and source files.</value>
+  </data>
+  <data name="PackageEmpty" xml:space="preserve">
+    <value>No packages installed. After importing, check the package to activate it.</value>
+  </data>
+  <data name="PackageCoverage" xml:space="preserve">
+    <value>{0} → {1} · FFXIV {2} · {3} rows · {4}</value>
+  </data>
+  <data name="PackageStale" xml:space="preserve">
+    <value>Skipped {0} rows with missing or changed source data.</value>
+  </data>
+  <data name="PackageRemoveConfirmation" xml:space="preserve">
+    <value>Remove {0}? Only this package and its translations will be deleted. Your own translations will be kept.</value>
+  </data>
 </root>

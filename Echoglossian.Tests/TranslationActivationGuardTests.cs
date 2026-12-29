@@ -14,6 +14,26 @@ namespace Echoglossian.Tests;
 /// </summary>
 public class TranslationActivationGuardTests
 {
+    /// <summary>Incomplete provider credentials must leave offline package use available.</summary>
+    [Fact]
+    public void GetBlockReason_PackageWithMissingFallbackKey_LeavesPackageEnabledAndProviderBlocked()
+    {
+        var config = new Config
+        {
+            UseCustomLocalizationPackage = true,
+            FillPackageGaps = true,
+            ChosenTransEngine = (int)Echoglossian.TransEngines.ChatGPT,
+            ChatGptApiKey = string.Empty,
+            ChatGPTBaseUrl = string.Empty,
+        };
+        var language = new LanguageInfo("en", "English", "NotoSansJP-VF-1.ttf", string.Empty, [config.ChosenTransEngine]);
+        Assert.Equal(TranslationActivationGuard.BlockReason.None, TranslationActivationGuard.GetBlockReason(config, language));
+        Assert.False(config.AllowsTranslationProvider(config.ChosenTransEngine));
+        config.UseCustomLocalizationPackage = false;
+        Assert.Equal(TranslationActivationGuard.BlockReason.EngineConfigurationIncomplete,
+            TranslationActivationGuard.GetBlockReason(config, language));
+    }
+
     /// <summary>
     /// Ensures stale persisted unsupported flags do not keep normal supported
     /// languages blocked now that hard-coded unsupported ids are no longer the

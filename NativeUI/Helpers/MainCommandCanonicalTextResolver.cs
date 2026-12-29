@@ -4,6 +4,7 @@
 // </copyright>
 
 using Echoglossian.Cache;
+using Lumina.Text.ReadOnly;
 
 namespace Echoglossian.NativeUI.Helpers;
 
@@ -54,15 +55,40 @@ public static class MainCommandCanonicalTextResolver
         TranslationReuseScope scope,
         string? gameVersion,
         out SortedDictionary<int, string> translatedValues)
+        => TryResolveTranslatedCategoryIntMap(sourceValues, scope, gameVersion, out translatedValues, out _);
+
+    /// <summary>Captures display text and checked native labels from the same revision and scope.</summary>
+    internal static bool TryResolveTranslatedCategoryIntMap(
+        SortedDictionary<int, string> sourceValues,
+        TranslationReuseScope scope,
+        string? gameVersion,
+        out SortedDictionary<int, string> translatedValues,
+        out Dictionary<int, ReadOnlySeString>? formattedValues)
     {
         translatedValues = [];
+        formattedValues = null;
         var translatedAny = false;
+        var package = ReferenceTextCacheRegistry.ActivePackage;
 
         foreach (var (payloadIndex, liveText) in sourceValues)
         {
             if (!TryMapCategoryId(payloadIndex, out var categoryId))
             {
                 translatedValues[payloadIndex] = liveText;
+                continue;
+            }
+
+            var category = package?.Find(nameof(MainCommandCategoryText), categoryId, scope, gameVersion);
+            var display = category?.Name?.Resolve();
+            if ((category?.Name == null ? category?.Field.Name : display?.Text) is { } title)
+            {
+                if (display != null)
+                {
+                    (formattedValues ??= [])[payloadIndex] = display.Native;
+                }
+
+                translatedValues[payloadIndex] = title;
+                translatedAny = true;
                 continue;
             }
 
@@ -115,12 +141,20 @@ public static class MainCommandCanonicalTextResolver
     {
         originalValues = [];
         var resolvedAny = false;
+        var package = ReferenceTextCacheRegistry.ActivePackage;
 
         foreach (var (payloadIndex, liveText) in sourceValues)
         {
             if (!TryMapCategoryId(payloadIndex, out var categoryId))
             {
                 originalValues[payloadIndex] = liveText;
+                continue;
+            }
+
+            if (package?.Find(nameof(MainCommandCategoryText), categoryId, scope, gameVersion) is { } category)
+            {
+                originalValues[payloadIndex] = category.Original.Name;
+                resolvedAny = true;
                 continue;
             }
 

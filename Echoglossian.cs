@@ -5,6 +5,7 @@
 
 using Echoglossian.Cache;
 using Echoglossian.DBHelpers;
+using Echoglossian.LocalizationPackages;
 using Echoglossian.NativeUI.AddonHandlers.Common;
 using Echoglossian.NativeUI.Helpers;
 using Echoglossian.Persistence;
@@ -123,6 +124,9 @@ public partial class Echoglossian : IAsyncDalamudPlugin
   /// The directory where the plugin's configuration files are stored.
   /// </summary>
   public static string ConfigDirectory;
+
+  /// <summary>Gets the lifetime-owned local package manager shared by the settings and Framework callbacks.</summary>
+  internal LocalizationPackageRuntime? PackageManager { get; private set; }
 
   private IDalamudTextureWrap choiceImage = null!;
 
@@ -267,6 +271,12 @@ public partial class Echoglossian : IAsyncDalamudPlugin
 
     var contextFactory = new EchoglossianDbContextRuntimeFactory(ConfigDirectory);
     await this.PrepareDatabaseAsync(contextFactory, cancellationToken).ConfigureAwait(false);
+    this.PackageManager = new LocalizationPackageRuntime(
+        new LocalizationPackageStore(ConfigDirectory),
+        CapturePackageSource,
+        static async (path, token) =>
+            (await DManager.GetFileAsync<Lumina.Data.FileResource>(path, token).ConfigureAwait(false))?.Data);
+    await this.PackageManager.LoadAsync(cancellationToken).ConfigureAwait(false);
 
     AssetsManager.AssetsPath =
         $"{PluginInterface.AssemblyLocation.DirectoryName}{Path.DirectorySeparatorChar}Font{Path.DirectorySeparatorChar}";
@@ -376,6 +386,8 @@ public partial class Echoglossian : IAsyncDalamudPlugin
   private void InitializeFrameworkRuntime(int loadedConfigVersion, int currentConfigVersion)
   {
     this.frameworkSetupStarted = true;
+    this.PackageManager?.Refresh(
+        this.configuration, RuntimeLanguageHelper.GetConfiguredTargetLanguageCode(this.configuration.Lang));
     CommandManager.AddHandler(
         SlashCommand,
         new CommandInfo(this.Command)
@@ -771,6 +783,7 @@ public partial class Echoglossian : IAsyncDalamudPlugin
       var translationDrain = this.queuedTranslationBroker?.DisposeAsync().AsTask() ?? Task.CompletedTask;
       await Task.WhenAll(
           persistenceDrain,
+          this.PackageManager?.DisposeAsync().AsTask() ?? Task.CompletedTask,
           configurationDrain,
           translationDrain,
           retiredTranslationDrain,

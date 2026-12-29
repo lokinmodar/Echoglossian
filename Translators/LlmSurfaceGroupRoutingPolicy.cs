@@ -149,7 +149,7 @@ internal static class LlmSurfaceGroupRoutingPolicy
       out Echoglossian.TransEngines engine)
   {
     engine = Echoglossian.TransEngines.Google;
-    if (!config.UseDialogueLlmOverride)
+    if (config.UseCustomLocalizationPackage || !config.UseDialogueLlmOverride)
     {
       return false;
     }

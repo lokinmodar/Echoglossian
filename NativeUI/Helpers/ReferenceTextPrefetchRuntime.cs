@@ -1076,7 +1076,8 @@ public unsafe partial class Echoglossian
                         translationService.TranslateFieldsAsync(
                             fields, capturedSource, target, resolution, origin, cancellationToken),
                     token, priority,
-                    text => translationService.HasCachedFieldFailure(text, scope));
+                    text => !translationService.CanSendToProvider(resolution) ||
+                            translationService.HasCachedFieldFailure(text, scope));
             },
         };
     }
@@ -1470,6 +1471,48 @@ public unsafe partial class Echoglossian
             .OrderBy(id => id)
             .ToList();
         return referenceIds.Count > 0;
+    }
+
+    /// <summary>Captures only the supported English sheets before package I/O leaves the Framework.</summary>
+    private static LocalizationPackages.PackageSource CapturePackageSource(string targetLanguage)
+    {
+        if (!RuntimeLanguageHelper.TryResolveCurrentSourceLanguage(out var source) ||
+            source.PersistenceCode != "en" || string.IsNullOrWhiteSpace(targetLanguage) ||
+            GetGameVersion()?.Trim() is not { Length: > 0 } version ||
+            DManager.GetExcelSheet<MainCommandSheet>(ClientStateInterface.ClientLanguage) is not { } commands ||
+            !TryCollectMainCommandCategoryIds(out var categories))
+        {
+            throw new InvalidDataException();
+        }
+
+        var rows = new Dictionary<(string, uint), ReferenceTextCanonicalPayload>();
+        var snapshot = new LocalizationPackages.PackageSource(version, targetLanguage, rows);
+        foreach (var command in commands)
+        {
+            if (command.RowId != 0 && TryBuildMainCommandPayload(command, out var payload))
+            {
+                rows.Add((nameof(MainCommandText), command.RowId), payload);
+                if (command.Name.Data.Span.Contains((byte)2))
+                {
+                    snapshot.Structured[(command.RowId, 5)] = new(command.Name.Data.Span);
+                }
+
+                if (command.Description.Data.Span.Contains((byte)2))
+                {
+                    snapshot.Structured[(command.RowId, 6)] = new(command.Description.Data.Span);
+                }
+            }
+        }
+
+        foreach (var id in categories)
+        {
+            if (TryBuildMainCommandCategoryPayload(id, out var payload))
+            {
+                rows.Add((nameof(MainCommandCategoryText), id), payload);
+            }
+        }
+
+        return snapshot;
     }
 
     /// <summary>
@@ -1964,6 +2007,12 @@ public unsafe partial class Echoglossian
             return false;
         }
 
+        return TryBuildMainCommandPayload(row, out payload);
+    }
+
+    /// <summary>Uses the identical canonical source for normal prefetch and package capture.</summary>
+    private static bool TryBuildMainCommandPayload(MainCommandSheet row, out ReferenceTextCanonicalPayload payload)
+    {
         if (!TryBuildDirectReferenceTextPayload(
                 row.RowId,
                 row.Name.ExtractText(),
@@ -2184,7 +2233,7 @@ public unsafe partial class Echoglossian
     /// </summary>
     /// <param name="payload">The canonical source payload.</param>
     /// <returns>The stable source hash.</returns>
-    private static string ComputeMainCommandSourceContentHash(
+    internal static string ComputeMainCommandSourceContentHash(
         ReferenceTextCanonicalPayload payload)
     {
         var builder = new StringBuilder();

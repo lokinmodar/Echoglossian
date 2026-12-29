@@ -1187,22 +1187,6 @@
                 otherwise <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.Cache.ReferenceTextCacheRegistry.TryFindTranslatedCanonicalPayload``1(Echoglossian.Cache.ReferenceTextCacheStore{``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.TranslationReuseScope,System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload@)">
-            <summary>
-                Tries to resolve one translated payload by exact canonical source
-                content from a specific reference-text cache.
-            </summary>
-            <typeparam name="TRow">The specific persisted row type.</typeparam>
-            <param name="cacheStore">The cache store to query.</param>
-            <param name="originalPayload">The active canonical source payload.</param>
-            <param name="scope">The required translation reuse scope.</param>
-            <param name="gameVersion">The current game version.</param>
-            <param name="payload">The translated payload, if any.</param>
-            <returns>
-                <see langword="true" /> when a complete exact canonical payload was
-                found; otherwise <see langword="false" />.
-            </returns>
-        </member>
         <member name="T:Echoglossian.Cache.ReferenceTextCacheStore`1">
             <summary>
                 Manages one in-memory cache of canonical reference-text rows.
@@ -6300,17 +6284,6 @@
             <param name="nameApplied">Whether the translated name was written.</param>
             <param name="descriptionApplied">Whether the translated description was written.</param>
         </member>
-        <member name="M:Echoglossian.Echoglossian.UpdateStructuredTooltipOverlay(System.String,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay,FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.UInt32,System.UInt32,System.String)">
-            <summary>
-                Updates one tooltip overlay from the currently visible tooltip addon.
-            </summary>
-            <param name="surfaceName">The logical surface name.</param>
-            <param name="overlay">The overlay instance to update.</param>
-            <param name="addon">The visible tooltip addon.</param>
-            <param name="contentId">The logical content identifier.</param>
-            <param name="contentKind">The logical content kind.</param>
-            <param name="text">The tooltip text to render.</param>
-        </member>
         <member name="M:Echoglossian.Echoglossian.DrawStructuredTooltipOverlay(System.String,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay,Echoglossian.UIOverlays.TranslationOverlay.TranslationWindowConfig)">
             <summary>
                 Draws one structured tooltip overlay when it has published content.
@@ -8744,7 +8717,7 @@
             Whether the current text is original content displayed in swap mode.
             </param>
             <param name="richOriginalTextPresentation">
-            The optional copied original SeString payload for swap presentation.
+            The optional copied swap original or checked package translation.
             </param>
         </member>
         <member name="M:Echoglossian.Echoglossian.GetOrCreateMiniTalkBubbleOverlay(System.IntPtr)">
@@ -18515,17 +18488,6 @@
             <param name="evt">The lifecycle event being deferred.</param>
             <param name="args">The lifecycle event args.</param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.RegisterTranslatedHoverTooltip(System.String,System.Numerics.Vector2,System.Numerics.Vector2,System.String,System.String,Echoglossian.JournalTranslationDisplayMode)">
-            <summary>
-                Registers one translated hover target using explicit bounds.
-            </summary>
-            <param name="keySuffix">The stable per-target key suffix.</param>
-            <param name="topLeft">The top-left screen coordinate.</param>
-            <param name="bottomRight">The bottom-right screen coordinate.</param>
-            <param name="originalText">The original text.</param>
-            <param name="translatedText">The translated text.</param>
-            <param name="displayMode">The active display mode.</param>
-        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ClearRegisteredHoverTooltips">
             <summary>
                 Removes every hover tooltip currently registered by this handler.
@@ -20514,15 +20476,6 @@
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ClearHoverRefreshMutations">
             <summary>Discards refresh mutations owned by the previous addon state.</summary>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ApplyTranslatedRefreshPayload(System.IntPtr,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*,System.UInt32,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
-            <summary>
-                Writes translated hover labels into the refresh ATK value buffer.
-            </summary>
-            <param name="addonAddress">The instance consuming the refresh payload.</param>
-            <param name="atkValues">The refresh ATK value buffer.</param>
-            <param name="atkValueCount">The number of values in the buffer.</param>
-            <param name="translatedPayload">The translated payload to apply.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.TryReadHoverText(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,System.String@)">
             <summary>Reads one initialized native hover label.</summary>
@@ -31763,11 +31716,6 @@
                 The live plugin configuration used to style hover tooltips.
             </param>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.HoverTooltipManager.Register(System.String,System.Numerics.Vector2,System.Numerics.Vector2,System.String,System.String,System.Boolean,System.Boolean,System.Boolean,System.Nullable{Echoglossian.NativeUI.Helpers.RichOriginalTextCaptureRequest},Echoglossian.NativeUI.Helpers.HoverTooltipAnchorKind)">
-            <summary>
-                Registers or updates a tooltip target.
-            </summary>
-        </member>
         <member name="M:Echoglossian.NativeUI.Helpers.HoverTooltipManager.Remove(System.String)">
             <summary>
                 Removes tooltip targets by exact key.
@@ -32574,17 +32522,6 @@
                 The normalized payload. When no value changes, the original payload
                 instance is returned unchanged.
             </returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.NativeReplacementTextNormalizationHelper.NormalizeMap(System.Collections.Generic.SortedDictionary{System.Int32,System.String},System.Func{System.String,System.String},System.Boolean@)">
-            <summary>
-                Applies one text normalizer to one numeric-keyed payload map.
-            </summary>
-            <param name="sourceValues">The source values.</param>
-            <param name="normalizeText">The per-string normalization callback.</param>
-            <param name="changed">
-                Tracks whether any normalized value differed from the source value.
-            </param>
-            <returns>The normalized payload map.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.NativeReplacementTextNormalizationHelper.NormalizeMap(System.Collections.Generic.SortedDictionary{System.String,System.String},System.Func{System.String,System.String},System.Boolean@)">
             <summary>
@@ -34641,26 +34578,6 @@
             <param name="payload">The captured source fields.</param>
             <param name="row">The persisted candidate.</param>
             <returns>Whether every nonempty source field has a persisted translation.</returns>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.CompleteAsync``1(Echoglossian.DBHelpers.ReferenceTextPersistenceWriter,Echoglossian.NativeUI.Helpers.QueuedTranslationBroker,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Func{System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.Translators.TranslationFieldBatchResult}},System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{``0}},System.Threading.CancellationToken,Echoglossian.Persistence.PersistencePriority,System.Func{System.String,System.Boolean})">
-            <summary>Finishes a captured operation off the Framework thread and observes every failure.</summary>
-            <typeparam name="TRow">The concrete canonical row type.</typeparam>
-            <param name="writer">The shared persistence adapter.</param>
-            <param name="broker">The captured shared broker.</param>
-            <param name="cache">The existing canonical cache.</param>
-            <param name="setSelector">Selects the canonical DbSet.</param>
-            <param name="createRow">Creates the complete row.</param>
-            <param name="payload">The detached source payload.</param>
-            <param name="gameVersion">The captured version.</param>
-            <param name="source">The captured provider source.</param>
-            <param name="scope">The captured reuse scope.</param>
-            <param name="origin">The diagnostic surface identity.</param>
-            <param name="translate">The batch translation resolver.</param>
-            <param name="read">The admitted coordinator read.</param>
-            <param name="cancellationToken">The generation cancellation token.</param>
-            <param name="priority">The originating request's admission lane.</param>
-            <param name="hasCachedFailure">Checks whether a missing field is already known to fail in this scope.</param>
-            <returns>Whether the cursor may advance.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.CompleteTerminalFailure(System.String,System.String,System.Exception)">
             <summary>Logs one exhausted operation and releases its cursor without scheduling another attempt.</summary>
@@ -38332,14 +38249,6 @@
             </summary>
             <param name="scope">The stable scope key.</param>
         </member>
-        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.ResetCore(Echoglossian.NativeUI.Helpers.OwnedAsyncOperationSet)">
-            <summary>
-                Replaces the owned refresh-operation set and clears retained state.
-            </summary>
-            <param name="replacementOperations">
-                The replacement owned refresh-operation set.
-            </param>
-        </member>
         <member name="M:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.GetOrCreateState(System.String)">
             <summary>
                 Gets or creates the retained state for one stable refresh scope.
@@ -38354,13 +38263,6 @@
             <param name="scope">The stable scope key.</param>
             <param name="refreshAsync">The refresh work to execute.</param>
             <param name="operations">The owned operation set that starts the work.</param>
-        </member>
-        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.RunRefreshAsync(System.String,System.Func{System.Threading.CancellationToken,System.Threading.Tasks.Task},System.Threading.CancellationToken)">
-            <summary>
-                Runs refresh work while releasing the scope lock afterward.
-            </summary>
-            <param name="scope">The stable scope key.</param>
-            <param name="refreshAsync">The refresh work to execute.</param>
         </member>
         <member name="T:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.RefreshSuppressionScope">
             <summary>
@@ -46042,14 +45944,6 @@
                 translation.
             </param>
         </member>
-        <member name="M:Echoglossian.Translators.TranslationService.#ctor(System.Func{System.String,System.String},Echoglossian.Translators.ITranslator,System.Int32,System.Func{System.String,System.String,System.String,System.Int32,System.Boolean},System.Action{System.String,System.String,System.String,System.Int32,System.String,System.String},System.Action{System.Int32,Echoglossian.Translators.TranslationRequestMetricOutcome,System.TimeSpan,System.String,System.Boolean},System.Action{System.String,System.String,System.String,System.Int32,System.String,System.TimeSpan},System.Action{System.Int32,Echoglossian.TranslationFailureClassification},System.Func{Echoglossian.Translators.TranslationSurfaceGroup,Echoglossian.Translators.TranslationService.TranslatorResolution},System.Func{System.String,System.Nullable{Echoglossian.SourceClientLanguage}},System.Action{System.String})">
-            <summary>
-                Initializes a new instance of the <see cref="T:Echoglossian.Translators.TranslationService" /> class
-                with test-friendly dependencies.
-            </summary>
-            <param name="sanitizeText">The sanitizer delegate to apply before translation.</param>
-            <param name="translator">The translator implementation to use.</param>
-        </member>
         <member name="M:Echoglossian.Translators.TranslationService.Translate(System.String,System.String,System.String,System.String,System.String,System.String)">
             <summary>
                 Translates the given text from the source language to the target language
@@ -47274,8 +47168,8 @@
         </member>
         <member name="T:Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation">
             <summary>
-            Holds the plain fallback and an owned copy of an original game
-            <c>SeString</c> payload for plugin-owned presentation.
+            Holds the plain fallback and an owned copy of a game or checked package
+            <c>SeString</c> for plugin-owned presentation.
             </summary>
         </member>
         <member name="M:Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation.#ctor(System.String,System.ReadOnlySpan{System.Byte})">
@@ -47304,7 +47198,7 @@
         </member>
         <member name="T:Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentationPolicy">
             <summary>
-            Determines whether an original SeString payload can be rendered by the
+            Determines whether an owned SeString payload can be rendered by the
             normal ImGui presentation backend.
             </summary>
         </member>
@@ -50965,6 +50859,661 @@
             <param name="languageId">The language being edited.</param>
             <param name="family">The selected game font family.</param>
             <returns>Whether a selection changed.</returns>
+        </member>
+        <member name="P:Echoglossian.Cache.ReferenceTextCacheRegistry.ActivePackage">
+            <summary>Gets one committed projection without changing ordinary text-only lookup indexes.</summary>
+        </member>
+        <member name="M:Echoglossian.Cache.ReferenceTextCacheRegistry.PublishPackage(Echoglossian.LocalizationPackages.PackageProjection)">
+            <summary>Publishes the command and category fields as one revision after a successful commit.</summary>
+        </member>
+        <member name="M:Echoglossian.Cache.ReferenceTextCacheRegistry.TryFindTranslatedCanonicalPayload``1(Echoglossian.Cache.ReferenceTextCacheStore{``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.TranslationReuseScope,System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload@,System.String)">
+            <summary>
+                Tries to resolve one translated payload by exact canonical source
+                content from a specific reference-text cache.
+            </summary>
+            <typeparam name="TRow">The specific persisted row type.</typeparam>
+            <param name="cacheStore">The cache store to query.</param>
+            <param name="originalPayload">The active canonical source payload.</param>
+            <param name="scope">The required translation reuse scope.</param>
+            <param name="gameVersion">The current game version.</param>
+            <param name="payload">The translated payload, if any.</param>
+            <param name="sourceHash">A family-specific source hash when its writer uses a specialized contract.</param>
+            <returns>
+                <see langword="true" /> when a complete exact canonical payload was
+                found; otherwise <see langword="false" />.
+            </returns>
+        </member>
+        <member name="M:Echoglossian.Cache.ReferenceTextCacheStore`1.NotifyPackageChanged">
+            <summary>Signals identity-based readers without adding package fields to text-only indexes.</summary>
+        </member>
+        <member name="F:Echoglossian.Config.UseCustomLocalizationPackage">
+            <summary>Use installed translations before the ordinary database and provider.</summary>
+        </member>
+        <member name="F:Echoglossian.Config.FillPackageGaps">
+            <summary>Allow the selected concrete engine to translate package and database misses.</summary>
+        </member>
+        <member name="P:Echoglossian.Config.ActiveLocalizationPackages">
+            <summary>Gets the selected installation ID for each target. Saved snapshots own their selections.</summary>
+        </member>
+        <member name="M:Echoglossian.Config.SelectLocalizationPackage(System.String,System.String)">
+            <summary>Sets or clears the single installation used for a normalized target language.</summary>
+        </member>
+        <member name="M:Echoglossian.Config.AllowsTranslationProvider(System.Int32)">
+            <summary>Gets whether the captured provider may receive a new translation request.</summary>
+            <param name="engineId">The engine captured when work was admitted.</param>
+        </member>
+        <member name="P:Echoglossian.Echoglossian.PackageManager">
+            <summary>Gets the lifetime-owned local package manager shared by the settings and Framework callbacks.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CanRequestVisiblePackageCommand(Echoglossian.Config,System.String)">
+            <summary>Admits the visible command only, without enabling an entire background sheet or category sweep.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.UpdateStructuredTooltipOverlay(System.String,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay,FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.UInt32,System.UInt32,System.String,Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation)">
+            <summary>
+                Updates one tooltip overlay from the currently visible tooltip addon.
+            </summary>
+            <param name="surfaceName">The logical surface name.</param>
+            <param name="overlay">The overlay instance to update.</param>
+            <param name="addon">The visible tooltip addon.</param>
+            <param name="contentId">The logical content identifier.</param>
+            <param name="contentKind">The logical content kind.</param>
+            <param name="text">The tooltip text to render.</param>
+            <param name="presentation">Optional checked command presentation for the standard renderer.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CapturePackageSource(System.String)">
+            <summary>Captures only the supported English sheets before package I/O leaves the Framework.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryBuildMainCommandPayload(Lumina.Excel.Sheets.MainCommand,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload@)">
+            <summary>Uses the identical canonical source for normal prefetch and package capture.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.GubalMainCommandReader">
+            <summary>
+                Reads bounded MainCommand fields. Installation separately checks
+                compatibility and binds each field to an original game row.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.OpenLocalFile(System.String)">
+            <summary>Opens a regular local file for the inspector and installer without following a linked ancestor.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadCorpus(System.IO.Stream)">
+            <summary>Reads the selected corpus/flat/MainCommand.json without following any paths from its contents.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadCorpus(System.Text.Json.JsonElement,System.Boolean)">
+            <summary>Reads one sheet after the caller has verified its game version.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadRelease(System.IO.Stream)">
+            <summary>Indexes a bounded, single-disk, comment-free release ZIP and reads only its MainCommand page.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadReleaseFiles(System.IO.Stream)">
+            <summary>Bounds the central directory before indexing and only expands known data files.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadPage(System.ReadOnlySpan{System.Byte},System.Boolean,System.Int32@,System.Func{System.Byte[],System.String})">
+            <summary>Decodes EXDF v2. Only the plugin supplies a bounded SeString decoder for non-plain fields.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.Require(System.Boolean)">
+            <summary>Rejects unexpected layouts before exposing any candidate fields.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageVersionException">
+            <summary>Records a declared game revision that cannot be used on this installation.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageVersionException.#ctor(System.String,System.String)">
+            <summary>Records a declared game revision that cannot be used on this installation.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageVersionException.Required">
+            <summary>Gets the version declared by the selected package.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageVersionException.Installed">
+            <summary>Gets the version supplied by the local game repository.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageSource">
+            <summary>Captures detached canonical sources before a worker validates the user's local files.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSource.#ctor(System.String,System.String,System.Collections.Generic.IReadOnlyDictionary{System.ValueTuple{System.String,System.UInt32},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload})">
+            <summary>Captures detached canonical sources before a worker validates the user's local files.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSource.Structured">
+            <summary>Gets detached originals for fields where ExtractText would lose game expressions.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSource.Hash(System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload)">
+            <summary>Uses the same source identity as the owning sheet's persistence helper.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSource.CheckVersion(System.String)">
+            <summary>Reports the required and installed versions without including untrusted text.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.GubalPackageImporter">
+            <summary>Validates the two local Gubal representations without extracting or opening package-defined paths.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.ReadAsync(System.String,System.Boolean,Echoglossian.LocalizationPackages.PackageSource,System.Func{System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{System.Byte[]}},System.Threading.CancellationToken)">
+            <summary>Checks one ZIP or checkout against a captured source before submitting any storage changes.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.ReadSheet(System.Byte[],Echoglossian.LocalizationPackages.PackageSource,System.Boolean)">
+            <summary>Checks each sheet's own version as a checkout may contain mixed revisions.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.CheckOriginalsAsync(System.Collections.Generic.Dictionary{System.String,System.Byte[]},System.Func{System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{System.Byte[]}},System.Threading.CancellationToken)">
+            <summary>Compares the release's declared original EXH and EXD files with local Lumina data.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.ReadLabel(System.Text.Json.JsonElement,System.String)">
+            <summary>Bounds package metadata and excludes control characters.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.ReadZip(System.String)">
+            <summary>Opens the user-selected ZIP for bounded random access only.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.ReadFolder(System.String)">
+            <summary>Reads just the four known data files from a checkout.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.Require(System.Boolean)">
+            <summary>Rejects an invalid document without publishing untrusted strings.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.LocalizationPackageRuntime">
+            <summary>
+            Owns one UI operation at a time. The Framework captures canonical sources and
+            publishes completed installations. File and SQLite operations run on a worker.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.#ctor(Echoglossian.LocalizationPackages.LocalizationPackageStore,System.Func{System.String,Echoglossian.LocalizationPackages.PackageSource},System.Func{System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{System.Byte[]}})">
+            <summary>
+            Owns one UI operation at a time. The Framework captures canonical sources and
+            publishes completed installations. File and SQLite operations run on a worker.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Installed">
+            <summary>Gets the last committed installations, including inactive languages.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.IsBusy">
+            <summary>Gets whether the settings panel must wait for the current operation.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.PendingWork">
+            <summary>Gets the current worker for shutdown and integration checks.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Failed">
+            <summary>Gets whether the latest request was rejected or failed.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.LastValidation">
+            <summary>Gets the last successful file validation counts for the settings panel.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.VersionMismatch">
+            <summary>Gets the required and installed versions until the user dismisses the warning.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.DismissVersionMismatch">
+            <summary>Dismisses this specific warning without retrying the import.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.LoadAsync(System.Threading.CancellationToken)">
+            <summary>Loads installed data during startup without requiring the original ZIP or folder.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Install(System.String,System.Boolean,System.String)">
+            <summary>Accepts one selected local input for the captured target language.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Remove(Echoglossian.LocalizationPackages.InstalledPackage)">
+            <summary>Accepts removal after the settings panel has confirmed package ownership.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Select(Echoglossian.LocalizationPackages.InstalledPackage,System.String)">
+            <summary>Requests activation or deactivation on the next Framework tick.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Tick(Echoglossian.Config,System.String)">
+            <summary>Starts a worker or publishes its result on a later Framework tick.</summary>
+            <returns>True when a new installation snapshot reached the Framework.</returns>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.ApplySelection(Echoglossian.Config,Echoglossian.LocalizationPackages.InstalledPackage,System.String)">
+            <summary>Validates a selection before replacing an existing active installation.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Refresh(Echoglossian.Config,System.String)">
+            <summary>Restores the selected revision after startup, language changes or an atomic update.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.DisposeAsync">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Publish(Echoglossian.LocalizationPackages.InstalledPackage,System.String)">
+            <summary>Publishes both sheets only after verifying the entire selected revision.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.CommitAsync(Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Change,Echoglossian.LocalizationPackages.PackageSource,System.Threading.CancellationToken)">
+            <summary>Validates before opening a write transaction and returns only committed rows.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Reject(System.Exception)">
+            <summary>Reports an operation outcome without logging package text, paths or exception messages.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Change">
+            <summary>Stores the immutable UI choice until the next Framework tick.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Change.#ctor(System.String,System.String,System.Boolean,System.String,Echoglossian.LocalizationPackages.InstalledPackage)">
+            <summary>Stores the immutable UI choice until the next Framework tick.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Completion">
+            <summary>Publishes one worker result after all file handles have been released.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Completion.#ctor(System.Collections.Generic.IReadOnlyList{Echoglossian.LocalizationPackages.InstalledPackage},System.Exception,System.Nullable{System.ValueTuple{System.Int32,System.Int32}})">
+            <summary>Publishes one worker result after all file handles have been released.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageField">
+            <summary>Contains the validated translations for one canonical source row.</summary>
+            <param name="Family">The owning sheet family.</param>
+            <param name="ReferenceId">The stable sheet row identifier.</param>
+            <param name="SourceHash">The canonical source content hash.</param>
+            <param name="Name">The translated name, when covered.</param>
+            <param name="Description">The translated description, when covered.</param>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageField.#ctor(System.String,System.UInt32,System.String,System.String,System.String)">
+            <summary>Contains the validated translations for one canonical source row.</summary>
+            <param name="Family">The owning sheet family.</param>
+            <param name="ReferenceId">The stable sheet row identifier.</param>
+            <param name="SourceHash">The canonical source content hash.</param>
+            <param name="Name">The translated name, when covered.</param>
+            <param name="Description">The translated description, when covered.</param>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageField.Family">
+            <summary>The owning sheet family.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageField.ReferenceId">
+            <summary>The stable sheet row identifier.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageField.SourceHash">
+            <summary>The canonical source content hash.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageField.Name">
+            <summary>The translated name, when covered.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageField.Description">
+            <summary>The translated description, when covered.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.InstalledPackage">
+            <summary>Represents one installed package independently of its activation state.</summary>
+            <param name="Id">The stable package identifier.</param>
+            <param name="Version">The installed revision.</param>
+            <param name="DisplayName">The package title.</param>
+            <param name="SourceLanguage">The language of the source rows.</param>
+            <param name="TargetLanguage">The language of the translations.</param>
+            <param name="GameVersion">The source game version at import.</param>
+            <param name="Fields">The package-owned sheet rows.</param>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.InstalledPackage.#ctor(System.String,System.String,System.String,System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{Echoglossian.LocalizationPackages.PackageField})">
+            <summary>Represents one installed package independently of its activation state.</summary>
+            <param name="Id">The stable package identifier.</param>
+            <param name="Version">The installed revision.</param>
+            <param name="DisplayName">The package title.</param>
+            <param name="SourceLanguage">The language of the source rows.</param>
+            <param name="TargetLanguage">The language of the translations.</param>
+            <param name="GameVersion">The source game version at import.</param>
+            <param name="Fields">The package-owned sheet rows.</param>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.Id">
+            <summary>The stable package identifier.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.Version">
+            <summary>The installed revision.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.DisplayName">
+            <summary>The package title.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.SourceLanguage">
+            <summary>The language of the source rows.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.TargetLanguage">
+            <summary>The language of the translations.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.GameVersion">
+            <summary>The source game version at import.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.Fields">
+            <summary>The package-owned sheet rows.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.LocalizationPackageStore">
+            <summary>Stores validated packages in a dedicated SQLite database on the import worker.</summary>
+            <param name="directory">The plugin configuration directory.</param>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.#ctor(System.String)">
+            <summary>Stores validated packages in a dedicated SQLite database on the import worker.</summary>
+            <param name="directory">The plugin configuration directory.</param>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.LoadAsync(System.Threading.CancellationToken)">
+            <summary>Reads all installed revisions and their fields in one consistent snapshot.</summary>
+            <param name="cancellationToken">Cancels loading before publication.</param>
+            <returns>The complete package list, empty before the first import.</returns>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.ReadSnapshotAsync(Microsoft.Data.Sqlite.SqliteConnection,Microsoft.Data.Sqlite.SqliteTransaction,System.Threading.CancellationToken)">
+            <summary>Materializes the complete UI snapshot before a pending write is allowed to commit.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.InstallAsync(Echoglossian.LocalizationPackages.InstalledPackage,System.Threading.CancellationToken)">
+            <summary>Installs a new revision atomically, leaving an identical ID and version untouched.</summary>
+            <param name="package">The validated package to install.</param>
+            <param name="cancellationToken">Cancels the installation before commit.</param>
+            <returns>The exact new snapshot, or the existing snapshot after an idempotent retry.</returns>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.RemoveAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Deletes only the specified package and its fields.</summary>
+            <param name="id">The package identifier to remove.</param>
+            <param name="cancellationToken">Cancels removal before commit.</param>
+            <returns>The complete snapshot of the remaining packages.</returns>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.CommitSnapshotAsync(Microsoft.Data.Sqlite.SqliteConnection,Microsoft.Data.Sqlite.SqliteTransaction,System.Threading.CancellationToken)">
+            <summary>Never starts a fallible or cancellable reload after a successful commit.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.CreateConnection">
+            <summary>Creates a short-lived connection with package ownership enforced by SQLite.</summary>
+            <returns>An unopened connection to the package file.</returns>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.OpenAsync(Microsoft.Data.Sqlite.SqliteConnection,System.Threading.CancellationToken)">
+            <summary>Opens the package database and initializes any missing tables.</summary>
+            <param name="connection">The caller-owned connection.</param>
+            <param name="cancellationToken">Cancels opening or initialization.</param>
+            <returns>A task completed when the connection is ready.</returns>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageTooltip">
+            <summary>Combines checked fields for the existing ActionDetail overlay. No package data enters canonical storage.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageTooltip.#ctor(System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString},System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString},System.String,System.String)">
+            <summary>Combines checked fields for the existing ActionDetail overlay. No package data enters canonical storage.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageTooltip.Presentation">
+            <summary>Gets the immutable text and bytes shared by repeated draws of this command.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageTooltip.Compose(System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString},System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString},System.String,System.String)">
+            <summary>Uses the same title and paragraph separator as the regular tooltip.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageProjection">
+            <summary>Owns the current package's verified rows inside the reference-text cache registry.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageProjection.#ctor(Echoglossian.LocalizationPackages.InstalledPackage,Echoglossian.LocalizationPackages.PackageSource)">
+            <summary>Validates saved fields again against the current canonical game source.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageProjection.Package">
+            <summary>Gets the installed revision associated with this projection.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageProjection.Stale">
+            <summary>Gets the number of rows with missing or changed sources.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageProjection.Find(System.String,System.UInt32,Echoglossian.TranslationReuseScope,System.String,System.String)">
+            <summary>Returns a match only for the same sheet, languages, game and optional original content.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageProjection.Row">
+            <summary>Combines only the fields needed for presentation. The local row remains untouched.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageProjection.Row.#ctor(Echoglossian.LocalizationPackages.PackageField,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.LocalizationPackages.PackageSeString,Echoglossian.LocalizationPackages.PackageSeString)">
+            <summary>Combines only the fields needed for presentation. The local row remains untouched.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageProjection.Row.TryResolveCommand(Echoglossian.TranslationReuseScope,System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload@)">
+            <summary>Builds a detached command tooltip from package fields and any reusable local gaps.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageSeString">
+            <summary>
+            Binds a formatted translation to its Lumina source. Only literal styling and
+            the original command's own expressions may reach the native presentation.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.#ctor(Lumina.Text.ReadOnly.ReadOnlySeString,Lumina.Text.ReadOnly.ReadOnlySeString,System.Boolean)">
+            <summary>Retains the checked payloads, never pointers into the input archive or game.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSeString.Original">
+            <summary>Gets the original expressions for live matching and swap presentation.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSeString.Target">
+            <summary>Gets the validated target, including its native formatting.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSeString.RequiresEvaluation">
+            <summary>Gets whether the current game context must resolve a dynamic expression.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.Resolve">
+            <summary>Resolves game context only on the Framework. Repaints share one evaluation, including failures.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.Decode(System.Byte[])">
+            <summary>Converts EXD bytes losslessly to the same notation used by the JSON corpus.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.TryBind(System.String,Lumina.Text.ReadOnly.ReadOnlySeString,Echoglossian.LocalizationPackages.PackageSeString@)">
+            <summary>Checks both fresh imports and stored fields before they can be published.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.TryParse(System.String,Lumina.Text.ReadOnly.ReadOnlySeString@)">
+            <summary>Limits parser recursion, rejects malformed markup and requires a lossless representation.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.IsWellFormed(Lumina.Text.ReadOnly.ReadOnlySeString,System.Int32)">
+            <summary>
+            Checks each expression, including strings in conditional branches. The shipped
+            Lumina ReadOnlySeStringSpan.Validate returns false even after every payload passed.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.Matches(Lumina.Text.ReadOnly.ReadOnlySeString,Lumina.Text.ReadOnly.ReadOnlySeString,System.Int32,System.Boolean@)">
+            <summary>Requires the same dynamic operations in order, including each nested branch.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.IsDynamic(Lumina.Text.Payloads.MacroCode)">
+            <summary>Lists the runtime expressions verified in the English command sheet.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.MatchesExpression(Lumina.Text.ReadOnly.ReadOnlySePayload,Lumina.Text.ReadOnly.ReadOnlySePayload,System.Int32)">
+            <summary>Allows translated string arguments only. Selectors, comparisons and constants must match byte for byte.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.AcceptStyle(Lumina.Text.ReadOnly.ReadOnlySePayload,System.Collections.Generic.Stack{Lumina.Text.Payloads.MacroCode})">
+            <summary>Allows bounded display-only values and balanced styles. Links, sound, sheet reads and unknown opcodes fail closed.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageSeString.Display">
+            <summary>Separates the native bytes from the text used for matching and overlay rendering.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageSeString.Display.#ctor(Lumina.Text.ReadOnly.ReadOnlySeString,Lumina.Text.ReadOnly.ReadOnlySeString)">
+            <summary>Separates the native bytes from the text used for matching and overlay rendering.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSeString.Display.Original">
+            <summary>Gets the matching original, if an expression needed evaluation.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSeString.Display.Text">
+            <summary>Gets the translated visible text without literal macro notation.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageSeString.Display.Native">
+            <summary>Gets the exact translated presentation, including style payloads.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.TryApplyFormattedAtkValue(System.IntPtr,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <summary>Routes both native writes and separate refresh buffers through the same checked slot.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ApplyFormattedAtkValue(System.IntPtr,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,System.String,Lumina.Text.ReadOnly.ReadOnlySeString)">
+            <summary>Lets the owning addon write a checked rich value inside the existing native-mode guard.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.RestoreFormattedAtkValue(System.IntPtr,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@)">
+            <summary>Restores only an owned native payload. Plain-text comparison cannot establish ownership here.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.RegisterTranslatedHoverTooltip(System.String,System.Numerics.Vector2,System.Numerics.Vector2,System.String,System.String,Echoglossian.JournalTranslationDisplayMode,System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString})">
+            <summary>
+                Registers one translated hover target using explicit bounds.
+            </summary>
+            <param name="keySuffix">The stable per-target key suffix.</param>
+            <param name="topLeft">The top-left screen coordinate.</param>
+            <param name="bottomRight">The bottom-right screen coordinate.</param>
+            <param name="originalText">The original text.</param>
+            <param name="translatedText">The translated text.</param>
+            <param name="displayMode">The active display mode.</param>
+            <param name="packageBody">The checked translation for an overlay-only category.</param>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload.FormattedAtkValues">
+            <summary>Gets native-only values for the translated ATK slots. Never included in the persisted payload.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ApplyTranslatedRefreshPayload(System.IntPtr,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue*,System.UInt32,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <summary>
+                Writes translated hover labels into the refresh ATK value buffer.
+            </summary>
+            <param name="addonAddress">The instance consuming the refresh payload.</param>
+            <param name="atkValues">The refresh ATK value buffer.</param>
+            <param name="atkValueCount">The number of values in the buffer.</param>
+            <param name="originalPayload">Canonical originals from this refresh for checking native labels.</param>
+            <param name="translatedPayload">The translated payload to apply.</param>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.ApplyFormattedAtkValue(System.IntPtr,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,System.String,Lumina.Text.ReadOnly.ReadOnlySeString)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.RestoreFormattedAtkValue(System.IntPtr,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@)">
+            <inheritdoc />
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.FormattedLabel">
+            <summary>Tracks one category label across the live ATK value and the game's separate refresh buffer.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.FormattedLabel.#ctor(Lumina.Text.ReadOnly.ReadOnlySeString,Lumina.Text.ReadOnly.ReadOnlySeString)">
+            <summary>Copies the live source before the first managed string assignment.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.FormattedLabel.Capture(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,System.String,Lumina.Text.ReadOnly.ReadOnlySeString)">
+            <summary>Requires a matching current category before claiming the slot.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.FormattedLabel.Apply(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@)">
+            <summary>Only rewrites the original, including after a game refresh.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.FormattedLabel.Restore(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@)">
+            <summary>Rebuilds native hover labels only for our own bytes or an already restored original.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.MainMenu.MainCommandHandler.FormattedLabel.Write(FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@,Lumina.Text.ReadOnly.ReadOnlySeString)">
+            <summary>Supplies a terminated span to the copy-owning ATK setter.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.ActionTooltipCanonicalPayload.PackageTooltip">
+            <summary>Gets or sets native formatting supplied by the current package projection.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.ActionTooltipCanonicalPayload.HasPackageGaps">
+            <summary>Gets whether the existing DB-first prefetch should resolve a missing package field.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HoverTooltipManager.Register(System.String,System.Numerics.Vector2,System.Numerics.Vector2,System.String,System.String,System.Boolean,System.Boolean,System.Boolean,System.Nullable{Echoglossian.NativeUI.Helpers.RichOriginalTextCaptureRequest},Echoglossian.NativeUI.Helpers.HoverTooltipAnchorKind,System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString})">
+            <summary>
+                Registers or updates a tooltip target.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.MainCommandCanonicalTextResolver.TryResolveTranslatedCategoryIntMap(System.Collections.Generic.SortedDictionary{System.Int32,System.String},Echoglossian.TranslationReuseScope,System.String,System.Collections.Generic.SortedDictionary{System.Int32,System.String}@,System.Collections.Generic.Dictionary{System.Int32,Lumina.Text.ReadOnly.ReadOnlySeString}@)">
+            <summary>Captures display text and checked native labels from the same revision and scope.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.NativeReplacementTextNormalizationHelper.NormalizeMap(System.Collections.Generic.SortedDictionary{System.Int32,System.String},System.Func{System.String,System.String},System.Boolean@,System.Collections.Generic.IReadOnlyDictionary{System.Int32,Lumina.Text.ReadOnly.ReadOnlySeString})">
+            <summary>
+                Applies one text normalizer to one numeric-keyed payload map.
+            </summary>
+            <param name="sourceValues">The source values.</param>
+            <param name="normalizeText">The per-string normalization callback.</param>
+            <param name="changed">
+                Tracks whether any normalized value differed from the source value.
+            </param>
+            <param name="formatted">Checked native labels whose exact presentation must be retained.</param>
+            <returns>The normalized payload map.</returns>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.PackageTooltip">
+            <summary>Gets or sets checked, presentation-only package data for the current hover.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.WithTranslations(System.String,System.String)">
+            <summary>Copies the source and attaches presentation fields without modifying stored translations.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.CompleteAsync``1(Echoglossian.DBHelpers.ReferenceTextPersistenceWriter,Echoglossian.NativeUI.Helpers.QueuedTranslationBroker,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Func{System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.Translators.TranslationFieldBatchResult}},System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{``0}},System.Threading.CancellationToken,Echoglossian.Persistence.PersistencePriority,System.Func{System.String,System.Boolean},Echoglossian.LocalizationPackages.PackageField)">
+            <summary>Finishes a captured operation off the Framework thread and observes every failure.</summary>
+            <typeparam name="TRow">The concrete canonical row type.</typeparam>
+            <param name="writer">The shared persistence adapter.</param>
+            <param name="broker">The captured shared broker.</param>
+            <param name="cache">The existing canonical cache.</param>
+            <param name="setSelector">Selects the canonical DbSet.</param>
+            <param name="createRow">Creates the complete row.</param>
+            <param name="payload">The detached source payload.</param>
+            <param name="gameVersion">The captured version.</param>
+            <param name="source">The captured provider source.</param>
+            <param name="scope">The captured reuse scope.</param>
+            <param name="origin">The diagnostic surface identity.</param>
+            <param name="translate">The batch translation resolver.</param>
+            <param name="read">The admitted coordinator read.</param>
+            <param name="cancellationToken">The generation cancellation token.</param>
+            <param name="priority">The originating request's admission lane.</param>
+            <param name="hasCachedFailure">Checks whether a missing field is already known to fail in this scope.</param>
+            <param name="coverage">Fields already supplied by the active package, excluded from local writes.</param>
+            <returns>Whether the cursor may advance.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.CancelPendingRequests">
+            <summary>Retires active and queued model lookups without releasing existing UI suppression scopes.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.ResetCore(Echoglossian.NativeUI.Helpers.OwnedAsyncOperationSet,System.Boolean)">
+            <summary>
+                Replaces the owned refresh-operation set and clears retained state.
+            </summary>
+            <param name="replacementOperations">
+                The replacement owned refresh-operation set.
+            </param>
+            <param name="preserveSuppression">Keeps any preview or UI suppression scope active during a policy change.</param>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.RunRefreshAsync(System.String,System.Func{System.Threading.CancellationToken,System.Threading.Tasks.Task},Echoglossian.NativeUI.Helpers.OwnedAsyncOperationSet,System.Threading.CancellationToken)">
+            <summary>
+                Runs refresh work while releasing the scope lock afterward.
+            </summary>
+            <param name="scope">The stable scope key.</param>
+            <param name="refreshAsync">The refresh work to execute.</param>
+            <param name="operations">The owner captured before dispatch. Retired owners cannot mutate a newer scope.</param>
+            <param name="cancellationToken">The owning operation set's cancellation token.</param>
+        </member>
+        <member name="P:Echoglossian.PluginUI.PluginConfigWindowContext.Packages">
+            <summary>Gets the host-owned package operations when live game data is available.</summary>
+        </member>
+        <member name="T:Echoglossian.PluginUI.Tabs.LocalizationPackageSettings">
+            <summary>Renders local package controls. Selection dialogs never open or parse package content.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.LocalizationPackageSettings.DrawVersionMismatch(Echoglossian.LocalizationPackages.LocalizationPackageRuntime)">
+            <summary>Shows the exact required game revision even if the settings window is closed at startup.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.LocalizationPackageSettings.Draw(Echoglossian.PluginUI.PluginConfigWindowContext)">
+            <summary>Displays installed revisions and queues explicit changes for the current language.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.LocalizationPackageSettings.DrawDialogs">
+            <summary>Renders file and folder pickers outside the scrolling tab.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageVersionMismatch">
+            <summary>This package requires FFXIV {0}. Your installed version is {1}. Choose a package built for {1} or update the game to {0}.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageFallbackUnavailable">
+            <summary>Explains when the selected fallback is unavailable.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageImportZip">
+            <summary>Select release ZIP</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageImportFolder">
+            <summary>Select JSON folder</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageImportHint">
+            <summary>Explains Gubal inputs and the different source checks available for each one.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageValidationSummary">
+            <summary>Reports field counts for the selected input.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageWorking">
+            <summary>Checking local packages...</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageInvalid">
+            <summary>Could not apply this package. Check the selected language, folder structure and source files.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageEmpty">
+            <summary>No packages installed. After importing, check the package to activate it.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageCoverage">
+            <summary>{0} → {1} · FFXIV {2} · {3} rows · {4}</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageStale">
+            <summary>Skipped {0} rows with missing or changed source data.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageRemoveConfirmation">
+            <summary>Remove {0}? Only this package and its translations will be deleted. Your own translations will be kept.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.CustomLocalizationPackage">
+            <summary>Custom Localization Package</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.FillPackageGaps">
+            <summary>Fill gaps with another engine</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageFallbackEngine">
+            <summary>Fallback engine</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageOfflineHint">
+            <summary>Use the package and saved translations only. Uncovered text stays in the original language.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.#ctor(System.Func{System.String,System.String},Echoglossian.Translators.ITranslator,System.Int32,System.Func{System.String,System.String,System.String,System.Int32,System.Boolean},System.Action{System.String,System.String,System.String,System.Int32,System.String,System.String},System.Action{System.Int32,Echoglossian.Translators.TranslationRequestMetricOutcome,System.TimeSpan,System.String,System.Boolean},System.Action{System.String,System.String,System.String,System.Int32,System.String,System.TimeSpan},System.Action{System.Int32,Echoglossian.TranslationFailureClassification},System.Func{Echoglossian.Translators.TranslationSurfaceGroup,Echoglossian.Translators.TranslationService.TranslatorResolution},System.Func{System.String,System.Nullable{Echoglossian.SourceClientLanguage}},System.Action{System.String},Echoglossian.Config)">
+            <summary>
+                Initializes a new instance of the <see cref="T:Echoglossian.Translators.TranslationService" /> class
+                with test-friendly dependencies.
+            </summary>
+            <param name="sanitizeText">The sanitizer delegate to apply before translation.</param>
+            <param name="translator">The translator implementation to use.</param>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.CanSendToProvider(Echoglossian.Translators.TranslationService.TranslatorResolution)">
+            <summary>Never dispatches work captured while offline, even if the fallback was later enabled.</summary>
+            <param name="resolution">The provider captured at admission.</param>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.CanSendToProvider(System.Int32)">
+            <summary>Applies the current package policy even to work captured before a settings change.</summary>
+            <param name="engineId">The captured provider identifier.</param>
+        </member>
+        <member name="P:Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation.IsPackageTranslation">
+            <summary>Gets whether this is an explicitly supplied package translation instead of a swap original.</summary>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation.ForPackage(System.String,System.ReadOnlySpan{System.Byte},Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation)">
+            <summary>Copies a checked display payload, reusing the current presentation on unchanged repaints.</summary>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation.MatchesMode(System.Boolean)">
+            <summary>Prevents a translation from appearing in swap, or an original from appearing as translated text.</summary>
         </member>
     </members>
 </doc>

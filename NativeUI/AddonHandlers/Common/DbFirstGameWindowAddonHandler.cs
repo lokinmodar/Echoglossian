@@ -305,6 +305,35 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         return true;
     }
 
+    /// <summary>Routes both native writes and separate refresh buffers through the same checked slot.</summary>
+    private protected bool TryApplyFormattedAtkValue(
+        nint owner, int index, ref AtkValue value, DbFirstGameWindowPayload original, DbFirstGameWindowPayload translated)
+    {
+        if (translated.FormattedAtkValues?.TryGetValue(index, out var target) != true)
+        {
+            return false;
+        }
+
+        if (original.AtkValues.TryGetValue(index, out var source))
+        {
+            this.ApplyFormattedAtkValue(owner, index, ref value, source, target);
+        }
+
+        // A changed or missing source must not fall through to a plain-text write.
+        return true;
+    }
+
+    /// <summary>Lets the owning addon write a checked rich value inside the existing native-mode guard.</summary>
+    private protected virtual void ApplyFormattedAtkValue(
+        nint owner, int index, ref AtkValue value, string source, ReadOnlySeString target)
+    {
+    }
+
+    /// <summary>Restores only an owned native payload. Plain-text comparison cannot establish ownership here.</summary>
+    private protected virtual void RestoreFormattedAtkValue(nint owner, int index, ref AtkValue value)
+    {
+    }
+
     /// <summary>
     ///     Resolves the text-node addresses that participate in capture,
     ///     apply, restore, and hover registration for this addon.
@@ -1120,13 +1149,15 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     /// <param name="originalText">The original text.</param>
     /// <param name="translatedText">The translated text.</param>
     /// <param name="displayMode">The active display mode.</param>
+    /// <param name="packageBody">The checked translation for an overlay-only category.</param>
     private protected void RegisterTranslatedHoverTooltip(
         string keySuffix,
         Vector2 topLeft,
         Vector2 bottomRight,
         string originalText,
         string translatedText,
-        JournalTranslationDisplayMode displayMode)
+        JournalTranslationDisplayMode displayMode,
+        ReadOnlySeString? packageBody = null)
     {
         var showOriginalTooltips =
             TranslationDisplayModeHelper.ShowsOriginalTooltips(displayMode);
@@ -1142,7 +1173,8 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             bottomRight,
             string.Empty,
             tooltipBody,
-            true);
+            true,
+            packageBody: showOriginalTooltips ? null : packageBody);
     }
 
     /// <summary>
@@ -2657,6 +2689,11 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
                     continue;
                 }
 
+                if (this.TryApplyFormattedAtkValue((nint)addon, index, ref currentValue, originalPayload, translatedPayloadToApply))
+                {
+                    continue;
+                }
+
                 var currentText = this.ReadAtkValueText(in currentValue);
                 if (string.Equals(
                         currentText,
@@ -2844,6 +2881,12 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
                      ValueType.String8 or
                      ValueType.ManagedString))
                 {
+                    continue;
+                }
+
+                if (translatedPayload.FormattedAtkValues?.ContainsKey(index) == true)
+                {
+                    this.RestoreFormattedAtkValue((nint)addon, index, ref currentValue);
                     continue;
                 }
 
@@ -3608,6 +3651,9 @@ internal readonly record struct DbFirstGameWindowPayload(
     SortedDictionary<int, string> StringArrayValues,
     SortedDictionary<string, string> TextNodes)
 {
+    /// <summary>Gets native-only values for the translated ATK slots. Never included in the persisted payload.</summary>
+    internal IReadOnlyDictionary<int, ReadOnlySeString>? FormattedAtkValues { get; init; }
+
     /// <summary>
     ///     Gets an empty payload.
     /// </summary>
@@ -3708,7 +3754,11 @@ internal readonly record struct DbFirstGameWindowPayload(
                 referencePayload.StringArrayValues.Keys),
             ProjectMap(
                 this.TextNodes,
-                referencePayload.TextNodes.Keys));
+                referencePayload.TextNodes.Keys))
+        {
+            // The apply and restore loops visit only the projected ATK keys.
+            FormattedAtkValues = this.FormattedAtkValues,
+        };
     }
 
     /// <summary>

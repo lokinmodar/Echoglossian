@@ -191,6 +191,12 @@ public static class LiveModelRefreshCoordinator
         ResetCore(new OwnedAsyncOperationSet(ReportUnexpectedExceptionToRuntimeLog));
     }
 
+    /// <summary>Retires active and queued model lookups without releasing existing UI suppression scopes.</summary>
+    internal static void CancelPendingRequests()
+    {
+        ResetCore(new OwnedAsyncOperationSet(ReportUnexpectedExceptionToRuntimeLog), preserveSuppression: true);
+    }
+
     /// <summary>
     ///     Resets retained state for isolated tests and optionally injects a
     ///     custom unexpected-exception observer.
@@ -216,7 +222,8 @@ public static class LiveModelRefreshCoordinator
     /// <param name="replacementOperations">
     ///     The replacement owned refresh-operation set.
     /// </param>
-    private static void ResetCore(OwnedAsyncOperationSet replacementOperations)
+    /// <param name="preserveSuppression">Keeps any preview or UI suppression scope active during a policy change.</param>
+    private static void ResetCore(OwnedAsyncOperationSet replacementOperations, bool preserveSuppression = false)
     {
         OwnedAsyncOperationSet previousOperations;
         lock (SyncLock)
@@ -224,7 +231,10 @@ public static class LiveModelRefreshCoordinator
             previousOperations = ownedRefreshOperations;
             ownedRefreshOperations = replacementOperations;
             ScopeStates.Clear();
-            suppressionDepth = 0;
+            if (!preserveSuppression)
+            {
+                suppressionDepth = 0;
+            }
         }
 
         previousOperations.Dispose();
@@ -261,6 +271,7 @@ public static class LiveModelRefreshCoordinator
                 cancellationToken => RunRefreshAsync(
                     scope,
                     refreshAsync,
+                    operations,
                     cancellationToken)))
         {
             return;
@@ -268,7 +279,7 @@ public static class LiveModelRefreshCoordinator
 
         lock (SyncLock)
         {
-            if (ScopeStates.TryGetValue(scope, out var state))
+            if (ReferenceEquals(ownedRefreshOperations, operations) && ScopeStates.TryGetValue(scope, out var state))
             {
                 state.InFlight = false;
                 state.ExecutingSignature = null;
@@ -281,9 +292,12 @@ public static class LiveModelRefreshCoordinator
     /// </summary>
     /// <param name="scope">The stable scope key.</param>
     /// <param name="refreshAsync">The refresh work to execute.</param>
+    /// <param name="operations">The owner captured before dispatch. Retired owners cannot mutate a newer scope.</param>
+    /// <param name="cancellationToken">The owning operation set's cancellation token.</param>
     private static async Task RunRefreshAsync(
         string scope,
         Func<CancellationToken, Task> refreshAsync,
+        OwnedAsyncOperationSet operations,
         CancellationToken cancellationToken)
     {
         while (true)
@@ -291,7 +305,8 @@ public static class LiveModelRefreshCoordinator
             string requestedSignature;
             lock (SyncLock)
             {
-                if (!ScopeStates.TryGetValue(scope, out var state) ||
+                if (!ReferenceEquals(ownedRefreshOperations, operations) ||
+                    !ScopeStates.TryGetValue(scope, out var state) ||
                     string.IsNullOrWhiteSpace(state.ExecutingSignature))
                 {
                     return;
@@ -314,7 +329,10 @@ public static class LiveModelRefreshCoordinator
             {
                 lock (SyncLock)
                 {
-                    ClearCore(scope);
+                    if (ReferenceEquals(ownedRefreshOperations, operations))
+                    {
+                        ClearCore(scope);
+                    }
                 }
 
                 throw;
@@ -323,7 +341,7 @@ public static class LiveModelRefreshCoordinator
             {
                 lock (SyncLock)
                 {
-                    if (ScopeStates.TryGetValue(scope, out var state))
+                    if (ReferenceEquals(ownedRefreshOperations, operations) && ScopeStates.TryGetValue(scope, out var state))
                     {
                         state.InFlight = false;
                         state.ExecutingSignature = null;
@@ -336,7 +354,7 @@ public static class LiveModelRefreshCoordinator
             var shouldRerun = false;
             lock (SyncLock)
             {
-                if (!ScopeStates.TryGetValue(scope, out var state))
+                if (!ReferenceEquals(ownedRefreshOperations, operations) || !ScopeStates.TryGetValue(scope, out var state))
                 {
                     return;
                 }

@@ -394,13 +394,14 @@ public unsafe partial class Echoglossian
             return;
         }
 
-        if (!this.TryFindTranslatedActionTooltipPayload(
+        var found = this.TryFindTranslatedActionTooltipPayload(
                 sourceLanguage,
                 hoveredActionKind,
                 usedStructuredActionPayload,
                 originalPayload,
                 originalReferencePayload,
-                out var translatedPayload))
+                out var translatedPayload);
+        if (!found || translatedPayload.HasPackageGaps)
         {
             this.TryRequestActionDetailOnDemandPrefetch(
                 sourceLanguage,
@@ -409,6 +410,10 @@ public unsafe partial class Echoglossian
                 originalPayload,
                 currentClassJobId,
                 usedStructuredActionPayload);
+        }
+
+        if (!found)
+        {
             this.RestoreStructuredTooltipOriginals(ref this.currentActionDetailState, addon);
             this.LogStructuredTooltipState(
                 ActionDetailSurfaceName,
@@ -486,7 +491,8 @@ public unsafe partial class Echoglossian
                 addon,
                 originalPayload.ActionId,
                 StructuredTooltipContentKindAction,
-                overlayText);
+                overlayText,
+                useOverlayOnly ? translatedPayload.PackageTooltip?.Presentation : null);
         }
         else
         {
@@ -1002,7 +1008,7 @@ public unsafe partial class Echoglossian
                     candidate.Key,
                     registrationKey,
                     StringComparison.Ordinal) &&
-                candidate.IsEnabled())
+                (candidate.IsEnabled() || CanRequestVisiblePackageCommand(this.configuration, registrationKey)))
             {
                 registration = candidate;
                 return true;
@@ -1011,6 +1017,10 @@ public unsafe partial class Echoglossian
 
         return false;
     }
+
+    /// <summary>Admits the visible command only, without enabling an entire background sheet or category sweep.</summary>
+    internal static bool CanRequestVisiblePackageCommand(Config config, string registrationKey) =>
+        config.UseCustomLocalizationPackage && config.TranslateTooltips && registrationKey == "MainCommandPrefetch";
 
     /// <summary>
     ///     Handles the shared structured-tooltip runtime transition from enabled
@@ -1341,16 +1351,22 @@ public unsafe partial class Echoglossian
             this.configuration.TranslateAlreadyTranslatedTexts);
         if (usesStructuredActionPayload && originalReferencePayload != null)
         {
-            return ReferenceTextCacheRegistry.TryFindTranslatedActionCanonicalPayload(
-                       hoverActionKind,
-                       originalReferencePayload,
-                       scope,
-                       gameVersion,
-                       out var translatedReferencePayload) &&
-                   TryBuildTranslatedActionTooltipPayloadFromReferencePayload(
-                       translatedReferencePayload,
-                       originalPayload,
-                       out translatedPayload);
+            if (!ReferenceTextCacheRegistry.TryFindTranslatedActionCanonicalPayload(
+                    hoverActionKind, originalReferencePayload, scope, gameVersion, out var translatedReferencePayload))
+            {
+                return false;
+            }
+
+            if (translatedReferencePayload.PackageTooltip != null)
+            {
+                // Match the evaluated source on the live node and in swap. Keep
+                // the sheet payload used by persistence and prefetch unchanged.
+                originalPayload.Name = translatedReferencePayload.Name;
+                originalPayload.Description = translatedReferencePayload.Description ?? string.Empty;
+            }
+
+            return TryBuildTranslatedActionTooltipPayloadFromReferencePayload(
+                translatedReferencePayload, originalPayload, out translatedPayload);
         }
 
         var row = ActionTooltipCacheManager.TryFindCanonicalMatch(
@@ -1547,7 +1563,8 @@ public unsafe partial class Echoglossian
             originalPayload,
             referencePayload.TranslatedName,
             referencePayload.TranslatedDescription);
-        return translatedPayload.HasCompleteTranslation;
+        translatedPayload.PackageTooltip = referencePayload.PackageTooltip;
+        return translatedPayload.PackageTooltip != null || translatedPayload.HasCompleteTranslation;
     }
 
     /// <summary>
@@ -3454,13 +3471,15 @@ public unsafe partial class Echoglossian
     /// <param name="contentId">The logical content identifier.</param>
     /// <param name="contentKind">The logical content kind.</param>
     /// <param name="text">The tooltip text to render.</param>
+    /// <param name="presentation">Optional checked command presentation for the standard renderer.</param>
     private void UpdateStructuredTooltipOverlay(
         string surfaceName,
         TranslationOverlay overlay,
         AtkUnitBase* addon,
         uint contentId,
         uint contentKind,
-        string? text)
+        string? text,
+        RichOriginalTextPresentation? presentation = null)
     {
         if (string.IsNullOrWhiteSpace(text) ||
             !IsStructuredTooltipAddonReady(addon))
@@ -3480,7 +3499,8 @@ public unsafe partial class Echoglossian
             overlay,
             string.Empty,
             text,
-            string.Empty);
+            string.Empty,
+            richOriginalTextPresentation: presentation);
         this.UpdateOverlayBounds(overlay, addon);
         this.LogStructuredTooltipState(
             surfaceName,

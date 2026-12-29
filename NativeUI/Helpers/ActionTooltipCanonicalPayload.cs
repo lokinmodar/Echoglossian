@@ -63,6 +63,16 @@ public sealed class ActionTooltipCanonicalPayload
     /// </summary>
     public string? TranslatedDescription { get; set; }
 
+    /// <summary>Gets or sets native formatting supplied by the current package projection.</summary>
+    [JsonIgnore]
+    internal LocalizationPackages.PackageTooltip? PackageTooltip { get; set; }
+
+    /// <summary>Gets whether the existing DB-first prefetch should resolve a missing package field.</summary>
+    [JsonIgnore]
+    internal bool HasPackageGaps => this.PackageTooltip != null &&
+        (string.IsNullOrWhiteSpace(this.TranslatedName) ||
+         (!string.IsNullOrWhiteSpace(this.Description) && string.IsNullOrWhiteSpace(this.TranslatedDescription)));
+
     /// <summary>
     ///     Gets whether the canonical payload has every translated field required
     ///     for UI usage and does not retain source text as translated content.
@@ -125,6 +135,11 @@ public sealed class ActionTooltipCanonicalPayload
     /// <returns>The translated tooltip text, or <see langword="null" />.</returns>
     public string? BuildTranslatedTooltipText()
     {
+        if (this.PackageTooltip is { } package)
+        {
+            return package.Presentation?.PlainText ?? BuildTooltipText(package.Title, package.Body);
+        }
+
         if (!this.HasCompleteTranslation)
         {
             return null;
