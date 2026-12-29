@@ -114,8 +114,9 @@ public static class DeepSeekEngineUI
             "DeepSeek",
             config.DeepSeekBaseUrl ?? "https://api.deepseek.com/v1",
             config.DeepSeekModel ?? "deepseek-chat");
+        var snapshot = LlmCapabilityUiHelper.GetSnapshot(scope);
         var sliderState = LlmCapabilityUiHelper.GetTemperatureSliderState(
-            scope,
+            snapshot.GetDecision(LlmCapabilityParameterName.Temperature),
             0.1f,
             1.0f);
         var temp = config.DeepSeekTemperature;
@@ -138,6 +139,7 @@ public static class DeepSeekEngineUI
             ImGui.SetTooltip(sliderState.TooltipText);
         }
 
+        changed |= LlmCapabilityUiHelper.DrawReasoningEffort(config, scope, snapshot);
         changed |= PromptEditorUI.Draw(
             promptManager,
             Echoglossian.PromptType.DeepSeek,

@@ -29,5 +29,7 @@ public static class DeepSeekTextModelDefaults
             false,
             false,
             "DeepSeek"),
+        new LlmTextModel("deepseek-flash", "DeepSeek Flash", true, false, true, false, EngineName: "DeepSeek"),
+        new LlmTextModel("deepseek-v4-pro", "DeepSeek V4 Pro", true, false, false, false, EngineName: "DeepSeek"),
     };
 }

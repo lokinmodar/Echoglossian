@@ -66,7 +66,7 @@ public class DeepSeekTranslator : ITranslator, IDialogueContextAwareTranslator
                 this.httpClient = transport ?? new HttpClient();
                 this.httpClient.BaseAddress ??= new Uri(this.baseUrl.TrimEnd('/') + "/");
                 this.sdk = new OpenAiCompatibleTranslationClient(this.httpClient, this.apiKey,
-                    this.capabilityScope, this.temperature, this.pluginLog);
+                    this.capabilityScope, this.temperature, this.pluginLog, config.GetReasoningEffort(this.capabilityScope));
                 this.httpClient.DefaultRequestHeaders.Authorization =
                     new AuthenticationHeaderValue("Bearer", this.apiKey);
                 this.httpClient.DefaultRequestHeaders.Accept.Add(

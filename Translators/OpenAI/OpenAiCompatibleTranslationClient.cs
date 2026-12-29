@@ -20,16 +20,19 @@ internal sealed class OpenAiCompatibleTranslationClient
     private readonly HttpClient transport;
     private readonly LlmCapabilityScope scope;
     private readonly float temperature;
+    private readonly string? reasoningEffort;
     private readonly IPluginLog log;
     private volatile bool structuredFormatRejected;
 
     /// <summary>Creates a client for one resolved provider and model.</summary>
-    internal OpenAiCompatibleTranslationClient(HttpClient transport, string? apiKey, LlmCapabilityScope scope, float temperature, IPluginLog log)
+    internal OpenAiCompatibleTranslationClient(
+        HttpClient transport, string? apiKey, LlmCapabilityScope scope, float temperature, IPluginLog log, string? reasoningEffort = null)
     {
         this.transport = transport;
         this.client = CreateClient(transport, scope.ModelId, apiKey);
         this.scope = scope;
         this.temperature = temperature;
+        this.reasoningEffort = reasoningEffort;
         this.log = log;
     }
 
@@ -65,15 +68,26 @@ internal sealed class OpenAiCompatibleTranslationClient
             ["model"] = this.scope.ModelId,
             ["messages"] = new[] { new { role = "user", content = prompt } },
         };
-        var sent = LlmCapabilityRequestPayloadSanitizer.TryAddTemperature(request, this.scope, this.temperature);
+        var options = this.CreateOptions(out _);
+        if (options.Temperature is { } temperature)
+        {
+            request["temperature"] = temperature;
+        }
+
+#pragma warning disable OPENAI001 // The SDK exposes reasoning_effort through its experimental typed option.
+        if (options.ReasoningEffortLevel is { } effort)
+        {
+            request["reasoning_effort"] = effort.ToString();
+        }
+#pragma warning restore OPENAI001
+
         using var content = System.Net.Http.Json.JsonContent.Create(request);
         using var response = await this.transport.PostAsync(
             this.scope.EndpointScope + "/chat/completions", content).ConfigureAwait(false);
         var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode && sent)
+        if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
         {
-            await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
-                this.scope, LlmCapabilityParameterName.Temperature, (int)response.StatusCode, json).ConfigureAwait(false);
+            await this.LearnBadRequestAsync(options, json).ConfigureAwait(false);
         }
 
         response.EnsureSuccessStatusCode();
@@ -94,7 +108,7 @@ internal sealed class OpenAiCompatibleTranslationClient
         var request = StructuredDialogueTranslationRequestBuilder.Build(sourceText, sourceLanguage, targetLanguage,
             TranslationSurfaceGroup.Dialogue, context, glossary);
         var basePrompt = StructuredDialogueOpenAiToolHelper.RenderBasePrompt(promptTemplate, request);
-        var options = this.CreateOptions(out var temperatureDecision);
+        var options = this.CreateOptions(out var decisions);
         var schemaName = StructuredDialogueOpenAiToolHelper.ToolFunctionName;
         var schema = BinaryData.FromString(StructuredDialogueOpenAiToolHelper.BuildFunctionParametersSchemaJson());
         string prompt;
@@ -116,7 +130,6 @@ internal sealed class OpenAiCompatibleTranslationClient
 
         var capability = StructuredDialogueCapabilityHelper.GetPreferredCapability(this.scope.Engine);
         var usedGlossary = glossary.Count > 0;
-        string[] decisions = [temperatureDecision];
         PluginRuntimeLog.Debug(this.log, StructuredDialogueDiagnosticsHelper.FormatStructuredStartMessage(
             this.scope, "chat/completions", capability, context.SessionNamespace, context.PriorTurns.Count, glossary.Count,
             !string.IsNullOrWhiteSpace(context.SpeakerName), !string.IsNullOrWhiteSpace(context.AddresseeHint),
@@ -191,37 +204,82 @@ internal sealed class OpenAiCompatibleTranslationClient
             detail.Contains("not allowed", StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>Applies only supported generation parameters and formats the diagnostic decision.</summary>
-    private ChatCompletionOptions CreateOptions(out string decisionText)
+    /// <summary>Resolves SDK and HTTP parameters against current policy, including observed rejections.</summary>
+    private ChatCompletionOptions CreateOptions(out string[] decisions)
     {
         var options = new ChatCompletionOptions();
         var send = LlmCapabilityPolicyService.TryResolveTemperature(this.scope, this.temperature, out var value, out var decision);
+        string? effortDecision = null;
+        if (LlmCapabilityStaticCatalog.UsesDeepSeekReasoning(this.scope))
+        {
+            var snapshot = LlmCapabilityPolicyService.GetSnapshot(this.scope);
+            var effort = this.reasoningEffort is not null &&
+                LlmCapabilityStaticCatalog.GetReasoningEffortLevels(this.scope, snapshot).Contains(this.reasoningEffort)
+                ? this.reasoningEffort : null;
+            if (effort is not null)
+            {
+#pragma warning disable OPENAI001 // DeepSeek accepts the SDK's reasoning_effort field, including the provider-specific max level.
+                options.ReasoningEffortLevel = new ChatReasoningEffortLevel(effort);
+#pragma warning restore OPENAI001
+            }
+
+            // DeepSeek enables thinking by default. Only explicit none enables temperature sampling.
+            send &= effort == "none";
+            effortDecision = FormatDecision(LlmCapabilityParameterName.ReasoningEffort,
+                snapshot.GetDecision(LlmCapabilityParameterName.ReasoningEffort), effort is not null);
+        }
+
         if (send)
         {
             options.Temperature = value;
         }
 
-        decisionText = StructuredDialogueCapabilityDecisionLogFormatter.Format(LlmCapabilityParameterName.Temperature,
-            decision, send ? StructuredDialogueCapabilityEmissionMode.SentConfigured :
-            decision.OmitWhenDefaultOnly ? StructuredDialogueCapabilityEmissionMode.OmittedDefaultOnly :
-            decision.SupportState == LlmCapabilitySupportState.Unsupported ? StructuredDialogueCapabilityEmissionMode.OmittedUnsupported :
-            StructuredDialogueCapabilityEmissionMode.OmittedUnknown);
+        var temperatureDecision = FormatDecision(LlmCapabilityParameterName.Temperature, decision, send);
+        decisions = effortDecision is null ? [temperatureDecision] : [temperatureDecision, effortDecision];
         return options;
     }
 
-    /// <summary>Dispatches once and records provider evidence when a supplied temperature fails.</summary>
+    /// <summary>Describes the actual parameter emission without logging prompts or credentials.</summary>
+    private static string FormatDecision(LlmCapabilityParameterName name, LlmCapabilityParameterDecision decision, bool sent)
+    {
+        return StructuredDialogueCapabilityDecisionLogFormatter.Format(name, decision,
+            sent ? StructuredDialogueCapabilityEmissionMode.SentConfigured :
+            decision.OmitWhenDefaultOnly ? StructuredDialogueCapabilityEmissionMode.OmittedDefaultOnly :
+            decision.SupportState == LlmCapabilitySupportState.Unsupported ? StructuredDialogueCapabilityEmissionMode.OmittedUnsupported :
+            decision.SupportState == LlmCapabilitySupportState.Supported ? StructuredDialogueCapabilityEmissionMode.OmittedSupported :
+            StructuredDialogueCapabilityEmissionMode.OmittedUnknown);
+    }
+
+    /// <summary>Dispatches once and records provider evidence when an optional parameter fails.</summary>
     private async Task<ChatCompletion> CompleteAsync(string prompt, ChatCompletionOptions options)
     {
         try
         {
             return (await this.client.CompleteChatAsync([ChatMessage.CreateUserMessage(prompt)], options).ConfigureAwait(false)).Value;
         }
-        catch (ClientResultException ex) when (options.Temperature.HasValue)
+        catch (ClientResultException ex) when (ex.Status == 400)
         {
-            await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(this.scope, LlmCapabilityParameterName.Temperature,
-                ex.Status, ex.GetRawResponse()?.Content?.ToString() ?? ex.Message).ConfigureAwait(false);
+            await this.LearnBadRequestAsync(options, ex.GetRawResponse()?.Content?.ToString() ?? ex.Message).ConfigureAwait(false);
             throw;
         }
+    }
+
+    /// <summary>Lets the shared classifier learn only from parameters present on the failed request.</summary>
+    private async Task LearnBadRequestAsync(ChatCompletionOptions options, string detail)
+    {
+        if (options.Temperature.HasValue)
+        {
+            await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(this.scope, LlmCapabilityParameterName.Temperature,
+                400, detail).ConfigureAwait(false);
+        }
+
+#pragma warning disable OPENAI001
+        if (options.ReasoningEffortLevel is not null)
+        {
+            await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(this.scope, LlmCapabilityParameterName.ReasoningEffort,
+                400, detail).ConfigureAwait(false);
+        }
+#pragma warning restore OPENAI001
     }
 
     /// <summary>Forwards local unauthenticated requests without adding a credential.</summary>
