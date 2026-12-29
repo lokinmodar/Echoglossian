@@ -52,13 +52,6 @@ public static class OpenRouterModelManager
             snapshot.Efforts.TryGetValue(scope.ModelId, out var levels) ? levels.AsSpan() : [];
     }
 
-    /// <summary>Only an HTTP base URL without embedded credentials, query or fragment can be extended with /models.</summary>
-    internal static bool IsValidEndpoint(string? baseUrl)
-    {
-        return Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" &&
-            uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0;
-    }
-
     /// <summary>Reads a single response and publishes it only if no reset or newer refresh superseded it.</summary>
     internal static async Task RefreshAsync(
         string apiKey,
@@ -67,7 +60,7 @@ public static class OpenRouterModelManager
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (string.IsNullOrWhiteSpace(apiKey) || !IsValidEndpoint(baseUrl))
+        if (string.IsNullOrWhiteSpace(apiKey) || !LlmCapabilityScope.IsValidEndpoint(baseUrl))
         {
             ResetToDefault();
             return;

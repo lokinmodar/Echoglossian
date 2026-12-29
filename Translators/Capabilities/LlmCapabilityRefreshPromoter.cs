@@ -33,7 +33,8 @@ public static class LlmCapabilityRefreshPromoter
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(Echoglossian.ConfigDirectory))
+            if (string.IsNullOrWhiteSpace(Echoglossian.ConfigDirectory) ||
+                !LlmCapabilityScope.IsValidEndpoint(endpointScope))
             {
                 return;
             }

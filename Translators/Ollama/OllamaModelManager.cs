@@ -99,10 +99,7 @@ public static class OllamaModelManager
         var scope = LlmCapabilityPolicyService.CreateScope(Echoglossian.TransEngines.Ollama, "Ollama", baseUrl, model);
         var pending = new ModelEfforts(scope, []);
         Volatile.Write(ref selectedModel, pending);
-        if (scope.ModelId.Length == 0 ||
-            !Uri.TryCreate(scope.EndpointScope, UriKind.Absolute, out var endpoint) ||
-            endpoint.Scheme is not ("http" or "https") || endpoint.UserInfo.Length != 0 ||
-            endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
+        if (scope.ModelId.Length == 0 || !LlmCapabilityScope.IsValidEndpoint(scope.EndpointScope))
         {
             return;
         }

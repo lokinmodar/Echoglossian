@@ -5,6 +5,7 @@
 
 using Echoglossian.PluginUI.Helpers;
 using Echoglossian.Translators;
+using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.OpenAI;
 using System.Globalization;
 
@@ -510,7 +511,7 @@ public sealed class TranslatorMetricsWindow
         string.Format(
             CultureInfo.CurrentCulture,
             Resources.TranslatorDebuggerOpenAiEndpoint,
-            string.IsNullOrWhiteSpace(settings.BaseUrl) ? "-" : settings.BaseUrl));
+            LlmCapabilityScope.IsValidEndpoint(settings.BaseUrl) ? settings.BaseUrl : "-"));
     ImGui.TextWrapped(
         string.Format(
             CultureInfo.CurrentCulture,

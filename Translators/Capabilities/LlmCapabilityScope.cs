@@ -17,4 +17,12 @@ public readonly record struct LlmCapabilityScope(
     Echoglossian.TransEngines Engine,
     string ProviderScope,
     string EndpointScope,
-    string ModelId);
+    string ModelId)
+{
+    /// <summary>Requires a plain HTTP API root before using an endpoint in discovery or persisted capability data.</summary>
+    internal static bool IsValidEndpoint(string? endpoint)
+    {
+        return Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" &&
+            uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0;
+    }
+}

@@ -187,7 +187,8 @@ public class Config : IPluginConfiguration
     {
       this.ReasoningEffortByModel = settings.Remove(key);
     }
-    else if (LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope).Contains(level))
+    else if (LlmCapabilityScope.IsValidEndpoint(scope.EndpointScope) &&
+             LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope).Contains(level))
     {
       this.ReasoningEffortByModel = settings.SetItem(key, level);
     }

@@ -141,7 +141,7 @@ public static class OpenRouterEngineUI
             ImGui.SetTooltip(sliderState.TooltipText);
         }
 
-        if (config.UseLiveOpenRouterModelList && OpenRouterModelManager.IsValidEndpoint(baseUrl))
+        if (config.UseLiveOpenRouterModelList)
         {
             changed |= LlmCapabilityUiHelper.DrawReasoningEffort(config, scope, snapshot);
         }
