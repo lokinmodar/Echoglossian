@@ -18,6 +18,9 @@ public class DeepLTranslator : ITranslator
 
   private readonly HttpClient? httpClient;
 
+  // Keyless workers share this instance. Only the first update notice should emit a warning.
+  private int keylessUpdateRequired;
+
   private readonly bool isUsingAPIKey;
   private readonly IPluginLog pluginLog;
 
@@ -128,22 +131,19 @@ public class DeepLTranslator : ITranslator
       string sourceLanguage,
       string targetLanguage)
   {
-    PluginRuntimeLog.Debug(this.pluginLog, "inside DeepLTranslator Translate method");
-
     try
     {
       var translation = this.deeplClient?.TranslateTextAsync(
           text,
           FormatSourceLanguageCode(sourceLanguage),
           FormatTargetLanguageCode(targetLanguage)).Result;
-      PluginRuntimeLog.Debug(this.pluginLog, $"FinalTranslatedText: {translation?.Text}");
       return translation?.Text;
     }
     catch (Exception exception)
     {
       PluginRuntimeLog.Error(
           this.pluginLog,
-          $"DeepLTranslator Translate: {exception.Message}");
+          $"DeepL SDK translation failed ({exception.GetBaseException().GetType().Name}).");
       return null;
     }
   }
@@ -162,8 +162,6 @@ public class DeepLTranslator : ITranslator
       string sourceLanguage,
       string targetLanguage)
   {
-    PluginRuntimeLog.Debug(this.pluginLog, "inside DeepLTranslator TranslateAsync method");
-
     try
     {
       if (this.deeplClient == null)
@@ -176,14 +174,13 @@ public class DeepLTranslator : ITranslator
           text,
           FormatSourceLanguageCode(sourceLanguage),
           FormatTargetLanguageCode(targetLanguage)).ConfigureAwait(false);
-      PluginRuntimeLog.Debug(this.pluginLog, $"FinalTranslatedText: {translation.Text}");
       return translation.Text;
     }
     catch (Exception exception)
     {
       PluginRuntimeLog.Error(
           this.pluginLog,
-          $"DeepLTranslator TranslateAsync: {exception.Message}");
+          $"DeepL SDK translation failed ({exception.GetType().Name}).");
       return null;
     }
   }
@@ -231,9 +228,10 @@ public class DeepLTranslator : ITranslator
       string sourceLanguage,
       string targetLanguage)
   {
-    PluginRuntimeLog.Debug(
-        this.pluginLog,
-        "inside DeepLTranslator FreeTranslateAsync method");
+    if (Volatile.Read(ref this.keylessUpdateRequired) != 0)
+    {
+      return null;
+    }
 
     try
     {
@@ -313,9 +311,18 @@ public class DeepLTranslator : ITranslator
         {
           var finalTranslatedText =
               deepLResponse.Result.Texts[0].Text;
-          PluginRuntimeLog.Debug(
-              this.pluginLog,
-              $"FinalTranslatedText: {finalTranslatedText}");
+          if (TranslationFailureTextClassifier.IsDeepLUpdateNotice(finalTranslatedText))
+          {
+            if (Interlocked.Exchange(ref this.keylessUpdateRequired, 1) == 0)
+            {
+              PluginRuntimeLog.Warning(
+                  this.pluginLog,
+                  "DeepL requires a client update. Keyless requests disabled for this instance.");
+            }
+
+            return null;
+          }
+
           return finalTranslatedText;
         }
 
@@ -327,14 +334,14 @@ public class DeepLTranslator : ITranslator
 
       PluginRuntimeLog.Warning(
           this.pluginLog,
-          $"DeepLTranslator FreeTranslateAsync error: {response.StatusCode}");
+          $"DeepL keyless translation failed (HTTP {(int)response.StatusCode}).");
       return null;
     }
     catch (Exception exception)
     {
       PluginRuntimeLog.Error(
           this.pluginLog,
-          $"DeepLTranslator FreeTranslateAsync: {exception.Message}");
+          $"DeepL keyless translation failed ({exception.GetType().Name}).");
       return null;
     }
   }

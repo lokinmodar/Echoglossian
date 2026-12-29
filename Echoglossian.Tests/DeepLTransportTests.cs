@@ -40,6 +40,94 @@ public sealed class DeepLTransportTests
         }
     }
 
+    /// <summary>A keyless HTTP 200 can carry a client update notice repeated in several languages.</summary>
+    /// <param name="syncFirst">Whether the synchronous entry point receives the first response.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Translate_KeylessUpdateNotice_RejectsWholeReplyAndDisablesOnlyThisInstance(bool syncFirst)
+    {
+        var log = new CapturingPluginLog();
+        var handler = new DeepLResponseHandler(HttpStatusCode.OK) { Reply = () => Task.FromResult(UpdateNotice()) };
+        using var http = new HttpClient(handler);
+        ITranslator translator = new DeepLTranslator(log, false, string.Empty, http);
+
+        var first = syncFirst
+            ? translator.Translate("Greeting", "en", "pt")
+            : await translator.TranslateAsync("Greeting", "en", "pt");
+        Assert.Null(first);
+        Assert.Null(translator.Translate("Next line", "en", "fr"));
+        Assert.Null(await translator.TranslateAsync("Last line", "en", "de"));
+        Assert.Equal(1, handler.RequestCount);
+        var warning = Assert.Single(log.WarningMessages);
+        Assert.Contains("DeepL", warning);
+        Assert.DoesNotContain("older version", warning);
+        Assert.DoesNotContain("private", warning);
+        Assert.DoesNotContain(log.DebugMessages, message => message.Contains("private", StringComparison.Ordinal));
+        Assert.Empty(log.ErrorMessages);
+
+        foreach (var useKey in new[] { false, true })
+        {
+            using var freshHttp = new HttpClient(new DeepLResponseHandler(HttpStatusCode.OK));
+            ITranslator fresh = new DeepLTranslator(log, useKey, "synthetic:fx", freshHttp);
+            Assert.Equal("Olá", await fresh.TranslateAsync("Greeting", "en", "pt"));
+            Assert.Equal("Olá", fresh.Translate("Greeting", "en", "pt"));
+        }
+
+        Assert.DoesNotContain(log.DebugMessages, message => message.Contains("Olá", StringComparison.Ordinal));
+    }
+
+    /// <summary>A late second notice for the same instance cannot produce another warning.</summary>
+    [Fact]
+    public async Task TranslateAsync_OverlappingKeylessNotices_WarnsOnlyOnce()
+    {
+        var log = new CapturingPluginLog();
+        var delayed = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = true;
+        var handler = new DeepLResponseHandler(HttpStatusCode.OK)
+        {
+            Reply = () => first ? delayed.Task : Task.FromResult(UpdateNotice()),
+        };
+        using var http = new HttpClient(handler);
+        ITranslator translator = new DeepLTranslator(log, false, string.Empty, http);
+        var pending = translator.TranslateAsync("First", "en", "pt");
+        first = false;
+        var next = await translator.TranslateAsync("Second", "en", "pt");
+        delayed.SetResult(UpdateNotice());
+
+        Assert.Null(await pending);
+        Assert.Null(next);
+        Assert.Equal(2, handler.RequestCount);
+        Assert.Single(log.WarningMessages);
+    }
+
+    /// <summary>Provider exception details must stay out of logs on both request paths.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Translate_TransportException_LogsOnlySafeDiagnostics(bool useKey)
+    {
+        var log = new CapturingPluginLog();
+        var handler = new DeepLResponseHandler(HttpStatusCode.OK)
+        {
+            Reply = () => throw new InvalidOperationException("private response"),
+        };
+        using var http = new HttpClient(handler);
+        ITranslator translator = new DeepLTranslator(log, useKey, "synthetic:fx", http);
+
+        Assert.Null(await translator.TranslateAsync("Greeting", "en", "pt"));
+        Assert.Null(translator.Translate("Greeting", "en", "pt"));
+        Assert.Equal(2, log.ErrorMessages.Count);
+        Assert.DoesNotContain(log.ErrorMessages, message => message.Contains("private", StringComparison.Ordinal));
+    }
+
+    /// <summary>Builds a successful JSON-RPC envelope with a provider notice and multiple translated lines.</summary>
+    private static HttpResponseMessage UpdateNotice() => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(
+            """{"jsonrpc":"2.0","result":{"texts":[{"text":"You're using an older version of DeepL. To continue using the app, please update to the latest version.\n\nOlá, private.\nSegunda linha."}]}}"""),
+    };
+
     /// <summary>Ensures a failed provider request cannot publish its input as a successful translation.</summary>
     [Theory]
     [InlineData(true)]
@@ -66,11 +154,18 @@ public sealed class DeepLTransportTests
 
         public int RequestCount { get; private set; }
 
+        public Func<Task<HttpResponseMessage>>? Reply { get; init; }
+
         /// <inheritdoc/>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             this.RequestCount++;
             this.Host = request.RequestUri!.Host;
+            if (this.Reply != null)
+            {
+                return await this.Reply();
+            }
+
             var body = await request.Content!.ReadAsStringAsync(cancellationToken);
             var keyless = request.RequestUri.AbsolutePath == "/jsonrpc";
             if (request.Content.Headers.ContentType?.MediaType == "application/x-www-form-urlencoded")
