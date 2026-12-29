@@ -7,6 +7,7 @@ using Dalamud.Game;
 using Dalamud.Game.Text.Sanitizer;
 using Dalamud.Plugin.Services;
 
+using Echoglossian.Cache;
 using Echoglossian.Translators;
 using Echoglossian.LanguagesHandling;
 using System.Globalization;
@@ -24,6 +25,48 @@ namespace Echoglossian.Tests;
 /// </summary>
 public class TranslationServiceTests
 {
+    /// <summary>Only the LLM service that received a transient error should suppress a repeat attempt.</summary>
+    [Fact]
+    public async Task TranslateDialogueLineAsync_RebuiltLlmDoesNotInheritFailedRequest()
+    {
+        const int engine = (int)Echoglossian.TransEngines.ChatGPT;
+        var config = new Config { ChosenTransEngine = (int)Echoglossian.TransEngines.All };
+        var translator = new ContextAwareRecordingTranslator { AsyncResult = null };
+        var initial = new TranslationService.TranslatorResolution(engine, translator)
+        {
+            Mode = StructuredDialogueMode.Structured,
+        };
+        var source = new SourceClientLanguage("en", "en");
+        var log = new CapturingPluginLog();
+        TranslationFailureCacheManager.Clear();
+        try
+        {
+            var service = new TranslationService(config, log, new Sanitizer(ClientLanguage.English));
+            var rejected = await service.TranslateDialogueLineAsync(
+                "Stay here.", "Guard", false, source, "pt-BR", null, initial, CancellationToken.None, "Talk/Text");
+            Assert.Empty(rejected.TextTranslated);
+            Assert.Equal(1, translator.ContextAwareAsyncCalls);
+
+            translator.AsyncResult = "Fique aqui.";
+            var repeated = await service.TranslateDialogueLineAsync(
+                "Stay here.", "Guard", false, source, "pt-BR", null, initial, CancellationToken.None, "Talk/Text");
+            Assert.Empty(repeated.TextTranslated);
+            Assert.Equal(1, translator.ContextAwareAsyncCalls);
+
+            config.SetDialogueMode(engine, StructuredDialogueMode.PlainText);
+            var rebuilt = new TranslationService(config, log, new Sanitizer(ClientLanguage.English));
+            var result = await rebuilt.TranslateDialogueLineAsync(
+                "Stay here.", "Guard", false, source, "pt-BR", null,
+                initial with { Mode = config.GetDialogueMode(engine) }, CancellationToken.None, "Talk/Text");
+            Assert.Equal("Fique aqui.", result.TextTranslated);
+            Assert.Equal(2, translator.ContextAwareAsyncCalls);
+        }
+        finally
+        {
+            TranslationFailureCacheManager.Clear();
+        }
+    }
+
     /// <summary>Checks the captured Dalamud language at the plain and contextual translator boundaries.</summary>
     [Theory]
     [InlineData(ClientLanguage.English, "en")]

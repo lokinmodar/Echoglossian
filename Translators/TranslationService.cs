@@ -60,9 +60,12 @@ public class TranslationService
     this.waitForRuntimePersistencePreload = true;
     var chosenEngine = (Echoglossian.TransEngines)config.ChosenTransEngine;
     this.translationEngineId = (int)chosenEngine;
+    // A new service captures new model settings. Keep its cooldowns separate even if an old request finishes late.
+    var llmFailureScope = new object();
     this.isKnownFailedTranslation = (sourceText, sourceLanguage, targetLanguage, engine) =>
         TranslationFailureCacheManager.Contains(sourceText, sourceLanguage, targetLanguage, engine,
-            row => IsFailureApplicableToGoogleVariant(row, config));
+            row => IsFailureApplicableToGoogleVariant(row, config),
+            llmFailureScope);
     this.isKnownPersistentFailedTranslation = (sourceText, sourceLanguage, targetLanguage, engine) =>
         TranslationFailureCacheManager.ContainsPersistent(sourceText, sourceLanguage, targetLanguage, engine,
             row => IsFailureApplicableToGoogleVariant(row, config));
@@ -78,7 +81,10 @@ public class TranslationService
                 targetLanguage,
                 translationEngine,
                 failureReason,
-                ttl);
+                ttl,
+                LlmSurfaceGroupRoutingPolicy.IsLlmEngine((Echoglossian.TransEngines)translationEngine)
+                    ? llmFailureScope
+                    : null);
     this.recordTranslationMetric =
         (translationEngine, outcome, latency, failureReason, usedDialogueContext) =>
             TranslatorMetricsCollector.Record(
