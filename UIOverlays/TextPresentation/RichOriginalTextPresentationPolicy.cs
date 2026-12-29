@@ -6,7 +6,7 @@
 namespace Echoglossian.UIOverlays.TextPresentation;
 
 /// <summary>
-/// Determines whether an original SeString payload can be rendered by the
+/// Determines whether an owned SeString payload can be rendered by the
 /// normal ImGui presentation backend.
 /// </summary>
 internal static class RichOriginalTextPresentationPolicy
@@ -28,7 +28,7 @@ internal static class RichOriginalTextPresentationPolicy
     RichOriginalTextPresentation? presentation)
   {
     return backendKind == TextPresentationBackendKind.PlainImGui &&
-           showsOriginalSwapText &&
-           presentation?.HasSeStringPayload == true;
+           presentation?.HasSeStringPayload == true &&
+           presentation.MatchesMode(showsOriginalSwapText);
   }
 }

@@ -3,12 +3,45 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Lumina.Text.ReadOnly;
+using Builder = Lumina.Text.SeStringBuilder;
+
 namespace Echoglossian.LocalizationPackages;
 
-/// <summary>Keeps native payloads out of the canonical database, providers and overlay strings.</summary>
-internal sealed record PackageTooltip(
-    Lumina.Text.ReadOnly.ReadOnlySeString? Name,
-    Lumina.Text.ReadOnly.ReadOnlySeString? Description);
+/// <summary>Combines checked fields for the existing ActionDetail overlay. No package data enters canonical storage.</summary>
+internal sealed record PackageTooltip(ReadOnlySeString? Name, ReadOnlySeString? Description, string Title, string Body)
+{
+    /// <summary>Gets the immutable text and bytes shared by repeated draws of this command.</summary>
+    internal RichOriginalTextPresentation? Presentation { get; } = Compose(Name, Description, Title, Body);
+
+    /// <summary>Uses the same title and paragraph separator as the regular tooltip.</summary>
+    private static RichOriginalTextPresentation? Compose(
+        ReadOnlySeString? name, ReadOnlySeString? description, string title, string body)
+    {
+        if ((name == null && description == null) || string.IsNullOrWhiteSpace(title) ||
+            title.AsSpan().ContainsAny('\0', '\u0002', '\u0003') || body.AsSpan().ContainsAny('\0', '\u0002', '\u0003'))
+        {
+            return null;
+        }
+
+        var builder = Builder.SharedPool.Get();
+        try
+        {
+            builder.Append(name ?? ReadOnlySeString.FromText(title));
+            if (!string.IsNullOrWhiteSpace(body))
+            {
+                builder.AppendNewLine().AppendNewLine().Append(description ?? ReadOnlySeString.FromText(body));
+            }
+
+            var text = string.IsNullOrWhiteSpace(body) ? title : $"{title}\n\n{body}";
+            return RichOriginalTextPresentation.ForPackage(text, builder.GetViewAsSpan());
+        }
+        finally
+        {
+            Builder.SharedPool.Return(builder);
+        }
+    }
+}
 
 /// <summary>Owns the current package's verified rows inside the reference-text cache registry.</summary>
 internal sealed class PackageProjection
@@ -68,6 +101,8 @@ internal sealed class PackageProjection
     internal sealed record Row(
         PackageField Field, ReferenceTextCanonicalPayload Original, PackageSeString? Name, PackageSeString? Description)
     {
+        private PackageTooltip? lastPresentation;
+
         /// <summary>Builds a detached command tooltip from package fields and any reusable local gaps.</summary>
         internal bool TryResolveCommand(TranslationReuseScope scope, string? gameVersion, out ReferenceTextCanonicalPayload payload)
         {
@@ -79,8 +114,10 @@ internal sealed class PackageProjection
                 return false;
             }
 
-            var local = ReferenceTextCacheRegistry.MainCommandTexts.TryFindCanonicalMatch(
-                this.Field.ReferenceId, scope, gameVersion, this.Field.SourceHash);
+            var local = this.Field.Name == null || this.Field.Description == null
+                ? ReferenceTextCacheRegistry.MainCommandTexts.TryFindCanonicalMatch(
+                    this.Field.ReferenceId, scope, gameVersion, this.Field.SourceHash)
+                : null;
             payload = this.Original.WithTranslations(
                 name?.Text ?? this.Field.Name ?? local?.TranslatedName,
                 description?.Text ?? this.Field.Description ?? local?.TranslatedDescription);
@@ -94,9 +131,18 @@ internal sealed class PackageProjection
                 payload.Description = originalDescription;
             }
 
-            payload.PackageTooltip = new PackageTooltip(name?.Native, description?.Native);
-            return !string.IsNullOrWhiteSpace(payload.TranslatedName) &&
-                (string.IsNullOrWhiteSpace(payload.Description) || !string.IsNullOrWhiteSpace(payload.TranslatedDescription));
+            var title = string.IsNullOrWhiteSpace(payload.TranslatedName) ? payload.Name : payload.TranslatedName;
+            var body = string.IsNullOrWhiteSpace(payload.TranslatedDescription) ? payload.Description ?? string.Empty : payload.TranslatedDescription;
+            var presentation = Volatile.Read(ref this.lastPresentation);
+            if (presentation == null || presentation.Title != title || presentation.Body != body ||
+                !Nullable.Equals(presentation.Name, name?.Native) || !Nullable.Equals(presentation.Description, description?.Native))
+            {
+                presentation = new PackageTooltip(name?.Native, description?.Native, title, body);
+                Volatile.Write(ref this.lastPresentation, presentation);
+            }
+
+            payload.PackageTooltip = presentation;
+            return !string.IsNullOrWhiteSpace(payload.TranslatedName) || !string.IsNullOrWhiteSpace(payload.TranslatedDescription);
         }
     }
 }

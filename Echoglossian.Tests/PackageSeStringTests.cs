@@ -4,6 +4,9 @@
 // </copyright>
 
 using Echoglossian.LocalizationPackages;
+using Echoglossian.NativeUI.Helpers;
+using Echoglossian.UIOverlays.TextPresentation;
+using Echoglossian.UIOverlays.TranslationOverlay;
 using Lumina.Text;
 using Lumina.Text.ReadOnly;
 using Xunit;
@@ -40,8 +43,77 @@ public sealed class PackageSeStringTests
         Assert.Equal("Abrir menu", payload.TranslatedName);
         Assert.Equal(styled.Data.ToArray(), payload.PackageTooltip?.Name?.Data.ToArray());
         Assert.Null(payload.PackageTooltip?.Description);
+        var presentation = Assert.IsType<RichOriginalTextPresentation>(payload.PackageTooltip?.Presentation);
+        Assert.True(presentation.TryGetSeStringPayload(out var rich));
+        Assert.Equal("Abrir menu\n\nDescrição", presentation.PlainText);
+        var expected = new SeStringBuilder().Append(styled).AppendNewLine().AppendNewLine()
+            .Append("Descrição").ToReadOnlySeString();
+        Assert.Equal(expected.Data.ToArray(), rich.ToArray());
+        Assert.True(row.TryResolveCommand(scope, source.GameVersion, out var repeated));
+        Assert.Same(presentation, repeated.PackageTooltip?.Presentation);
         Assert.DoesNotContain("PackageTooltip", payload.Serialize());
         Assert.DoesNotContain("colortype", payload.Serialize());
+    }
+
+    /// <summary>Uses the standard overlay backend only for a checked translation with matching presentation mode.</summary>
+    [Fact]
+    public void PackageOverlay_CheckedTranslation_PreservesStylesAndClearsOnContentOrModeChange()
+    {
+        var label = new SeStringBuilder().AppendBold("Personagem").ToReadOnlySeString();
+        var rich = RichOriginalTextPresentation.ForPackage("Personagem", label.Data.Span);
+        Assert.Same(rich, RichOriginalTextPresentation.ForPackage("Personagem", label.Data.Span, rich));
+        var recolored = new SeStringBuilder().PushColorType(44).Append("Personagem").PopColorType().ToReadOnlySeString();
+        Assert.NotSame(rich, RichOriginalTextPresentation.ForPackage("Personagem", recolored.Data.Span, rich));
+        using var overlay = new TranslationOverlay { CurrentText = "Personagem" };
+        overlay.UpdateContentPresentation(false, rich);
+        var state = overlay.CaptureRenderContentSnapshot();
+        Assert.False(state.DisplaysOriginalSwapText);
+        Assert.Same(rich, state.RichOriginalTextPresentation);
+        Assert.True(TranslationOverlayRenderer.ShouldRenderRichOriginalText(
+            TextPresentationBackendKind.PlainImGui, false, false, state.RichOriginalTextPresentation));
+        Assert.False(TranslationOverlayRenderer.ShouldRenderRichOriginalText(
+            TextPresentationBackendKind.PlainImGui, true, false, rich));
+        Assert.False(TranslationOverlayRenderer.ShouldRenderRichOriginalText(
+            TextPresentationBackendKind.RtlTexture, false, false, rich));
+        Assert.False(TranslationOverlayRenderer.ShouldRenderRichOriginalText(
+            TextPresentationBackendKind.PlainImGui, false, true, rich));
+        overlay.UpdateContentPresentation(true, rich);
+        Assert.Null(overlay.RichOriginalTextPresentation);
+        overlay.UpdateContentPresentation(false, rich);
+        overlay.CurrentText = "Outra categoria";
+        Assert.Null(overlay.RichOriginalTextPresentation);
+    }
+
+    /// <summary>Uncovered fields remain visible without creating a completed local translation or parsing provider text.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Command_PartialPackage_ShowsOriginalGapWithoutSavingItAsTranslation(bool hasTitle)
+    {
+        var source = GubalPackageImporterTests.CreateSource();
+        var original = source.Rows[("MainCommandText", 12)];
+        var field = new PackageField("MainCommandText", 12, PackageSource.Hash("MainCommandText", original),
+            hasTitle ? "<bold(1)>Abrir<bold(0)>" : null, hasTitle ? null : "<italic(1)>Descrição<italic(0)>");
+        var package = new InstalledPackage("test", "1", "Test", "en", "pt-BR", source.GameVersion, [field]);
+        var scope = new TranslationReuseScope("en", "pt-BR", null, false);
+        var row = Assert.IsType<PackageProjection.Row>(new PackageProjection(package, source).Find(
+            field.Family, 12, scope, source.GameVersion));
+        Assert.True(row.TryResolveCommand(scope, source.GameVersion, out var payload));
+        var tooltip = new ActionTooltipCanonicalPayload
+        {
+            Name = payload.Name,
+            Description = payload.Description!,
+            TranslatedName = payload.TranslatedName,
+            TranslatedDescription = payload.TranslatedDescription,
+            PackageTooltip = payload.PackageTooltip,
+        };
+        Assert.True(tooltip.HasPackageGaps);
+        Assert.False(tooltip.HasCompleteTranslation);
+        Assert.Equal(hasTitle ? "Abrir\n\nOpen the menu" : "Open\n\nDescrição", tooltip.BuildTranslatedTooltipText());
+        Assert.Null(hasTitle ? tooltip.TranslatedDescription : tooltip.TranslatedName);
+        var stored = ActionTooltipCanonicalPayload.Deserialize(tooltip.Serialize());
+        Assert.Null(stored!.PackageTooltip);
+        Assert.Null(stored.BuildTranslatedTooltipText());
     }
 
     /// <summary>Translated branches may change their text without changing the game's selectors.</summary>
@@ -68,6 +140,7 @@ public sealed class PackageSeStringTests
     [InlineData("<setresettime(17,2)>Now", "<setresettime(18,2)>Agora")]
     [InlineData("", "<if([gnum75>0],On,Off)>")]
     [InlineData("", "<bold(1)>Open")]
+    [InlineData("", "<bold(1)><bold(0)>")]
     [InlineData("", "<bold(1)>Open<italic(0)>")]
     [InlineData("", "<italic(9)>Text<italic(0)>")]
     [InlineData("", "<icon(70000)>Text")]

@@ -55,12 +55,12 @@ public sealed class HostedPreviewPluginSessionTests
             File.WriteAllText(Path.Combine(root, "coverage.json"), JsonConvert.SerializeObject(new { gameVersion = version }));
             File.WriteAllText(Path.Combine(flat, "MainCommand.json"), $$"""
                 {"gameVersion":"{{version}}","sheet":"MainCommand","entries":[
-                {"gameKey":"MainCommand#3.5","hash":"0000111122223333","target":"Nome de teste"},
-                {"gameKey":"MainCommand#3.6","hash":"4444555566667777","target":"Descrição de teste"}]}
+                {"gameKey":"MainCommand#3.5","hash":"0000111122223333","target":"<bold(1)>Nome de teste<bold(0)>"},
+                {"gameKey":"MainCommand#3.6","hash":"4444555566667777","target":"<italic(1)>Descrição de teste<italic(0)>"}]}
                 """);
             File.WriteAllText(Path.Combine(flat, "MainCommandCategory.json"), $$"""
                 {"gameVersion":"{{version}}","sheet":"MainCommandCategory","entries":[
-                {"gameKey":"MainCommandCategory#1","hash":"88889999AAAABBBB","target":"Categoria de teste"}]}
+                {"gameKey":"MainCommandCategory#1","hash":"88889999AAAABBBB","target":"<bold(1)>Categoria de teste<bold(0)>"}]}
                 """);
 
             manager.Install(root, false, target);
@@ -94,9 +94,17 @@ public sealed class HostedPreviewPluginSessionTests
             DetailKind.MainCommand, 3, scope, version, out var command));
         Assert.Equal("Nome de teste", command.TranslatedName);
         Assert.Equal("Descrição de teste", command.TranslatedDescription);
+        var rich = Assert.IsType<UIOverlays.TextPresentation.RichOriginalTextPresentation>(command.PackageTooltip?.Presentation);
+        Assert.Equal("Nome de teste\n\nDescrição de teste", rich.PlainText);
+        Assert.True(rich.TryGetSeStringPayload(out var bytes));
+        var expected = new Lumina.Text.SeStringBuilder().AppendBold("Nome de teste")
+            .AppendNewLine().AppendNewLine().AppendItalicized("Descrição de teste").ToReadOnlySeString();
+        Assert.Equal(expected.Data.ToArray(), bytes.ToArray());
         Assert.True(MainCommandCanonicalTextResolver.TryResolveTranslatedCategoryIntMap(
-            new() { [3] = "Original" }, scope, version, out var labels));
+            new() { [3] = "Original" }, scope, version, out var labels, out var formatted));
         Assert.Equal("Categoria de teste", labels[3]);
+        Assert.NotNull(formatted);
+        Assert.Equal("<bold(1)>Categoria de teste<bold(0)>", formatted[3].ToMacroString());
     }
 
     /// <summary>

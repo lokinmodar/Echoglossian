@@ -5867,6 +5867,25 @@
                 presented through native nodes.
             </returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.ApplyStructuredTooltipNative(System.String,FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.UInt32,System.UInt32,System.String,System.String,System.String,System.String,System.String,Echoglossian.Echoglossian.StructuredTooltipNativeState@)">
+            <summary>
+                Applies translated native text to the name and description nodes of a tooltip.
+            </summary>
+            <param name="surfaceName">The logical surface name.</param>
+            <param name="addon">The visible tooltip addon.</param>
+            <param name="contentId">The logical content identifier.</param>
+            <param name="contentKind">The logical content kind.</param>
+            <param name="sourceContentHash">The canonical source-payload identity.</param>
+            <param name="originalName">The original name text.</param>
+            <param name="originalDescription">The original description text.</param>
+            <param name="translatedName">The translated name text.</param>
+            <param name="translatedDescription">The translated description text.</param>
+            <param name="runtimeState">The active native-runtime state.</param>
+            <returns>
+                <see langword="true" /> when the complete tooltip was safely
+                presented through native nodes.
+            </returns>
+        </member>
         <member name="M:Echoglossian.Echoglossian.RestoreStructuredTooltipOriginalsIfContentChanged(Echoglossian.Echoglossian.StructuredTooltipNativeState@,FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.UInt32,System.UInt32,System.String)">
             <summary>
                 Restores prior native mutations immediately when the visible tooltip
@@ -6280,17 +6299,6 @@
             <param name="descriptionNodeAddress">The resolved description-node address.</param>
             <param name="nameApplied">Whether the translated name was written.</param>
             <param name="descriptionApplied">Whether the translated description was written.</param>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.UpdateStructuredTooltipOverlay(System.String,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay,FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.UInt32,System.UInt32,System.String)">
-            <summary>
-                Updates one tooltip overlay from the currently visible tooltip addon.
-            </summary>
-            <param name="surfaceName">The logical surface name.</param>
-            <param name="overlay">The overlay instance to update.</param>
-            <param name="addon">The visible tooltip addon.</param>
-            <param name="contentId">The logical content identifier.</param>
-            <param name="contentKind">The logical content kind.</param>
-            <param name="text">The tooltip text to render.</param>
         </member>
         <member name="M:Echoglossian.Echoglossian.DrawStructuredTooltipOverlay(System.String,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay,Echoglossian.UIOverlays.TranslationOverlay.TranslationWindowConfig)">
             <summary>
@@ -8725,7 +8733,7 @@
             Whether the current text is original content displayed in swap mode.
             </param>
             <param name="richOriginalTextPresentation">
-            The optional copied original SeString payload for swap presentation.
+            The optional copied swap original or checked package translation.
             </param>
         </member>
         <member name="M:Echoglossian.Echoglossian.GetOrCreateMiniTalkBubbleOverlay(System.IntPtr)">
@@ -18495,17 +18503,6 @@
             </summary>
             <param name="evt">The lifecycle event being deferred.</param>
             <param name="args">The lifecycle event args.</param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.RegisterTranslatedHoverTooltip(System.String,System.Numerics.Vector2,System.Numerics.Vector2,System.String,System.String,Echoglossian.JournalTranslationDisplayMode)">
-            <summary>
-                Registers one translated hover target using explicit bounds.
-            </summary>
-            <param name="keySuffix">The stable per-target key suffix.</param>
-            <param name="topLeft">The top-left screen coordinate.</param>
-            <param name="bottomRight">The bottom-right screen coordinate.</param>
-            <param name="originalText">The original text.</param>
-            <param name="translatedText">The translated text.</param>
-            <param name="displayMode">The active display mode.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ClearRegisteredHoverTooltips">
             <summary>
@@ -31734,11 +31731,6 @@
             <param name="config">
                 The live plugin configuration used to style hover tooltips.
             </param>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.HoverTooltipManager.Register(System.String,System.Numerics.Vector2,System.Numerics.Vector2,System.String,System.String,System.Boolean,System.Boolean,System.Boolean,System.Nullable{Echoglossian.NativeUI.Helpers.RichOriginalTextCaptureRequest},Echoglossian.NativeUI.Helpers.HoverTooltipAnchorKind)">
-            <summary>
-                Registers or updates a tooltip target.
-            </summary>
         </member>
         <member name="M:Echoglossian.NativeUI.Helpers.HoverTooltipManager.Remove(System.String)">
             <summary>
@@ -47207,8 +47199,8 @@
         </member>
         <member name="T:Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation">
             <summary>
-            Holds the plain fallback and an owned copy of an original game
-            <c>SeString</c> payload for plugin-owned presentation.
+            Holds the plain fallback and an owned copy of a game or checked package
+            <c>SeString</c> for plugin-owned presentation.
             </summary>
         </member>
         <member name="M:Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation.#ctor(System.String,System.ReadOnlySpan{System.Byte})">
@@ -47237,7 +47229,7 @@
         </member>
         <member name="T:Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentationPolicy">
             <summary>
-            Determines whether an original SeString payload can be rendered by the
+            Determines whether an owned SeString payload can be rendered by the
             normal ImGui presentation backend.
             </summary>
         </member>
@@ -50927,31 +50919,17 @@
         <member name="P:Echoglossian.Echoglossian.PackageManager">
             <summary>Gets the lifetime-owned local package manager shared by the settings and Framework callbacks.</summary>
         </member>
-        <member name="M:Echoglossian.Echoglossian.ApplyStructuredTooltipNative(System.String,FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.UInt32,System.UInt32,System.String,System.String,System.String,System.String,System.String,Echoglossian.Echoglossian.StructuredTooltipNativeState@,Echoglossian.LocalizationPackages.PackageTooltip)">
+        <member name="M:Echoglossian.Echoglossian.UpdateStructuredTooltipOverlay(System.String,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay,FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.UInt32,System.UInt32,System.String,Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation)">
             <summary>
-                Applies translated native text to the name and description nodes of a tooltip.
+                Updates one tooltip overlay from the currently visible tooltip addon.
             </summary>
             <param name="surfaceName">The logical surface name.</param>
+            <param name="overlay">The overlay instance to update.</param>
             <param name="addon">The visible tooltip addon.</param>
             <param name="contentId">The logical content identifier.</param>
             <param name="contentKind">The logical content kind.</param>
-            <param name="sourceContentHash">The canonical source-payload identity.</param>
-            <param name="originalName">The original name text.</param>
-            <param name="originalDescription">The original description text.</param>
-            <param name="translatedName">The translated name text.</param>
-            <param name="translatedDescription">The translated description text.</param>
-            <param name="runtimeState">The active native-runtime state.</param>
-            <param name="package">Validated formatting for the current command, when supplied by a package.</param>
-            <returns>
-                <see langword="true" /> when the complete tooltip was safely
-                presented through native nodes.
-            </returns>
-        </member>
-        <member name="P:Echoglossian.Echoglossian.StructuredTooltipNativeState.PackageName">
-            <summary>Gets the managed snapshot of the package's name mutation.</summary>
-        </member>
-        <member name="P:Echoglossian.Echoglossian.StructuredTooltipNativeState.PackageDescription">
-            <summary>Gets the managed snapshot of the package's description mutation.</summary>
+            <param name="text">The tooltip text to render.</param>
+            <param name="presentation">Optional checked command presentation for the standard renderer.</param>
         </member>
         <member name="M:Echoglossian.Echoglossian.CapturePackageSource(System.String)">
             <summary>Captures only the supported English sheets before package I/O leaves the Framework.</summary>
@@ -51221,10 +51199,16 @@
             <returns>A task completed when the connection is ready.</returns>
         </member>
         <member name="T:Echoglossian.LocalizationPackages.PackageTooltip">
-            <summary>Keeps native payloads out of the canonical database, providers and overlay strings.</summary>
+            <summary>Combines checked fields for the existing ActionDetail overlay. No package data enters canonical storage.</summary>
         </member>
-        <member name="M:Echoglossian.LocalizationPackages.PackageTooltip.#ctor(System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString},System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString})">
-            <summary>Keeps native payloads out of the canonical database, providers and overlay strings.</summary>
+        <member name="M:Echoglossian.LocalizationPackages.PackageTooltip.#ctor(System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString},System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString},System.String,System.String)">
+            <summary>Combines checked fields for the existing ActionDetail overlay. No package data enters canonical storage.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageTooltip.Presentation">
+            <summary>Gets the immutable text and bytes shared by repeated draws of this command.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageTooltip.Compose(System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString},System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString},System.String,System.String)">
+            <summary>Uses the same title and paragraph separator as the regular tooltip.</summary>
         </member>
         <member name="T:Echoglossian.LocalizationPackages.PackageProjection">
             <summary>Owns the current package's verified rows inside the reference-text cache registry.</summary>
@@ -51322,6 +51306,18 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.RestoreFormattedAtkValue(System.IntPtr,System.Int32,FFXIVClientStructs.FFXIV.Component.GUI.AtkValue@)">
             <summary>Restores only an owned native payload. Plain-text comparison cannot establish ownership here.</summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.RegisterTranslatedHoverTooltip(System.String,System.Numerics.Vector2,System.Numerics.Vector2,System.String,System.String,Echoglossian.JournalTranslationDisplayMode,System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString})">
+            <summary>
+                Registers one translated hover target using explicit bounds.
+            </summary>
+            <param name="keySuffix">The stable per-target key suffix.</param>
+            <param name="topLeft">The top-left screen coordinate.</param>
+            <param name="bottomRight">The bottom-right screen coordinate.</param>
+            <param name="originalText">The original text.</param>
+            <param name="translatedText">The translated text.</param>
+            <param name="displayMode">The active display mode.</param>
+            <param name="packageBody">The checked translation for an overlay-only category.</param>
+        </member>
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload.FormattedAtkValues">
             <summary>Gets native-only values for the translated ATK slots. Never included in the persisted payload.</summary>
         </member>
@@ -51362,6 +51358,14 @@
         <member name="P:Echoglossian.NativeUI.Helpers.ActionTooltipCanonicalPayload.PackageTooltip">
             <summary>Gets or sets native formatting supplied by the current package projection.</summary>
         </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.ActionTooltipCanonicalPayload.HasPackageGaps">
+            <summary>Gets whether the existing DB-first prefetch should resolve a missing package field.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.HoverTooltipManager.Register(System.String,System.Numerics.Vector2,System.Numerics.Vector2,System.String,System.String,System.Boolean,System.Boolean,System.Boolean,System.Nullable{Echoglossian.NativeUI.Helpers.RichOriginalTextCaptureRequest},Echoglossian.NativeUI.Helpers.HoverTooltipAnchorKind,System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString})">
+            <summary>
+                Registers or updates a tooltip target.
+            </summary>
+        </member>
         <member name="M:Echoglossian.NativeUI.Helpers.MainCommandCanonicalTextResolver.TryResolveTranslatedCategoryIntMap(System.Collections.Generic.SortedDictionary{System.Int32,System.String},Echoglossian.TranslationReuseScope,System.String,System.Collections.Generic.SortedDictionary{System.Int32,System.String}@,System.Collections.Generic.Dictionary{System.Int32,Lumina.Text.ReadOnly.ReadOnlySeString}@)">
             <summary>Captures display text and checked native labels from the same revision and scope.</summary>
         </member>
@@ -51376,30 +51380,6 @@
             </param>
             <param name="formatted">Checked native labels whose exact presentation must be retained.</param>
             <returns>The normalized payload map.</returns>
-        </member>
-        <member name="T:Echoglossian.NativeUI.Helpers.PackageTooltipNode">
-            <summary>
-            Owns the exact bytes of one package tooltip edit. The tooltip runtime still
-            owns addon lifetime, node resolution, display mode and content identity.
-            </summary>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.PackageTooltipNode.#ctor(Lumina.Text.ReadOnly.ReadOnlySeString,Lumina.Text.ReadOnly.ReadOnlySeString,System.String)">
-            <summary>Retains detached SeStrings only, never an address or a view into a builder.</summary>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.PackageTooltipNode.Prepare(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String,System.String,System.Nullable{Lumina.Text.ReadOnly.ReadOnlySeString},Echoglossian.NativeUI.Helpers.PackageTooltipNode)">
-            <summary>Prepares a checked edit without writing. Both fields must be ready before either is changed.</summary>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.PackageTooltipNode.Apply(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
-            <summary>Writes the translated bytes once, or again after a verified reset by the game.</summary>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.PackageTooltipNode.Restore(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
-            <summary>Restores formatting byte for byte only while the node still contains our own write.</summary>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.PackageTooltipNode.Owns(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
-            <summary>Checks ownership even when another writer leaves identical visible text with different styles.</summary>
-        </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.PackageTooltipNode.Write(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,Lumina.Text.ReadOnly.ReadOnlySeString)">
-            <summary>Uses the Lumina view with guaranteed trailing NUL for the span overload of SetText.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.PackageTooltip">
             <summary>Gets or sets checked, presentation-only package data for the current hover.</summary>
@@ -51500,6 +51480,15 @@
         <member name="M:Echoglossian.Translators.TranslationService.CanSendToProvider(System.Int32)">
             <summary>Applies the current package policy even to work captured before a settings change.</summary>
             <param name="engineId">The captured provider identifier.</param>
+        </member>
+        <member name="P:Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation.IsPackageTranslation">
+            <summary>Gets whether this is an explicitly supplied package translation instead of a swap original.</summary>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation.ForPackage(System.String,System.ReadOnlySpan{System.Byte},Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation)">
+            <summary>Copies a checked display payload, reusing the current presentation on unchanged repaints.</summary>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation.MatchesMode(System.Boolean)">
+            <summary>Prevents a translation from appearing in swap, or an original from appearing as translated text.</summary>
         </member>
     </members>
 </doc>

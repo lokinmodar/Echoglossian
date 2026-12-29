@@ -6,8 +6,8 @@
 namespace Echoglossian.UIOverlays.TextPresentation;
 
 /// <summary>
-/// Holds the plain fallback and an owned copy of an original game
-/// <c>SeString</c> payload for plugin-owned presentation.
+/// Holds the plain fallback and an owned copy of a game or checked package
+/// <c>SeString</c> for plugin-owned presentation.
 /// </summary>
 internal sealed class RichOriginalTextPresentation
 {
@@ -30,6 +30,25 @@ internal sealed class RichOriginalTextPresentation
   /// Gets the plain-text fallback for this presentation.
   /// </summary>
   public string PlainText { get; }
+
+  /// <summary>Gets whether this is an explicitly supplied package translation instead of a swap original.</summary>
+  internal bool IsPackageTranslation { get; private init; }
+
+  /// <summary>Copies a checked display payload, reusing the current presentation on unchanged repaints.</summary>
+  internal static RichOriginalTextPresentation ForPackage(
+      string text, ReadOnlySpan<byte> payload, RichOriginalTextPresentation? previous = null)
+  {
+    if (previous is { IsPackageTranslation: true } && previous.PlainText == text &&
+        payload.SequenceEqual(previous.seStringPayloadBytes))
+    {
+      return previous;
+    }
+
+    return new RichOriginalTextPresentation(text, payload) { IsPackageTranslation = true };
+  }
+
+  /// <summary>Prevents a translation from appearing in swap, or an original from appearing as translated text.</summary>
+  internal bool MatchesMode(bool displaysOriginalSwapText) => this.IsPackageTranslation != displaysOriginalSwapText;
 
   /// <summary>
   /// Gets a value indicating whether an owned SeString payload is available.

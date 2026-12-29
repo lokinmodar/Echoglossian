@@ -89,7 +89,7 @@ internal class TranslationOverlay : IDisposable
       bool displaysOriginalSwapText,
       RichOriginalTextPresentation? presentation)
   {
-    var nextPresentation = displaysOriginalSwapText
+    var nextPresentation = presentation?.MatchesMode(displaysOriginalSwapText) == true
         ? presentation
         : null;
     while (true)
@@ -193,6 +193,9 @@ internal class TranslationOverlay : IDisposable
         SourceText = nextText,
         NormalizedText = normalizedText,
         Lines = lines,
+        RichOriginalTextPresentation = currentState.RichOriginalTextPresentation?.IsPackageTranslation == true
+            ? null
+            : currentState.RichOriginalTextPresentation,
       };
       if (ReferenceEquals(
               Interlocked.CompareExchange(

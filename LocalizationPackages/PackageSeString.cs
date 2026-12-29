@@ -68,7 +68,8 @@ internal sealed class PackageSeString
         {
             var source = evaluator.Evaluate(this.Original, language: ClientLanguage.English);
             var target = evaluator.Evaluate(this.Target, language: ClientLanguage.English);
-            if (Matches(default, source, 0, out _) && Matches(default, target, 0, out _))
+            if (Matches(default, source, 0, out _) && Matches(default, target, 0, out _) &&
+                !string.IsNullOrWhiteSpace(target.ExtractText()))
             {
                 this.display = new Display(source, target);
             }
@@ -121,7 +122,7 @@ internal sealed class PackageSeString
         }
 
         if (!TryParse(text, out var target) || !target.Data.Span.Contains((byte)2) ||
-            !Matches(original, target, 0, out var dynamic))
+            !Matches(original, target, 0, out var dynamic) || (!dynamic && string.IsNullOrWhiteSpace(target.ExtractText())))
         {
             return false;
         }

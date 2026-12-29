@@ -340,7 +340,10 @@ public unsafe class MainCommandHandler : DbFirstGameWindowAddonHandler
                 new Vector2(right, bottom),
                 originalText,
                 translatedText,
-                displayMode);
+                displayMode,
+                translatedPayload.FormattedAtkValues?.TryGetValue(payloadIndex, out var label) == true
+                    ? label
+                    : (ReadOnlySeString?)null);
             registeredAny = true;
         }
 

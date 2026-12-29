@@ -394,13 +394,14 @@ public unsafe partial class Echoglossian
             return;
         }
 
-        if (!this.TryFindTranslatedActionTooltipPayload(
+        var found = this.TryFindTranslatedActionTooltipPayload(
                 sourceLanguage,
                 hoveredActionKind,
                 usedStructuredActionPayload,
                 originalPayload,
                 originalReferencePayload,
-                out var translatedPayload))
+                out var translatedPayload);
+        if (!found || translatedPayload.HasPackageGaps)
         {
             this.TryRequestActionDetailOnDemandPrefetch(
                 sourceLanguage,
@@ -409,6 +410,10 @@ public unsafe partial class Echoglossian
                 originalPayload,
                 currentClassJobId,
                 usedStructuredActionPayload);
+        }
+
+        if (!found)
+        {
             this.RestoreStructuredTooltipOriginals(ref this.currentActionDetailState, addon);
             this.LogStructuredTooltipState(
                 ActionDetailSurfaceName,
@@ -486,7 +491,8 @@ public unsafe partial class Echoglossian
                 addon,
                 originalPayload.ActionId,
                 StructuredTooltipContentKindAction,
-                overlayText);
+                overlayText,
+                useOverlayOnly ? translatedPayload.PackageTooltip?.Presentation : null);
         }
         else
         {
@@ -1554,7 +1560,7 @@ public unsafe partial class Echoglossian
             referencePayload.TranslatedName,
             referencePayload.TranslatedDescription);
         translatedPayload.PackageTooltip = referencePayload.PackageTooltip;
-        return translatedPayload.HasCompleteTranslation;
+        return translatedPayload.PackageTooltip != null || translatedPayload.HasCompleteTranslation;
     }
 
     /// <summary>
@@ -1783,8 +1789,7 @@ public unsafe partial class Echoglossian
             originalPayload.Description,
             translatedPayload.TranslatedName ?? originalPayload.Name,
             translatedPayload.TranslatedDescription ?? originalPayload.Description,
-            ref this.currentActionDetailState,
-            translatedPayload.PackageTooltip);
+            ref this.currentActionDetailState);
     }
 
     /// <summary>
@@ -1856,7 +1861,6 @@ public unsafe partial class Echoglossian
     /// <param name="translatedName">The translated name text.</param>
     /// <param name="translatedDescription">The translated description text.</param>
     /// <param name="runtimeState">The active native-runtime state.</param>
-    /// <param name="package">Validated formatting for the current command, when supplied by a package.</param>
     /// <returns>
     ///     <see langword="true" /> when the complete tooltip was safely
     ///     presented through native nodes.
@@ -1871,8 +1875,7 @@ public unsafe partial class Echoglossian
         string originalDescription,
         string translatedName,
         string translatedDescription,
-        ref StructuredTooltipNativeState? runtimeState,
-        LocalizationPackages.PackageTooltip? package = null)
+        ref StructuredTooltipNativeState? runtimeState)
     {
         if (!IsStructuredTooltipAddonReady(addon) || contentId == 0)
         {
@@ -1935,30 +1938,6 @@ public unsafe partial class Echoglossian
                 name: originalName,
                 description: originalDescription);
             return false;
-        }
-
-        if (package != null)
-        {
-            var title = (AtkTextNode*)currentRuntimeState.NameNodeAddress;
-            var body = (AtkTextNode*)currentRuntimeState.DescriptionNodeAddress;
-            var nameEdit = PackageTooltipNode.Prepare(
-                title, originalName, translatedName, package.Name, currentRuntimeState.PackageName);
-            var descriptionEdit = PackageTooltipNode.Prepare(
-                body, originalDescription, translatedDescription, package.Description, currentRuntimeState.PackageDescription);
-            if (nameEdit == null || descriptionEdit == null || title == body)
-            {
-                this.RestoreStructuredTooltipOriginals(ref runtimeState, addon);
-                return false;
-            }
-
-            if (currentRuntimeState.PackageName != nameEdit || currentRuntimeState.PackageDescription != descriptionEdit)
-            {
-                runtimeState = currentRuntimeState with { PackageName = nameEdit, PackageDescription = descriptionEdit };
-            }
-
-            nameEdit.Apply(title);
-            descriptionEdit.Apply(body);
-            return true;
         }
 
         var descriptionExpected = !string.IsNullOrWhiteSpace(originalDescription);
@@ -2137,10 +2116,10 @@ public unsafe partial class Echoglossian
         }
 
         var needsNameNode = runtimeState.NameNodeAddress == 0 ||
-                            (!runtimeState.NameNodeSupportsPlainTextMutation && runtimeState.PackageName == null);
+                            !runtimeState.NameNodeSupportsPlainTextMutation;
         var needsDescriptionNode =
             (runtimeState.DescriptionNodeAddress == 0 ||
-             (!runtimeState.DescriptionNodeSupportsPlainTextMutation && runtimeState.PackageDescription == null)) &&
+             !runtimeState.DescriptionNodeSupportsPlainTextMutation) &&
             !string.IsNullOrWhiteSpace(originalDescription);
         if (!needsNameNode && !needsDescriptionNode)
         {
@@ -2345,9 +2324,6 @@ public unsafe partial class Echoglossian
             runtimeState = null;
             return;
         }
-
-        runtimeState.PackageName?.Restore((AtkTextNode*)runtimeState.NameNodeAddress);
-        runtimeState.PackageDescription?.Restore((AtkTextNode*)runtimeState.DescriptionNodeAddress);
 
         if (runtimeState.NameWasMutated &&
             runtimeState.NameNodeAddress != 0)
@@ -3491,13 +3467,15 @@ public unsafe partial class Echoglossian
     /// <param name="contentId">The logical content identifier.</param>
     /// <param name="contentKind">The logical content kind.</param>
     /// <param name="text">The tooltip text to render.</param>
+    /// <param name="presentation">Optional checked command presentation for the standard renderer.</param>
     private void UpdateStructuredTooltipOverlay(
         string surfaceName,
         TranslationOverlay overlay,
         AtkUnitBase* addon,
         uint contentId,
         uint contentKind,
-        string? text)
+        string? text,
+        RichOriginalTextPresentation? presentation = null)
     {
         if (string.IsNullOrWhiteSpace(text) ||
             !IsStructuredTooltipAddonReady(addon))
@@ -3517,7 +3495,8 @@ public unsafe partial class Echoglossian
             overlay,
             string.Empty,
             text,
-            string.Empty);
+            string.Empty,
+            richOriginalTextPresentation: presentation);
         this.UpdateOverlayBounds(overlay, addon);
         this.LogStructuredTooltipState(
             surfaceName,
@@ -3764,14 +3743,7 @@ public unsafe partial class Echoglossian
         bool NameNodeSupportsPlainTextMutation,
         bool NameWasMutated,
         bool DescriptionNodeSupportsPlainTextMutation,
-        bool DescriptionWasMutated)
-    {
-        /// <summary>Gets the managed snapshot of the package's name mutation.</summary>
-        internal PackageTooltipNode? PackageName { get; init; }
-
-        /// <summary>Gets the managed snapshot of the package's description mutation.</summary>
-        internal PackageTooltipNode? PackageDescription { get; init; }
-    }
+        bool DescriptionWasMutated);
 
     /// <summary>
     ///     Captures one readable structured-tooltip text node together with its

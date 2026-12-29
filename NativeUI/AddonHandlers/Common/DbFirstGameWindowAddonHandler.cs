@@ -1149,13 +1149,15 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     /// <param name="originalText">The original text.</param>
     /// <param name="translatedText">The translated text.</param>
     /// <param name="displayMode">The active display mode.</param>
+    /// <param name="packageBody">The checked translation for an overlay-only category.</param>
     private protected void RegisterTranslatedHoverTooltip(
         string keySuffix,
         Vector2 topLeft,
         Vector2 bottomRight,
         string originalText,
         string translatedText,
-        JournalTranslationDisplayMode displayMode)
+        JournalTranslationDisplayMode displayMode,
+        ReadOnlySeString? packageBody = null)
     {
         var showOriginalTooltips =
             TranslationDisplayModeHelper.ShowsOriginalTooltips(displayMode);
@@ -1171,7 +1173,8 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             bottomRight,
             string.Empty,
             tooltipBody,
-            true);
+            true,
+            packageBody: showOriginalTooltips ? null : packageBody);
     }
 
     /// <summary>

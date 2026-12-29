@@ -129,9 +129,10 @@ internal sealed class TranslationOverlayRenderer : IDisposable
             MaxWidthOverride: textureMaxWidthOverride,
             LineHeightScaleOverride: textureLineHeightScaleOverride);
         var backendKind = TextPresentationResolver.ResolveBackendKind(textRequest);
-        var shouldRenderRichOriginalText = ShouldRenderRichOriginalText(
+        var shouldRenderRichOriginalText = (!displaysOriginalSwapText || shouldUseGeneralFont) &&
+            ShouldRenderRichOriginalText(
             backendKind,
-            displaysOriginalSwapText && shouldUseGeneralFont,
+            displaysOriginalSwapText,
             shouldCenterOverlayText || shouldRightAlignOverlayText,
             richOriginalTextPresentation);
         string[] overlayTextLines = [];
