@@ -474,12 +474,12 @@ public class TranslationService
   {
     var (name, shouldTranslateName) = this.CheckTextToTranslate(speaker);
     var requestedSpeaker = translateSpeaker && shouldTranslateName ? name : null;
-    if (requestedSpeaker != null && translatorResolution.Translator is IDialogueContextAwareTranslator)
+    if (translatorResolution.Translator is IDialogueContextAwareTranslator)
     {
-      // Explicit retranslation includes the visible speaker but has no live session history.
+      // Manual retranslation still uses the dialogue format and glossary, without live session history.
       dialogueContext = dialogueContext is { } captured
-          ? captured with { SpeakerName = requestedSpeaker }
-          : new DialogueTranslationContext(originContext, string.Empty, requestedSpeaker, []);
+          ? captured with { SpeakerName = requestedSpeaker ?? captured.SpeakerName }
+          : new DialogueTranslationContext(originContext, string.Empty, requestedSpeaker ?? string.Empty, []);
     }
 
     var result = await this.TranslateAsyncAcceptedCore(
@@ -2040,7 +2040,9 @@ public class TranslationService
       int translationEngineId,
       TranslationSurfaceGroup surfaceGroup)
   {
+    // An unsuccessful provider response is not expected to echo protected terms.
     if (string.IsNullOrWhiteSpace(translatedText) ||
+        (glossaryProtection.Occurrences.Count > 0 && !TranslationResultGuard.IsPersistableTranslation(translatedText)) ||
         (glossaryProtection.Occurrences.Count == 0 && surfaceGroup != TranslationSurfaceGroup.Dialogue))
     {
       return this.AcceptTranslatedResultOrFallback(
