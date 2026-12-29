@@ -711,10 +711,11 @@ public partial class Echoglossian
           $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|Name|{questProgressSnapshot.QuestName}",
           sourceLanguage,
           scope,
-          () => translationService.TranslateAsync(
+          () => translationService.TranslateQuestTextAsync(
               questProgressSnapshot.QuestName,
               sourceLanguage,
               scope.TargetLanguageCode,
+              scope.TranslationEngine,
               originContext: BuildAcceptedQuestOriginContext(questProgressSnapshot, "Name")),
           (translatedName, capturedScope, _) =>
           {
@@ -804,10 +805,11 @@ public partial class Echoglossian
         $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|Message|{currentQuestSequenceText}",
         sourceLanguage,
         scope,
-        () => translationService.TranslateAsync(
+        () => translationService.TranslateQuestTextAsync(
             currentQuestSequenceText,
             sourceLanguage,
             scope.TargetLanguageCode,
+            scope.TranslationEngine,
             originContext: BuildAcceptedQuestOriginContext(
                 questProgressSnapshot,
                 "Message")),
@@ -883,10 +885,11 @@ public partial class Echoglossian
           $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|Summary|{questSequenceEntry.KeyText}|{questSequenceEntry.Text}",
           sourceLanguage,
           scope,
-          () => translationService.TranslateAsync(
+          () => translationService.TranslateQuestTextAsync(
               questSequenceEntry.Text,
               sourceLanguage,
               scope.TargetLanguageCode,
+              scope.TranslationEngine,
               originContext: BuildAcceptedQuestOriginContext(
                   questProgressSnapshot,
                   "Summary")),
@@ -967,10 +970,11 @@ public partial class Echoglossian
           $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|Objective|{questStep.KeyText}|{questStep.Text}",
           sourceLanguage,
           scope,
-          () => translationService.TranslateAsync(
+          () => translationService.TranslateQuestTextAsync(
               questStep.Text,
               sourceLanguage,
               scope.TargetLanguageCode,
+              scope.TranslationEngine,
               originContext: BuildAcceptedQuestOriginContext(
                   questProgressSnapshot,
                   "Objective")),
@@ -1051,10 +1055,11 @@ public partial class Echoglossian
           $"AcceptedQuestPrefetch|{questProgressSnapshot.CacheKey}|System|{questSystemText.KeyText}|{questSystemText.Text}",
           sourceLanguage,
           scope,
-          () => translationService.TranslateAsync(
+          () => translationService.TranslateQuestTextAsync(
               questSystemText.Text,
               sourceLanguage,
               scope.TargetLanguageCode,
+              scope.TranslationEngine,
               originContext: BuildAcceptedQuestOriginContext(
                   questProgressSnapshot,
                   "System")),

@@ -1069,6 +1069,7 @@ public partial class Echoglossian
       }
 
       candidateQuestPlate.UpdateFieldsFromText();
+      RemoveFailedQuestTranslations(candidateQuestPlate);
 
       var identityScore = ComputeQuestPlateIdentityScore(
           candidateQuestPlate,
@@ -1362,6 +1363,8 @@ public partial class Echoglossian
         continue;
       }
 
+      candidateQuestPopupText.TranslatedTitle = UsableQuestField(candidateQuestPopupText.TranslatedTitle);
+      candidateQuestPopupText.TranslatedBody = UsableQuestField(candidateQuestPopupText.TranslatedBody);
       var identityScore = 0;
       if (!string.IsNullOrWhiteSpace(requestedQuestPopupText.QuestId) &&
           string.Equals(

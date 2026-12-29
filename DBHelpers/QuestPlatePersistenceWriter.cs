@@ -264,6 +264,11 @@ internal sealed class QuestPlatePersistenceWriter
         var projection = result.Status is PersistenceCompletionStatus.Succeeded or PersistenceCompletionStatus.Unchanged
             ? persisted()?.Clone()
             : null;
+        if (projection is not null)
+        {
+            Echoglossian.RemoveFailedQuestTranslations(projection);
+        }
+
         this.CompleteCacheOperation(key, generation, gate, new QuestPlateRuntimeResult(result.Status, projection));
         return result;
     }

@@ -9,6 +9,59 @@ namespace Echoglossian;
 
 public partial class Echoglossian
 {
+  /// <summary>Hides provider failures in detached projections without discarding other fields or editing the stored row.</summary>
+  internal static void RemoveFailedQuestTranslations(QuestPlate plate)
+  {
+    plate.TranslatedQuestName = UsableQuestField(plate.TranslatedQuestName);
+    plate.TranslatedQuestMessage = UsableQuestField(plate.TranslatedQuestMessage);
+    var changed = false;
+    if (plate.CanonicalRows.Count != 0)
+    {
+      foreach (var row in plate.CanonicalRows)
+      {
+        if (row.TranslatedText != null && UsableQuestField(row.TranslatedText) == null)
+        {
+          row.TranslatedText = null;
+          changed = true;
+        }
+      }
+    }
+    else
+    {
+      changed |= RemoveFailedQuestRows(plate.TranslatedSummaries);
+      changed |= RemoveFailedQuestRows(plate.TranslatedSummaryRowsByKey);
+      changed |= RemoveFailedQuestRows(plate.TranslatedObjectives);
+      changed |= RemoveFailedQuestRows(plate.TranslatedObjectiveRowsByKey);
+      changed |= RemoveFailedQuestRows(plate.TranslatedSystemRows);
+      changed |= RemoveFailedQuestRows(plate.TranslatedSystemRowsByKey);
+    }
+
+    if (changed)
+    {
+      // Cloning and prefetch can reload the serialized maps after this lookup.
+      plate.UpdateFieldsAsText();
+    }
+  }
+
+  /// <summary>Removes failed values from a detached legacy section, preserving its source keys elsewhere.</summary>
+  private static bool RemoveFailedQuestRows(Dictionary<string, string> translations)
+  {
+    var changed = false;
+    foreach (var (key, text) in translations)
+    {
+      if (!TranslationResultGuard.IsPersistableTranslation(text))
+      {
+        changed |= translations.Remove(key);
+      }
+    }
+
+    return changed;
+  }
+
+  /// <summary>Preserves the existing null or empty representation of missing quest fields.</summary>
+  private static string? UsableQuestField(string? text) =>
+      string.IsNullOrWhiteSpace(text) || TranslationResultGuard.IsPersistableTranslation(text) ? text : null;
+
   /// <summary>Reads a committed QuestPlate snapshot and schedules a bounded miss.</summary>
   private QuestPlate? FindQuestPlateForRuntime(QuestPlate probe, bool byName)
   {
@@ -230,7 +283,7 @@ public partial class Echoglossian
   /// <summary>Copies a quest popup without retaining EF tracking state.</summary>
   internal static QuestPopupText CloneQuestPopupText(QuestPopupText row) => new(
       row.SurfaceName, row.QuestId, row.OriginalTitle, row.OriginalBody, row.OriginalLang,
-      row.TranslatedTitle, row.TranslatedBody, row.TranslationLang, row.TranslationEngine,
+      UsableQuestField(row.TranslatedTitle), UsableQuestField(row.TranslatedBody), row.TranslationLang, row.TranslationEngine,
       row.GameVersion, row.SourceContentHash, row.CreatedDate, row.UpdatedDate)
   {
     Id = row.Id,
