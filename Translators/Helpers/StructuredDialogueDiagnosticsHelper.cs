@@ -18,7 +18,7 @@ public static partial class StructuredDialogueDiagnosticsHelper
     private const int MaxExcerptLength = 72;
 
     /// <summary>
-    ///     Builds one standardized structured-dialogue fallback diagnostic.
+    ///     Distinguishes a text retry from a terminal structured failure.
     /// </summary>
     /// <param name="providerName">The provider family name.</param>
     /// <param name="modelName">The selected model name when known.</param>
@@ -31,6 +31,7 @@ public static partial class StructuredDialogueDiagnosticsHelper
     /// <param name="route">The provider request route when known.</param>
     /// <param name="capabilityDecisionTokens">The effective capability decision tokens.</param>
     /// <param name="glossaryApplied">Whether glossary entries were included.</param>
+    /// <param name="willRetryAsText">Whether the caller will issue a plain text request.</param>
     /// <returns>The formatted diagnostic message.</returns>
     public static string FormatStructuredFallbackMessage(
         string providerName,
@@ -43,11 +44,12 @@ public static partial class StructuredDialogueDiagnosticsHelper
         string? endpointScope = null,
         string? route = null,
         IReadOnlyList<string>? capabilityDecisionTokens = null,
-        bool? glossaryApplied = null)
+        bool? glossaryApplied = null,
+        bool willRetryAsText = true)
     {
         var parts = new List<string>
         {
-            "structured-fallback",
+            willRetryAsText ? "structured-fallback" : "structured-failure",
             $"provider={providerName}",
             $"capability={FormatCapability(capability)}",
             $"stage={NormalizeToken(stage)}",

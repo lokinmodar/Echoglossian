@@ -122,12 +122,30 @@ public static class StructuredDialogueGlossaryStore
         string? sourceLanguage,
         string? targetLanguage)
     {
+        return GetEntries(sourceLanguage, targetLanguage, out _);
+    }
+
+    /// <summary>Gets a single publication's language-specific rows and version.</summary>
+    internal static IReadOnlyList<StructuredDialogueGlossaryEntry> GetEntries(
+        string? sourceLanguage,
+        string? targetLanguage,
+        out long generation)
+    {
         var state = Volatile.Read(ref currentState);
+        generation = state.Generation;
+        if (state.Entries.IsEmpty)
+        {
+            return [];
+        }
+
         return state.Entries
             .Where(entry => LanguageMatches(entry.SourceLanguage, sourceLanguage))
             .Where(entry => LanguageMatches(entry.TargetLanguage, targetLanguage))
             .ToArray();
     }
+
+    /// <summary>Gets the generation of the last completed glossary load or clear.</summary>
+    internal static long Generation => Volatile.Read(ref currentState).Generation;
 
     /// <summary>
     ///     Gets the current glossary snapshot for debugger inspection.

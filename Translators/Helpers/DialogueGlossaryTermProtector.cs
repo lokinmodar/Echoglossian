@@ -77,47 +77,20 @@ public static class DialogueGlossaryTermProtector
                 []);
         }
 
-        var candidates = glossaryEntries
-            .Select(
-                static (entry, index) => new IndexedGlossaryEntry(index, entry))
-            .Where(static indexed => !string.IsNullOrWhiteSpace(indexed.Entry.SourceText))
-            .Where(static indexed => !string.IsNullOrWhiteSpace(indexed.Entry.TargetText))
-            .OrderByDescending(static indexed => indexed.Entry.SourceText.Length)
-            .ThenBy(static indexed => indexed.Index)
-            .ToList();
-        if (candidates.Count == 0)
-        {
-            return new ProtectionResult(
-                sourceText,
-                sourceText,
-                string.Empty,
-                []);
-        }
-
         var markerPrefix = ResolveMarkerPrefix(sourceText);
         var builder = new StringBuilder(sourceText.Length);
         var occurrences = new List<ProtectedOccurrence>();
         var cursor = 0;
-        while (cursor < sourceText.Length)
+        foreach (var (offset, entry) in FindMatches(sourceText, glossaryEntries))
         {
-            var match = FindMatch(sourceText, cursor, candidates);
-            if (match == null)
-            {
-                builder.Append(sourceText[cursor]);
-                cursor++;
-                continue;
-            }
-
-            var matchedEntry = match.Value;
+            builder.Append(sourceText, cursor, offset - cursor);
             var marker = BuildMarker(markerPrefix, occurrences.Count);
             builder.Append(marker);
-            occurrences.Add(
-                new ProtectedOccurrence(
-                    marker,
-                    matchedEntry.SourceText,
-                    matchedEntry.TargetText));
-            cursor += matchedEntry.SourceText.Length;
+            occurrences.Add(new ProtectedOccurrence(marker, entry.SourceText, entry.TargetText));
+            cursor = offset + entry.SourceText.Length;
         }
+
+        builder.Append(sourceText, cursor, sourceText.Length - cursor);
 
         return new ProtectionResult(
             sourceText,
@@ -202,52 +175,36 @@ public static class DialogueGlossaryTermProtector
             null);
     }
 
-    /// <summary>
-    ///     Holds one glossary row plus its original order so ties remain stable.
-    /// </summary>
-    /// <param name="Index">The original glossary row order.</param>
-    /// <param name="Entry">The glossary row.</param>
-    private readonly record struct IndexedGlossaryEntry(
-        int Index,
-        StructuredDialogueGlossaryEntry Entry);
-
-    /// <summary>
-    ///     Finds the longest glossary entry that matches the current cursor.
-    /// </summary>
-    /// <param name="sourceText">The current source text.</param>
-    /// <param name="cursor">The current cursor position.</param>
-    /// <param name="candidates">The ordered glossary candidates.</param>
-    /// <returns>The matching glossary entry, or <see langword="null"/>.</returns>
-    private static StructuredDialogueGlossaryEntry? FindMatch(
+    /// <summary>Enumerates non-overlapping whole terms, preferring the longest match and then file order.</summary>
+    internal static IEnumerable<(int Offset, StructuredDialogueGlossaryEntry Entry)> FindMatches(
         string sourceText,
-        int cursor,
-        IReadOnlyList<IndexedGlossaryEntry> candidates)
+        IReadOnlyList<StructuredDialogueGlossaryEntry> glossaryEntries)
     {
-        foreach (var candidate in candidates)
+        var candidates = glossaryEntries
+            .Where(static entry => !string.IsNullOrWhiteSpace(entry.SourceText) && !string.IsNullOrWhiteSpace(entry.TargetText))
+            .OrderByDescending(static entry => entry.SourceText.Length)
+            .ToArray();
+        if (candidates.Length == 0)
         {
-            var sourceTerm = candidate.Entry.SourceText;
-            if (cursor + sourceTerm.Length > sourceText.Length)
-            {
-                continue;
-            }
-
-            if (!string.Equals(
-                    sourceText.Substring(cursor, sourceTerm.Length),
-                    sourceTerm,
-                    StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (!IsWholeTermMatch(sourceText, cursor, sourceTerm))
-            {
-                continue;
-            }
-
-            return candidate.Entry;
+            yield break;
         }
 
-        return null;
+        for (var cursor = 0; cursor < sourceText.Length; cursor++)
+        {
+            foreach (var candidate in candidates)
+            {
+                var term = candidate.SourceText;
+                if (!sourceText.AsSpan(cursor).StartsWith(term, StringComparison.Ordinal) ||
+                    !IsWholeTermMatch(sourceText, cursor, term))
+                {
+                    continue;
+                }
+
+                yield return (cursor, candidate);
+                cursor += term.Length - 1;
+                break;
+            }
+        }
     }
 
     /// <summary>

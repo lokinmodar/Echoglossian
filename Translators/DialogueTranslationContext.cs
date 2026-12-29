@@ -31,4 +31,42 @@ public readonly record struct DialogueTranslationContext(
     string? AddresseeRoleHint = null,
     string? AddresseeGenderHint = null,
     string? MetadataProvenance = null,
-    int? MetadataConfidenceTier = null);
+    int? MetadataConfidenceTier = null)
+{
+  /// <summary>Gets the response mode captured for the selected engine.</summary>
+  public StructuredDialogueMode Mode { get; init; }
+
+  /// <summary>Gets a value indicating whether the caller needs the speaker translated with the line.</summary>
+  internal bool TranslateSpeaker { get; init; }
+
+  /// <summary>Gets the primary translation to review, or null for a first pass.</summary>
+  internal string? Draft { get; init; }
+
+  /// <summary>Gets the glossary rows captured for this request, including an explicitly empty set.</summary>
+  internal IReadOnlyList<StructuredDialogueGlossaryEntry>? Glossary { get; init; }
+
+  /// <summary>Gets the version of the glossary captured before dispatch.</summary>
+  internal long GlossaryGeneration { get; init; }
+
+  /// <summary>Prevents an unusable review from suppressing a later attempt for the same draft.</summary>
+  internal bool CanCache(string? originalText, string? translatedText)
+  {
+    if (!TranslationResultGuard.IsPersistableTranslation(translatedText))
+    {
+      return false;
+    }
+
+    if (this.Draft is null)
+    {
+      return true;
+    }
+
+    var candidate = translatedText!.Trim();
+    return !string.Equals(originalText?.Trim(), candidate, StringComparison.Ordinal) &&
+           !candidate.StartsWith('{') &&
+           !candidate.StartsWith("```", StringComparison.Ordinal) &&
+           !candidate.Contains(Helpers.DialogueGlossaryTermProtector.BaseMarkerPrefix, StringComparison.Ordinal) &&
+           this.Glossary is { Count: > 0 } &&
+           this.Glossary.All(entry => candidate.Contains(entry.TargetText, StringComparison.Ordinal));
+  }
+}

@@ -35,4 +35,10 @@ public readonly record struct StructuredDialogueTranslationRequest(
     [property: JsonPropertyName("glossary")]
     IReadOnlyList<StructuredDialogueGlossaryEntry> Glossary,
     [property: JsonPropertyName("metadata")]
-    StructuredDialogueTranslationMetadata Metadata);
+    StructuredDialogueTranslationMetadata Metadata)
+{
+    /// <summary>Gets the optional machine translation to review against the original text.</summary>
+    [JsonPropertyName("translation_draft")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Draft { get; init; }
+}
