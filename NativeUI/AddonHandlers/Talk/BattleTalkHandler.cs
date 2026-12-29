@@ -598,22 +598,24 @@ public sealed class BattleTalkHandler :
           HideResetDelayMilliseconds,
           operationToken).ConfigureAwait(false);
 
-      await this.dispatchFramework(() =>
-      {
-        lock (this.stateGate)
-        {
-          if (scheduledGeneration != this.hideResetGeneration)
+      await this.dispatchFramework(
+          () =>
           {
-            return;
-          }
+            lock (this.stateGate)
+            {
+              if (scheduledGeneration != this.hideResetGeneration)
+              {
+                return;
+              }
 
-          this.ResetStateLocked();
-        }
+              this.ResetStateLocked();
+            }
 
-        VisibleStorySurfaceDiagnosticsStore.Clear(
-            VisibleStorySurfaceKind.BattleTalk);
-        this.clearOverlay();
-      }, operationToken).ConfigureAwait(false);
+            VisibleStorySurfaceDiagnosticsStore.Clear(
+                VisibleStorySurfaceKind.BattleTalk);
+            this.clearOverlay();
+          },
+          operationToken).ConfigureAwait(false);
     });
   }
 
@@ -1080,28 +1082,18 @@ public sealed class BattleTalkHandler :
       }
 
       timing?.Record(BattleTalkAddonName, requestId, "lookup-complete");
-      string translatedName;
-      string translatedText;
-      VisibleStorySurfaceProvenanceKind provenance;
+      var translatedName = string.Empty;
+      var translatedText = string.Empty;
+      var provenance = VisibleStorySurfaceProvenanceKind.FreshLiveTranslation;
       bool usedRuntimeOnlyDialogueContext = false;
       var dialogueTranslationEngine = operationScope.TranslationEngine
                                       .GetValueOrDefault();
 
       int? producingEngine = dialogueTranslationEngine;
-      if (this.IsStoredTranslationUsable(
+      if (!this.IsStoredTranslationUsable(
               foundBattleTalkMessage,
               originalName,
               originalText))
-      {
-        producingEngine = foundBattleTalkMessage.TranslationEngine;
-        translatedName = this.ShouldTranslateBattleTalkNpcNames()
-            ? foundBattleTalkMessage.TranslatedSenderName ?? string.Empty
-            : string.Empty;
-        translatedText =
-            foundBattleTalkMessage.TranslatedBattleTalkMessage ?? string.Empty;
-        provenance = VisibleStorySurfaceProvenanceKind.DbReuse;
-      }
-      else
       {
         var interlocutorHints = await this.ResolveInterlocutorHintsOrDefaultAsync(
             originalName,
@@ -1157,7 +1149,11 @@ public sealed class BattleTalkHandler :
 
         if (string.IsNullOrWhiteSpace(translatedText))
         {
-          provenance = VisibleStorySurfaceProvenanceKind.FreshLiveTranslation;
+          // A concurrent writer can supply this line after the initial miss.
+          // Only a rejected provider result needs the extra lookup.
+          foundBattleTalkMessage = await this.findBattleTalkMessageAsync(
+              lookup,
+              operationToken).ConfigureAwait(false);
         }
         else if (!usesRuntimeOnlyDialogueContext &&
             this.sourceLifecycle.IsCurrent(sourceOperation))
@@ -1178,7 +1174,6 @@ public sealed class BattleTalkHandler :
           await this.insertBattleTalkMessageAsync(
               translatedBattleTalkData,
               operationToken).ConfigureAwait(false);
-          provenance = VisibleStorySurfaceProvenanceKind.FreshLiveTranslation;
         }
         else if (!usesRuntimeOnlyDialogueContext)
         {
@@ -1197,6 +1192,17 @@ public sealed class BattleTalkHandler :
           !this.IsCurrentRequest(requestId, sourceLanguage))
       {
         return;
+      }
+
+      if (this.IsStoredTranslationUsable(foundBattleTalkMessage, originalName, originalText))
+      {
+        producingEngine = foundBattleTalkMessage.TranslationEngine;
+        translatedName = this.ShouldTranslateBattleTalkNpcNames()
+            ? foundBattleTalkMessage.TranslatedSenderName ?? string.Empty
+            : string.Empty;
+        translatedText = foundBattleTalkMessage.TranslatedBattleTalkMessage ?? string.Empty;
+        provenance = VisibleStorySurfaceProvenanceKind.DbReuse;
+        usedRuntimeOnlyDialogueContext = false;
       }
 
       timing?.Record(BattleTalkAddonName, requestId, "draft-ready");

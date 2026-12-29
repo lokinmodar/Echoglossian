@@ -1100,6 +1100,7 @@ public sealed class TalkHandler :
           translatedText =
               existingTranslatedTalkMessage.TranslatedTalkMessage ?? string.Empty;
           provenance = VisibleStorySurfaceProvenanceKind.DbReuse;
+          usedRuntimeOnlyDialogueContext = false;
         }
         else if (string.IsNullOrWhiteSpace(translatedText))
         {

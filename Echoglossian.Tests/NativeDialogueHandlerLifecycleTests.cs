@@ -1498,6 +1498,66 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             : talk.TryQueueTranslation("Guard", "Go.", source, out _, out _));
     }
 
+    /// <summary>Recovers a Brazilian Portuguese row saved while Google was translating a named line.</summary>
+    /// <param name="battle">Whether the visible line belongs to BattleTalk.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DialogueRejection_RecommendedBrazilianPortuguese_ReusesLateDatabaseTranslation(bool battle)
+    {
+        const string Original = "Stay near the gate.";
+        const string Translation = "Fique perto do portão.";
+        var config = new Config { Lang = 81 };
+        RecommendedTranslationSetup.Apply(config);
+        Assert.Equal((int)PluginEntry.TransEngines.Google, config.ChosenTransEngine);
+        Assert.Equal(2, config.GoogleTranslateVersion);
+        Assert.Equal(JournalTranslationDisplayMode.NativeUiTranslation,
+            battle ? config.BattleTalkTranslationDisplayMode : config.TalkTranslationDisplayMode);
+
+        var translator = new ControlledTranslator();
+        var service = CreateTranslationService(translator);
+        var source = new SourceClientLanguage("en", "en");
+        TalkMessage? storedTalk = null;
+        BattleTalkMessage? storedBattle = null;
+        var writes = 0;
+        using var talk = CreateTalkHandler(service, configuration: config,
+            findTalkMessageAsync: (_, _) => Task.FromResult(storedTalk),
+            insertTalkMessageAsync: _ => Task.FromResult((++writes).ToString()));
+        using var battleTalk = CreateBattleTalkHandler(service, configuration: config,
+            findBattleTalkMessageAsync: (_, _) => Task.FromResult(storedBattle),
+            insertBattleTalkMessageAsync: (_, _) => Task.FromResult((++writes).ToString()));
+        talk.InvalidateStateForSource(source);
+        battleTalk.InvalidateStateForSource(source);
+        Assert.True(battle
+            ? battleTalk.TryQueueTranslation("Guard", Original, source, out var id, out var operation)
+            : talk.TryQueueTranslation("Guard", Original, source, out id, out operation));
+        Assert.Equal("pt-BR", operation.Scope!.Value.TargetLanguageCode);
+        var pending = battle
+            ? battleTalk.ResolveTranslationAsync("Guard", Original, id, source, operation,
+                DialogueHistoryLimits.Default, operation.CancellationToken)
+            : talk.ResolveTranslationAsync("Guard", Original, id, source, operation,
+                DialogueHistoryLimits.Default, operation.CancellationToken);
+
+        await translator.WaitForRequestAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        storedTalk = CreateStoredTalkMessage("Guard", Original, Translation);
+        storedBattle = CreateStoredBattleTalkMessage("Guard", Original, Translation);
+        storedTalk.TranslatedSenderName = "Guarda";
+        storedBattle.TranslatedSenderName = "Guarda";
+        translator.Complete(GoogleTranslator.V2NoTranslationMarker);
+        await pending.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(battle
+            ? battleTalk.TryGetCurrentResolvedTranslation(
+                source, out var name, out var text, out var nativeName, out var nativeText)
+            : talk.TryGetCurrentResolvedTranslation(source, out name, out text, out nativeName, out nativeText));
+        Assert.Equal(("Guarda", Translation), (name, text));
+        Assert.Equal(("Guarda", Translation), (nativeName, nativeText));
+        Assert.Equal(0, writes);
+        Assert.False(battle
+            ? battleTalk.TryQueueTranslation("Guard", Original, source, out _, out _)
+            : talk.TryQueueTranslation("Guard", Original, source, out _, out _));
+    }
+
     /// <summary>Checks both published fields and the provider call count for a fresh managed dialogue capture.</summary>
     [Theory]
     [InlineData(false, true)]
