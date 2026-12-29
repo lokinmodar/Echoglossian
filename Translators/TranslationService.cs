@@ -2006,7 +2006,7 @@ public class TranslationService
     }
 
     var message =
-        $"TranslationService: {operation} called with text: {text}, sourceLanguage: {sourceLanguage}, targetLanguage: {targetLanguage}, surfaceGroup: {surfaceGroup}";
+        $"TranslationService: {operation} called with textLength={text?.Length ?? 0}, sourceLanguage: {sourceLanguage}, targetLanguage: {targetLanguage}, surfaceGroup: {surfaceGroup}";
     var surfaceScope = GetSurfaceScope(surfaceGroup, originContext);
     this.debugLog($"[{surfaceScope}] {message}");
   }
@@ -2648,7 +2648,7 @@ public class TranslationService
     catch (Exception ex)
     {
       PluginRuntimeLog.Error(
-          $"Failed to initialize translator for engine {engine}: {ex}");
+          $"Failed to initialize translator for engine {engine}: {LlmProviderFailure.Describe(ex)}");
       return new UnavailableTranslator();
     }
   }

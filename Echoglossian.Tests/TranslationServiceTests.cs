@@ -85,7 +85,8 @@ public class TranslationServiceTests
                 message.StartsWith(
                     "[ActionTooltip/Name] TranslationService: Translate called",
                     StringComparison.Ordinal) &&
-                message.Contains("text: Steel Fangs", StringComparison.Ordinal));
+                message.Contains("textLength=11", StringComparison.Ordinal));
+        Assert.DoesNotContain(pluginLog.DebugMessages, message => message.Contains("Steel Fangs", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -117,7 +118,8 @@ public class TranslationServiceTests
                 message.StartsWith(
                     "[QuestToast/Centre] TranslationService: TranslateAsync called",
                     StringComparison.Ordinal) &&
-                message.Contains("text: Quest accepted.", StringComparison.Ordinal));
+                message.Contains("textLength=15", StringComparison.Ordinal));
+        Assert.DoesNotContain(pluginLog.DebugMessages, message => message.Contains("Quest accepted.", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -154,7 +156,8 @@ public class TranslationServiceTests
                 message.StartsWith(
                     "[Dialogue] TranslationService: TranslateAsync called",
                     StringComparison.Ordinal) &&
-                message.Contains("text: Talk line.", StringComparison.Ordinal));
+                message.Contains("textLength=10", StringComparison.Ordinal));
+        Assert.DoesNotContain(pluginLog.DebugMessages, message => message.Contains("Talk line.", StringComparison.Ordinal));
     }
 
     /// <summary>
