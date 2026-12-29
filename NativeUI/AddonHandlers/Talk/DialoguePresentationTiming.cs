@@ -12,8 +12,10 @@ internal sealed class DialoguePresentationTiming
   internal const string NativeApplied = "native-applied";
 
   private static object? activeSession;
+  private static long lastSampleId;
   private readonly object session;
   private readonly int requestId;
+  private readonly long sampleId;
   private readonly long capturedAt = Stopwatch.GetTimestamp();
   private int nativeApplied;
 
@@ -22,6 +24,9 @@ internal sealed class DialoguePresentationTiming
   {
     this.session = session;
     this.requestId = requestId;
+
+    // Handler-local request IDs restart when a settings change rebuilds the handlers.
+    this.sampleId = Interlocked.Increment(ref lastSampleId);
   }
 
   /// <summary>Starts or ends a debugger session, invalidating older measurements.</summary>
@@ -60,13 +65,13 @@ internal sealed class DialoguePresentationTiming
     }
   }
 
-  /// <summary>Emits a content-free sample for the debugger, keyed by addon and request generation.</summary>
+  /// <summary>Emits a content-free event with the same log key for every stage of a capture.</summary>
   internal void Record(string addon, int currentRequestId, string stage)
   {
     if (this.GetElapsedMilliseconds(currentRequestId, stage) is double milliseconds)
     {
       PluginRuntimeLog.Information(FormattableString.Invariant(
-          $"[DialogueTiming] addon={addon} request={this.requestId} stage={stage} captureToStageMs={milliseconds:F1}"));
+          $"[DialogueTiming] addon={addon} request={this.sampleId} stage={stage} captureToStageMs={milliseconds:F1}"));
     }
   }
 }

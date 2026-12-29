@@ -12,6 +12,7 @@ using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.Mock.Hosting;
 using Echoglossian.Properties;
+using Echoglossian.NativeUI.AddonHandlers.Talk;
 using Echoglossian.NativeUI.Handlers;
 using Echoglossian.NativeUI.Helpers;
 using Echoglossian.Translators.Capabilities;
@@ -381,13 +382,20 @@ public class PluginStartupSmokeTests
         Assert.Equal(PersistenceCompletionStatus.Rejected, rejected.Status);
     }
 
+    /// <summary>Checks shutdown stages and the end of an active dialogue timing session.</summary>
     [Fact]
     public async Task Dispose_marks_expected_shutdown_stages()
     {
-        var started = await new TestBoot().StartPluginAsync();
+        using var started = await new TestBoot().StartPluginAsync();
+        var commands = Assert.IsType<MockCommandManager>(global::Echoglossian.Echoglossian.CommandManager);
+        Assert.Null(DialoguePresentationTiming.Capture(1));
+        Assert.True(commands.ProcessCommand("/eglotranslatordebugger"));
+        var sample = Assert.IsType<DialoguePresentationTiming>(DialoguePresentationTiming.Capture(1));
 
         started.Dispose();
 
+        Assert.Null(sample.GetElapsedMilliseconds(1, "published"));
+        Assert.Null(DialoguePresentationTiming.Capture(2));
         var snapshot = started.Plugin.StartupAudit.CaptureSnapshot();
 
         snapshot.HasStage(PluginStartupStage.DisposeStarted).Should().BeTrue();
