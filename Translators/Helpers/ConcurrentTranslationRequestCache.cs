@@ -20,7 +20,9 @@ public sealed class ConcurrentTranslationRequestCache : ConcurrentTranslationReq
 /// <typeparam name="T">The provider result, including any jointly translated fields.</typeparam>
 public class ConcurrentTranslationRequestCache<T>
 {
-    private readonly ConcurrentDictionary<string, Lazy<Task<T>>> inFlightTranslations = new();
+    // Translation workers join and leave under the same lock so the last
+    // waiter detaches its request before a new caller can reuse the key.
+    private readonly Dictionary<string, SharedRequest> inFlightTranslations = new();
     private readonly ConcurrentDictionary<string, T> persistedTranslations = new();
 
     /// <summary>
@@ -60,24 +62,112 @@ public class ConcurrentTranslationRequestCache<T>
     ///     The completed translated text for the shared request, or
     ///     <see langword="null" /> when the request produced no translation.
     /// </returns>
-    public async Task<T> GetOrAddAsync(
+    public Task<T> GetOrAddAsync(
         string cacheKey,
         Func<Task<T>> factory)
     {
-        var translationTask = this.inFlightTranslations.GetOrAdd(
-            cacheKey,
-            key => new Lazy<Task<T>>(() => this.persistedTranslations.TryGetValue(key, out var completed)
-                ? Task.FromResult(completed)
-                : factory()));
+        return this.GetOrAddAsync(cacheKey, _ => factory(), CancellationToken.None);
+    }
+
+    /// <summary>
+    ///     Shares a translation while allowing each caller to stop waiting
+    ///     independently. Only the last caller can cancel the provider.
+    /// </summary>
+    /// <param name="cacheKey">The normalized translation cache key.</param>
+    /// <param name="factory">Starts the provider with the shared request token.</param>
+    /// <param name="cancellationToken">Cancels only this caller's wait.</param>
+    /// <returns>The shared translation result.</returns>
+    public async Task<T> GetOrAddAsync(
+        string cacheKey,
+        Func<CancellationToken, Task<T>> factory,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        SharedRequest request;
+        bool start;
+        lock (this.inFlightTranslations)
+        {
+            if (this.TryGetValue(cacheKey, out var completed))
+            {
+                return completed;
+            }
+
+            if (!this.inFlightTranslations.TryGetValue(cacheKey, out request!))
+            {
+                request = new SharedRequest();
+                this.inFlightTranslations.Add(cacheKey, request);
+            }
+
+            start = ++request.Waiters == 1;
+        }
+
+        if (start)
+        {
+            _ = request.RunAsync(factory);
+        }
 
         try
         {
-            return await translationTask.Value.ConfigureAwait(false);
+            return await request.Result.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            this.inFlightTranslations.TryRemove(
-                new KeyValuePair<string, Lazy<Task<T>>>(cacheKey, translationTask));
+            bool last;
+            lock (this.inFlightTranslations)
+            {
+                last = --request.Waiters == 0;
+                if (last)
+                {
+                    this.inFlightTranslations.Remove(cacheKey);
+                }
+            }
+
+            if (last)
+            {
+                _ = request.RetireAsync();
+            }
+        }
+    }
+
+    /// <summary>Owns the provider token and result for a single generation of a key.</summary>
+    private sealed class SharedRequest
+    {
+        private readonly CancellationTokenSource transport = new();
+        private readonly TaskCompletionSource<T> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Gets or sets the number of callers still waiting for this request.</summary>
+        internal int Waiters { get; set; }
+
+        /// <summary>Gets the result shared by all current callers.</summary>
+        internal Task<T> Result => this.completion.Task;
+
+        /// <summary>Starts the factory outside the cache lock and forwards its outcome to all callers.</summary>
+        internal async Task RunAsync(Func<CancellationToken, Task<T>> factory)
+        {
+            try
+            {
+                this.completion.SetResult(await factory(this.transport.Token).ConfigureAwait(false));
+            }
+            catch (OperationCanceledException exception)
+            {
+                this.completion.SetCanceled(exception.CancellationToken);
+            }
+            catch (Exception exception)
+            {
+                this.completion.SetException(exception);
+            }
+        }
+
+        /// <summary>Observes late failures and keeps the token alive until the provider and callbacks finish.</summary>
+        internal async Task RetireAsync()
+        {
+            if (!this.Result.IsCompleted)
+            {
+                await this.transport.CancelAsync().ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+
+            await ((Task)this.Result).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            this.transport.Dispose();
         }
     }
 }
