@@ -94,6 +94,19 @@ mesma captura. Para medir uma etapa, subtraia o valor inicial do final.
   `overlay-original-drawn` se refere ao texto original, que pode aparecer antes
   da tradução.
 
+Se tiver o código do plugin ou o pacote de testes, execute o comando a seguir
+no PowerShell, na pasta que contém `scripts`. Ele lê o log local e mostra as
+dez últimas capturas sem incluir o conteúdo das falas.
+
+```powershell
+.\scripts\measure-dialogue-timing.ps1 -Last 10 | Format-Table -AutoSize
+```
+
+`LookupMs`, `TranslationMs`, `PostDraftMs` e `QueueMs` medem a consulta, a
+tradução, a preparação do resultado e a espera pela publicação. `PublishedMs`,
+`NativeMs` e `OverlayMs` contam desde a captura. Uma coluna em branco indica
+que a etapa não foi registrada. Para consultar outro arquivo, use `-Path`.
+
 Ao compartilhar resultados, envie só os horários, o mecanismo, o modelo, os
 ajustes, o resultado da tentativa e os dados de tempo. Evite publicar o log
 completo.

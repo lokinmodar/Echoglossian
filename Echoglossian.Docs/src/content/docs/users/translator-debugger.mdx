@@ -89,6 +89,19 @@ Subtract the earlier value from the later one to time a single step.
   In swap mode, `overlay-original-drawn` refers to the original text, which can
   appear before the translation.
 
+If you have the plugin source or the test package, run this command in
+PowerShell from the folder containing `scripts`. It reads the local log and
+shows the last ten captures without including dialogue text.
+
+```powershell
+.\scripts\measure-dialogue-timing.ps1 -Last 10 | Format-Table -AutoSize
+```
+
+`LookupMs`, `TranslationMs`, `PostDraftMs` and `QueueMs` measure the lookup,
+translation, preparation of the result and wait for publication. `PublishedMs`,
+`NativeMs` and `OverlayMs` count from capture. A blank column means the stage
+was not recorded. Use `-Path` to read another file.
+
 When sharing results, include only timestamps, the engine, model, settings,
 outcome, and timing fields. Avoid posting full logs.
 
