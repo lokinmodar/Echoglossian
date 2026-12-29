@@ -976,6 +976,8 @@ public sealed class TalkHandler :
           .CaptureTranslatorResolution(
               operationScope.TranslationEngine.GetValueOrDefault(),
               TranslationSurfaceGroup.Dialogue);
+      var supportsContext = translatorResolution.Translator is IDialogueContextAwareTranslator;
+      var translateSpeaker = this.ShouldTranslateTalkNpcNames();
       DialoguePresentationTiming? timing;
       CancellationToken providerToken;
       lock (this.stateGate)
@@ -986,8 +988,10 @@ public sealed class TalkHandler :
         }
 
         timing = this.presentationTiming;
-        providerToken = translatorResolution.Translator is IDialogueContextAwareTranslator ||
-                        translatorResolution.Reviewer != null
+
+        // A direct translator may need a second request if it loses the field delimiters.
+        providerToken = supportsContext || translatorResolution.Reviewer != null ||
+                        (translateSpeaker && !string.IsNullOrWhiteSpace(originalName))
             ? this.request.BeginProvider(operationToken)
             : operationToken;
       }
@@ -1028,30 +1032,35 @@ public sealed class TalkHandler :
       }
       else
       {
-        var interlocutorHints = await this.ResolveInterlocutorHintsOrDefaultAsync(
-            originalName,
-            originalText,
-            sourceLanguage,
-            operationToken).ConfigureAwait(false);
-        if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
-            !this.IsCurrentRequest(requestId, sourceLanguage))
+        DialogueTranslationContext? dialogueContext = null;
+        if (supportsContext)
         {
-          return;
+          var interlocutorHints = await this.ResolveInterlocutorHintsOrDefaultAsync(
+              originalName,
+              originalText,
+              sourceLanguage,
+              providerToken).ConfigureAwait(false);
+          if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
+              !this.IsCurrentRequest(requestId, sourceLanguage))
+          {
+            return;
+          }
+
+          dialogueContext = DialogueTranslationSessionStore.BuildContext(
+              TalkAddonName,
+              this.BuildDialogueSessionKey(
+                  originalName,
+                  sourceLanguage,
+                  operationScope),
+              originalName,
+              originalText,
+              historyLimits.MaxPriorTurns,
+              DialogueSessionTtl,
+              historyLimits.EstimatedTokenBudget,
+              providerToken,
+              interlocutorHints: interlocutorHints);
         }
 
-        var dialogueContext = DialogueTranslationSessionStore.BuildContext(
-            TalkAddonName,
-            this.BuildDialogueSessionKey(
-                originalName,
-                sourceLanguage,
-                operationScope),
-            originalName,
-            originalText,
-            historyLimits.MaxPriorTurns,
-            DialogueSessionTtl,
-            historyLimits.EstimatedTokenBudget,
-            operationToken,
-            interlocutorHints: interlocutorHints);
         var usesRuntimeOnlyDialogueContext =
             this.translationService.WillUseDialogueContext(
                 dialogueContext,
@@ -1062,7 +1071,7 @@ public sealed class TalkHandler :
         var translated = await this.translationService.TranslateDialogueLineAsync(
             originalText,
             originalName,
-            this.ShouldTranslateTalkNpcNames(),
+            translateSpeaker,
             sourceLanguage,
             operationScope.TargetLanguageCode,
             dialogueContext,
@@ -1247,6 +1256,7 @@ public sealed class TalkHandler :
         if (requestId == this.request.Id)
         {
           this.translationInFlight = false;
+          this.rejectedRequestId = requestId;
         }
       }
 

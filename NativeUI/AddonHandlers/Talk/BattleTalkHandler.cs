@@ -1048,6 +1048,8 @@ public sealed class BattleTalkHandler :
           .CaptureTranslatorResolution(
               operationScope.TranslationEngine.GetValueOrDefault(),
               TranslationSurfaceGroup.Dialogue);
+      var supportsContext = translatorResolution.Translator is IDialogueContextAwareTranslator;
+      var translateSpeaker = this.ShouldTranslateBattleTalkNpcNames();
       DialoguePresentationTiming? timing;
       CancellationToken providerToken;
       lock (this.stateGate)
@@ -1058,8 +1060,10 @@ public sealed class BattleTalkHandler :
         }
 
         timing = this.presentationTiming;
-        providerToken = translatorResolution.Translator is IDialogueContextAwareTranslator ||
-                        translatorResolution.Reviewer != null
+
+        // A direct translator may need a second request if it loses the field delimiters.
+        providerToken = supportsContext || translatorResolution.Reviewer != null ||
+                        (translateSpeaker && !string.IsNullOrWhiteSpace(originalName))
             ? this.request.BeginProvider(operationToken)
             : operationToken;
       }
@@ -1094,30 +1098,35 @@ public sealed class BattleTalkHandler :
               originalName,
               originalText))
       {
-        var interlocutorHints = await this.ResolveInterlocutorHintsOrDefaultAsync(
-            originalName,
-            originalText,
-            sourceLanguage,
-            operationToken).ConfigureAwait(false);
-        if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
-            !this.IsCurrentRequest(requestId, sourceLanguage))
+        DialogueTranslationContext? dialogueContext = null;
+        if (supportsContext)
         {
-          return;
+          var interlocutorHints = await this.ResolveInterlocutorHintsOrDefaultAsync(
+              originalName,
+              originalText,
+              sourceLanguage,
+              providerToken).ConfigureAwait(false);
+          if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
+              !this.IsCurrentRequest(requestId, sourceLanguage))
+          {
+            return;
+          }
+
+          dialogueContext = DialogueTranslationSessionStore.BuildContext(
+              BattleTalkAddonName,
+              this.BuildDialogueSessionKey(
+                  originalName,
+                  sourceLanguage,
+                  operationScope),
+              originalName,
+              originalText,
+              historyLimits.MaxPriorTurns,
+              DialogueSessionTtl,
+              historyLimits.EstimatedTokenBudget,
+              providerToken,
+              interlocutorHints: interlocutorHints);
         }
 
-        var dialogueContext = DialogueTranslationSessionStore.BuildContext(
-            BattleTalkAddonName,
-            this.BuildDialogueSessionKey(
-                originalName,
-                sourceLanguage,
-                operationScope),
-            originalName,
-            originalText,
-            historyLimits.MaxPriorTurns,
-            DialogueSessionTtl,
-            historyLimits.EstimatedTokenBudget,
-            operationToken,
-            interlocutorHints: interlocutorHints);
         var usesRuntimeOnlyDialogueContext =
             this.translationService.WillUseDialogueContext(
                 dialogueContext,
@@ -1128,7 +1137,7 @@ public sealed class BattleTalkHandler :
         var translated = await this.translationService.TranslateDialogueLineAsync(
             originalText,
             originalName,
-            this.ShouldTranslateBattleTalkNpcNames(),
+            translateSpeaker,
             sourceLanguage,
             operationScope.TargetLanguageCode,
             dialogueContext,

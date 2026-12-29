@@ -510,45 +510,59 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
         Assert.Null(context.MetadataProvenance);
     }
 
-    /// <summary>
-    ///     Ensures a retired Talk source generation cancels the pending
-    ///     interlocutor-hint resolution before it can call the translator.
-    /// </summary>
-    [Fact]
-    public async Task TalkHandler_RetiredScope_CancelsPendingInterlocutorHintResolution()
+    /// <summary>Changing the line or source cancels metadata work before it can reach the LLM.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task DialogueChange_CancelsPendingInterlocutorHintResolution(bool battle, bool changeSource)
     {
-        var resolutionStarted = new TaskCompletionSource<bool>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        var cancellationObserved = new TaskCompletionSource<bool>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        using var handler = CreateTalkHandler(
-            CreateTranslationService(new ControlledTranslator()),
-            resolveInterlocutorHintsAsync: async (_, _, _, cancellationToken) =>
-            {
-                resolutionStarted.TrySetResult(true);
-                try
-                {
-                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-                }
-                catch (OperationCanceledException)
-                    when (cancellationToken.IsCancellationRequested)
-                {
-                    cancellationObserved.TrySetResult(true);
-                    throw;
-                }
+        var translator = new ContextAwareRecordingTranslator();
+        var service = CreateTranslationService(translator);
+        var source = new SourceClientLanguage("en", "en");
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hints = new TaskCompletionSource<DialogueInterlocutorHints>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var talk = CreateTalkHandler(service, resolveInterlocutorHintsAsync: ResolveHints);
+        using var battleTalk = CreateBattleTalkHandler(service, resolveInterlocutorHintsAsync: ResolveHints);
+        talk.InvalidateStateForSource(source);
+        battleTalk.InvalidateStateForSource(source);
+        Assert.True(battle
+            ? battleTalk.TryQueueTranslation("Krile", "Stay close.", source, out var id, out var operation)
+            : talk.TryQueueTranslation("Krile", "Stay close.", source, out id, out operation));
+        var pending = battle
+            ? battleTalk.ResolveTranslationAsync("Krile", "Stay close.", id, source, operation,
+                DialogueHistoryLimits.Default, operation.CancellationToken)
+            : talk.ResolveTranslationAsync("Krile", "Stay close.", id, source, operation,
+                DialogueHistoryLimits.Default, operation.CancellationToken);
+        var token = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(token.IsCancellationRequested);
 
-                return CreateInterlocutorHints();
-            });
-        var english = new SourceClientLanguage("en", "en");
-        var german = new SourceClientLanguage("de", "de");
+        if (changeSource)
+        {
+            var german = new SourceClientLanguage("de", "de");
+            talk.InvalidateStateForSource(german);
+            battleTalk.InvalidateStateForSource(german);
+        }
+        else
+        {
+            Assert.True(battle
+                ? battleTalk.TryQueueTranslation("Krile", "Go.", source, out _, out _)
+                : talk.TryQueueTranslation("Krile", "Go.", source, out _, out _));
+            Assert.False(operation.CancellationToken.IsCancellationRequested);
+        }
 
-        handler.InvalidateStateForSource(english);
-        Assert.True(handler.TryQueueTranslation("Krile", "Stay close.", english));
-        await resolutionStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(token.IsCancellationRequested);
+        Assert.Equal(0, translator.Calls);
+        Assert.Empty(DialogueTranslationSessionStore.GetSnapshots());
 
-        handler.InvalidateStateForSource(german);
-
-        Assert.True(await cancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(1)));
+        Task<DialogueInterlocutorHints> ResolveHints(
+            string name, string text, SourceClientLanguage language, CancellationToken cancellationToken)
+        {
+            started.SetResult(cancellationToken);
+            return hints.Task.WaitAsync(cancellationToken);
+        }
     }
 
     /// <summary>
@@ -1153,6 +1167,63 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
         }
     }
 
+    /// <summary>Direct engines skip actor metadata and recover lost delimiters only for the current line.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task NamedDialogue_SkipsUnusedHintsAndRecoversOnlyCurrentLine(bool battle, bool advance)
+    {
+        var config = new Config
+        {
+            Lang = 81,
+            TranslateTalkNpcNames = true,
+            TranslateBattleTalkNpcNames = true,
+        };
+        var translator = new ControlledTranslator();
+        var service = CreateTranslationService(translator);
+        var source = new SourceClientLanguage("en", "en");
+        var metadataCalls = 0;
+        var updates = 0;
+        using var talk = CreateTalkHandler(service, () => updates++, configuration: config,
+            resolveInterlocutorHintsAsync: ResolveHints);
+        using var battleTalk = CreateBattleTalkHandler(service, () => updates++, configuration: config,
+            resolveInterlocutorHintsAsync: ResolveHints);
+        talk.InvalidateStateForSource(source);
+        battleTalk.InvalidateStateForSource(source);
+        Assert.True(battle
+            ? battleTalk.TryQueueTranslation("Guard", "Stay close.", source, out var id, out var operation)
+            : talk.TryQueueTranslation("Guard", "Stay close.", source, out id, out operation));
+        var pending = battle
+            ? battleTalk.ResolveTranslationAsync("Guard", "Stay close.", id, source, operation,
+                DialogueHistoryLimits.Default, operation.CancellationToken)
+            : talk.ResolveTranslationAsync("Guard", "Stay close.", id, source, operation,
+                DialogueHistoryLimits.Default, operation.CancellationToken);
+        await translator.WaitForRequestAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        var nextLine = advance ? "Go." : "Stay close.";
+        Assert.Equal(advance, battle
+            ? battleTalk.TryQueueTranslation("Guard", nextLine, source, out _, out _)
+            : talk.TryQueueTranslation("Guard", nextLine, source, out _, out _));
+        translator.Complete("Resposta sem separadores.");
+        await pending.WaitAsync(TimeSpan.FromSeconds(5));
+
+        const string Combined = "0|Guard|1|Stay close.";
+        Assert.Equal(advance ? new[] { Combined } : new[] { Combined, "Stay close." }, translator.Requests);
+        Assert.Equal(0, metadataCalls);
+        Assert.Empty(DialogueTranslationSessionStore.GetSnapshots());
+        Assert.Equal(advance ? 0 : 1, updates);
+        Assert.Equal(advance, battle ? battleTalk.IsTranslationInFlight : talk.IsTranslationInFlight);
+
+        Task<DialogueInterlocutorHints> ResolveHints(
+            string name, string text, SourceClientLanguage language, CancellationToken cancellationToken)
+        {
+            metadataCalls++;
+            return Task.FromResult(CreateInterlocutorHints());
+        }
+    }
+
     /// <summary>A new line in the same scope must preserve an admitted write without publishing the old result.</summary>
     [Theory]
     [InlineData(false)]
@@ -1454,6 +1525,28 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
         {
             StructuredDialogueGlossaryStore.ResetForTests();
         }
+    }
+
+    /// <summary>Refreshing a failed Talk line cannot resend it until the visible source changes.</summary>
+    [Fact]
+    public async Task TalkHandler_NetworkFailure_SuppressesRepeatedRefreshUntilLineChanges()
+    {
+        var translator = new ControlledTranslator();
+        var source = new SourceClientLanguage("en", "en");
+        using var talk = CreateTalkHandler(CreateTranslationService(translator));
+        talk.InvalidateStateForSource(source);
+        Assert.True(talk.TryQueueTranslation("Guard", "Stay close.", source, out var id, out var operation));
+        var pending = talk.ResolveTranslationAsync("Guard", "Stay close.", id, source, operation,
+            DialogueHistoryLimits.Default, operation.CancellationToken);
+        await translator.WaitForRequestAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        translator.Fail(new HttpRequestException("Offline"));
+        await pending.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(talk.IsTranslationInFlight);
+        Assert.False(talk.TryGetCurrentResolvedTranslation(source, out _, out _, out _, out _));
+        Assert.False(talk.TryQueueTranslation("Guard", "Stay close.", source, out _, out _));
+        Assert.True(talk.TryQueueTranslation("Guard", "Go.", source, out _, out _));
+        Assert.Single(translator.Requests);
     }
 
     /// <summary>Failed or echoed dialogue must not reach storage, native layout or repeated frame requests.</summary>
@@ -1854,6 +1947,15 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
         private readonly TaskCompletionSource<bool> requestStarted = new(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
+        /// <summary>Gets the inputs received by the direct translator.</summary>
+        public List<string> Requests { get; } = [];
+
+        /// <summary>Fails the pending translation with a simulated transport error.</summary>
+        public void Fail(Exception error)
+        {
+            this.completion.SetException(error);
+        }
+
         /// <summary>
         ///     Completes the pending translation.
         /// </summary>
@@ -1887,6 +1989,7 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             string sourceLanguage,
             string targetLanguage)
         {
+            this.Requests.Add(text);
             this.requestStarted.TrySetResult(true);
             return this.completion.Task;
         }
