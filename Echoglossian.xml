@@ -2069,6 +2069,9 @@
         <member name="M:Echoglossian.Cache.TranslationFailureCacheManager.Contains(System.String,System.String,System.String,System.Int32,System.Func{Echoglossian.EFCoreSqlite.Models.TranslationFailure,System.Boolean})">
             <summary>Determines whether an applicable exact failure is cached.</summary>
         </member>
+        <member name="M:Echoglossian.Cache.TranslationFailureCacheManager.Contains(System.String,System.String,System.String,System.Int32,System.Func{Echoglossian.EFCoreSqlite.Models.TranslationFailure,System.Boolean},System.Object)">
+            <summary>Scopes temporary errors to the requesting service without changing persistent lookups.</summary>
+        </member>
         <member name="M:Echoglossian.Cache.TranslationFailureCacheManager.ContainsPersistent(System.String,System.String,System.String,System.Int32)">
             <summary>
                 Determines whether one exact translation request is cached as a
@@ -2097,6 +2100,9 @@
             <param name="translationEngine">The translation engine identifier.</param>
             <param name="failureReason">The normalized failure reason.</param>
             <param name="ttl">The in-memory lifetime of the transient failure.</param>
+        </member>
+        <member name="M:Echoglossian.Cache.TranslationFailureCacheManager.RememberTransientFailure(System.String,System.String,System.String,System.Int32,System.String,System.TimeSpan,System.Object)">
+            <summary>Records a temporary error for one service or a shared pending database entry.</summary>
         </member>
         <member name="M:Echoglossian.Cache.TranslationFailureCacheManager.Clear">
             <summary>
@@ -2189,6 +2195,9 @@
                 Enables the first-pass dialogue-family LLM override routing.
             </summary>
         </member>
+        <member name="F:Echoglossian.Config.ReviewGoogleDialogueWithLlm">
+            <summary>Review Google dialogue drafts containing glossary terms with the selected dialogue LLM.</summary>
+        </member>
         <member name="F:Echoglossian.Config.DialogueLlmEngine">
             <summary>
                 Selected LLM override engine for dialogue-family surfaces.
@@ -2201,8 +2210,20 @@
                 changes.
             </summary>
         </member>
+        <member name="P:Echoglossian.Config.DialogueModeByEngine">
+            <summary>Gets explicit dialogue response formats by LLM engine.</summary>
+        </member>
+        <member name="M:Echoglossian.Config.GetDialogueMode(System.Int32)">
+            <summary>Resolves the response format, retaining automatic negotiation for legacy settings.</summary>
+        </member>
+        <member name="M:Echoglossian.Config.SetDialogueMode(System.Int32,Echoglossian.Translators.StructuredDialogueMode)">
+            <summary>Changes the response format without modifying pending configuration snapshots.</summary>
+        </member>
         <member name="P:Echoglossian.Config.ReasoningEffortByModel">
             <summary>Gets explicit reasoning-effort choices by provider, endpoint and model.</summary>
+        </member>
+        <member name="M:Echoglossian.Config.GetSavedReasoningEffort(Echoglossian.Translators.Capabilities.LlmCapabilityScope)">
+            <summary>Reads the stored preference before live discovery, without permitting it on the wire.</summary>
         </member>
         <member name="M:Echoglossian.Config.GetReasoningEffort(Echoglossian.Translators.Capabilities.LlmCapabilityScope,Echoglossian.Translators.Capabilities.LlmCapabilitySnapshot)">
             <summary>Gets an explicit supported level or the provider default.</summary>
@@ -2375,12 +2396,16 @@
         <member name="F:Echoglossian.Config.BattleTalkForceShowTitle">
             <summary>Always show the BattleTalk overlay title bar.</summary>
         </member>
-        <member name="F:Echoglossian.Config.GeminiModel">
-            <summary>Gemini model ID used for translations.</summary>
-        </member>
-        <member name="F:Echoglossian.Config.GeminiModelId">
+        <member name="P:Echoglossian.Config.GeminiModel">
             <summary>
-                Model identifier for Gemini translations.
+                Gets the selected model for older clients and accepts their saved
+                choice when the configuration has no explicit GeminiModelId.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Config.GeminiModelId">
+            <summary>
+                Gets or sets the model shared by the Gemini UI, SDK and metrics.
+                Resolve the default only after checking both keys, in either JSON order.
             </summary>
         </member>
         <member name="F:Echoglossian.Config.GeminiPrompt">
@@ -3539,21 +3564,24 @@
                 the most recent candidate for future lookups.
             </summary>
             <param name="talkMessage">Formatted TalkMessage to be inserted or updated in the database.</param>
+            <param name="cancellationToken">The owning dialogue scope's cancellation token.</param>
             <returns>A status string describing the persistence outcome.</returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.UpsertVisibleDialogueAsync(Echoglossian.EFCoreSqlite.Models.TalkMessage,System.Threading.CancellationToken)">
+            <summary>Returns the coordinator outcome together with the legacy Talk status text.</summary>
+        </member>
         <member name="M:Echoglossian.Echoglossian.UpsertBattleTalkDataAsync(Echoglossian.EFCoreSqlite.Models.BattleTalkMessage,System.Threading.CancellationToken)">
-            <summary>
-            Inserts a BattleTalkMessage record into the database.
-            </summary>
-            <param name="battleTalkMessage">Formatted BattleTalkMessage to be inserted into the database</param>
-            <returns></returns>
             <summary>
                 Inserts or refreshes a BattleTalkMessage record for the same source
                 line and engine, preserving other historical rows while making the
                 refreshed row the most recent candidate for future lookups.
             </summary>
             <param name="battleTalkMessage">Formatted BattleTalkMessage to be inserted or updated in the database.</param>
+            <param name="cancellationToken">The owning dialogue scope's cancellation token.</param>
             <returns>A status string describing the persistence outcome.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.UpsertVisibleDialogueAsync(Echoglossian.EFCoreSqlite.Models.BattleTalkMessage,System.Threading.CancellationToken)">
+            <summary>Returns the coordinator outcome together with the legacy BattleTalk status text.</summary>
         </member>
         <member name="M:Echoglossian.Echoglossian.OrderTalkMessageLookupQuery(System.Linq.IQueryable{Echoglossian.EFCoreSqlite.Models.TalkMessage})">
             <summary>
@@ -3819,6 +3847,12 @@
             <param name="cancellationToken">The worker cancellation token.</param>
             <returns>A detached matching row, or <see langword="null" />.</returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.HasValidStoredDialogueFormat(System.String,System.String)">
+            <summary>Applies the live dialogue format checks to fields from older database rows.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ReadStoredSpeaker(System.String,System.String)">
+            <summary>Discards an invalid name independently of the line. Proper names can stay unchanged.</summary>
+        </member>
         <member name="M:Echoglossian.Echoglossian.FindTalkSubtitleMessageAsync(Echoglossian.EFCoreSqlite.EchoglossianDbContext,Echoglossian.EFCoreSqlite.Models.TalkSubtitleMessage,Echoglossian.TranslationReuseScope,System.Threading.CancellationToken)">
             <summary>Finds one reusable TalkSubtitle row using the historical lookup contract.</summary>
             <param name="context">The coordinator-owned context.</param>
@@ -3957,6 +3991,9 @@
             <param name="tableName">The logical table name.</param>
             <returns>The compatibility status string.</returns>
         </member>
+        <member name="M:Echoglossian.Echoglossian.WasDialogueSaved(Echoglossian.Persistence.PersistenceWriteResult)">
+            <summary>Only committed writes or matching existing rows count as saved dialogue.</summary>
+        </member>
         <member name="M:Echoglossian.Echoglossian.PublishDialogueClipboardAfterCommit``1(``0,Echoglossian.Persistence.PersistenceWriteResult)">
             <summary>Publishes the optional clipboard side effect after persistence succeeds.</summary>
             <typeparam name="T">The dialogue row type.</typeparam>
@@ -4074,6 +4111,15 @@
             <param name="row">The captured payload.</param>
             <param name="admitIfCurrent">The optional atomic operation-ownership guard.</param>
             <returns>The committed persistence status.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.RemoveFailedQuestTranslations(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate)">
+            <summary>Hides provider failures in detached projections without discarding other fields or editing the stored row.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.RemoveFailedQuestRows(System.Collections.Generic.Dictionary{System.String,System.String})">
+            <summary>Removes failed values from a detached legacy section, preserving its source keys elsewhere.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.UsableQuestField(System.String)">
+            <summary>Preserves the existing null or empty representation of missing quest fields.</summary>
         </member>
         <member name="M:Echoglossian.Echoglossian.FindQuestPlateForRuntime(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.Boolean)">
             <summary>Reads a committed QuestPlate snapshot and schedules a bounded miss.</summary>
@@ -4941,48 +4987,45 @@
             </summary>
             <param name="workItem">The captured accepted-quest prefetch work item.</param>
         </member>
-        <member name="M:Echoglossian.Echoglossian.ScheduleAcceptedQuestPrefetchQuestPlate(Echoglossian.QuestCanonicalData,Echoglossian.QuestProgressSnapshot,System.String,Echoglossian.Echoglossian.AcceptedQuestPrefetchWorkItem)">
+        <member name="M:Echoglossian.Echoglossian.ScheduleAcceptedQuestPrefetchQuestPlate(Echoglossian.QuestCanonicalData,Echoglossian.Echoglossian.AcceptedQuestPrefetchWorkItem)">
             <summary>
                 Schedules the cache-first QuestPlate lookup and all later persistence
                 work without blocking the accepted-quest worker.
             </summary>
             <param name="questCanonicalData">The immutable canonical quest data.</param>
-            <param name="questProgressSnapshot">The managed quest snapshot.</param>
-            <param name="currentQuestSequenceText">The captured current sequence text.</param>
             <param name="workItem">The captured operation scope and generation.</param>
         </member>
-        <member name="M:Echoglossian.Echoglossian.CompleteAcceptedQuestPrefetchQuestPlateAsync(Echoglossian.DBHelpers.QuestPlatePersistenceWriter,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestProgressSnapshot,System.String,Echoglossian.Echoglossian.AcceptedQuestPrefetchWorkItem,System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate}})">
+        <member name="M:Echoglossian.Echoglossian.CompleteAcceptedQuestPrefetchQuestPlateAsync(Echoglossian.DBHelpers.QuestPlatePersistenceWriter,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.QuestCanonicalData,Echoglossian.Echoglossian.AcceptedQuestPrefetchWorkItem,System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate}})">
             <summary>
                 Continues a completed cache-first lookup and only starts translation
                 after the canonical row is committed or read from the projection.
             </summary>
         </member>
-        <member name="M:Echoglossian.Echoglossian.StartAcceptedQuestPrefetchTranslations(Echoglossian.QuestProgressSnapshot,System.String,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope)">
+        <member name="M:Echoglossian.Echoglossian.StartAcceptedQuestPrefetchTranslations(Echoglossian.QuestCanonicalData,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope)">
             <summary>
                 Starts broker-owned translation requests from a committed QuestPlate
                 projection, with visible TODO objectives admitted before enrichment.
             </summary>
         </member>
-        <member name="M:Echoglossian.Echoglossian.PrefetchAcceptedQuestCurrentMessage(Echoglossian.QuestProgressSnapshot,System.String,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.Collections.Generic.ICollection{System.Threading.Tasks.Task})">
+        <member name="M:Echoglossian.Echoglossian.DispatchAcceptedQuestSequences(Echoglossian.QuestCanonicalData,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,System.Action{Echoglossian.QuestProgressEntry},System.Action{Echoglossian.QuestProgressEntry,System.String})">
             <summary>
-                Prefetches the current quest-body message for an accepted quest when it
-                is not yet persisted.
+                Schedules the active SEQ first. Its description and summary are two
+                projections of the same row and need at most one provider request.
             </summary>
-            <param name="questProgressSnapshot">The resolved quest snapshot.</param>
-            <param name="currentQuestSequenceText">The current SEQ row text.</param>
-            <param name="existingQuestPlate">The existing persisted quest plate, if any.</param>
-            <param name="sourceLanguage">The resolved source language.</param>
-            <param name="scope">The immutable operation reuse scope.</param>
+            <param name="quest">The captured quest and sequence identity.</param>
+            <param name="stored">The filtered, committed quest projection.</param>
+            <param name="translate">Queues one missing SEQ by its row key.</param>
+            <param name="reuse">Fills an incomplete current row from its other projection.</param>
         </member>
-        <member name="M:Echoglossian.Echoglossian.PrefetchAcceptedQuestSummaries(Echoglossian.QuestProgressSnapshot,System.String,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.Collections.Generic.ICollection{System.Threading.Tasks.Task})">
+        <member name="M:Echoglossian.Echoglossian.PrefetchAcceptedQuestSummaries(Echoglossian.QuestCanonicalData,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.Collections.Generic.ICollection{System.Threading.Tasks.Task})">
             <summary>
-                Prefetches all SEQ summary rows for an accepted quest.
+                Prefetches the current description and remaining SEQ rows of an accepted quest.
             </summary>
-            <param name="questProgressSnapshot">The resolved quest snapshot.</param>
-            <param name="currentQuestSequenceText">The current SEQ row text.</param>
-            <param name="existingQuestPlate">The existing persisted quest plate, if any.</param>
+            <param name="quest">The captured canonical quest payload.</param>
+            <param name="existingQuestPlate">The committed quest projection.</param>
             <param name="sourceLanguage">The resolved source language.</param>
             <param name="scope">The immutable operation reuse scope.</param>
+            <param name="completions">The work required to finish this prefetch.</param>
         </member>
         <member name="M:Echoglossian.Echoglossian.PrefetchAcceptedQuestObjectives(Echoglossian.QuestProgressSnapshot,System.String,Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.Collections.Generic.ICollection{System.Threading.Tasks.Task})">
             <summary>
@@ -5004,26 +5047,13 @@
             <param name="sourceLanguage">The resolved source language.</param>
             <param name="scope">The immutable operation reuse scope.</param>
         </member>
-        <member name="M:Echoglossian.Echoglossian.ApplyAcceptedQuestMessageTranslation(Echoglossian.QuestProgressSnapshot,System.String,System.String,Echoglossian.TranslationReuseScope)">
+        <member name="M:Echoglossian.Echoglossian.ApplyAcceptedQuestSummaryTranslation(Echoglossian.QuestCanonicalData,Echoglossian.QuestProgressEntry,System.String,Echoglossian.TranslationReuseScope)">
             <summary>
-                Applies a prefetched current-message translation into the canonical
-                quest plate row.
+                Publishes one SEQ translation and the current description when they share a row key.
             </summary>
-            <param name="questProgressSnapshot">The resolved quest snapshot.</param>
-            <param name="currentQuestSequenceText">The current SEQ row text.</param>
-            <param name="translatedQuestMessage">The translated quest message.</param>
-            <param name="scope">The immutable operation reuse scope.</param>
-        </member>
-        <member name="M:Echoglossian.Echoglossian.ApplyAcceptedQuestSummaryTranslation(Echoglossian.QuestProgressSnapshot,System.String,System.String,System.String,System.String,Echoglossian.TranslationReuseScope)">
-            <summary>
-                Applies a prefetched SEQ summary translation into the canonical quest
-                plate row.
-            </summary>
-            <param name="questProgressSnapshot">The resolved quest snapshot.</param>
-            <param name="currentQuestSequenceText">The current SEQ row text.</param>
-            <param name="summaryRowKey">The canonical summary-row key.</param>
-            <param name="originalSummaryText">The original summary text.</param>
-            <param name="translatedSummaryText">The translated summary text.</param>
+            <param name="quest">The captured canonical quest data.</param>
+            <param name="entry">The exact summary row that owns the translation.</param>
+            <param name="translated">The translated summary text.</param>
             <param name="scope">The immutable operation reuse scope.</param>
         </member>
         <member name="M:Echoglossian.Echoglossian.ApplyAcceptedQuestObjectiveTranslation(Echoglossian.QuestProgressSnapshot,System.String,System.String,System.String,System.String,Echoglossian.TranslationReuseScope)">
@@ -9320,6 +9350,12 @@
             <param name="rules">The caller-owned rules to snapshot.</param>
             <param name="cancellationToken">The token that cancels the operation.</param>
             <returns>The terminal coordinated persistence result.</returns>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.LlmCapabilityPersistenceWriter.CanReplaceRule(Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityRule,Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityRule)">
+            <summary>Discovery copies catalog defaults. It cannot supersede provider feedback or manual rules.</summary>
+        </member>
+        <member name="M:Echoglossian.DBHelpers.LlmCapabilityPersistenceWriter.ApplyRule(Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityRule,Echoglossian.EFCoreSqlite.Models.LlmModelCapabilityRule)">
+            <summary>Applies a replacement only if its evidence can supersede the persisted rule.</summary>
         </member>
         <member name="T:Echoglossian.DBHelpers.QuestPlatePersistenceWriter">
             <summary>
@@ -14628,6 +14664,9 @@
         </member>
         <member name="F:Echoglossian.PluginCultureLocaleHelper.Automatic">
             <summary>Persisted value that follows the Windows display language.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginCultureLocaleHelper.EnumerateResourceCultures">
+            <summary>Enumerates the English root, shipped satellites and their neutral fallbacks for cached resource lookups.</summary>
         </member>
         <member name="M:Echoglossian.PluginCultureLocaleHelper.ApplyCulture(System.String,System.Func{System.String})">
             <summary>Applies the effective display language to plugin resources.</summary>
@@ -21301,6 +21340,17 @@
             <param name="translatedQuestMessage">The translated quest message.</param>
             <returns><c>true</c> when both translated fields are available.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalAcceptHandler.TranslateMissingFieldsAsync(System.String,System.String,System.String,System.String,System.Func{System.String,System.Threading.Tasks.Task{System.String}})">
+            <summary>
+                Completes a filtered quest or popup row without replacing an accepted field.
+            </summary>
+            <param name="questName">The captured title.</param>
+            <param name="questMessage">The captured body.</param>
+            <param name="storedName">The title retained by the lookup.</param>
+            <param name="storedBody">The body retained by the lookup.</param>
+            <param name="translate">Translates a missing field in the captured scope.</param>
+            <returns>The title and body for the existing pair readiness check.</returns>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.JournalAcceptHandler.OnJournalAcceptEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
             <summary>
                 Handles JournalAccept setup events.
@@ -27050,7 +27100,7 @@
                 Delegate used to resolve current-line interlocutor hints after a database miss.
             </param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.BattleTalkHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.BattleTalkMessage,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.EFCoreSqlite.Models.BattleTalkMessage}},System.Func{Echoglossian.EFCoreSqlite.Models.BattleTalkMessage,System.Threading.CancellationToken,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,System.Func{System.String,System.String},System.Func{System.String,System.String,Echoglossian.SourceClientLanguage,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.DialogueInterlocutorHints}})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.BattleTalkHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.BattleTalkMessage,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.EFCoreSqlite.Models.BattleTalkMessage}},System.Func{Echoglossian.EFCoreSqlite.Models.BattleTalkMessage,System.Threading.CancellationToken,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,System.Func{System.String,System.String},System.Func{System.String,System.String,Echoglossian.SourceClientLanguage,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.DialogueInterlocutorHints}},System.Func{System.Action,System.Threading.CancellationToken,System.Threading.Tasks.Task},System.Action{System.Action})">
             <summary>
                 Initializes a BattleTalk handler with cancellation-aware dialogue
                 persistence owned by the captured operation scope.
@@ -27065,6 +27115,8 @@
             <param name="resolveInterlocutorHintsAsync">
                 The asynchronous current-line interlocutor hint resolver.
             </param>
+            <param name="dispatchFramework">Schedules publication on the host framework thread.</param>
+            <param name="trackFirstDraw">Registers an optional one-shot overlay draw observation.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.BattleTalkHandler.GetEventHandlers">
             <summary>
@@ -27554,6 +27606,9 @@
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming">
             <summary>Measures one captured dialogue request while its debugger session remains open.</summary>
         </member>
+        <member name="F:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.NativeApplied">
+            <summary>Only the first successful native write counts, even if the game repaints.</summary>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.#ctor(System.Object,System.Int32)">
             <summary>Starts a monotonic measurement for an accepted capture.</summary>
         </member>
@@ -27563,11 +27618,35 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.Capture(System.Int32)">
             <summary>Captures a request only when the translator debugger is recording.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.GetElapsedMilliseconds(System.Int32,System.Boolean)">
-            <summary>Samples this request at overlay publication or its first successful native application.</summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.GetElapsedMilliseconds(System.Int32,System.String)">
+            <summary>Samples the current request at a pipeline stage or its first native application.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.Record(System.String,System.Int32,System.Boolean)">
-            <summary>Emits a content-free sample for the debugger, keyed by addon and request generation.</summary>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.TrackFirstDraw(System.Action{System.Action},System.String,System.Boolean)">
+            <summary>Arms a one-shot draw marker containing only this request, the addon and the presentation mode.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialoguePresentationTiming.Record(System.String,System.Int32,System.String)">
+            <summary>Emits a content-free event with the same log key for every stage of a capture.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueRequestState">
+            <summary>
+            Tracks the visible line separately from the language and database scope. The handler's
+            state gate serializes changes by frame callbacks and translation workers.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueRequestState.Id">
+            <summary>Gets the current line ID, also sampled outside the gate for draw timings.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueRequestState.Advance">
+            <summary>Retires the previous provider wait without interrupting an admitted database write.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueRequestState.BeginProvider(System.Threading.CancellationToken)">
+            <summary>Links a live provider call to both the line lifetime and the owning worker.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueRequestState.Complete(System.Int32)">
+            <summary>Releases the current request when the worker completes before a line change.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.DialogueRequestState.CancelAndDisposeAsync(System.Threading.CancellationTokenSource)">
+            <summary>Runs cancellation callbacks asynchronously so advancing dialogue never waits on a transport.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Talk.IVisibleDialogueRetranslationHandler">
             <summary>
@@ -27680,7 +27759,7 @@
                 Optional native-free override for restoring tracked Talk mutation.
             </param>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.TalkMessage,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.EFCoreSqlite.Models.TalkMessage}},System.Func{Echoglossian.EFCoreSqlite.Models.TalkMessage,System.Threading.CancellationToken,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,System.Func{System.String,System.String},System.Func{System.String,System.String,Echoglossian.SourceClientLanguage,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.DialogueInterlocutorHints}},System.Action)">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.#ctor(Echoglossian.Config,Echoglossian.Translators.TranslationService,System.Func{Echoglossian.EFCoreSqlite.Models.TalkMessage,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.EFCoreSqlite.Models.TalkMessage}},System.Func{Echoglossian.EFCoreSqlite.Models.TalkMessage,System.Threading.CancellationToken,System.Threading.Tasks.Task{System.String}},System.Action{System.String,System.String,System.String},System.Action,System.Func{System.String,System.String},System.Func{System.String,System.String,Echoglossian.SourceClientLanguage,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.DialogueInterlocutorHints}},System.Func{System.Action,System.Threading.CancellationToken,System.Threading.Tasks.Task},System.Action,System.Action{System.Action})">
             <summary>
                 Initializes a Talk handler with cancellation-aware dialogue
                 persistence owned by the captured operation scope.
@@ -27695,7 +27774,9 @@
             <param name="resolveInterlocutorHintsAsync">
                 The asynchronous current-line interlocutor hint resolver.
             </param>
+            <param name="dispatchFramework">Schedules publication on the host framework thread.</param>
             <param name="restoreNativeMutation">The optional native restoration override.</param>
+            <param name="trackFirstDraw">Registers an optional one-shot overlay draw observation.</param>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Talk.TalkHandler.GetEventHandlers">
             <summary>
@@ -38119,6 +38200,12 @@
             <param name="label">The label to display next to the dropdown in the UI.</param>
             <returns>True if the selected language index changed; otherwise, false.</returns>
         </member>
+        <member name="M:Echoglossian.PluginUI.Components.ModelDropdownUI.ResolveSelection(System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.OpenAI.LlmTextModel},System.String)">
+            <summary>Resolves the active ID without selecting a different model when discovery is incomplete.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Components.ModelDropdownUI.LabelFor(Echoglossian.Translators.OpenAI.LlmTextModel)">
+            <summary>Formats a discovered model consistently in the preview and the option list.</summary>
+        </member>
         <member name="T:Echoglossian.PluginUI.Components.PluginConfigWindowFooter">
             <summary>
             Renders the footer of the Plugin Configuration Window.
@@ -38162,12 +38249,6 @@
             <param name="config">The active plugin configuration.</param>
             <param name="promptManager">The prompt-template manager.</param>
             <returns><see langword="true" /> when the UI changed the config.</returns>
-        </member>
-        <member name="M:Echoglossian.PluginUI.EngineConfigUI.ChatGPTEngineUI.DrawReasoningEffort(Echoglossian.Config,Echoglossian.Translators.Capabilities.LlmCapabilityScope,Echoglossian.Translators.Capabilities.LlmCapabilitySnapshot)">
-            <summary>Shows the levels accepted by the selected endpoint, model and request modes.</summary>
-        </member>
-        <member name="M:Echoglossian.PluginUI.EngineConfigUI.ChatGPTEngineUI.GetReasoningEffortLabel(System.String)">
-            <summary>Gets the localized label for a reasoning-effort wire value.</summary>
         </member>
         <member name="M:Echoglossian.PluginUI.EngineConfigUI.ChatGPTEngineUI.DrawProviderVariantSelector(Echoglossian.Config)">
             <summary>
@@ -38506,6 +38587,18 @@
                 policy used for provider request payloads.
             </summary>
         </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LlmCapabilityUiHelper.RequestSavedEffortRefresh(Echoglossian.Config)">
+            <summary>Restores live effort support on active routes without opening the settings panel.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LlmCapabilityUiHelper.GetSnapshot(Echoglossian.Translators.Capabilities.LlmCapabilityScope)">
+            <summary>Shares one capability lookup across controls until the model or published rules change.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LlmCapabilityUiHelper.DrawReasoningEffort(Echoglossian.Config,Echoglossian.Translators.Capabilities.LlmCapabilityScope,Echoglossian.Translators.Capabilities.LlmCapabilitySnapshot)">
+            <summary>Shows the levels accepted by the selected endpoint, model and request modes.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LlmCapabilityUiHelper.GetReasoningEffortLabel(System.String)">
+            <summary>Gets the localized label for a reasoning-effort wire value.</summary>
+        </member>
         <member name="M:Echoglossian.PluginUI.EngineConfigUI.LlmCapabilityUiHelper.GetTemperatureSliderState(Echoglossian.Translators.Capabilities.LlmCapabilityScope,System.Single,System.Single)">
             <summary>
                 Gets the temperature slider state for the active LLM capability
@@ -38561,6 +38654,21 @@
             <param name="config">Current plugin configuration.</param>
             <param name="promptManager">Prompt manager instance.</param>
             <returns>True if any settings changed.</returns>
+        </member>
+        <member name="T:Echoglossian.PluginUI.EngineConfigUI.OllamaEngineUI">
+            <summary>Configures the selected Ollama server and model.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.OllamaEngineUI.Draw(Echoglossian.Config,Echoglossian.PluginUI.Helpers.PromptTemplateManager,System.Boolean)">
+            <summary>Draws the model list, available generation controls and prompt editor.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.OllamaEngineUI.RequestSelectedModelRefresh(Echoglossian.Config,System.Boolean,System.Net.Http.HttpClient)">
+            <summary>Coalesces startup and UI requests for the selected model without fetching the tag list again.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.OllamaEngineUI.BuildLiveModelRefreshSignature(Echoglossian.Config)">
+            <summary>Identifies a tag-list lookup independently from the selected model.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.OpenRouterEngineUI.RequestLiveModelRefresh(Echoglossian.Config)">
+            <summary>Shares one model discovery request between startup and the settings panel.</summary>
         </member>
         <member name="T:Echoglossian.PluginUI.EngineConfigUI.YandexPublicEngineUI">
             <summary>
@@ -38658,8 +38766,8 @@
             </summary>
             <param name="template">The template containing prompt placeholders.</param>
             <param name="text">The source text to translate.</param>
-            <param name="sourceLang">The source language display name.</param>
-            <param name="targetLang">The target language display name.</param>
+            <param name="sourceLang">The captured source code or preview language name.</param>
+            <param name="targetLang">The target code or preview language name.</param>
             <returns>The rendered prompt.</returns>
         </member>
         <member name="M:Echoglossian.PluginUI.Helpers.PromptTemplateManager.GetDefaultPrompt(Echoglossian.Echoglossian.PromptType)">
@@ -39558,10 +39666,9 @@
             <param name="engine">The engine whose configuration should be shown.</param>
             <returns><see langword="true" /> when the configuration changed.</returns>
         </member>
-        <member name="M:Echoglossian.PluginUI.Tabs.TranslationEnginesTab.DrawDialogueOverrideSection(Echoglossian.Config,Echoglossian.PluginUI.Helpers.PromptTemplateManager,Echoglossian.Echoglossian.TransEngines,System.Action,System.Boolean)">
+        <member name="M:Echoglossian.PluginUI.Tabs.TranslationEnginesTab.DrawDialogueOverrideSection(Echoglossian.Config,Echoglossian.PluginUI.Helpers.PromptTemplateManager,Echoglossian.Echoglossian.TransEngines,System.Action,System.Boolean,System.Boolean@)">
             <summary>
-                Draws the first-pass operator-facing LLM-only routing override for
-                dialogue-family surfaces.
+                Selects the shared dialogue LLM for direct translation or Google draft review.
             </summary>
             <param name="config">The active plugin configuration.</param>
             <param name="promptManager">The shared prompt template manager.</param>
@@ -39570,7 +39677,15 @@
                 The action used to rebuild runtime
                 translator instances immediately after routing changes.
             </param>
+            <param name="runtimeActionsAvailable">Whether live provider actions are available.</param>
+            <param name="reviewGoogle">Whether the selected LLM reviews Google drafts.</param>
             <returns><see langword="true" /> when the configuration changed.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.TranslationEnginesTab.DrawDialogueMode(Echoglossian.Config,Echoglossian.Echoglossian.TransEngines)">
+            <summary>Edits the response format for the LLM that translates or reviews the current dialogue.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.TranslationEnginesTab.GetDialogueModeLabel(Echoglossian.Translators.StructuredDialogueMode)">
+            <summary>Resolves response format labels using the current plugin language.</summary>
         </member>
         <member name="M:Echoglossian.PluginUI.Tabs.TranslationEnginesTab.DrawDialogueHistorySettings(Echoglossian.Config,Echoglossian.Echoglossian.TransEngines)">
             <summary>Edits the history used by Talk and BattleTalk on the effective dialogue engine.</summary>
@@ -40352,6 +40467,21 @@
                 Gets the localized text for Default
             </summary>
         </member>
+        <member name="P:Echoglossian.Properties.Resources.ReasoningEffortNone">
+            <summary>
+                Gets the localized text for disabled reasoning.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.ReasoningEffortMinimal">
+            <summary>
+                Gets the localized text for minimal reasoning.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.ReasoningEffortMax">
+            <summary>
+                Gets the localized text for maximum reasoning.
+            </summary>
+        </member>
         <member name="P:Echoglossian.Properties.Resources.ReasoningEffortLow">
             <summary>
                 Gets the localized text for Low
@@ -40370,6 +40500,51 @@
         <member name="P:Echoglossian.Properties.Resources.ReasoningEffortExtraHigh">
             <summary>
                 Gets the localized text for Extra high
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.DialogueModeLabel">
+            <summary>
+                Gets the localized text for Response format ({0})
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.DialogueModeAuto">
+            <summary>
+                Gets the localized text for Auto
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.DialogueModePlainText">
+            <summary>
+                Gets the localized text for Plain text
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.DialogueModeHelp">
+            <summary>
+                Gets the localized text for Auto can retry in plain text if structured output fails. Structured requires a valid reply with named fields and skips the plain text retry. Plain text requests text directly.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.GoogleDialogueOptions">
+            <summary>
+                Gets the localized text for Dialogue translation and review
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.ReviewGoogleDialogueWithLlmLabel">
+            <summary>
+                Gets the localized text for Review Google translations with an LLM
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.GoogleDialogueReviewHelp">
+            <summary>
+                Gets the localized text for For Talk and BattleTalk, review sends the original line, Google's draft and matching JSON glossary terms to the selected LLM. This extra request can increase cost and latency. Without a matching term, you see Google's draft.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.GoogleDialogueReviewNeedsConfiguration">
+            <summary>
+                Gets the localized text for Complete the reviewer settings below.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.GoogleDialogueReviewNeedsGlossary">
+            <summary>
+                Gets the localized text for Enable the dialogue glossary below and load a JSON file with matching terms.
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.DialogueHistoryBudget">
@@ -42845,6 +43020,24 @@
             </code>
             </remarks>
         </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityErrorClassifier.OllamaThinkParameterRegex">
+            <remarks>
+            Pattern:<br/>
+            <code>\\bthink\\b</code><br/>
+            Options:<br/>
+            <code>RegexOptions.IgnoreCase | RegexOptions.CultureInvariant</code><br/>
+            Explanation:<br/>
+            <code>
+            ○ Match if at a word boundary.<br/>
+            ○ Match a character in the set [Tt].<br/>
+            ○ Match a character in the set [Hh].<br/>
+            ○ Match a character in the set [Ii].<br/>
+            ○ Match a character in the set [Nn].<br/>
+            ○ Match a character in the set [Kk\u212A].<br/>
+            ○ Match if at a word boundary.<br/>
+            </code>
+            </remarks>
+        </member>
         <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityErrorClassifier.ProviderErrorCodeRegex">
             <remarks>
             Pattern:<br/>
@@ -43302,6 +43495,18 @@
         <member name="P:Echoglossian.Translators.Capabilities.LlmCapabilityScope.ModelId">
             <summary>The active model identifier.</summary>
         </member>
+        <member name="F:Echoglossian.Translators.Capabilities.LlmCapabilityScope.OfficialOpenAiEndpoint">
+            <summary>Identifies the verified OpenAI API root in the static catalog and persisted rules.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityScope.GetEndpointIdentity(System.String)">
+            <summary>Folds scheme and host case only for the official profile and its exact API path.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityScope.WithCanonicalEndpoint">
+            <summary>Uses one identity for both static lookup and new capability observations.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityScope.IsValidEndpoint(System.String)">
+            <summary>Requires a plain HTTP API root before using an endpoint in discovery or persisted capability data.</summary>
+        </member>
         <member name="T:Echoglossian.Translators.Capabilities.LlmCapabilitySnapshot">
             <summary>
                 Represents the immutable resolved capability policy for one LLM scope.
@@ -43313,6 +43518,9 @@
             </summary>
             <param name="parameterName">The capability parameter.</param>
             <returns>The resolved parameter decision.</returns>
+        </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilitySnapshot.AllowsDiscoveredValue(Echoglossian.Translators.Capabilities.LlmCapabilityParameterName)">
+            <summary>Allows live discovery to fill in missing data while respecting explicit policy restrictions.</summary>
         </member>
         <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilitySnapshot.Create(Echoglossian.Translators.Capabilities.LlmCapabilityScope,System.Collections.Generic.IEnumerable{Echoglossian.Translators.Capabilities.LlmCapabilityRuleDefinition},System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.Capabilities.LlmCapabilityRuleDefinition})">
             <summary>
@@ -43328,11 +43536,14 @@
                 Provides committed conservative capability defaults by LLM engine.
             </summary>
         </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityStaticCatalog.UsesDeepSeekReasoning(Echoglossian.Translators.Capabilities.LlmCapabilityScope)">
+            <summary>Identifies the DeepSeek models that enable thinking by default.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityStaticCatalog.UsesOpenAiResponseSchema(Echoglossian.Translators.Capabilities.LlmCapabilityScope)">
             <summary>Identifies the OpenAI model and route verified with native response schemas.</summary>
         </member>
         <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityStaticCatalog.GetReasoningEffortLevels(Echoglossian.Translators.Capabilities.LlmCapabilityScope,Echoglossian.Translators.Capabilities.LlmCapabilitySnapshot)">
-            <summary>Gets the wire values verified for both plain and structured Chat Completions.</summary>
+            <summary>Gets supported wire values for the selected model unless a more specific rule disallows them.</summary>
         </member>
         <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityStaticCatalog.GetDefinitions(Echoglossian.Echoglossian.TransEngines)">
             <summary>
@@ -43397,13 +43608,13 @@
         <member name="M:Echoglossian.Translators.ChatGPTTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc/>
         </member>
-        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
-        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},System.Threading.CancellationToken)">
             <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},System.Threading.CancellationToken)">
             <summary>
                 Performs the actual OpenAI chat completion call for a single cache
                 key. Concurrent callers for the same key share the same in-flight
@@ -43413,21 +43624,23 @@
             <param name="sourceLanguage">The source language of the text.</param>
             <param name="targetLanguage">The target language for the translation.</param>
             <param name="dialogueContext">The optional captured dialogue context.</param>
+            <param name="cancellationToken">Cancels the request when no callers remain.</param>
             <returns>The translated fields or a text-only error placeholder.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.ChatGPTTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext,System.Threading.CancellationToken)">
             <summary>
                 Attempts the first live structured dialogue path for OpenAI-family
                 providers using a strict response schema or a forced tool call.
-                Any failure falls back to the existing plain-text path.
+                Auto mode can retry in plain text after an incompatible format.
             </summary>
             <param name="text">The visible source text.</param>
             <param name="sourceLanguage">The source language.</param>
             <param name="targetLanguage">The target language.</param>
             <param name="dialogueContext">The runtime-only dialogue context.</param>
+            <param name="cancellationToken">Cancels the request when no callers remain.</param>
             <returns>
-                The structured translated text when successful; otherwise
-                <see langword="null" /> so the caller can use the plain-text path.
+                The translated fields or a terminal error. Only Auto may retry
+                in plain text when this method returns <see langword="null" />.
             </returns>
         </member>
         <member name="M:Echoglossian.Translators.ChatGPTTranslator.ExtractStructuredPayload(OpenAI.Chat.ChatCompletion)">
@@ -43502,13 +43715,13 @@
         <member name="M:Echoglossian.Translators.ClaudeTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc/>
         </member>
-        <member name="M:Echoglossian.Translators.ClaudeTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.ClaudeTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
-        <member name="M:Echoglossian.Translators.ClaudeTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.ClaudeTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},System.Threading.CancellationToken)">
             <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.ClaudeTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.ClaudeTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},System.Threading.CancellationToken)">
             <summary>
                 Performs the actual Claude Messages API request for one cache key.
             </summary>
@@ -43516,28 +43729,28 @@
             <param name="sourceLanguage">The source language of the text.</param>
             <param name="targetLanguage">The target language for the translation.</param>
             <param name="dialogueContext">The optional captured dialogue context.</param>
+            <param name="cancellationToken">Cancels the request when no callers remain.</param>
             <returns>The translated fields or a text-only error placeholder.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.ClaudeTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.ClaudeTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext,System.Threading.CancellationToken)">
             <summary>
-                Attempts the Anthropic structured dialogue path and falls back to
-                the legacy plain-text request on incompatibility or malformed tool
-                output.
+                Requests and validates a structured Anthropic dialogue translation.
             </summary>
             <param name="text">The visible source text.</param>
             <param name="sourceLanguage">The source language.</param>
             <param name="targetLanguage">The target language.</param>
             <param name="dialogueContext">The runtime-only dialogue context.</param>
+            <param name="cancellationToken">Cancels the request when no callers remain.</param>
             <returns>
-                The structured translated text when successful; otherwise
-                <see langword="null" /> so the legacy path can run.
+                The translated fields or a terminal error. Only Auto may retry
+                in plain text when this method returns <see langword="null" />.
             </returns>
         </member>
         <member name="M:Echoglossian.Translators.ClaudeTranslator.BuildRequest(System.String,System.Boolean)">
             <summary>Builds one Messages request with the configured model and eligible options.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.ClaudeTranslator.SendMessageAsync(Anthropic.Models.Messages.MessageCreateParams)">
-            <summary>Dispatches once and records a rejected temperature for this model and endpoint.</summary>
+        <member name="M:Echoglossian.Translators.ClaudeTranslator.SendMessageAsync(Anthropic.Models.Messages.MessageCreateParams,System.Threading.CancellationToken)">
+            <summary>Dispatches once and records feedback only for parameters sent to this model and endpoint.</summary>
         </member>
         <member name="T:Echoglossian.Translators.Claude.ClaudeModelManager">
             <summary>
@@ -43689,6 +43902,9 @@
                 Represents a text result from the DeepL translation service.
             </summary>
         </member>
+        <member name="T:Echoglossian.Translators.DeepSeekTranslator">
+            <summary>Translates plain text and dialogue using DeepSeek's OpenAI-compatible API.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.DeepSeekTranslator.#ctor(Dalamud.Plugin.Services.IPluginLog,Echoglossian.Config)">
             <summary>
                 Initializes a new instance of the <see cref="T:Echoglossian.Translators.DeepSeekTranslator" /> class.
@@ -43702,21 +43918,11 @@
         <member name="M:Echoglossian.Translators.DeepSeekTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.Translators.DeepSeekTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.DeepSeekTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext,System.Threading.CancellationToken)">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.Translators.DeepSeekTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.DeepSeekTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},System.Threading.CancellationToken)">
             <summary>Shares accepted completions and in-flight requests across projections of the same payload.</summary>
-        </member>
-        <member name="M:Echoglossian.Translators.DeepSeekTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
-            <summary>
-                Performs the actual DeepSeek translation request for one cache key.
-            </summary>
-            <param name="text">The text to translate.</param>
-            <param name="sourceLanguage">The source language of the text.</param>
-            <param name="targetLanguage">The target language for the translation.</param>
-            <param name="cacheKey">The normalized cache key for this request.</param>
-            <returns>The translated text or an error placeholder.</returns>
         </member>
         <member name="T:Echoglossian.Translators.DeepSeek.DeepSeekModelManager">
             <summary>
@@ -43839,6 +44045,27 @@
         <member name="P:Echoglossian.Translators.DialogueTranslationContext.MetadataConfidenceTier">
             <summary>The confidence tier of the current metadata.</summary>
         </member>
+        <member name="P:Echoglossian.Translators.DialogueTranslationContext.Mode">
+            <summary>Gets the response mode captured for the selected engine.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.DialogueTranslationContext.TranslateSpeaker">
+            <summary>Gets a value indicating whether the caller needs the speaker translated with the line.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.DialogueTranslationContext.Draft">
+            <summary>Gets the primary translation to review, or null for a first pass.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.DialogueTranslationContext.Glossary">
+            <summary>Gets the glossary rows captured for this request, including an explicitly empty set.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.DialogueTranslationContext.GlossarySourceText">
+            <summary>Gets the unmasked line for cache identity when distinct originals share a marker sequence.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.DialogueTranslationContext.GlossaryGeneration">
+            <summary>Gets the version of the glossary captured before dispatch.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.DialogueTranslationContext.CanCache(System.String,System.String)">
+            <summary>Prevents an unusable review from suppressing a later attempt for the same draft.</summary>
+        </member>
         <member name="T:Echoglossian.Translators.DialogueTranslationSessionSnapshot">
             <summary>
                 Represents one immutable snapshot of a runtime-only dialogue session.
@@ -43958,13 +44185,13 @@
         <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc/>
         </member>
-        <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
-        <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},System.Threading.CancellationToken)">
             <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.GeminiTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},System.Threading.CancellationToken)">
             <summary>
                 Performs the actual Gemini translation request for one cache key.
             </summary>
@@ -43972,21 +44199,21 @@
             <param name="sourceLanguage">The source language of the text.</param>
             <param name="targetLanguage">The target language for the translation.</param>
             <param name="dialogueContext">The optional captured dialogue context.</param>
+            <param name="cancellationToken">Cancels the request when no callers remain.</param>
             <returns>The translated fields or a text-only error placeholder.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.GeminiTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.GeminiTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext,System.Threading.CancellationToken)">
             <summary>
-                Attempts the Gemini structured dialogue path and falls back to the
-                legacy plain-text request on incompatibility or malformed provider
-                output.
+                Requests and validates a structured Gemini dialogue translation.
             </summary>
             <param name="text">The visible source text.</param>
             <param name="sourceLanguage">The source language.</param>
             <param name="targetLanguage">The target language.</param>
             <param name="dialogueContext">The runtime-only dialogue context.</param>
+            <param name="cancellationToken">Cancels the request when no callers remain.</param>
             <returns>
-                The structured translated text when successful; otherwise
-                <see langword="null" /> so the legacy path can run.
+                The translated fields or a terminal error. Only Auto may retry
+                in plain text when this method returns <see langword="null" />.
             </returns>
         </member>
         <member name="M:Echoglossian.Translators.GeminiTranslator.BuildPrompt(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
@@ -43996,10 +44223,10 @@
             <summary>Reads the first candidate's answer while excluding separate thought parts.</summary>
         </member>
         <member name="M:Echoglossian.Translators.GeminiTranslator.CreateGenerationConfig(Echoglossian.Translators.Capabilities.LlmCapabilityParameterDecision@)">
-            <summary>Applies the effective temperature policy to the SDK generation options.</summary>
+            <summary>Applies the current parameter policy to the options captured for this Gemini model.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.GeminiTranslator.GenerateAsync(System.String,Google.GenAI.Types.GenerateContentConfig)">
-            <summary>Generates one response and records provider feedback on the temperature parameter.</summary>
+        <member name="M:Echoglossian.Translators.GeminiTranslator.GenerateAsync(System.String,Google.GenAI.Types.GenerateContentConfig,System.Threading.CancellationToken)">
+            <summary>Generates one response and records provider feedback only for parameters sent.</summary>
         </member>
         <member name="T:Echoglossian.Translators.GoogleTranslator">
             <summary>
@@ -44143,6 +44370,31 @@
                 <see langword="null" /> when the request produced no translation.
             </returns>
         </member>
+        <member name="M:Echoglossian.Translators.Helpers.ConcurrentTranslationRequestCache`1.GetOrAddAsync(System.String,System.Func{System.Threading.CancellationToken,System.Threading.Tasks.Task{`0}},System.Threading.CancellationToken)">
+            <summary>
+                Shares a translation while allowing each caller to stop waiting
+                independently. Only the last caller can cancel the provider.
+            </summary>
+            <param name="cacheKey">The normalized translation cache key.</param>
+            <param name="factory">Starts the provider with the shared request token.</param>
+            <param name="cancellationToken">Cancels only this caller's wait.</param>
+            <returns>The shared translation result.</returns>
+        </member>
+        <member name="T:Echoglossian.Translators.Helpers.ConcurrentTranslationRequestCache`1.SharedRequest">
+            <summary>Owns the provider token and result for a single generation of a key.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.Helpers.ConcurrentTranslationRequestCache`1.SharedRequest.Waiters">
+            <summary>Gets or sets the number of callers still waiting for this request.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.Helpers.ConcurrentTranslationRequestCache`1.SharedRequest.Result">
+            <summary>Gets the result shared by all current callers.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.ConcurrentTranslationRequestCache`1.SharedRequest.RunAsync(System.Func{System.Threading.CancellationToken,System.Threading.Tasks.Task{`0}})">
+            <summary>Starts the factory outside the cache lock and forwards its outcome to all callers.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.ConcurrentTranslationRequestCache`1.SharedRequest.RetireAsync">
+            <summary>Observes late failures and keeps the token alive until the provider and callbacks finish.</summary>
+        </member>
         <member name="T:Echoglossian.Translators.Helpers.DialogueContextPromptHelper">
             <summary>
                 Shared helper for runtime-only dialogue-context prompt and cache-key
@@ -44243,6 +44495,9 @@
         <member name="P:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.ProtectionResult.Occurrences">
             <summary>The protected glossary occurrences in source order.</summary>
         </member>
+        <member name="P:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.ProtectionResult.MatchedEntries">
+            <summary>Gets the distinct glossary rows needed for the line and any requested speaker translation.</summary>
+        </member>
         <member name="T:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.ProtectedOccurrence">
             <summary>
                 Captures one protected glossary occurrence.
@@ -44304,6 +44559,9 @@
             <param name="glossaryEntries">The glossary entries active for the request.</param>
             <returns>The protected text plus the marker mapping required for restoration.</returns>
         </member>
+        <member name="M:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.Protect(System.String,System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.StructuredDialogueGlossaryEntry},System.String)">
+            <summary>Collects glossary rows in the same pass that assigns markers to the line, leaving the speaker visible.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.TryRestore(System.String,Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.ProtectionResult)">
             <summary>
                 Restores configured glossary targets from one provider response that
@@ -44313,34 +44571,20 @@
             <param name="protectionResult">The protection mapping for the request.</param>
             <returns>The restoration result.</returns>
         </member>
-        <member name="T:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.IndexedGlossaryEntry">
-            <summary>
-                Holds one glossary row plus its original order so ties remain stable.
-            </summary>
-            <param name="Index">The original glossary row order.</param>
-            <param name="Entry">The glossary row.</param>
+        <member name="M:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.PreservesMarkers(System.String,System.String)">
+            <summary>Allows marker reordering but requires the same literal markers with the same multiplicities.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.IndexedGlossaryEntry.#ctor(System.Int32,Echoglossian.Translators.StructuredDialogueGlossaryEntry)">
-            <summary>
-                Holds one glossary row plus its original order so ties remain stable.
-            </summary>
-            <param name="Index">The original glossary row order.</param>
-            <param name="Entry">The glossary row.</param>
+        <member name="M:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.ContainsWholeTerm(System.String,System.String)">
+            <summary>Checks the reviewer's exact target phrase using the same boundaries as the original line.</summary>
         </member>
-        <member name="P:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.IndexedGlossaryEntry.Index">
-            <summary>The original glossary row order.</summary>
+        <member name="M:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.FindMatches(System.String,System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.StructuredDialogueGlossaryEntry})">
+            <summary>Enumerates non-overlapping whole terms, preferring the longest match and then file order.</summary>
         </member>
-        <member name="P:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.IndexedGlossaryEntry.Entry">
-            <summary>The glossary row.</summary>
+        <member name="M:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.SelectCandidates(System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.StructuredDialogueGlossaryEntry},System.String,System.String)">
+            <summary>Sorts only potential matches, sharing the filtered list across both fields.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.FindMatch(System.String,System.Int32,System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.IndexedGlossaryEntry})">
-            <summary>
-                Finds the longest glossary entry that matches the current cursor.
-            </summary>
-            <param name="sourceText">The current source text.</param>
-            <param name="cursor">The current cursor position.</param>
-            <param name="candidates">The ordered glossary candidates.</param>
-            <returns>The matching glossary entry, or <see langword="null"/>.</returns>
+        <member name="M:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.FindCandidateMatches(System.String,Echoglossian.Translators.StructuredDialogueGlossaryEntry[])">
+            <summary>Applies whole-term boundaries and resolves overlaps in a single field.</summary>
         </member>
         <member name="M:Echoglossian.Translators.Helpers.DialogueGlossaryTermProtector.IsWholeTermMatch(System.String,System.Int32,System.String)">
             <summary>
@@ -44385,6 +44629,30 @@
             <param name="translatedText">The provider response text.</param>
             <param name="marker">The exact marker to count.</param>
             <returns>The occurrence count.</returns>
+        </member>
+        <member name="T:Echoglossian.Translators.Helpers.LlmProviderFailure">
+            <summary>Extracts safe failure details from SDK exceptions that may contain credentials, prompts or provider responses.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.LlmProviderFailure.GetStatusCode(System.Exception)">
+            <summary>Returns a numeric HTTP status across the SDK and compatibility transports.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.LlmProviderFailure.Describe(System.Exception)">
+            <summary>Builds a bounded label for errors, diagnostics and metrics without copying the SDK message.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.LlmProviderFailure.Report(Dalamud.Plugin.Services.IPluginLog,System.String,System.Exception)">
+            <summary>Reports a failed translation with a status recognized by the shared failure classifier.</summary>
+        </member>
+        <member name="T:Echoglossian.Translators.Helpers.PlainDialogueResponseHelper">
+            <summary>Decodes the two dialogue fields from one text response without another provider request.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.Helpers.PlainDialogueResponseHelper.NamedFormat">
+            <summary>Gets the numbered response format shared with the regular machine translation transport.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.PlainDialogueResponseHelper.WantsSpeaker(Echoglossian.Translators.DialogueTranslationContext)">
+            <summary>Checks whether the current request needs a translated name as well as the line.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.PlainDialogueResponseHelper.Parse(System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},System.Boolean)">
+            <summary>Accepts a translated pair, an unexpected valid JSON reply, or just the translated line.</summary>
         </member>
         <member name="T:Echoglossian.Translators.Helpers.StructuredDialogueAnthropicToolHelper">
             <summary>
@@ -44493,9 +44761,9 @@
                 leaking secrets into runtime logs.
             </summary>
         </member>
-        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueDiagnosticsHelper.FormatStructuredFallbackMessage(System.String,System.String,Echoglossian.Translators.StructuredDialogueProviderCapability,System.String,System.String,System.Nullable{System.Int32},System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Nullable{System.Boolean})">
+        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueDiagnosticsHelper.FormatStructuredFallbackMessage(System.String,System.String,Echoglossian.Translators.StructuredDialogueProviderCapability,System.String,System.String,System.Nullable{System.Int32},System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Nullable{System.Boolean},System.Boolean)">
             <summary>
-                Builds one standardized structured-dialogue fallback diagnostic.
+                Distinguishes a text retry from a terminal structured failure.
             </summary>
             <param name="providerName">The provider family name.</param>
             <param name="modelName">The selected model name when known.</param>
@@ -44503,138 +44771,67 @@
             <param name="stage">The downgrade stage such as validation or exception.</param>
             <param name="failureReason">The failure reason or message.</param>
             <param name="statusCode">The HTTP status code when available.</param>
-            <param name="responseExcerpt">The short provider error excerpt when available.</param>
+            <param name="responseExcerpt">Only its presence is recorded. The response may contain private text.</param>
             <param name="endpointScope">The effective provider endpoint identity.</param>
             <param name="route">The provider request route when known.</param>
             <param name="capabilityDecisionTokens">The effective capability decision tokens.</param>
             <param name="glossaryApplied">Whether glossary entries were included.</param>
+            <param name="willRetryAsText">Whether the caller will issue a plain text request.</param>
             <returns>The formatted diagnostic message.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueDiagnosticsHelper.SecretAssignmentPattern">
-            <remarks>
-            Pattern:<br/>
-            <code>\\b(?&lt;key&gt;api[_-]?key|token|authorization|password|secret|key)\\b"?\\s*[=:]\\s*(?:"[^"]*"|'[^']*'|[^,\\s;}\\]]+)</code><br/>
-            Options:<br/>
-            <code>RegexOptions.IgnoreCase</code><br/>
-            Explanation:<br/>
-            <code>
-            ○ Match if at a word boundary.<br/>
-            ○ "key" capture group.<br/>
-                ○ Match with 6 alternative expressions.<br/>
-                    ○ Match a sequence of expressions.<br/>
-                        ○ Match a character in the set [Aa].<br/>
-                        ○ Match a character in the set [Pp].<br/>
-                        ○ Match a character in the set [Ii].<br/>
-                        ○ Match a character in the set [\-_] atomically, optionally.<br/>
-                        ○ Match a character in the set [Kk\u212A].<br/>
-                        ○ Match a character in the set [Ee].<br/>
-                        ○ Match a character in the set [Yy].<br/>
-                    ○ Match a sequence of expressions.<br/>
-                        ○ Match a character in the set [Tt].<br/>
-                        ○ Match a character in the set [Oo].<br/>
-                        ○ Match a character in the set [Kk\u212A].<br/>
-                        ○ Match a character in the set [Ee].<br/>
-                        ○ Match a character in the set [Nn].<br/>
-                    ○ Match a sequence of expressions.<br/>
-                        ○ Match a character in the set [Aa].<br/>
-                        ○ Match a character in the set [Uu].<br/>
-                        ○ Match a character in the set [Tt].<br/>
-                        ○ Match a character in the set [Hh].<br/>
-                        ○ Match a character in the set [Oo].<br/>
-                        ○ Match a character in the set [Rr].<br/>
-                        ○ Match a character in the set [Ii].<br/>
-                        ○ Match a character in the set [Zz].<br/>
-                        ○ Match a character in the set [Aa].<br/>
-                        ○ Match a character in the set [Tt].<br/>
-                        ○ Match a character in the set [Ii].<br/>
-                        ○ Match a character in the set [Oo].<br/>
-                        ○ Match a character in the set [Nn].<br/>
-                    ○ Match a sequence of expressions.<br/>
-                        ○ Match a character in the set [Pp].<br/>
-                        ○ Match a character in the set [Aa].<br/>
-                        ○ Match a character in the set [Ss] exactly 2 times.<br/>
-                        ○ Match a character in the set [Ww].<br/>
-                        ○ Match a character in the set [Oo].<br/>
-                        ○ Match a character in the set [Rr].<br/>
-                        ○ Match a character in the set [Dd].<br/>
-                    ○ Match a sequence of expressions.<br/>
-                        ○ Match a character in the set [Ss].<br/>
-                        ○ Match a character in the set [Ee].<br/>
-                        ○ Match a character in the set [Cc].<br/>
-                        ○ Match a character in the set [Rr].<br/>
-                        ○ Match a character in the set [Ee].<br/>
-                        ○ Match a character in the set [Tt].<br/>
-                    ○ Match a sequence of expressions.<br/>
-                        ○ Match a character in the set [Kk\u212A].<br/>
-                        ○ Match a character in the set [Ee].<br/>
-                        ○ Match a character in the set [Yy].<br/>
-            ○ Match if at a word boundary.<br/>
-            ○ Match '"' atomically, optionally.<br/>
-            ○ Match a whitespace character atomically any number of times.<br/>
-            ○ Match a character in the set [:=].<br/>
-            ○ Match a whitespace character greedily any number of times.<br/>
-            ○ Match with 3 alternative expressions, atomically.<br/>
-                ○ Match a sequence of expressions.<br/>
-                    ○ Match '"'.<br/>
-                    ○ Match a character other than '"' atomically any number of times.<br/>
-                    ○ Match '"'.<br/>
-                ○ Match a sequence of expressions.<br/>
-                    ○ Match '\''.<br/>
-                    ○ Match a character other than '\'' atomically any number of times.<br/>
-                    ○ Match '\''.<br/>
-                ○ Match a character in the set [^,;]}\s] atomically at least once.<br/>
-            </code>
-            </remarks>
+        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueDiagnosticsHelper.FormatCapability(Echoglossian.Translators.StructuredDialogueProviderCapability)">
+            <summary>Uses the existing capability labels understood by support tools.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueDiagnosticsHelper.BearerCredentialPattern">
+        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueDiagnosticsHelper.FormatFailureReason(System.String,System.String)">
+            <summary>Retains plugin failure codes without copying provider messages into a diagnostic.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueDiagnosticsHelper.NormalizeToken(System.String)">
+            <summary>Normalizes fixed route and stage labels, including the model component of Gemini routes.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueDiagnosticsHelper.SanitizeIdentifier(System.String)">
+            <summary>Excludes credentials, URLs and control characters in identifiers supplied by model catalogs.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueDiagnosticsHelper.SanitizeEndpointScope(System.String)">
+            <summary>Reports only known public API roots. Private hosts and paths may themselves be sensitive.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueDiagnosticsHelper.IdentifierPattern">
             <remarks>
             Pattern:<br/>
-            <code>\\bBearer\\s+[A-Za-z0-9._~+/=-]+</code><br/>
-            Options:<br/>
-            <code>RegexOptions.IgnoreCase</code><br/>
+            <code>\\A[A-Za-z0-9._:/+-]+\\z</code><br/>
             Explanation:<br/>
             <code>
-            ○ Match if at a word boundary.<br/>
-            ○ Match a character in the set [Bb].<br/>
-            ○ Match a character in the set [Ee].<br/>
-            ○ Match a character in the set [Aa].<br/>
-            ○ Match a character in the set [Rr].<br/>
-            ○ Match a character in the set [Ee].<br/>
-            ○ Match a character in the set [Rr].<br/>
-            ○ Match a whitespace character atomically at least once.<br/>
-            ○ Match a character in the set [+\--9=A-Z_a-z~\u212A] atomically at least once.<br/>
+            ○ Match if at the beginning of the string.<br/>
+            ○ Match a character in the set [+\--:A-Z_a-z] atomically at least once.<br/>
+            ○ Match if at the end of the string.<br/>
             </code>
             </remarks>
         </member>
         <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueDiagnosticsHelper.BearerTokenPattern">
             <remarks>
             Pattern:<br/>
-            <code>\\b(?:sk|rk)-[A-Za-z0-9_-]+\\b</code><br/>
+            <code>\\b(?:(?:sk|rk)-|AIza)[A-Za-z0-9_-]+\\b</code><br/>
             Options:<br/>
-            <code>RegexOptions.IgnoreCase</code><br/>
+            <code>RegexOptions.IgnoreCase | RegexOptions.CultureInvariant</code><br/>
             Explanation:<br/>
             <code>
             ○ Match if at a word boundary.<br/>
             ○ Match with 2 alternative expressions.<br/>
                 ○ Match a sequence of expressions.<br/>
-                    ○ Match a character in the set [Ss].<br/>
-                    ○ Match a character in the set [Kk\u212A].<br/>
+                    ○ Match with 2 alternative expressions.<br/>
+                        ○ Match a sequence of expressions.<br/>
+                            ○ Match a character in the set [Ss].<br/>
+                            ○ Match a character in the set [Kk\u212A].<br/>
+                        ○ Match a sequence of expressions.<br/>
+                            ○ Match a character in the set [Rr].<br/>
+                            ○ Match a character in the set [Kk\u212A].<br/>
+                    ○ Match '-'.<br/>
                 ○ Match a sequence of expressions.<br/>
-                    ○ Match a character in the set [Rr].<br/>
-                    ○ Match a character in the set [Kk\u212A].<br/>
-            ○ Match '-'.<br/>
+                    ○ Match a character in the set [Aa].<br/>
+                    ○ Match a character in the set [Ii].<br/>
+                    ○ Match a character in the set [Zz].<br/>
+                    ○ Match a character in the set [Aa].<br/>
             ○ Match a character in the set [\-0-9A-Z_a-z\u212A] greedily at least once.<br/>
             ○ Match if at a word boundary.<br/>
-            </code>
-            </remarks>
-        </member>
-        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueDiagnosticsHelper.MultiWhitespacePattern">
-            <remarks>
-            Pattern:<br/>
-            <code>\\s+</code><br/>
-            Explanation:<br/>
-            <code>
-            ○ Match a whitespace character atomically at least once.<br/>
             </code>
             </remarks>
         </member>
@@ -44662,8 +44859,8 @@
             <param name="addresseeMetadataPresent">Whether addressee metadata was present.</param>
             <param name="requestPromptLength">The generated prompt length.</param>
             <param name="requestJsonLength">The serialized request length when applicable.</param>
-            <param name="promptPreview">The generated prompt preview.</param>
-            <param name="sourcePreview">The source text preview.</param>
+            <param name="promptPreview">The private prompt, omitted from diagnostics.</param>
+            <param name="sourcePreview">The source line, omitted from diagnostics.</param>
             <param name="capabilityDecisionTokens">The effective capability decision tokens.</param>
             <returns>The formatted diagnostic message.</returns>
         </member>
@@ -44677,8 +44874,8 @@
             <param name="glossaryApplied">Whether glossary entries were included.</param>
             <param name="rawPayloadLength">The raw provider payload length.</param>
             <param name="translatedLength">The extracted translation length.</param>
-            <param name="rawPayloadPreview">The raw provider payload preview.</param>
-            <param name="translatedPreview">The translated text preview.</param>
+            <param name="rawPayloadPreview">The raw response, omitted from diagnostics.</param>
+            <param name="translatedPreview">The translated line, omitted from diagnostics.</param>
             <returns>The formatted diagnostic message.</returns>
         </member>
         <member name="T:Echoglossian.Translators.Helpers.StructuredDialogueGlossaryLoader">
@@ -44788,6 +44985,15 @@
             <param name="request">The internal structured request payload.</param>
             <returns>The serialized request JSON.</returns>
         </member>
+        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueOpenAiToolHelper.GetSerializedTurnByteCount(Echoglossian.Translators.StructuredDialogueContextTurn)">
+            <summary>Counts history bytes with the same Unicode and escaping rules as the outgoing prompt.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueOpenAiToolHelper.RenderBasePrompt(System.String,Echoglossian.Translators.StructuredDialogueTranslationRequest)">
+            <summary>
+            Uses the JSON fields for the source line and speaker in built-in prompts.
+            Direct translation preserves custom templates. Draft review has its own instructions.
+            </summary>
+        </member>
         <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueOpenAiToolHelper.BuildUserPrompt(System.String,Echoglossian.Translators.StructuredDialogueTranslationRequest)">
             <summary>
                 Builds the user prompt sent to the OpenAI-family structured tool
@@ -44857,6 +45063,12 @@
                 required for the payload to be considered valid.
             </param>
             <returns>The structured validation result.</returns>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueTranslationResponseValidator.ContainsProtocolMarkup(System.String)">
+            <summary>Rejects leaked response fields, code fences and JSON wrappers in decoded dialogue text.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Helpers.StructuredDialogueTranslationResponseValidator.HasResponseKey(System.ReadOnlySpan{System.Char},System.String)">
+            <summary>Looks for a JSON property delimiter, so dialogue mentioning a quoted field name remains valid.</summary>
         </member>
         <member name="T:Echoglossian.Translators.Helpers.TranslationFieldEnvelopeCodec">
             <summary>
@@ -44966,7 +45178,7 @@
             <param name="dialogueContext">The runtime-only short-lived dialogue context.</param>
             <returns>A task that resolves to the translated text.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.IDialogueContextAwareTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.IDialogueContextAwareTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext,System.Threading.CancellationToken)">
             <summary>Returns the speaker and line supplied by the same dialogue request, when available.</summary>
         </member>
         <member name="T:Echoglossian.Translators.ITranslator">
@@ -45129,6 +45341,9 @@
                 an LLM override engine; otherwise, <see langword="false" />.
             </returns>
         </member>
+        <member name="M:Echoglossian.Translators.LlmSurfaceGroupRoutingPolicy.TryResolveGoogleReviewer(Echoglossian.Config,Echoglossian.Echoglossian.TransEngines@)">
+            <summary>Resolves the optional second pass without changing the primary dialogue engine.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.LlmSurfaceGroupRoutingPolicy.IsLlmEngine(Echoglossian.Echoglossian.TransEngines)">
             <summary>
                 Determines whether the given engine belongs to the current LLM family
@@ -45177,21 +45392,11 @@
         <member name="M:Echoglossian.Translators.LmStudioTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.Translators.LmStudioTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.LmStudioTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext,System.Threading.CancellationToken)">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.Translators.LmStudioTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.LmStudioTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},System.Threading.CancellationToken)">
             <summary>Shares accepted completions and in-flight requests across projections of the same payload.</summary>
-        </member>
-        <member name="M:Echoglossian.Translators.LmStudioTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
-            <summary>
-                Performs the actual LM Studio translation request for one cache key.
-            </summary>
-            <param name="text">The text to translate.</param>
-            <param name="sourceLanguage">The source language of the text.</param>
-            <param name="targetLanguage">The target language for the translation.</param>
-            <param name="cacheKey">The normalized cache key for this request.</param>
-            <returns>The translated text or an error placeholder.</returns>
         </member>
         <member name="T:Echoglossian.Translators.LmStudio.LmStudioModelManager">
             <summary>
@@ -45246,13 +45451,13 @@
         <member name="M:Echoglossian.Translators.OllamaTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc/>
         </member>
-        <member name="M:Echoglossian.Translators.OllamaTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.OllamaTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
-        <member name="M:Echoglossian.Translators.OllamaTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.OllamaTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},System.Threading.CancellationToken)">
             <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.OllamaTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.OllamaTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},System.String,System.Threading.CancellationToken)">
             <summary>
                 Performs the actual Ollama translation request for one cache key.
             </summary>
@@ -45260,58 +45465,111 @@
             <param name="sourceLanguage">The source language of the text.</param>
             <param name="targetLanguage">The target language for the translation.</param>
             <param name="dialogueContext">The optional captured dialogue context.</param>
+            <param name="effort">The selected level confirmed by the server for this request.</param>
+            <param name="cancellationToken">Cancels the request when no callers remain.</param>
             <returns>The translated fields or a text-only error placeholder.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.OllamaTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.OllamaTranslator.TryTranslateStructuredDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext,System.String,System.Threading.CancellationToken)">
             <summary>
-                Attempts the Ollama structured dialogue path and falls back to the
-                legacy plain-text request on incompatibility or malformed provider
-                output.
+                Requests and validates a structured Ollama dialogue translation.
             </summary>
             <param name="text">The visible source text.</param>
             <param name="sourceLanguage">The source language.</param>
             <param name="targetLanguage">The target language.</param>
             <param name="dialogueContext">The runtime-only dialogue context.</param>
+            <param name="effort">The level confirmed for the current model.</param>
+            <param name="cancellationToken">Cancels the request when no callers remain.</param>
             <returns>
-                The structured translated text when successful; otherwise
-                <see langword="null" /> so the legacy path can run.
+                The translated fields or a terminal error. Only Auto may retry
+                in plain text when this method returns <see langword="null" />.
             </returns>
         </member>
         <member name="M:Echoglossian.Translators.OllamaTranslator.GetTemperature">
             <summary>Gets the temperature permitted by the model's active capability policy.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.OllamaTranslator.SendRequestAsync(System.String,System.Boolean,System.Nullable{System.Single},System.Action{System.String,System.Nullable{System.Int32}},System.Boolean)">
+        <member name="M:Echoglossian.Translators.OllamaTranslator.GetActiveEffort">
+            <summary>Retains the saved choice only while current metadata and learned rules allow it.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OllamaTranslator.SendRequestAsync(System.String,System.Boolean,System.Nullable{System.Single},System.String,System.Action{System.String,System.Nullable{System.Int32}},System.Boolean,System.Threading.CancellationToken)">
             <summary>Sends the request through Chat Completions or the native Ollama generate endpoint.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.OllamaTranslator.LearnTemperatureFailureAsync(System.Int32,System.String)">
-            <summary>Records a sanitized provider failure for a request that included temperature.</summary>
+        <member name="M:Echoglossian.Translators.OllamaTranslator.LearnParameterFailureAsync(System.Int32,System.String,System.Nullable{System.Single},System.String,System.Threading.CancellationToken)">
+            <summary>Records only options actually sent, leaving error contents out of diagnostics.</summary>
+        </member>
+        <member name="T:Echoglossian.Translators.Ollama.OllamaModelManager">
+            <summary>Discovers installed Ollama models and the selected model's optional effort controls.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.Ollama.OllamaModelManager.CurrentModelList">
+            <summary>Gets the last published list without enumerating a collection being changed by discovery.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Ollama.OllamaModelManager.RefreshAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Refreshes the tag list without probing every installed model.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Ollama.OllamaModelManager.RefreshAsync(System.String,System.Net.Http.HttpClient,System.Threading.CancellationToken)">
+            <summary>Loads the model list over the supplied discovery transport.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Ollama.OllamaModelManager.RefreshSelectedModelAsync(System.String,System.String,System.Threading.CancellationToken,System.Net.Http.HttpClient)">
+            <summary>Reads named controls from the selected model, without loading it for inference.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Ollama.OllamaModelManager.GetReasoningEffortLevels(Echoglossian.Translators.Capabilities.LlmCapabilityScope)">
+            <summary>Returns only named levels advertised for the current server and model.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Ollama.OllamaModelManager.ResetToDefault">
+            <summary>Discards both live snapshots when discovery is disabled.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Ollama.OllamaModelManager.GetTooltips">
+            <summary>Gets labels for the last successfully published list.</summary>
+        </member>
+        <member name="T:Echoglossian.Translators.Ollama.OllamaModelManager.ModelList">
+            <summary>Publishes the models and labels together after a completed tag lookup.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Ollama.OllamaModelManager.ModelList.#ctor(System.String,System.Collections.Generic.List{Echoglossian.Translators.OpenAI.LlmTextModel},System.Collections.Generic.Dictionary{System.String,System.String})">
+            <summary>Publishes the models and labels together after a completed tag lookup.</summary>
+        </member>
+        <member name="T:Echoglossian.Translators.Ollama.OllamaModelManager.ModelEfforts">
+            <summary>Identifies one metadata lookup and the named controls it advertised.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.Ollama.OllamaModelManager.ModelEfforts.#ctor(Echoglossian.Translators.Capabilities.LlmCapabilityScope,System.String[])">
+            <summary>Identifies one metadata lookup and the named controls it advertised.</summary>
         </member>
         <member name="T:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient">
             <summary>Issues typed Chat Completions with the structured format supported by each compatible endpoint.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.#ctor(System.Net.Http.HttpClient,System.String,Echoglossian.Translators.Capabilities.LlmCapabilityScope,System.Single,Dalamud.Plugin.Services.IPluginLog)">
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.#ctor(System.Net.Http.HttpClient,System.String,Echoglossian.Translators.Capabilities.LlmCapabilityScope,System.Single,Dalamud.Plugin.Services.IPluginLog,System.String)">
             <summary>Creates a client for one resolved provider and model.</summary>
         </member>
         <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.CreateClient(System.Net.Http.HttpClient,System.String,System.String)">
             <summary>Creates a reusable SDK client that preserves the configured URL and transport headers.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.TranslateAsync(System.String)">
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.TranslateCachedAsync(System.String,System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},System.Threading.CancellationToken)">
+            <summary>Shares one completion for equivalent requests on this provider's selected endpoint and model.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.GetActiveEffort">
+            <summary>Gets the configured level only if the current model and capability rules allow it.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.TranslatePlainAsync(System.String,System.String,System.Threading.CancellationToken)">
             <summary>Requests a plain translation using the effective temperature policy.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.TranslatePlainFallbackAsync(System.String)">
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.TranslatePlainFallbackAsync(System.String,System.String,System.Threading.CancellationToken)">
             <summary>Recovers from an incompatible structured response using the provider's plain HTTP contract once.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.TryTranslateStructuredAsync(System.String,System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.TryTranslateStructuredAsync(System.String,System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext,System.String,System.Threading.CancellationToken)">
             <summary>Returns null when a plain text fallback can recover a rejected format or invalid translation.</summary>
         </member>
         <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.IsUnsupportedFormat(System.ClientModel.ClientResultException)">
             <summary>Identifies provider rejections specific to the structured request.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.CreateOptions(System.String@)">
-            <summary>Applies only supported generation parameters and formats the diagnostic decision.</summary>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.CreateOptions(System.String[]@,System.String)">
+            <summary>Resolves SDK and HTTP parameters against current policy, including observed rejections.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.CompleteAsync(System.String,OpenAI.Chat.ChatCompletionOptions)">
-            <summary>Dispatches once and records provider evidence when a supplied temperature fails.</summary>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.FormatDecision(Echoglossian.Translators.Capabilities.LlmCapabilityParameterName,Echoglossian.Translators.Capabilities.LlmCapabilityParameterDecision,System.Boolean)">
+            <summary>Describes the actual parameter emission without logging prompts or credentials.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.CompleteAsync(System.String,OpenAI.Chat.ChatCompletionOptions,System.String,System.Threading.CancellationToken)">
+            <summary>Dispatches once and records provider evidence when an optional parameter fails.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.LearnBadRequestAsync(OpenAI.Chat.ChatCompletionOptions,System.String,System.String)">
+            <summary>Lets the shared classifier learn only from parameters present on the failed request.</summary>
         </member>
         <member name="T:Echoglossian.Translators.OpenAI.OpenAiCompatibleTranslationClient.AnonymousAuthenticationPolicy">
             <summary>Forwards local unauthenticated requests without adding a credential.</summary>
@@ -45337,7 +45595,7 @@
                 The provider label used by the last refresh attempt.
             </param>
             <param name="LastRefreshUrl">
-                The normalized base URL used by the last refresh attempt.
+                The official OpenAI root, or null for a private or missing endpoint.
             </param>
             <param name="CurrentModelCount">
                 The current model count retained by the shared model manager.
@@ -45362,7 +45620,7 @@
                 The provider label used by the last refresh attempt.
             </param>
             <param name="LastRefreshUrl">
-                The normalized base URL used by the last refresh attempt.
+                The official OpenAI root, or null for a private or missing endpoint.
             </param>
             <param name="CurrentModelCount">
                 The current model count retained by the shared model manager.
@@ -45389,7 +45647,7 @@
         </member>
         <member name="P:Echoglossian.Translators.OpenAI.OpenAIModelManager.OpenAiModelRefreshSnapshot.LastRefreshUrl">
             <summary>
-                The normalized base URL used by the last refresh attempt.
+                The official OpenAI root, or null for a private or missing endpoint.
             </summary>
         </member>
         <member name="P:Echoglossian.Translators.OpenAI.OpenAIModelManager.OpenAiModelRefreshSnapshot.CurrentModelCount">
@@ -45477,6 +45735,9 @@
             <param name="baseUrl">The provider base URL.</param>
             <param name="succeeded">Whether the refresh succeeded.</param>
             <param name="failureDetail">The failure detail when the refresh failed.</param>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenAI.OpenAIModelManager.GetPublicRefreshUrl(System.String)">
+            <summary>Limits the diagnostic snapshot to the public API root without changing the request URL.</summary>
         </member>
         <member name="M:Echoglossian.Translators.OpenAI.OpenAIModelManager.ResolveProviderStateKey(System.String)">
             <summary>
@@ -45588,21 +45849,44 @@
         <member name="M:Echoglossian.Translators.OpenRouterTranslator.TranslateAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.Translators.OpenRouterTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext)">
+        <member name="M:Echoglossian.Translators.OpenRouterTranslator.TranslateDialogueAsync(System.String,System.String,System.String,Echoglossian.Translators.DialogueTranslationContext,System.Threading.CancellationToken)">
             <inheritdoc />
         </member>
-        <member name="M:Echoglossian.Translators.OpenRouterTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
+        <member name="M:Echoglossian.Translators.OpenRouterTranslator.TranslateCachedAsync(System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},System.Threading.CancellationToken)">
             <summary>Shares accepted completions and in-flight requests across projections of the same payload.</summary>
         </member>
-        <member name="M:Echoglossian.Translators.OpenRouterTranslator.TranslateCoreAsync(System.String,System.String,System.String,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext})">
-            <summary>
-                Performs the actual OpenRouter translation request for one cache key.
-            </summary>
-            <param name="text">The text to translate.</param>
-            <param name="sourceLanguage">The source language of the text.</param>
-            <param name="targetLanguage">The target language for the translation.</param>
-            <param name="cacheKey">The normalized cache key for this request.</param>
-            <returns>The translated text or an error placeholder.</returns>
+        <member name="T:Echoglossian.Translators.OpenRouter.OpenRouterModelManager">
+            <summary>Publishes the model identifiers and effort metadata returned by one OpenRouter endpoint.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.OpenRouter.OpenRouterModelManager.CurrentModelList">
+            <summary>Gets a copy for callers using the original mutable model-list API.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenRouter.OpenRouterModelManager.ResetToDefault">
+            <summary>Invalidates pending requests and clears all metadata from the previous endpoint.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenRouter.OpenRouterModelManager.RefreshAsync(System.String,System.String,System.Threading.CancellationToken)">
+            <summary>Requests model details using the existing live-list transport.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenRouter.OpenRouterModelManager.GetCurrentModelList(System.String)">
+            <summary>Gets the live list for the current settings without copying it on every draw.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenRouter.OpenRouterModelManager.GetReasoningEffortLevels(Echoglossian.Translators.Capabilities.LlmCapabilityScope)">
+            <summary>Returns only the levels explicitly advertised for this provider, endpoint and exact model.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenRouter.OpenRouterModelManager.RefreshAsync(System.String,System.String,System.Func{System.Net.Http.HttpRequestMessage,System.Threading.CancellationToken,System.Threading.Tasks.Task{System.String}},System.Threading.CancellationToken)">
+            <summary>Reads a single response and publishes it only if no reset or newer refresh superseded it.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenRouter.OpenRouterModelManager.FetchModelsAsync(System.Net.Http.HttpRequestMessage,System.Threading.CancellationToken)">
+            <summary>Fetches the existing models payload, preserving cancellation during request and response.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenRouter.OpenRouterModelManager.ReadEfforts(Newtonsoft.Json.Linq.JObject)">
+            <summary>Explicit null enables the gateway set. Missing or malformed effort metadata enables nothing.</summary>
+        </member>
+        <member name="T:Echoglossian.Translators.OpenRouter.OpenRouterModelManager.Catalog">
+            <summary>Immutable projection shared by discovery, configuration drawing and concurrent translations.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.OpenRouter.OpenRouterModelManager.Catalog.#ctor(System.String,System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.OpenAI.LlmTextModel},System.Collections.Immutable.ImmutableDictionary{System.String,System.Collections.Immutable.ImmutableArray{System.String}})">
+            <summary>Immutable projection shared by discovery, configuration drawing and concurrent translations.</summary>
         </member>
         <member name="T:Echoglossian.Translators.StructuredDialogueContextTurn">
             <summary>
@@ -45784,6 +46068,12 @@
             <param name="targetLanguage">The target language to match.</param>
             <returns>The filtered glossary rows.</returns>
         </member>
+        <member name="M:Echoglossian.Translators.StructuredDialogueGlossaryStore.GetEntries(System.String,System.String,System.Int64@)">
+            <summary>Gets a single publication's language-specific rows and version.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.StructuredDialogueGlossaryStore.Generation">
+            <summary>Gets the generation of the last completed glossary load or clear.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.StructuredDialogueGlossaryStore.GetSnapshot">
             <summary>
                 Gets the current glossary snapshot for debugger inspection.
@@ -45864,6 +46154,18 @@
             <summary>
                 Gets the empty published store state.
             </summary>
+        </member>
+        <member name="T:Echoglossian.Translators.StructuredDialogueMode">
+            <summary>Selects the response contract for an LLM dialogue request.</summary>
+        </member>
+        <member name="F:Echoglossian.Translators.StructuredDialogueMode.Auto">
+            <summary>Try structured output and allow the provider's normal compatibility fallback.</summary>
+        </member>
+        <member name="F:Echoglossian.Translators.StructuredDialogueMode.Structured">
+            <summary>Require structured output without retrying as free text.</summary>
+        </member>
+        <member name="F:Echoglossian.Translators.StructuredDialogueMode.PlainText">
+            <summary>Use the text prompt directly.</summary>
         </member>
         <member name="T:Echoglossian.Translators.StructuredDialogueProviderCapability">
             <summary>
@@ -46037,6 +46339,9 @@
         </member>
         <member name="P:Echoglossian.Translators.StructuredDialogueTranslationRequest.Metadata">
             <summary>Optional structured metadata hints.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.StructuredDialogueTranslationRequest.Draft">
+            <summary>Gets the optional machine translation to review against the original text.</summary>
         </member>
         <member name="T:Echoglossian.Translators.StructuredDialogueTranslationResponse">
             <summary>
@@ -46276,6 +46581,15 @@
             <param name="callerFilePath">The caller file path.</param>
             <returns>The translated text, or the sanitized source when unresolved.</returns>
         </member>
+        <member name="M:Echoglossian.Translators.TranslationService.TranslateQuestTextAsync(System.String,Echoglossian.SourceClientLanguage,System.String,System.Nullable{System.Int32},System.String)">
+            <summary>Returns only accepted quest translations so a display fallback cannot become a stored quest field.</summary>
+            <param name="text">The original quest field.</param>
+            <param name="sourceLanguage">The captured client language.</param>
+            <param name="targetLanguage">The destination captured for the quest row.</param>
+            <param name="translationEngine">The primary engine captured for this operation.</param>
+            <param name="originContext">The quest surface or prefetch operation.</param>
+            <returns>The accepted text, or an empty string when no translation is available.</returns>
+        </member>
         <member name="M:Echoglossian.Translators.TranslationService.TranslateFieldsAsync(System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.CancellationToken)">
             <summary>
                 Translates a complete named field set through one engine-appropriate
@@ -46306,6 +46620,9 @@
         </member>
         <member name="M:Echoglossian.Translators.TranslationService.TranslateDialogueLineAsync(System.String,System.String,System.Boolean,Echoglossian.SourceClientLanguage,System.String,System.Nullable{Echoglossian.Translators.DialogueTranslationContext},Echoglossian.Translators.TranslationService.TranslatorResolution,System.Threading.CancellationToken,System.String)">
             <summary>Translates a visible dialogue line and its optional speaker using the operation's captured route.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.ReviewDialogueDraftAsync(System.String,System.String,Echoglossian.SourceClientLanguage,System.String,System.Nullable{System.Int32},Echoglossian.Translators.TranslationService.TranslatorResolution,System.Threading.CancellationToken)">
+            <summary>Reviews a live Google draft for display while preserving the primary translation in storage.</summary>
         </member>
         <member name="M:Echoglossian.Translators.TranslationService.TranslateCore(System.String,System.String,System.String,Echoglossian.Translators.TranslationSurfaceGroup,System.Nullable{Echoglossian.SourceClientLanguage},System.String,System.String,System.String)">
             <summary>
@@ -46820,17 +47137,6 @@
             <param name="originContext">The resolved surface or caller context.</param>
             <returns>The best available diagnostic scope.</returns>
         </member>
-        <member name="M:Echoglossian.Translators.TranslationService.ProtectDialogueGlossaryTerms(System.String,System.String,System.String,System.Boolean)">
-            <summary>
-                Protects exact glossary terms for dialogue-family LLM requests while
-                leaving non-dialogue and glossary-free requests untouched.
-            </summary>
-            <param name="parsedText">The parsed visible source text.</param>
-            <param name="sourceLanguage">The provider source language code.</param>
-            <param name="targetLanguage">The requested target language code.</param>
-            <param name="useDialogueContext">Whether the active request uses dialogue context.</param>
-            <returns>The protected glossary state for the request.</returns>
-        </member>
         <member name="M:Echoglossian.Translators.TranslationService.CheckTextToTranslate(System.String)">
             <summary>
             Determines whether the specified text should be translated and returns a sanitized version of the text.
@@ -47030,6 +47336,12 @@
         </member>
         <member name="P:Echoglossian.Translators.TranslationService.TranslatorResolution.Translator">
             <summary>The effective translator instance.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.TranslationService.TranslatorResolution.Mode">
+            <summary>Gets the response format of the LLM handling this operation.</summary>
+        </member>
+        <member name="P:Echoglossian.Translators.TranslationService.TranslatorResolution.Reviewer">
+            <summary>Gets the optional reviewer selected for live Google drafts.</summary>
         </member>
         <member name="T:Echoglossian.Translators.TranslationSurfaceGroup">
             <summary>
@@ -47305,21 +47617,21 @@
         </member>
         <member name="M:Echoglossian.Translators.UnavailableTranslator.Translate(System.String,System.String,System.String)">
             <summary>
-                Returns the original input text unchanged.
+                Signals that no translation is available so the caller can choose its display fallback.
             </summary>
             <param name="text">The source text.</param>
             <param name="sourceLanguage">The source language code.</param>
             <param name="targetLanguage">The target language code.</param>
-            <returns>The original input text.</returns>
+            <returns><see langword="null"/> because no engine handled the request.</returns>
         </member>
         <member name="M:Echoglossian.Translators.UnavailableTranslator.TranslateAsync(System.String,System.String,System.String)">
             <summary>
-                Returns the original input text unchanged.
+                Signals that no translation is available so the caller can choose its display fallback.
             </summary>
             <param name="text">The source text.</param>
             <param name="sourceLanguage">The source language code.</param>
             <param name="targetLanguage">The target language code.</param>
-            <returns>The original input text.</returns>
+            <returns>A completed task containing <see langword="null"/>.</returns>
         </member>
         <member name="T:Echoglossian.Translators.YandexTranslator">
             <summary>
@@ -48394,6 +48706,15 @@
         </member>
         <member name="P:Echoglossian.UIOverlays.TranslationOverlay.OverlayTextureRenderDiagnostics.EmissionState.EmittedAtUtc">
             <summary>The time the signature was emitted.</summary>
+        </member>
+        <member name="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.PendingFirstDraw">
+            <summary>Gets the one-shot observation associated with the current content before drawing.</summary>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.TrackFirstDraw(System.Action)">
+            <summary>Replaces or cancels the observation when dialogue content changes.</summary>
+        </member>
+        <member name="M:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.CompleteFirstDraw(System.Action,System.Boolean)">
+            <summary>Consumes only the observation captured before a successful draw of that same content.</summary>
         </member>
         <member name="P:Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay.Display">
             <summary>
@@ -49835,226 +50156,290 @@
             <param name="inputSpan">The text being scanned by the regular expression.</param>
             <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.SensitiveValueRegex_3">
+        <member name="T:System.Text.RegularExpressions.Generated.FateTimerLine_3">
+            <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the FateTimerLine method.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.FateTimerLine_3.Instance">
+            <summary>Cached, thread-safe singleton instance.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.FateTimerLine_3.#ctor">
+            <summary>Initializes the instance.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.FateTimerLine_3.RunnerFactory">
+            <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.FateTimerLine_3.RunnerFactory.CreateInstance">
+            <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.FateTimerLine_3.RunnerFactory.Runner">
+            <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.FateTimerLine_3.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+            <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.FateTimerLine_3.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if a possible match was found; false if no more matches are possible.</returns>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.FateTimerLine_3.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.FateProgressLine_4">
+            <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the FateProgressLine method.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.FateProgressLine_4.Instance">
+            <summary>Cached, thread-safe singleton instance.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.FateProgressLine_4.#ctor">
+            <summary>Initializes the instance.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.FateProgressLine_4.RunnerFactory">
+            <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.FateProgressLine_4.RunnerFactory.CreateInstance">
+            <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.FateProgressLine_4.RunnerFactory.Runner">
+            <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.FateProgressLine_4.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+            <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.FateProgressLine_4.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if a possible match was found; false if no more matches are possible.</returns>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.FateProgressLine_4.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.SensitiveValueRegex_5">
             <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the SensitiveValueRegex method.</summary>
         </member>
-        <member name="F:System.Text.RegularExpressions.Generated.SensitiveValueRegex_3.Instance">
+        <member name="F:System.Text.RegularExpressions.Generated.SensitiveValueRegex_5.Instance">
             <summary>Cached, thread-safe singleton instance.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.SensitiveValueRegex_3.#ctor">
+        <member name="M:System.Text.RegularExpressions.Generated.SensitiveValueRegex_5.#ctor">
             <summary>Initializes the instance.</summary>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.SensitiveValueRegex_3.RunnerFactory">
+        <member name="T:System.Text.RegularExpressions.Generated.SensitiveValueRegex_5.RunnerFactory">
             <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.SensitiveValueRegex_3.RunnerFactory.CreateInstance">
+        <member name="M:System.Text.RegularExpressions.Generated.SensitiveValueRegex_5.RunnerFactory.CreateInstance">
             <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.SensitiveValueRegex_3.RunnerFactory.Runner">
+        <member name="T:System.Text.RegularExpressions.Generated.SensitiveValueRegex_5.RunnerFactory.Runner">
             <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.SensitiveValueRegex_3.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.SensitiveValueRegex_5.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
             <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.SensitiveValueRegex_3.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.SensitiveValueRegex_5.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
             <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
             <returns>true if a possible match was found; false if no more matches are possible.</returns>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.SensitiveValueRegex_3.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.SensitiveValueRegex_5.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
             <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
             <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.WhitespaceRegex_4">
+        <member name="T:System.Text.RegularExpressions.Generated.WhitespaceRegex_6">
             <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the WhitespaceRegex method.</summary>
         </member>
-        <member name="F:System.Text.RegularExpressions.Generated.WhitespaceRegex_4.Instance">
+        <member name="F:System.Text.RegularExpressions.Generated.WhitespaceRegex_6.Instance">
             <summary>Cached, thread-safe singleton instance.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.WhitespaceRegex_4.#ctor">
+        <member name="M:System.Text.RegularExpressions.Generated.WhitespaceRegex_6.#ctor">
             <summary>Initializes the instance.</summary>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.WhitespaceRegex_4.RunnerFactory">
+        <member name="T:System.Text.RegularExpressions.Generated.WhitespaceRegex_6.RunnerFactory">
             <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.WhitespaceRegex_4.RunnerFactory.CreateInstance">
+        <member name="M:System.Text.RegularExpressions.Generated.WhitespaceRegex_6.RunnerFactory.CreateInstance">
             <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.WhitespaceRegex_4.RunnerFactory.Runner">
+        <member name="T:System.Text.RegularExpressions.Generated.WhitespaceRegex_6.RunnerFactory.Runner">
             <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.WhitespaceRegex_4.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.WhitespaceRegex_6.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
             <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.WhitespaceRegex_4.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.WhitespaceRegex_6.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
             <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
             <returns>true if a possible match was found; false if no more matches are possible.</returns>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.WhitespaceRegex_4.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.WhitespaceRegex_6.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
             <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
             <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_5">
+        <member name="T:System.Text.RegularExpressions.Generated.OllamaThinkParameterRegex_7">
+            <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the OllamaThinkParameterRegex method.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.OllamaThinkParameterRegex_7.Instance">
+            <summary>Cached, thread-safe singleton instance.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.OllamaThinkParameterRegex_7.#ctor">
+            <summary>Initializes the instance.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.OllamaThinkParameterRegex_7.RunnerFactory">
+            <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.OllamaThinkParameterRegex_7.RunnerFactory.CreateInstance">
+            <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.OllamaThinkParameterRegex_7.RunnerFactory.Runner">
+            <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.OllamaThinkParameterRegex_7.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+            <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.OllamaThinkParameterRegex_7.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if a possible match was found; false if no more matches are possible.</returns>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.OllamaThinkParameterRegex_7.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_8">
             <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the ProviderErrorCodeRegex method.</summary>
         </member>
-        <member name="F:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_5.Instance">
+        <member name="F:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_8.Instance">
             <summary>Cached, thread-safe singleton instance.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_5.#ctor">
+        <member name="M:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_8.#ctor">
             <summary>Initializes the instance.</summary>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_5.RunnerFactory">
+        <member name="T:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_8.RunnerFactory">
             <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_5.RunnerFactory.CreateInstance">
+        <member name="M:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_8.RunnerFactory.CreateInstance">
             <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_5.RunnerFactory.Runner">
+        <member name="T:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_8.RunnerFactory.Runner">
             <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_5.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_8.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
             <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_5.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_8.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
             <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
             <returns>true if a possible match was found; false if no more matches are possible.</returns>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_5.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.ProviderErrorCodeRegex_8.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
             <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
             <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.SecretAssignmentPattern_6">
-            <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the SecretAssignmentPattern method.</summary>
+        <member name="T:System.Text.RegularExpressions.Generated.IdentifierPattern_9">
+            <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the IdentifierPattern method.</summary>
         </member>
-        <member name="F:System.Text.RegularExpressions.Generated.SecretAssignmentPattern_6.Instance">
+        <member name="F:System.Text.RegularExpressions.Generated.IdentifierPattern_9.Instance">
             <summary>Cached, thread-safe singleton instance.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.SecretAssignmentPattern_6.#ctor">
+        <member name="M:System.Text.RegularExpressions.Generated.IdentifierPattern_9.#ctor">
             <summary>Initializes the instance.</summary>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.SecretAssignmentPattern_6.RunnerFactory">
+        <member name="T:System.Text.RegularExpressions.Generated.IdentifierPattern_9.RunnerFactory">
             <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.SecretAssignmentPattern_6.RunnerFactory.CreateInstance">
+        <member name="M:System.Text.RegularExpressions.Generated.IdentifierPattern_9.RunnerFactory.CreateInstance">
             <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.SecretAssignmentPattern_6.RunnerFactory.Runner">
+        <member name="T:System.Text.RegularExpressions.Generated.IdentifierPattern_9.RunnerFactory.Runner">
             <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.SecretAssignmentPattern_6.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.IdentifierPattern_9.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
             <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.SecretAssignmentPattern_6.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.IdentifierPattern_9.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
             <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
             <returns>true if a possible match was found; false if no more matches are possible.</returns>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.SecretAssignmentPattern_6.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.IdentifierPattern_9.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
             <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
             <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.BearerCredentialPattern_7">
-            <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the BearerCredentialPattern method.</summary>
-        </member>
-        <member name="F:System.Text.RegularExpressions.Generated.BearerCredentialPattern_7.Instance">
-            <summary>Cached, thread-safe singleton instance.</summary>
-        </member>
-        <member name="M:System.Text.RegularExpressions.Generated.BearerCredentialPattern_7.#ctor">
-            <summary>Initializes the instance.</summary>
-        </member>
-        <member name="T:System.Text.RegularExpressions.Generated.BearerCredentialPattern_7.RunnerFactory">
-            <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
-        </member>
-        <member name="M:System.Text.RegularExpressions.Generated.BearerCredentialPattern_7.RunnerFactory.CreateInstance">
-            <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
-        </member>
-        <member name="T:System.Text.RegularExpressions.Generated.BearerCredentialPattern_7.RunnerFactory.Runner">
-            <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
-        </member>
-        <member name="M:System.Text.RegularExpressions.Generated.BearerCredentialPattern_7.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
-            <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
-            <param name="inputSpan">The text being scanned by the regular expression.</param>
-        </member>
-        <member name="M:System.Text.RegularExpressions.Generated.BearerCredentialPattern_7.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
-            <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
-            <param name="inputSpan">The text being scanned by the regular expression.</param>
-            <returns>true if a possible match was found; false if no more matches are possible.</returns>
-        </member>
-        <member name="M:System.Text.RegularExpressions.Generated.BearerCredentialPattern_7.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
-            <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
-            <param name="inputSpan">The text being scanned by the regular expression.</param>
-            <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
-        </member>
-        <member name="T:System.Text.RegularExpressions.Generated.BearerTokenPattern_8">
+        <member name="T:System.Text.RegularExpressions.Generated.BearerTokenPattern_10">
             <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the BearerTokenPattern method.</summary>
         </member>
-        <member name="F:System.Text.RegularExpressions.Generated.BearerTokenPattern_8.Instance">
+        <member name="F:System.Text.RegularExpressions.Generated.BearerTokenPattern_10.Instance">
             <summary>Cached, thread-safe singleton instance.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.BearerTokenPattern_8.#ctor">
+        <member name="M:System.Text.RegularExpressions.Generated.BearerTokenPattern_10.#ctor">
             <summary>Initializes the instance.</summary>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.BearerTokenPattern_8.RunnerFactory">
+        <member name="T:System.Text.RegularExpressions.Generated.BearerTokenPattern_10.RunnerFactory">
             <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.BearerTokenPattern_8.RunnerFactory.CreateInstance">
+        <member name="M:System.Text.RegularExpressions.Generated.BearerTokenPattern_10.RunnerFactory.CreateInstance">
             <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.BearerTokenPattern_8.RunnerFactory.Runner">
+        <member name="T:System.Text.RegularExpressions.Generated.BearerTokenPattern_10.RunnerFactory.Runner">
             <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.BearerTokenPattern_8.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.BearerTokenPattern_10.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
             <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.BearerTokenPattern_8.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.BearerTokenPattern_10.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
             <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
             <returns>true if a possible match was found; false if no more matches are possible.</returns>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.BearerTokenPattern_8.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.BearerTokenPattern_10.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
             <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
             <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_9">
+        <member name="T:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_11">
             <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the NonTokenCharacterPattern method.</summary>
         </member>
-        <member name="F:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_9.Instance">
+        <member name="F:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_11.Instance">
             <summary>Cached, thread-safe singleton instance.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_9.#ctor">
+        <member name="M:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_11.#ctor">
             <summary>Initializes the instance.</summary>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_9.RunnerFactory">
+        <member name="T:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_11.RunnerFactory">
             <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_9.RunnerFactory.CreateInstance">
+        <member name="M:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_11.RunnerFactory.CreateInstance">
             <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
         </member>
-        <member name="T:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_9.RunnerFactory.Runner">
+        <member name="T:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_11.RunnerFactory.Runner">
             <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_9.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_11.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
             <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_9.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_11.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
             <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
             <returns>true if a possible match was found; false if no more matches are possible.</returns>
         </member>
-        <member name="M:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_9.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+        <member name="M:System.Text.RegularExpressions.Generated.NonTokenCharacterPattern_11.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
             <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
             <param name="inputSpan">The text being scanned by the regular expression.</param>
             <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
@@ -50095,20 +50480,17 @@
         <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_asciiLettersLowerAndDigits">
             <summary>Supports searching for characters in or not in "0123456789abcdefghijklmnopqrstuvwxyz".</summary>
         </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_ascii_E8FF07FEFFFF87FEFFFF07">
+            <summary>Supports searching for characters in or not in "+-./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz".</summary>
+        </member>
         <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_indexOfAnyStrings_OrdinalIgnoreCase_1CD3F7B5C4DB29EC6C616ECF66A111E271CD9522654ADF7A25297DDF824CCC0E">
             <summary>Supports searching for the specified strings.</summary>
         </member>
         <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_indexOfString__SEQ__Ordinal">
             <summary>Supports searching for the string "_SEQ_".</summary>
         </member>
-        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_indexOfString_bearer_OrdinalIgnoreCase">
-            <summary>Supports searching for the string "bearer".</summary>
-        </member>
-        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_nonAscii_01B625B8F4FD2395283E9ADD057571AB8858A54AF943E8E9D678EA1F73B98889">
-            <summary>Supports searching for characters in or not in "AKPSTakpstK".</summary>
-        </member>
-        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_nonAscii_10E4EA2219CF5AA8C94D1BDCF39F541399EFD76AB9C6C906C8EB478A2A307567">
-            <summary>Supports searching for characters in or not in "+-./0123456789=ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz~K".</summary>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_indexOfString_thin_OrdinalIgnoreCase">
+            <summary>Supports searching for the string "thin".</summary>
         </member>
         <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_whitespace">
             <summary>Supports searching for characters in or not in "\t\n\v\f\r \u0085             \u2028\u2029  　".</summary>
