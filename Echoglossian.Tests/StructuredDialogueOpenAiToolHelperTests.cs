@@ -54,6 +54,17 @@ public class StructuredDialogueOpenAiToolHelperTests
         Assert.Equal("Attendant", request.Metadata.SpeakerOriginal);
     }
 
+    /// <summary>A single edit to the built-in instructions makes the saved template user-owned.</summary>
+    [Fact]
+    public void BuiltInPrompt_ExtraInstructionPreservesOriginalFormatting()
+    {
+        const string line = "Stay close.";
+        var template = PromptTemplateManager.DefaultPrompt.ReplaceLineEndings("\n") + "\nUse the formal register.";
+        var request = StructuredDialogueTranslationRequestBuilder.Build(line, "en", "pt-BR", TranslationSurfaceGroup.Dialogue);
+        Assert.Equal(PromptTemplateManager.RenderPrompt(template, line, "en", "pt-BR"),
+            StructuredDialogueOpenAiToolHelper.RenderBasePrompt(template, request));
+    }
+
     /// <summary>Preserves the custom prompt, literal source placeholders, Unicode and prior turn boundaries.</summary>
     [Fact]
     public void CustomPrompt_CurrentLineAndHistory_RoundTripAsUnicode()

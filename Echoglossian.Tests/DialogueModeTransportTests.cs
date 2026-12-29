@@ -56,6 +56,36 @@ public sealed class DialogueModeTransportTests
         }
     }
 
+    /// <summary>Saved defaults from another editor or platform must send the line only in structured JSON.</summary>
+    [Theory]
+    [InlineData(Echoglossian.TransEngines.ChatGPT)]
+    [InlineData(Echoglossian.TransEngines.OpenRouter)]
+    [InlineData(Echoglossian.TransEngines.DeepSeek)]
+    [InlineData(Echoglossian.TransEngines.LmStudio)]
+    [InlineData(Echoglossian.TransEngines.Ollama)]
+    [InlineData(Echoglossian.TransEngines.Gemini)]
+    [InlineData(Echoglossian.TransEngines.Claude)]
+    public async Task SavedDefault_LineEndingsDoNotDuplicateTheCurrentLine(Echoglossian.TransEngines engine)
+    {
+        const string line = "Where is the chocobo keeper?";
+        var type = new PromptTemplateManager(new Config()).GetPromptTypeForEngine((int)engine);
+        var template = PromptTemplateManager.GetDefaultPrompt(type!.Value);
+        using var handler = new DialogueServer(engine, review: true);
+        var context = new DialogueTranslationContext("Talk", "session", "Guide", []) { Mode = StructuredDialogueMode.Structured };
+
+        foreach (var ending in new[] { "\n", "\r\n" })
+        {
+            using var transport = new HttpClient(handler, disposeHandler: false);
+            var translator = CreateTranslator(engine, new CapturingPluginLog(), transport, template.ReplaceLineEndings(ending));
+            await translator.TranslateDialogueAsync(line, "en", "pt-BR", context);
+        }
+
+        Assert.Equal(2, handler.Prompts.Count);
+        Assert.Equal(handler.Prompts[0], handler.Prompts[1]);
+        Assert.Equal(1, handler.Prompts[0].Split(line, StringSplitOptions.None).Length - 1);
+        Assert.Contains("\"text_original\":\"" + line + "\"", handler.Prompts[0]);
+    }
+
     /// <summary>Only Auto recovers from a text-only reply with a second request. The same input stays isolated by mode.</summary>
     [Theory]
     [InlineData(Echoglossian.TransEngines.ChatGPT, "tool")]

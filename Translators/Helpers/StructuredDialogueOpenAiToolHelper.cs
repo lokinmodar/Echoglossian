@@ -20,6 +20,10 @@ public static class StructuredDialogueOpenAiToolHelper
     private const string FunctionDescription =
         "Submit the translated dialogue speaker and dialogue line as JSON arguments.";
     private const string FunctionName = "submit_dialogue_translation";
+    // A saved template can use LF even when the compiled verbatim literals use CRLF.
+    private static readonly string DefaultPrompt = PromptTemplateManager.DefaultPrompt.ReplaceLineEndings("\n");
+    private static readonly string OllamaDefaultPrompt = PromptTemplateManager.OllamaDefaultPrompt.ReplaceLineEndings("\n");
+    private static readonly string LmStudioDefaultPrompt = PromptTemplateManager.LmStudioDefaultPrompt.ReplaceLineEndings("\n");
     private static readonly System.Text.Json.JsonSerializerOptions SerializerOptions = new()
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -107,9 +111,10 @@ public static class StructuredDialogueOpenAiToolHelper
                 $"Return the reviewed line in {request.TargetLanguage}. Leave speaker_translated empty.";
         }
 
-        if (template is not (PromptTemplateManager.DefaultPrompt or
-            PromptTemplateManager.OllamaDefaultPrompt or PromptTemplateManager.LmStudioDefaultPrompt))
+        var normalized = template.ReplaceLineEndings("\n");
+        if (normalized != DefaultPrompt && normalized != OllamaDefaultPrompt && normalized != LmStudioDefaultPrompt)
         {
+            // Only normalize for comparison. A custom template keeps the exact formatting the user saved.
             return PromptTemplateManager.RenderPrompt(
                 template, request.TextOriginal, request.SourceLanguage, request.TargetLanguage);
         }
@@ -117,7 +122,7 @@ public static class StructuredDialogueOpenAiToolHelper
         var instructions =
             $"Translate the current Final Fantasy XIV speaker and line from {request.SourceLanguage} to {request.TargetLanguage}. " +
             "Keep tone, voice, names and lore consistent. Preserve glossary markers exactly.";
-        return template == PromptTemplateManager.DefaultPrompt
+        return normalized == DefaultPrompt
             ? instructions + " Use context and glossary for terminology and pronouns. Adapt idioms and humor naturally. " +
               "Preserve intent, emotion and register. Keep the line concise for the game UI."
             : instructions;
