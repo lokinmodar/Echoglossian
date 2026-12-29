@@ -51176,17 +51176,23 @@
             <param name="cancellationToken">Cancels loading before publication.</param>
             <returns>The complete package list, empty before the first import.</returns>
         </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.ReadSnapshotAsync(Microsoft.Data.Sqlite.SqliteConnection,Microsoft.Data.Sqlite.SqliteTransaction,System.Threading.CancellationToken)">
+            <summary>Materializes the complete UI snapshot before a pending write is allowed to commit.</summary>
+        </member>
         <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.InstallAsync(Echoglossian.LocalizationPackages.InstalledPackage,System.Threading.CancellationToken)">
             <summary>Installs a new revision atomically, leaving an identical ID and version untouched.</summary>
             <param name="package">The validated package to install.</param>
             <param name="cancellationToken">Cancels the installation before commit.</param>
-            <returns>A task completed after installation or an idempotent retry.</returns>
+            <returns>The exact new snapshot, or the existing snapshot after an idempotent retry.</returns>
         </member>
         <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.RemoveAsync(System.String,System.Threading.CancellationToken)">
             <summary>Deletes only the specified package and its fields.</summary>
             <param name="id">The package identifier to remove.</param>
             <param name="cancellationToken">Cancels removal before commit.</param>
-            <returns>A task completed after deletion, including when the ID was absent.</returns>
+            <returns>The complete snapshot of the remaining packages.</returns>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.CommitSnapshotAsync(Microsoft.Data.Sqlite.SqliteConnection,Microsoft.Data.Sqlite.SqliteTransaction,System.Threading.CancellationToken)">
+            <summary>Never starts a fallible or cancellable reload after a successful commit.</summary>
         </member>
         <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.CreateConnection">
             <summary>Creates a short-lived connection with package ownership enforced by SQLite.</summary>

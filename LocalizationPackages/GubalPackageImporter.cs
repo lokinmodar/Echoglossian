@@ -204,12 +204,19 @@ internal static class GubalPackageImporter
         Require(!full.StartsWith(@"\\", StringComparison.Ordinal) &&
             !full.AsSpan(2).Contains(':') && new DriveInfo(Path.GetPathRoot(full)!).DriveType != DriveType.Network);
         var file = new FileInfo(full);
+        var ancestors = new Stack<DirectoryInfo>();
         for (var parent = file.Directory; parent != null; parent = parent.Parent)
+        {
+            ancestors.Push(parent);
+        }
+
+        // Inspect each ancestor before touching any descendant of a potential junction.
+        while (ancestors.TryPop(out var parent))
         {
             Require(!parent.Attributes.HasFlag(FileAttributes.ReparsePoint));
         }
 
-        Require(!file.Attributes.HasFlag(FileAttributes.ReparsePoint));
+        Require((file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device | FileAttributes.Directory)) == 0);
         return file.OpenRead();
     }
 

@@ -49,7 +49,8 @@ public sealed class LocalizationPackageStoreTests : IDisposable
         var store = new LocalizationPackageStore(this.directory.FullName);
         var original = Sample();
         await store.InstallAsync(original, CancellationToken.None);
-        await store.InstallAsync(original with { DisplayName = "Changed", Fields = [] }, CancellationToken.None);
+        var retry = await store.InstallAsync(original with { DisplayName = "Changed", Fields = [] }, CancellationToken.None);
+        Assert.Single(retry).Should().BeEquivalentTo(original);
 
         var result = Assert.Single(await store.LoadAsync(CancellationToken.None));
         result.Should().BeEquivalentTo(original);
@@ -70,10 +71,39 @@ public sealed class LocalizationPackageStoreTests : IDisposable
         };
         await store.InstallAsync(original, CancellationToken.None);
         await store.InstallAsync(other, CancellationToken.None);
-        await store.InstallAsync(replacement, CancellationToken.None);
+        var snapshot = await store.InstallAsync(replacement, CancellationToken.None);
+        snapshot.Should().BeEquivalentTo(new[] { replacement, other });
 
         var result = await store.LoadAsync(CancellationToken.None);
         result.Should().BeEquivalentTo(new[] { replacement, other });
+    }
+
+    /// <summary>A read failure must roll back the requested change before publishing a new installation list.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Commit_UnreadableSibling_RollsBackRemovalAndReplacement(bool remove)
+    {
+        var store = new LocalizationPackageStore(this.directory.FullName);
+        var original = Sample();
+        await store.InstallAsync(original, CancellationToken.None);
+        await store.InstallAsync(original with { Id = "other" }, CancellationToken.None);
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(this.directory.FullName, "LocalizationPackages.sqlite"),
+            Pooling = false,
+        }.ToString());
+        await connection.OpenAsync();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE PackageFields SET ReferenceId = -1 WHERE PackageId = 'other' AND Family = 'MainCommandCategory'";
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+        await Assert.ThrowsAsync<OverflowException>(() => remove
+            ? store.RemoveAsync(original.Id, CancellationToken.None)
+            : store.InstallAsync(original with { Version = "2.0", Fields = [] }, CancellationToken.None));
+        command.CommandText = "DELETE FROM PackageFields WHERE PackageId = 'other' AND ReferenceId = -1";
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+        var saved = await store.LoadAsync(CancellationToken.None);
+        saved.Single(p => p.Id == original.Id).Should().BeEquivalentTo(original);
     }
 
     /// <summary>A conflicting row in a later revision rolls back its header, deletion and prior inserts.</summary>
@@ -145,7 +175,8 @@ public sealed class LocalizationPackageStoreTests : IDisposable
 
         await store.RemoveAsync("' OR 1=1 --", CancellationToken.None);
         (await store.LoadAsync(CancellationToken.None)).Should().HaveCount(2);
-        await store.RemoveAsync(first.Id, CancellationToken.None);
+        var removed = await store.RemoveAsync(first.Id, CancellationToken.None);
+        Assert.Single(removed).Should().BeEquivalentTo(second);
         await store.RemoveAsync(first.Id, CancellationToken.None);
         var remaining = Assert.Single(await store.LoadAsync(CancellationToken.None));
         remaining.Should().BeEquivalentTo(second);

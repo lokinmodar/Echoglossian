@@ -49,7 +49,15 @@ internal sealed class LocalizationPackageStore(string directory)
 
         using var connection = this.CreateConnection();
         await OpenAsync(connection, cancellationToken).ConfigureAwait(false);
+        return await ReadSnapshotAsync(connection, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Materializes the complete UI snapshot before a pending write is allowed to commit.</summary>
+    private static async Task<IReadOnlyList<InstalledPackage>> ReadSnapshotAsync(
+        SqliteConnection connection, SqliteTransaction? transaction, CancellationToken cancellationToken)
+    {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             SELECT p.Id, p.Version, p.DisplayName, p.SourceLanguage, p.TargetLanguage, p.GameVersion,
                    f.Family, f.ReferenceId, f.SourceHash, f.Name, f.Description
@@ -85,8 +93,8 @@ internal sealed class LocalizationPackageStore(string directory)
     /// <summary>Installs a new revision atomically, leaving an identical ID and version untouched.</summary>
     /// <param name="package">The validated package to install.</param>
     /// <param name="cancellationToken">Cancels the installation before commit.</param>
-    /// <returns>A task completed after installation or an idempotent retry.</returns>
-    internal async Task InstallAsync(InstalledPackage package, CancellationToken cancellationToken)
+    /// <returns>The exact new snapshot, or the existing snapshot after an idempotent retry.</returns>
+    internal async Task<IReadOnlyList<InstalledPackage>> InstallAsync(InstalledPackage package, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Directory.CreateDirectory(Path.GetDirectoryName(this.path)!);
@@ -110,7 +118,7 @@ internal sealed class LocalizationPackageStore(string directory)
         header.Parameters.AddWithValue("$game", package.GameVersion);
         if (await header.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0)
         {
-            return;
+            return await ReadSnapshotAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
         }
 
         using var insert = connection.CreateCommand();
@@ -136,20 +144,19 @@ internal sealed class LocalizationPackageStore(string directory)
             await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await CommitSnapshotAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Deletes only the specified package and its fields.</summary>
     /// <param name="id">The package identifier to remove.</param>
     /// <param name="cancellationToken">Cancels removal before commit.</param>
-    /// <returns>A task completed after deletion, including when the ID was absent.</returns>
-    internal async Task RemoveAsync(string id, CancellationToken cancellationToken)
+    /// <returns>The complete snapshot of the remaining packages.</returns>
+    internal async Task<IReadOnlyList<InstalledPackage>> RemoveAsync(string id, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!File.Exists(this.path))
         {
-            return;
+            return [];
         }
 
         using var connection = this.CreateConnection();
@@ -161,8 +168,17 @@ internal sealed class LocalizationPackageStore(string directory)
         command.CommandText = "DELETE FROM Packages WHERE Id = $id";
         command.Parameters.AddWithValue("$id", id);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return await CommitSnapshotAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Never starts a fallible or cancellable reload after a successful commit.</summary>
+    private static async Task<IReadOnlyList<InstalledPackage>> CommitSnapshotAsync(
+        SqliteConnection connection, SqliteTransaction transaction, CancellationToken cancellationToken)
+    {
+        var packages = await ReadSnapshotAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return packages;
     }
 
     /// <summary>Creates a short-lived connection with package ownership enforced by SQLite.</summary>

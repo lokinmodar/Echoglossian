@@ -208,18 +208,19 @@ internal sealed class LocalizationPackageRuntime(
     {
         try
         {
+            IReadOnlyList<InstalledPackage> packages;
             if (change.RemoveId != null)
             {
-                await store.RemoveAsync(change.RemoveId, token).ConfigureAwait(false);
+                packages = await store.RemoveAsync(change.RemoveId, token).ConfigureAwait(false);
             }
             else
             {
                 var package = await GubalPackageImporter.ReadAsync(
                     change.Path!, change.Release, source!, readOriginal, token).ConfigureAwait(false);
-                await store.InstallAsync(package, token).ConfigureAwait(false);
+                packages = await store.InstallAsync(package, token).ConfigureAwait(false);
             }
 
-            this.completion = new Completion(await store.LoadAsync(token).ConfigureAwait(false), null);
+            this.completion = new Completion(packages, null);
         }
         catch (Exception error)
         {
