@@ -174,6 +174,8 @@ public static class TranslationEnginesTab
         Echoglossian.TransEngines engine,
         bool runtimeActionsAvailable = true)
     {
+        // The primary and dialogue engines can show controls with the same label in one window.
+        using var id = ImRaii.PushId((int)engine);
         var changed = false;
         switch (engine)
         {
