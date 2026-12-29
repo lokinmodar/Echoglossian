@@ -83,16 +83,17 @@ internal sealed class OpenAiCompatibleTranslationClient
 
     /// <summary>Returns null when a plain text fallback can recover a rejected format or invalid translation.</summary>
     internal async Task<StructuredDialogueTranslationResponse?> TryTranslateStructuredAsync(
-        string basePrompt, string sourceText, string sourceLanguage, string targetLanguage, DialogueTranslationContext context)
+        string promptTemplate, string sourceText, string sourceLanguage, string targetLanguage, DialogueTranslationContext context)
     {
-        if (this.structuredFormatRejected)
+        if (context.Mode == StructuredDialogueMode.Auto && this.structuredFormatRejected)
         {
             return null;
         }
 
-        var glossary = StructuredDialogueGlossaryStore.GetEntries(sourceLanguage, targetLanguage);
+        var glossary = context.Glossary ?? StructuredDialogueGlossaryStore.GetEntries(sourceLanguage, targetLanguage);
         var request = StructuredDialogueTranslationRequestBuilder.Build(sourceText, sourceLanguage, targetLanguage,
             TranslationSurfaceGroup.Dialogue, context, glossary);
+        var basePrompt = StructuredDialogueOpenAiToolHelper.RenderBasePrompt(promptTemplate, request);
         var options = this.CreateOptions(out var temperatureDecision);
         var schemaName = StructuredDialogueOpenAiToolHelper.ToolFunctionName;
         var schema = BinaryData.FromString(StructuredDialogueOpenAiToolHelper.BuildFunctionParametersSchemaJson());
@@ -135,6 +136,11 @@ internal sealed class OpenAiCompatibleTranslationClient
                 TranslationResultGuard.IsPersistableTranslation(response.TextTranslated))
             {
                 var translated = response.TextTranslated.Trim();
+                if (context.Mode == StructuredDialogueMode.Structured)
+                {
+                    this.structuredFormatRejected = false;
+                }
+
                 TranslatorMetricsCollector.RecordStructuredAttempt((int)this.scope.Engine, true, usedGlossary);
                 PluginRuntimeLog.Debug(this.log, StructuredDialogueDiagnosticsHelper.FormatStructuredSuccessMessage(
                     this.scope, "chat/completions", capability, usedGlossary, raw!.Length, translated.Length, raw, translated));
@@ -148,7 +154,11 @@ internal sealed class OpenAiCompatibleTranslationClient
              ex.Message.Contains("no endpoints found that support tool use", StringComparison.OrdinalIgnoreCase)))
         {
             // OpenRouter can select a different upstream for the next request to this model.
-            this.structuredFormatRejected = !routedProvider;
+            if (!routedProvider && context.Mode == StructuredDialogueMode.Auto)
+            {
+                this.structuredFormatRejected = true;
+            }
+
             reason = "unsupported-structured-format";
             status = ex.Status;
         }
@@ -156,7 +166,8 @@ internal sealed class OpenAiCompatibleTranslationClient
         TranslatorMetricsCollector.RecordStructuredAttempt((int)this.scope.Engine, false, usedGlossary, reason);
         PluginRuntimeLog.Debug(this.log, StructuredDialogueDiagnosticsHelper.FormatStructuredFallbackMessage(
             this.scope.ProviderScope, this.scope.ModelId, capability, status.HasValue ? "exception" : "validation", reason,
-            status, raw, this.scope.EndpointScope, "chat/completions", decisions, usedGlossary));
+            status, raw, this.scope.EndpointScope, "chat/completions", decisions, usedGlossary,
+            willRetryAsText: context.Mode == StructuredDialogueMode.Auto));
         return null;
     }
 

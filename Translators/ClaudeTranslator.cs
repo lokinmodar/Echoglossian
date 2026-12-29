@@ -81,7 +81,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         }
         catch (Exception ex)
         {
-            PluginRuntimeLog.Error(this.pluginLog, $"Failed to initialize Claude HTTP client: {ex.Message}");
+            PluginRuntimeLog.Error(this.pluginLog, $"Failed to initialize Claude HTTP client ({LlmProviderFailure.Describe(ex)}).");
         }
     }
 
@@ -144,7 +144,8 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         return await this.translationCache.GetOrAddAsync(cacheKey, async () =>
         {
             var response = await this.TranslateCoreAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
-            if (response is { } result && TranslationResultGuard.IsPersistableTranslation(result.TextTranslated))
+            if (response is { } result && (dialogueContext?.CanCache(text, result.TextTranslated) ??
+                TranslationResultGuard.IsPersistableTranslation(result.TextTranslated)))
             {
                 this.translationCache.Remember(cacheKey, result);
             }
@@ -167,15 +168,15 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         string targetLanguage,
         DialogueTranslationContext? dialogueContext = null)
     {
-        if (dialogueContext.HasValue)
+        if (dialogueContext is { Mode: not StructuredDialogueMode.PlainText } context)
         {
             var structuredTranslation =
                 await this.TryTranslateStructuredDialogueAsync(
                     text,
                     sourceLanguage,
                     targetLanguage,
-                    dialogueContext.Value).ConfigureAwait(false);
-            if (structuredTranslation.HasValue)
+                    context).ConfigureAwait(false);
+            if (structuredTranslation.HasValue || context.Mode == StructuredDialogueMode.Structured)
             {
                 return structuredTranslation;
             }
@@ -198,42 +199,27 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
             translatedText = translatedText.Trim().Trim('"');
             if (!string.IsNullOrWhiteSpace(translatedText))
             {
-                translatedText = FixText(translatedText);
-
-                return new StructuredDialogueTranslationResponse(string.Empty, translatedText);
+                return PlainDialogueResponseHelper.Parse(translatedText, dialogueContext, fixText: true);
             }
-        }
-        catch (HttpRequestException httpEx)
-        {
-            PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} HTTP Error: {httpEx.Message}");
-            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} HTTP Error: {httpEx.Message}]");
-        }
-        catch (JsonException jsonEx)
-        {
-            PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} JSON Error: {jsonEx.Message}");
-            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} JSON Error: {jsonEx.Message}]");
         }
         catch (Exception ex)
         {
-            PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} {ex.Message}");
-            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {ex.Message}]");
+            return LlmProviderFailure.Report(this.pluginLog, "Claude", ex);
         }
 
         return new StructuredDialogueTranslationResponse(string.Empty, string.Empty);
     }
 
     /// <summary>
-    ///     Attempts the Anthropic structured dialogue path and falls back to
-    ///     the legacy plain-text request on incompatibility or malformed tool
-    ///     output.
+    ///     Requests and validates a structured Anthropic dialogue translation.
     /// </summary>
     /// <param name="text">The visible source text.</param>
     /// <param name="sourceLanguage">The source language.</param>
     /// <param name="targetLanguage">The target language.</param>
     /// <param name="dialogueContext">The runtime-only dialogue context.</param>
     /// <returns>
-    ///     The structured translated text when successful; otherwise
-    ///     <see langword="null" /> so the legacy path can run.
+    ///     The translated fields or a terminal error. Only Auto may retry
+    ///     in plain text when this method returns <see langword="null" />.
     /// </returns>
     private async Task<StructuredDialogueTranslationResponse?> TryTranslateStructuredDialogueAsync(
         string text,
@@ -248,7 +234,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         }
 
         IReadOnlyList<StructuredDialogueGlossaryEntry> glossaryEntries =
-            StructuredDialogueGlossaryStore.GetEntries(
+            dialogueContext.Glossary ?? StructuredDialogueGlossaryStore.GetEntries(
                 sourceLanguage,
                 targetLanguage);
         bool usedGlossary = glossaryEntries.Count > 0;
@@ -264,10 +250,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                     TranslationSurfaceGroup.Dialogue,
                     dialogueContext,
                     glossaryEntries);
-            string basePrompt = this.promptTemplate
-                .Replace("{text}", normalizedText, StringComparison.Ordinal)
-                .Replace("{sourceLanguage}", sourceLanguage, StringComparison.Ordinal)
-                .Replace("{targetLanguage}", targetLanguage, StringComparison.Ordinal);
+            string basePrompt = StructuredDialogueOpenAiToolHelper.RenderBasePrompt(this.promptTemplate, structuredRequest);
             string structuredPrompt =
                 StructuredDialogueOpenAiToolHelper.BuildUserPrompt(
                     basePrompt,
@@ -346,7 +329,8 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                         route: "v1/messages",
                         capabilityDecisionTokens: capabilityDecisionTokens,
                         glossaryApplied: usedGlossary,
-                        responseExcerpt: rawStructuredPayload));
+                        responseExcerpt: rawStructuredPayload,
+                        willRetryAsText: dialogueContext.Mode == StructuredDialogueMode.Auto));
                 return null;
             }
 
@@ -390,7 +374,8 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                     route: "v1/messages",
                     capabilityDecisionTokens: capabilityDecisionTokens,
                     glossaryApplied: usedGlossary,
-                    responseExcerpt: rawStructuredPayload));
+                    responseExcerpt: rawStructuredPayload,
+                    willRetryAsText: dialogueContext.Mode == StructuredDialogueMode.Auto));
             return null;
         }
         catch (Exception ex)
@@ -399,11 +384,12 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
             var statusCode = (int?)apiError?.StatusCode;
             var canUsePlainText = statusCode is 400 or 422 &&
                 apiError?.ResponseBody?.Contains("tool", StringComparison.OrdinalIgnoreCase) == true;
+            var failure = LlmProviderFailure.Describe(ex);
             TranslatorMetricsCollector.RecordStructuredAttempt(
                 (int)Echoglossian.TransEngines.Claude,
                 false,
                 usedGlossary,
-                ex.Message);
+                failure);
             PluginRuntimeLog.Debug(
                 this.pluginLog,
                 StructuredDialogueDiagnosticsHelper.FormatStructuredFallbackMessage(
@@ -411,14 +397,15 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                     this.model,
                     StructuredDialogueProviderCapability.JsonSchema,
                     "exception",
-                    ex.Message,
+                    failure,
                     statusCode,
-                    ex.Message,
+                    null,
                     this.capabilityScope.EndpointScope,
                     "v1/messages",
                     capabilityDecisionTokens,
-                    usedGlossary));
-            return canUsePlainText ? null : new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {ex.Message}]");
+                    usedGlossary,
+                    willRetryAsText: canUsePlainText && dialogueContext.Mode == StructuredDialogueMode.Auto));
+            return canUsePlainText ? null : new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {failure}]");
         }
     }
 

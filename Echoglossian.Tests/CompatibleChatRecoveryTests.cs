@@ -79,6 +79,49 @@ public sealed class CompatibleChatRecoveryTests
         Assert.All(handler.Auth, value => Assert.Equal(expectedAuth, value));
     }
 
+    /// <summary>An explicit structured request probes the model again after Auto learned a format rejection.</summary>
+    [Fact]
+    public async Task StructuredMode_OverridesAutoRejectionAndRestoresFormatAfterSuccess()
+    {
+        var handler = new ScriptedServer(HttpStatusCode.BadRequest, "unsupported response_format");
+        using var transport = new HttpClient(handler);
+        var translator = new LmStudioTranslator(new NoOpPluginLog(), new Config
+        {
+            LmStudioBaseUrl = "http://localhost:1234/proxy/v1",
+            LmStudioModel = "example",
+        }, transport);
+        var context = new DialogueTranslationContext("Talk", "session", "Guide", []);
+        var strict = context with { Mode = StructuredDialogueMode.Structured };
+        var translated = new StructuredDialogueTranslationResponse("Guia", "Bem-vindo.");
+
+        Assert.Equal("Bom dia.", await translator.TranslateAsync("Good morning.", "en", "pt", context));
+        Assert.Equal(translated, await translator.TranslateDialogueAsync("Good morning.", "en", "pt", strict));
+        Assert.Equal(translated, await translator.TranslateDialogueAsync("Welcome.", "en", "pt", context));
+        Assert.Equal(new[] { true, false, true, true }, handler.Structured);
+    }
+
+    /// <summary>Rejecting an explicit schema is terminal for that request and does not change Auto's next attempt.</summary>
+    [Fact]
+    public async Task StructuredMode_RejectionNeverDowngradesCurrentOrFollowingAutoRequest()
+    {
+        var handler = new ScriptedServer(HttpStatusCode.BadRequest, "unsupported response_format");
+        using var transport = new HttpClient(handler);
+        var translator = new DeepSeekTranslator(new NoOpPluginLog(), new Config
+        {
+            DeepSeekBaseUrl = "https://example.invalid/proxy/v1",
+            DeepSeekTranslatorApiKey = "synthetic",
+            DeepSeekModel = "example",
+        }, transport);
+        var context = new DialogueTranslationContext("BattleTalk", "session", "Guide", []);
+        var strict = context with { Mode = StructuredDialogueMode.Structured };
+
+        Assert.Null(await translator.TranslateDialogueAsync("Welcome.", "en", "pt", strict));
+        Assert.Equal(new[] { true }, handler.Structured);
+        Assert.Equal(new StructuredDialogueTranslationResponse("Guia", "Bem-vindo."),
+            await translator.TranslateDialogueAsync("Welcome.", "en", "pt", context));
+        Assert.Equal(new[] { true, true }, handler.Structured);
+    }
+
     /// <summary>A terminal provider error does not generate a second translation.</summary>
     [Theory]
     [InlineData(HttpStatusCode.BadRequest)]

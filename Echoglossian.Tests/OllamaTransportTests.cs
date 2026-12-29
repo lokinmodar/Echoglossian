@@ -38,6 +38,34 @@ public sealed class OllamaTransportTests
         request.RootElement.GetProperty("stream").GetBoolean().Should().BeFalse();
     }
 
+    /// <summary>Switching to the native endpoint must preserve the selected dialogue format.</summary>
+    [Theory]
+    [InlineData(StructuredDialogueMode.PlainText, false)]
+    [InlineData(StructuredDialogueMode.Structured, true)]
+    public async Task MissingChatRoute_NativeRequestPreservesDialogueMode(StructuredDialogueMode mode, bool requireSchema)
+    {
+        using var handler = new RecordingHandler(request =>
+            request.RequestUri!.AbsolutePath.EndsWith("/chat/completions", StringComparison.Ordinal)
+                ? Reply(404, "404 page not found")
+                : Reply(200, requireSchema
+                    ? """{"response":"{\"speaker_translated\":\"Guia\",\"text_translated\":\"Bem-vindo.\"}"}"""
+                    : """{"response":"Bem-vindo."}"""));
+        using var transport = new HttpClient(handler);
+        var translator = new OllamaTranslator(new NoOpPluginLog(), new Config(), transport);
+        var context = Dialogue with { SpeakerName = "Guide", Mode = mode };
+
+        var result = await translator.TranslateDialogueAsync("Welcome.", "en", "pt", context);
+
+        Assert.Equal(new StructuredDialogueTranslationResponse(requireSchema ? "Guia" : string.Empty, "Bem-vindo."), result);
+        handler.Paths.Should().Equal("/v1/chat/completions", "/api/generate");
+        using var sdk = JsonDocument.Parse(handler.Bodies[0]);
+        using var native = JsonDocument.Parse(handler.Bodies[1]);
+        Assert.Equal(requireSchema, sdk.RootElement.TryGetProperty("response_format", out _));
+        Assert.Equal(requireSchema, native.RootElement.TryGetProperty("format", out _));
+        Assert.Equal(sdk.RootElement.GetProperty("messages")[0].GetProperty("content").GetString(),
+            native.RootElement.GetProperty("prompt").GetString());
+    }
+
     /// <summary>A rejected response schema is retried once against the native schema endpoint.</summary>
     [Fact]
     public async Task UnsupportedResponseFormat_UsesNativeSchemaAndBoundsRecovery()

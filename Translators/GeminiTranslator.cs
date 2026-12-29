@@ -125,7 +125,8 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
         return await this.translationCache.GetOrAddAsync(cacheKey, async () =>
         {
             var response = await this.TranslateCoreAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
-            if (response is { } result && TranslationResultGuard.IsPersistableTranslation(result.TextTranslated))
+            if (response is { } result && (dialogueContext?.CanCache(text, result.TextTranslated) ??
+                TranslationResultGuard.IsPersistableTranslation(result.TextTranslated)))
             {
                 this.translationCache.Remember(cacheKey, result);
             }
@@ -150,14 +151,14 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
     {
         try
         {
-            if (dialogueContext.HasValue)
+            if (dialogueContext is { Mode: not StructuredDialogueMode.PlainText } context)
             {
                 var structuredTranslation = await this.TryTranslateStructuredDialogueAsync(
                     text,
                     sourceLanguage,
                     targetLanguage,
-                    dialogueContext.Value).ConfigureAwait(false);
-                if (structuredTranslation.HasValue)
+                    context).ConfigureAwait(false);
+                if (structuredTranslation.HasValue || context.Mode == StructuredDialogueMode.Structured)
                 {
                     return structuredTranslation;
                 }
@@ -172,29 +173,24 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                 return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} Gemini API returned an empty translated text.]");
             }
 
-            translatedText = FixText(translatedText.Trim('"'));
-
-            return new StructuredDialogueTranslationResponse(string.Empty, translatedText);
+            return PlainDialogueResponseHelper.Parse(translatedText.Trim('"'), dialogueContext, fixText: true);
         }
         catch (Exception ex)
         {
-            PluginRuntimeLog.Error(this.pluginLog, $"{Resources.TranslationError} {ex.Message}");
-            return new StructuredDialogueTranslationResponse(string.Empty, $"[{Resources.TranslationError} {ex.Message}]");
+            return LlmProviderFailure.Report(this.pluginLog, "Gemini", ex);
         }
     }
 
     /// <summary>
-    ///     Attempts the Gemini structured dialogue path and falls back to the
-    ///     legacy plain-text request on incompatibility or malformed provider
-    ///     output.
+    ///     Requests and validates a structured Gemini dialogue translation.
     /// </summary>
     /// <param name="text">The visible source text.</param>
     /// <param name="sourceLanguage">The source language.</param>
     /// <param name="targetLanguage">The target language.</param>
     /// <param name="dialogueContext">The runtime-only dialogue context.</param>
     /// <returns>
-    ///     The structured translated text when successful; otherwise
-    ///     <see langword="null" /> so the legacy path can run.
+    ///     The translated fields or a terminal error. Only Auto may retry
+    ///     in plain text when this method returns <see langword="null" />.
     /// </returns>
     private async Task<StructuredDialogueTranslationResponse?> TryTranslateStructuredDialogueAsync(
         string text,
@@ -208,7 +204,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
             return null;
         }
 
-        var glossaryEntries = StructuredDialogueGlossaryStore.GetEntries(
+        var glossaryEntries = dialogueContext.Glossary ?? StructuredDialogueGlossaryStore.GetEntries(
             sourceLanguage,
             targetLanguage);
         var usedGlossary = glossaryEntries.Count > 0;
@@ -225,11 +221,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                     TranslationSurfaceGroup.Dialogue,
                     dialogueContext,
                     glossaryEntries);
-            var basePrompt = PromptTemplateManager.RenderPrompt(
-                this.promptTemplate,
-                normalizedText,
-                sourceLanguage,
-                targetLanguage);
+            var basePrompt = StructuredDialogueOpenAiToolHelper.RenderBasePrompt(this.promptTemplate, structuredRequest);
             var structuredPrompt =
                 $"{basePrompt}\n\n" +
                 "Return only a JSON object that matches the provided response schema. " +
@@ -301,7 +293,8 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                         route: route,
                         capabilityDecisionTokens: capabilityDecisionTokens,
                         glossaryApplied: usedGlossary,
-                        responseExcerpt: rawStructuredPayload));
+                        responseExcerpt: rawStructuredPayload,
+                        willRetryAsText: dialogueContext.Mode == StructuredDialogueMode.Auto));
                 return null;
             }
 
@@ -345,18 +338,20 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                     route: route,
                     capabilityDecisionTokens: capabilityDecisionTokens,
                     glossaryApplied: usedGlossary,
-                    responseExcerpt: rawStructuredPayload));
+                    responseExcerpt: rawStructuredPayload,
+                    willRetryAsText: dialogueContext.Mode == StructuredDialogueMode.Auto));
             return null;
         }
         catch (ApiException ex) when (ex.StatusCode is 400 or 422 &&
             (ex.Message.Contains("schema", StringComparison.OrdinalIgnoreCase) ||
              ex.Message.Contains("mime", StringComparison.OrdinalIgnoreCase)))
         {
+            var failure = LlmProviderFailure.Describe(ex);
             TranslatorMetricsCollector.RecordStructuredAttempt(
                 (int)Echoglossian.TransEngines.Gemini,
                 false,
                 usedGlossary,
-                ex.Message);
+                failure);
             PluginRuntimeLog.Debug(
                 this.pluginLog,
                 StructuredDialogueDiagnosticsHelper.FormatStructuredFallbackMessage(
@@ -364,13 +359,14 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
                     this.model,
                     StructuredDialogueProviderCapability.JsonSchema,
                     "exception",
-                    ex.Message,
+                    failure,
                     ex.StatusCode,
-                    ex.Message,
+                    null,
                     this.capabilityScope.EndpointScope,
                     route,
                     capabilityDecisionTokens,
-                    usedGlossary));
+                    usedGlossary,
+                    willRetryAsText: dialogueContext.Mode == StructuredDialogueMode.Auto));
             return null;
         }
     }
