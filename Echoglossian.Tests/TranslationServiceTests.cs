@@ -1199,6 +1199,42 @@ public class TranslationServiceTests
         Assert.Equal(1, translator.AsyncCalls);
     }
 
+    /// <summary>Checks that a failed engine startup keeps the sanitized display fallback and signals failure.</summary>
+    [Fact]
+    public async Task UnavailableTranslator_KeepsSanitizedDisplayFallbackAndReportsTransientFailures()
+    {
+        var failures = new List<string>();
+        var translator = new UnavailableTranslator();
+        var service = new TranslationService(static text => text.Trim(), translator,
+            recordTransientFailedTranslation: (_, _, _, _, reason, _) => failures.Add(reason));
+        var source = new SourceClientLanguage("en", "en");
+
+        Assert.Null(translator.Translate("Follow the guide.", "en", "pt-BR"));
+        Assert.Null(await translator.TranslateAsync("Follow the guide.", "en", "pt-BR"));
+        Assert.Equal("Follow the guide.", service.Translate(" Follow the guide. ", source, "pt-BR"));
+        Assert.Equal("...Wait here.", await service.TranslateAsync(" ...Wait here. ", source, "pt-BR"));
+        Assert.Equal(["empty-result", "empty-result"], failures);
+    }
+
+    /// <summary>Prevents the unavailable engine from echoing a title or a complete encoded batch as a success.</summary>
+    /// <param name="engine">The engine whose field transport would normally handle the request.</param>
+    [Theory]
+    [InlineData(Echoglossian.TransEngines.Google)]
+    [InlineData(Echoglossian.TransEngines.DeepSeek)]
+    public async Task UnavailableTranslator_RejectsQuestAndFieldBatch(Echoglossian.TransEngines engine)
+    {
+        var service = new TranslationService(static text => text, new UnavailableTranslator(), (int)engine);
+        var source = new SourceClientLanguage("en", "en");
+
+        Assert.Empty(await service.TranslateQuestTextAsync("Krile", source, "pt-BR", (int)engine, "Journal/Name"));
+        var failure = await Assert.ThrowsAsync<TranslationFieldRejectedException>(() => service.TranslateFieldsAsync(
+            [new TranslationField("Name", "Guard"), new TranslationField("Body", "Follow the guide.")],
+            source,
+            "pt-BR"));
+        Assert.Equal("Name", failure.FieldName);
+        Assert.Equal("empty-result", failure.FailureReason);
+    }
+
     /// <summary>Rejects display fallbacks without rejecting a genuine translation equal to the original quest title.</summary>
     [Theory]
     [InlineData(Echoglossian.TransEngines.YandexCloud)]
