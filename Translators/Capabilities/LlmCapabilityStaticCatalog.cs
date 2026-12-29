@@ -3,6 +3,9 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.Translators.Ollama;
+using Echoglossian.Translators.OpenRouter;
+
 namespace Echoglossian.Translators.Capabilities;
 
 /// <summary>
@@ -52,16 +55,18 @@ public static class LlmCapabilityStaticCatalog
   /// <summary>Gets supported wire values for the selected model unless a more specific rule disallows them.</summary>
   internal static ReadOnlySpan<string> GetReasoningEffortLevels(LlmCapabilityScope scope, LlmCapabilitySnapshot? snapshot = null)
   {
-    if (Efforts.TryGetValue(scope, out var levels) &&
-        (snapshot ?? LlmCapabilityPolicyService.GetSnapshot(scope)).GetDecision(LlmCapabilityParameterName.ReasoningEffort) is
-        { SupportState: LlmCapabilitySupportState.Supported, OmitWhenDefaultOnly: false })
+    ReadOnlySpan<string> levels = scope.Engine switch
     {
-      return levels;
-    }
+      Echoglossian.TransEngines.Ollama => OllamaModelManager.GetReasoningEffortLevels(scope),
+      Echoglossian.TransEngines.OpenRouter => OpenRouterModelManager.GetReasoningEffortLevels(scope),
+      _ => Efforts.GetValueOrDefault(scope),
+    };
 
-    return [];
+    return !levels.IsEmpty && (snapshot ?? LlmCapabilityPolicyService.GetSnapshot(scope))
+        .AllowsDiscoveredValue(LlmCapabilityParameterName.ReasoningEffort)
+        ? levels
+        : [];
   }
-
 
   /// <summary>
   ///     Gets the static capability definitions for an engine.

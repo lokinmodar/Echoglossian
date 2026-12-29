@@ -601,6 +601,7 @@ public partial class Echoglossian
             ? language.SupportedEngines
             : null);
     TranslationService = this.CreateTranslationServiceSafely();
+    LlmCapabilityUiHelper.RequestSavedEffortRefresh(this.configuration);
     ChosenTransEngine = this.configuration.ChosenTransEngine;
     transEngineName = ((TransEngines)ChosenTransEngine).ToString();
   }

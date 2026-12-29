@@ -46,6 +46,8 @@ public static partial class LlmCapabilityErrorClassifier
                 Echoglossian.TransEngines.Gemini when message.Contains("thinkingLevel", StringComparison.OrdinalIgnoreCase) => "thinkingLevel",
                 Echoglossian.TransEngines.Gemini => "thinking_level",
                 Echoglossian.TransEngines.Claude => "output_config.effort",
+                Echoglossian.TransEngines.Ollama when OllamaThinkParameterRegex().IsMatch(message) => "think",
+                Echoglossian.TransEngines.OpenRouter when message.Contains("reasoning.effort", StringComparison.OrdinalIgnoreCase) => "reasoning.effort",
                 _ => "reasoning_effort",
             }
             : GetParameterToken(parameterName);
@@ -131,6 +133,9 @@ public static partial class LlmCapabilityErrorClassifier
 
     [GeneratedRegex("\\s+")]
     private static partial Regex WhitespaceRegex();
+
+    [GeneratedRegex(@"\bthink\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OllamaThinkParameterRegex();
 
     [GeneratedRegex("^[A-Za-z0-9_-]{1,64}$")]
     private static partial Regex ProviderErrorCodeRegex();

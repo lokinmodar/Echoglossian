@@ -161,11 +161,19 @@ public class Config : IPluginConfiguration
   public ImmutableDictionary<string, string> ReasoningEffortByModel { get; private set; } =
       ImmutableDictionary<string, string>.Empty;
 
+  /// <summary>Reads the stored preference before live discovery, without permitting it on the wire.</summary>
+  internal string? GetSavedReasoningEffort(LlmCapabilityScope scope)
+  {
+    return this.ReasoningEffortByModel?.TryGetValue(GetReasoningEffortKey(scope), out var value) == true
+        ? value
+        : null;
+  }
+
   /// <summary>Gets an explicit supported level or the provider default.</summary>
   internal string? GetReasoningEffort(LlmCapabilityScope scope, LlmCapabilitySnapshot? snapshot = null)
   {
-    return this.ReasoningEffortByModel?.TryGetValue(GetReasoningEffortKey(scope), out var value) == true &&
-        LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope, snapshot).Contains(value)
+    var value = this.GetSavedReasoningEffort(scope);
+    return value != null && LlmCapabilityStaticCatalog.GetReasoningEffortLevels(scope, snapshot).Contains(value)
         ? value
         : null;
   }
@@ -188,7 +196,11 @@ public class Config : IPluginConfiguration
   /// <summary>Identifies one model selection on the normalized provider endpoint.</summary>
   private static string GetReasoningEffortKey(LlmCapabilityScope scope)
   {
-    return $"{scope.Engine}|{scope.ProviderScope}|{scope.EndpointScope.ToLowerInvariant()}|{scope.ModelId}";
+    // Preserve existing OpenAI keys. Distinct paths on a model server can serve different catalogs.
+    var endpoint = scope.Engine == Echoglossian.TransEngines.ChatGPT
+        ? scope.EndpointScope.ToLowerInvariant()
+        : scope.EndpointScope;
+    return $"{scope.Engine}|{scope.ProviderScope}|{endpoint}|{scope.ModelId}";
   }
 
   /// <summary>Gets per-engine dialogue history overrides shared safely by save snapshots.</summary>

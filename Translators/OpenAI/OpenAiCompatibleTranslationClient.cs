@@ -55,8 +55,8 @@ internal sealed class OpenAiCompatibleTranslationClient
     /// <summary>Requests a plain translation using the effective temperature policy.</summary>
     internal async Task<string> TranslateAsync(string prompt)
     {
-        var options = this.CreateOptions(out _);
-        var completion = await this.CompleteAsync(prompt, options).ConfigureAwait(false);
+        var options = this.CreateOptions(out _, out var effort);
+        var completion = await this.CompleteAsync(prompt, options, effort).ConfigureAwait(false);
         return completion.Content.FirstOrDefault()?.Text?.Trim().Trim('"') ?? string.Empty;
     }
 
@@ -68,18 +68,23 @@ internal sealed class OpenAiCompatibleTranslationClient
             ["model"] = this.scope.ModelId,
             ["messages"] = new[] { new { role = "user", content = prompt } },
         };
-        var options = this.CreateOptions(out _);
+        var options = this.CreateOptions(out _, out var effort);
         if (options.Temperature is { } temperature)
         {
             request["temperature"] = temperature;
         }
 
-#pragma warning disable OPENAI001 // The SDK exposes reasoning_effort through its experimental typed option.
-        if (options.ReasoningEffortLevel is { } effort)
+        if (effort is not null)
         {
-            request["reasoning_effort"] = effort.ToString();
+            if (this.scope.Engine == Echoglossian.TransEngines.OpenRouter)
+            {
+                request["reasoning"] = new { effort };
+            }
+            else
+            {
+                request["reasoning_effort"] = effort;
+            }
         }
-#pragma warning restore OPENAI001
 
         using var content = System.Net.Http.Json.JsonContent.Create(request);
         using var response = await this.transport.PostAsync(
@@ -87,7 +92,7 @@ internal sealed class OpenAiCompatibleTranslationClient
         var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
         if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
         {
-            await this.LearnBadRequestAsync(options, json).ConfigureAwait(false);
+            await this.LearnBadRequestAsync(options, effort, json).ConfigureAwait(false);
         }
 
         response.EnsureSuccessStatusCode();
@@ -108,7 +113,7 @@ internal sealed class OpenAiCompatibleTranslationClient
         var request = StructuredDialogueTranslationRequestBuilder.Build(sourceText, sourceLanguage, targetLanguage,
             TranslationSurfaceGroup.Dialogue, context, glossary);
         var basePrompt = StructuredDialogueOpenAiToolHelper.RenderBasePrompt(promptTemplate, request);
-        var options = this.CreateOptions(out var decisions);
+        var options = this.CreateOptions(out var decisions, out var effort);
         var schemaName = StructuredDialogueOpenAiToolHelper.ToolFunctionName;
         var schema = BinaryData.FromString(StructuredDialogueOpenAiToolHelper.BuildFunctionParametersSchemaJson());
         string prompt;
@@ -141,7 +146,7 @@ internal sealed class OpenAiCompatibleTranslationClient
         var routedProvider = this.scope.Engine == Echoglossian.TransEngines.OpenRouter;
         try
         {
-            var completion = await this.CompleteAsync(prompt, options).ConfigureAwait(false);
+            var completion = await this.CompleteAsync(prompt, options, effort).ConfigureAwait(false);
             raw = completion.ToolCalls.FirstOrDefault(call => call.FunctionName == schemaName)?.FunctionArguments?.ToString()
                 ?? completion.Content.FirstOrDefault()?.Text;
             var validated = StructuredDialogueTranslationResponseValidator.ParseAndValidate(raw);
@@ -162,7 +167,9 @@ internal sealed class OpenAiCompatibleTranslationClient
 
             reason = validated.FailureReason ?? "non-persistable-structured-result";
         }
-        catch (ClientResultException ex) when (IsUnsupportedFormat(ex) ||
+        catch (ClientResultException ex) when ((IsUnsupportedFormat(ex) &&
+            (effort is null || !LlmCapabilityErrorClassifier.TryClassify(this.scope, LlmCapabilityParameterName.ReasoningEffort,
+                ex.Status, ex.GetRawResponse()?.Content?.ToString() ?? ex.Message).RulePromoted)) ||
             (routedProvider && ex.Status == 404 &&
              ex.Message.Contains("no endpoints found that support tool use", StringComparison.OrdinalIgnoreCase)))
         {
@@ -205,28 +212,32 @@ internal sealed class OpenAiCompatibleTranslationClient
     }
 
     /// <summary>Resolves SDK and HTTP parameters against current policy, including observed rejections.</summary>
-    private ChatCompletionOptions CreateOptions(out string[] decisions)
+    private ChatCompletionOptions CreateOptions(out string[] decisions, out string? effort)
     {
         var options = new ChatCompletionOptions();
         var send = LlmCapabilityPolicyService.TryResolveTemperature(this.scope, this.temperature, out var value, out var decision);
         string? effortDecision = null;
-        if (LlmCapabilityStaticCatalog.UsesDeepSeekReasoning(this.scope))
+        effort = null;
+        var deepSeek = LlmCapabilityStaticCatalog.UsesDeepSeekReasoning(this.scope);
+        if (deepSeek || (this.scope.Engine == Echoglossian.TransEngines.OpenRouter && this.reasoningEffort is not null))
         {
             var snapshot = LlmCapabilityPolicyService.GetSnapshot(this.scope);
-            var effort = this.reasoningEffort is not null &&
+            effort = this.reasoningEffort is not null &&
                 LlmCapabilityStaticCatalog.GetReasoningEffortLevels(this.scope, snapshot).Contains(this.reasoningEffort)
                 ? this.reasoningEffort : null;
-            if (effort is not null)
+            if (deepSeek)
             {
-#pragma warning disable OPENAI001 // DeepSeek accepts the SDK's reasoning_effort field, including the provider-specific max level.
-                options.ReasoningEffortLevel = new ChatReasoningEffortLevel(effort);
-#pragma warning restore OPENAI001
+                // DeepSeek enables thinking by default. Only explicit none enables temperature sampling.
+                send &= effort == "none";
+                effortDecision = FormatDecision(
+                    LlmCapabilityParameterName.ReasoningEffort,
+                    snapshot.GetDecision(LlmCapabilityParameterName.ReasoningEffort),
+                    effort is not null);
             }
-
-            // DeepSeek enables thinking by default. Only explicit none enables temperature sampling.
-            send &= effort == "none";
-            effortDecision = FormatDecision(LlmCapabilityParameterName.ReasoningEffort,
-                snapshot.GetDecision(LlmCapabilityParameterName.ReasoningEffort), effort is not null);
+            else
+            {
+                effortDecision = effort is not null ? "reasoning.effort=sent(configured)" : "reasoning.effort=omitted(unavailable)";
+            }
         }
 
         if (send)
@@ -251,21 +262,37 @@ internal sealed class OpenAiCompatibleTranslationClient
     }
 
     /// <summary>Dispatches once and records provider evidence when an optional parameter fails.</summary>
-    private async Task<ChatCompletion> CompleteAsync(string prompt, ChatCompletionOptions options)
+    private async Task<ChatCompletion> CompleteAsync(string prompt, ChatCompletionOptions options, string? effort)
     {
+        if (effort is not null)
+        {
+            if (this.scope.Engine == Echoglossian.TransEngines.OpenRouter)
+            {
+#pragma warning disable SCME0001 // The SDK patch adds OpenRouter's nested reasoning object without changing its typed tool settings.
+                options.Patch.Set("$.reasoning"u8, BinaryData.FromObjectAsJson(new { effort }));
+#pragma warning restore SCME0001
+            }
+            else
+            {
+#pragma warning disable OPENAI001 // DeepSeek uses Chat Completions reasoning_effort, including the provider-specific max level.
+                options.ReasoningEffortLevel = new ChatReasoningEffortLevel(effort);
+#pragma warning restore OPENAI001
+            }
+        }
+
         try
         {
             return (await this.client.CompleteChatAsync([ChatMessage.CreateUserMessage(prompt)], options).ConfigureAwait(false)).Value;
         }
         catch (ClientResultException ex) when (ex.Status == 400)
         {
-            await this.LearnBadRequestAsync(options, ex.GetRawResponse()?.Content?.ToString() ?? ex.Message).ConfigureAwait(false);
+            await this.LearnBadRequestAsync(options, effort, ex.GetRawResponse()?.Content?.ToString() ?? ex.Message).ConfigureAwait(false);
             throw;
         }
     }
 
     /// <summary>Lets the shared classifier learn only from parameters present on the failed request.</summary>
-    private async Task LearnBadRequestAsync(ChatCompletionOptions options, string detail)
+    private async Task LearnBadRequestAsync(ChatCompletionOptions options, string? effort, string detail)
     {
         if (options.Temperature.HasValue)
         {
@@ -273,13 +300,11 @@ internal sealed class OpenAiCompatibleTranslationClient
                 400, detail).ConfigureAwait(false);
         }
 
-#pragma warning disable OPENAI001
-        if (options.ReasoningEffortLevel is not null)
+        if (effort is not null)
         {
             await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(this.scope, LlmCapabilityParameterName.ReasoningEffort,
                 400, detail).ConfigureAwait(false);
         }
-#pragma warning restore OPENAI001
     }
 
     /// <summary>Forwards local unauthenticated requests without adding a credential.</summary>

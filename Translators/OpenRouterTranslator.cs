@@ -64,7 +64,8 @@ public class OpenRouterTranslator : ITranslator, IDialogueContextAwareTranslator
         this.httpClient = transport ?? new HttpClient();
 
         this.httpClient.BaseAddress ??= new Uri(this.openRouterUrl.TrimEnd('/') + "/");
-        this.sdk = new OpenAiCompatibleTranslationClient(this.httpClient, this.apiKey, this.capabilityScope, this.temperature, this.pluginLog);
+        this.sdk = new OpenAiCompatibleTranslationClient(this.httpClient, this.apiKey, this.capabilityScope, this.temperature,
+            this.pluginLog, config.UseLiveOpenRouterModelList ? config.GetSavedReasoningEffort(this.capabilityScope) : null);
         this.httpClient.DefaultRequestHeaders.Add(
             "Authorization",
             $"Bearer {this.apiKey}");

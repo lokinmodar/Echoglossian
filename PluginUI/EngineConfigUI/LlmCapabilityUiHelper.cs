@@ -18,6 +18,35 @@ public static class LlmCapabilityUiHelper
     private static readonly Dictionary<Echoglossian.TransEngines,
         (LlmCapabilityScope Scope, IReadOnlyList<LlmCapabilityRuleDefinition> Rules, LlmCapabilitySnapshot Snapshot)> Snapshots = [];
 
+    /// <summary>Restores live effort support on active routes without opening the settings panel.</summary>
+    internal static void RequestSavedEffortRefresh(Config config)
+    {
+        if (!config.Translate || config.ReasoningEffortByModel is not { Count: > 0 })
+        {
+            return;
+        }
+
+        var primary = (Echoglossian.TransEngines)config.ChosenTransEngine;
+        var dialogue = LlmSurfaceGroupRoutingPolicy.TryResolveGoogleReviewer(config, out var reviewer)
+            ? reviewer
+            : LlmSurfaceGroupRoutingPolicy.ResolveEngine(config, TranslationSurfaceGroup.Dialogue);
+        if (config.UseLiveOllamaModelList &&
+            (primary == Echoglossian.TransEngines.Ollama || dialogue == Echoglossian.TransEngines.Ollama) &&
+            config.GetSavedReasoningEffort(LlmCapabilityPolicyService.CreateScope(
+                Echoglossian.TransEngines.Ollama, "Ollama", config.OllamaUrl, config.OllamaModel)) != null)
+        {
+            OllamaEngineUI.RequestSelectedModelRefresh(config);
+        }
+
+        if (config.UseLiveOpenRouterModelList &&
+            (primary == Echoglossian.TransEngines.OpenRouter || dialogue == Echoglossian.TransEngines.OpenRouter) &&
+            config.GetSavedReasoningEffort(LlmCapabilityPolicyService.CreateScope(
+                Echoglossian.TransEngines.OpenRouter, "OpenRouter", config.OpenRouterBaseUrl, config.OpenRouterModel)) != null)
+        {
+            OpenRouterEngineUI.RequestLiveModelRefresh(config);
+        }
+    }
+
     /// <summary>Shares one capability lookup across controls until the model or published rules change.</summary>
     internal static LlmCapabilitySnapshot GetSnapshot(LlmCapabilityScope scope)
     {

@@ -41,6 +41,14 @@ public sealed class LlmCapabilitySnapshot
         : UnknownDecision;
   }
 
+  /// <summary>Allows live discovery to fill in missing data while respecting explicit policy restrictions.</summary>
+  internal bool AllowsDiscoveredValue(LlmCapabilityParameterName parameterName)
+  {
+    var decision = this.GetDecision(parameterName);
+    return decision == UnknownDecision ||
+           decision is { SupportState: LlmCapabilitySupportState.Supported, OmitWhenDefaultOnly: false };
+  }
+
   /// <summary>
   ///     Creates a snapshot from matching static definitions and overlay rules.
   /// </summary>
