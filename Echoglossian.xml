@@ -38909,6 +38909,39 @@
         <member name="P:Echoglossian.PluginUI.PluginConfigWindowContext.PluginVersion">
             <summary>The plugin version shown in the title.</summary>
         </member>
+        <member name="T:Echoglossian.PluginUI.ConfigurationExamples">
+            <summary>Images borrowed from the live plugin for a configuration draw.</summary>
+            <param name="Talk">The NPC dialogue box.</param>
+            <param name="Choice">The regular text choice list.</param>
+            <param name="CutsceneChoice">The cutscene response list.</param>
+        </member>
+        <member name="M:Echoglossian.PluginUI.ConfigurationExamples.#ctor(Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap,Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap,Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap)">
+            <summary>Images borrowed from the live plugin for a configuration draw.</summary>
+            <param name="Talk">The NPC dialogue box.</param>
+            <param name="Choice">The regular text choice list.</param>
+            <param name="CutsceneChoice">The cutscene response list.</param>
+        </member>
+        <member name="P:Echoglossian.PluginUI.ConfigurationExamples.Talk">
+            <summary>The NPC dialogue box.</summary>
+        </member>
+        <member name="P:Echoglossian.PluginUI.ConfigurationExamples.Choice">
+            <summary>The regular text choice list.</summary>
+        </member>
+        <member name="P:Echoglossian.PluginUI.ConfigurationExamples.CutsceneChoice">
+            <summary>The cutscene response list.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.ConfigurationExamples.DrawTooltip(Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap)">
+            <summary>Shows the example for the preceding checkbox on hover.</summary>
+            <param name="image">The texture supplied by the host, if any.</param>
+        </member>
+        <member name="M:Echoglossian.PluginUI.ConfigurationExamples.Fit(System.Numerics.Vector2)">
+            <summary>Fits a wide example without stretching small images.</summary>
+            <param name="size">The original texture dimensions.</param>
+            <returns>The display size, or zero for an empty texture.</returns>
+        </member>
+        <member name="P:Echoglossian.PluginUI.PluginConfigWindowContext.Examples">
+            <summary>Gets the examples borrowed from the plugin for this frame.</summary>
+        </member>
         <member name="P:Echoglossian.PluginUI.PluginConfigWindowContext.ImagesAvailable">
             <summary>
             Gets a value indicating whether logo and QR imagery can be rendered.
@@ -39240,11 +39273,12 @@
                 Draws the full Overlay tab with vertical sub-tabs.
             </summary>
         </member>
-        <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.Draw(Echoglossian.Config,System.Nullable{System.Int32},System.Nullable{System.Int32})">
+        <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.Draw(Echoglossian.Config,System.Nullable{System.Int32},System.Nullable{System.Int32},Echoglossian.PluginUI.ConfigurationExamples)">
             <summary>Draws surface settings with optional preview capture selections.</summary>
             <param name="config">The active configuration.</param>
             <param name="captureSurface">The selected surface for a preview capture.</param>
             <param name="captureToast">The selected toast page for a preview capture.</param>
+            <param name="examples">The host's optional game UI examples.</param>
             <returns>Whether the configuration changed.</returns>
         </member>
         <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.DrawToastOverlay(Echoglossian.Config,System.Nullable{System.Int32})">
@@ -39294,12 +39328,13 @@
                 configuration only controls style and placement.
             </summary>
         </member>
-        <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.DrawCutSceneSelectStringSettings(Echoglossian.Config)">
+        <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.DrawCutSceneSelectStringSettings(Echoglossian.Config,Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap)">
             <summary>
                 Draws the CutSceneSelectString overlay settings. The question becomes
                 the title bar and the options are rendered as a multiline body.
             </summary>
             <param name="config">The current plugin configuration.</param>
+            <param name="example">The cutscene choice image, when available.</param>
             <returns><c>true</c> when a setting changed.</returns>
         </member>
         <member name="M:Echoglossian.PluginUI.Tabs.OverlayTab.DrawSubtitleOverlaySettings(System.Single@,System.Single@,System.Numerics.Vector2@,System.Numerics.Vector3@,System.String,System.Int64@)">
@@ -39394,7 +39429,13 @@
             <param name="config">The current plugin configuration.</param>
             <returns><c>true</c> when a setting changed.</returns>
         </member>
-        <member name="M:Echoglossian.PluginUI.Tabs.SelectionDialogsTab.DrawSelectionDialogSection(Echoglossian.Config,System.String,System.String,System.Boolean@,Echoglossian.JournalTranslationDisplayMode@)">
+        <member name="M:Echoglossian.PluginUI.Tabs.SelectionDialogsTab.Draw(Echoglossian.Config,Echoglossian.PluginUI.ConfigurationExamples)">
+            <summary>Draws selection settings with optional game UI examples.</summary>
+            <param name="config">The current plugin configuration.</param>
+            <param name="examples">The images supplied by the host.</param>
+            <returns>Whether a setting changed.</returns>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.SelectionDialogsTab.DrawSelectionDialogSection(Echoglossian.Config,System.String,System.String,System.Boolean@,Echoglossian.JournalTranslationDisplayMode@,Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap)">
             <summary>
                 Draws one selection-dialog enable toggle and display-mode combo.
             </summary>
@@ -39403,6 +39444,7 @@
             <param name="sectionLabel">The translated checkbox label.</param>
             <param name="enabled">Whether the surface is enabled.</param>
             <param name="displayMode">The selected translation display mode.</param>
+            <param name="example">The optional example for this checkbox.</param>
             <returns><c>true</c> when any setting changed.</returns>
         </member>
         <member name="T:Echoglossian.PluginUI.Tabs.TooltipTab">

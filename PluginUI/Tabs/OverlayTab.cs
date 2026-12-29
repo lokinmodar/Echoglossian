@@ -56,8 +56,13 @@ public static class OverlayTab
     /// <param name="config">The active configuration.</param>
     /// <param name="captureSurface">The selected surface for a preview capture.</param>
     /// <param name="captureToast">The selected toast page for a preview capture.</param>
+    /// <param name="examples">The host's optional game UI examples.</param>
     /// <returns>Whether the configuration changed.</returns>
-    internal static bool Draw(Config config, int? captureSurface, int? captureToast)
+    internal static bool Draw(
+        Config config,
+        int? captureSurface,
+        int? captureToast,
+        ConfigurationExamples examples = default)
     {
         var changed = false;
 
@@ -90,7 +95,7 @@ public static class OverlayTab
         switch (captureSurface ?? selectedOverlayTab)
         {
             case 0:
-                changed |= DrawTalkOverlay(config);
+                changed |= DrawTalkOverlay(config, examples.Talk);
                 break;
             case 1:
                 changed |= DrawBattleTalkOverlay(config);
@@ -114,7 +119,7 @@ public static class OverlayTab
                 changed |= MapsTab.Draw(config);
                 break;
             case 8:
-                changed |= SelectionDialogsTab.Draw(config);
+                changed |= SelectionDialogsTab.Draw(config, examples);
                 break;
             case 9:
                 changed |= GameWindowsTab.Draw(config);
@@ -138,7 +143,7 @@ public static class OverlayTab
         return changed;
     }
 
-    private static bool DrawTalkOverlay(Config config)
+    private static bool DrawTalkOverlay(Config config, IDalamudTextureWrap? example)
     {
         var changed = false;
 
@@ -156,6 +161,7 @@ public static class OverlayTab
         changed |= ImGui.Checkbox(
             Resources.TranslateTalkToggleLabel,
             ref config.TranslateTalk);
+        ConfigurationExamples.DrawTooltip(example);
 
         if (!config.TranslateTalk)
         {
@@ -949,14 +955,18 @@ public static class OverlayTab
     ///     the title bar and the options are rendered as a multiline body.
     /// </summary>
     /// <param name="config">The current plugin configuration.</param>
+    /// <param name="example">The cutscene choice image, when available.</param>
     /// <returns><c>true</c> when a setting changed.</returns>
-    internal static bool DrawCutSceneSelectStringSettings(Config config)
+    internal static bool DrawCutSceneSelectStringSettings(
+        Config config,
+        IDalamudTextureWrap? example)
     {
         var changed = false;
 
         changed |= ImGui.Checkbox(
             Resources.TranslateCutSceneSelectStringLabel,
             ref config.TranslateCutSceneSelectString);
+        ConfigurationExamples.DrawTooltip(example);
 
         if (!config.TranslateCutSceneSelectString)
         {

@@ -94,7 +94,11 @@ public sealed class SelectionDialogsConfigContractTests
             source,
             StringComparison.Ordinal);
         Assert.Contains(
-            "OverlayTab.DrawCutSceneSelectStringSettings(config)",
+            "ref config.SelectStringTranslationDisplayMode,\n            examples.Choice",
+            source.ReplaceLineEndings("\n"),
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "OverlayTab.DrawCutSceneSelectStringSettings(config, examples.CutsceneChoice)",
             source,
             StringComparison.Ordinal);
         Assert.DoesNotContain(

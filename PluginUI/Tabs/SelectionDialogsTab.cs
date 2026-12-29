@@ -15,7 +15,13 @@ public static class SelectionDialogsTab
      /// </summary>
     /// <param name="config">The current plugin configuration.</param>
     /// <returns><c>true</c> when a setting changed.</returns>
-    public static bool Draw(Config config)
+    public static bool Draw(Config config) => Draw(config, default);
+
+    /// <summary>Draws selection settings with optional game UI examples.</summary>
+    /// <param name="config">The current plugin configuration.</param>
+    /// <param name="examples">The images supplied by the host.</param>
+    /// <returns>Whether a setting changed.</returns>
+    internal static bool Draw(Config config, ConfigurationExamples examples)
     {
         var changed = false;
 
@@ -30,8 +36,9 @@ public static class SelectionDialogsTab
             "SelectStringDisplayMode",
             Resources.TranslateSelectStringLabel,
             ref config.TranslateSelectString,
-            ref config.SelectStringTranslationDisplayMode);
-        changed |= OverlayTab.DrawCutSceneSelectStringSettings(config);
+            ref config.SelectStringTranslationDisplayMode,
+            examples.Choice);
+        changed |= OverlayTab.DrawCutSceneSelectStringSettings(config, examples.CutsceneChoice);
         ImGui.Separator();
         changed |= DrawSelectionDialogSection(
             config,
@@ -63,17 +70,20 @@ public static class SelectionDialogsTab
     /// <param name="sectionLabel">The translated checkbox label.</param>
     /// <param name="enabled">Whether the surface is enabled.</param>
     /// <param name="displayMode">The selected translation display mode.</param>
+    /// <param name="example">The optional example for this checkbox.</param>
     /// <returns><c>true</c> when any setting changed.</returns>
     private static bool DrawSelectionDialogSection(
         Config config,
         string comboId,
         string sectionLabel,
         ref bool enabled,
-        ref JournalTranslationDisplayMode displayMode)
+        ref JournalTranslationDisplayMode displayMode,
+        IDalamudTextureWrap? example = null)
     {
         var changed = false;
 
         changed |= ImGui.Checkbox(sectionLabel, ref enabled);
+        ConfigurationExamples.DrawTooltip(example);
         if (!enabled)
         {
             return changed;
