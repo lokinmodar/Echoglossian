@@ -1683,7 +1683,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     /// </summary>
     /// <param name="addon">The addon pointer.</param>
     /// <returns>True when the addon is visible.</returns>
-    private bool TryGetVisibleAddon(out AtkUnitBase* addon)
+    private protected virtual bool TryGetVisibleAddon(out AtkUnitBase* addon)
     {
         addon = AtkStage.Instance()->RaptureAtkUnitManager->GetAddonByName(
             this.addonName);
@@ -1696,7 +1696,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     /// </summary>
     /// <param name="addon">The live addon.</param>
     /// <returns>The captured payload.</returns>
-    private DbFirstGameWindowPayload CaptureLivePayload(AtkUnitBase* addon)
+    internal DbFirstGameWindowPayload CaptureLivePayload(AtkUnitBase* addon)
     {
         SortedDictionary<int, string> atkValues = new();
         SortedDictionary<int, string> stringArrayValues = new();
@@ -1807,6 +1807,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             var textNodeKey = DbFirstTextNodeKeyAllocator.ConsumeVisibleNode(
                 ordinalsByNodeId,
                 nodeId);
+            textNodeKey = this.ResolveTextNodeKey(textNode, textNodeKey);
             var visibleText = this.ReadTextNode(textNode);
             if (!ShouldCaptureText(visibleText))
             {
@@ -1827,6 +1828,9 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
 
         return this.NormalizeCapturedTextNodes(capturedNodes);
     }
+
+    /// <summary>Allows a proven sheet identity to replace the visible slot in every traversal.</summary>
+    private protected virtual string ResolveTextNodeKey(AtkTextNode* node, string slot) => slot;
 
     /// <summary>Normalizes text while it is still associated with its live node.</summary>
     /// <param name="textNode">The live text node.</param>
@@ -2624,7 +2628,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     /// <param name="originalPayload">The original payload.</param>
     /// <param name="translatedPayload">The translated payload.</param>
     /// <param name="payloadKey">The stable payload key.</param>
-    private void ApplyPayload(
+    internal void ApplyPayload(
         AtkUnitBase* addon,
         SourceClientLanguage sourceLanguage,
         DbFirstGameWindowPayload originalPayload,
@@ -2951,6 +2955,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             var textNodeKey = DbFirstTextNodeKeyAllocator.ConsumeVisibleNode(
                 ordinalsByNodeId,
                 nodeId);
+            textNodeKey = this.ResolveTextNodeKey(textNode, textNodeKey);
             var currentText = this.ReadTextNode(textNode);
             runtimeState.TryRestoreTextNode(
                 textNodeKey,
@@ -3169,6 +3174,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             var textNodeKey = DbFirstTextNodeKeyAllocator.ConsumeVisibleNode(
                 ordinalsByNodeId,
                 nodeId);
+            textNodeKey = this.ResolveTextNodeKey(textNode, textNodeKey);
             if (!translatedTextNodes.TryGetValue(textNodeKey, out var translatedText) ||
                 !ShouldCaptureText(translatedText))
             {
@@ -3254,6 +3260,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             var textNodeKey = DbFirstTextNodeKeyAllocator.ConsumeVisibleNode(
                 ordinalsByNodeId,
                 nodeId);
+            textNodeKey = this.ResolveTextNodeKey(textNode, textNodeKey);
             if (!livePayload.TextNodes.TryGetValue(
                     textNodeKey,
                     out var currentText) ||

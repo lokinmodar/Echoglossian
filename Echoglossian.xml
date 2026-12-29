@@ -18620,6 +18620,9 @@
             <param name="addon">The live addon.</param>
             <returns>The captured text-node map.</returns>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ResolveTextNodeKey(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <summary>Allows a proven sheet identity to replace the visible slot in every traversal.</summary>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.NormalizeCapturedTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
             <summary>Normalizes text while it is still associated with its live node.</summary>
             <param name="textNode">The live text node.</param>
@@ -21230,6 +21233,66 @@
         </member>
         <member name="P:Echoglossian.NativeUI.AddonHandlers.Quest.AreaMapHandler.AreaMapTextCacheEntry.TranslatedText">
             <summary>The translated AreaMap quest text.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler">
+            <summary>Translates the leve browser. JournalDetail owns the selected leve's details.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.HoverTooltipManager,Echoglossian.Translators.TranslationService,Echoglossian.NativeUI.Helpers.LeveLuminaResolver)">
+            <summary>Uses the Journal setting and the shared GameWindow persistence and hover flow.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.ShouldRead(System.Int64)">
+            <summary>Coalesces update bursts and bounds checks for silent row recycling.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.OnLifecycleEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.OnPreDrawEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.TryGetVisibleAddon(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*@)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.OnCleanupEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.PrepareSheet(Dalamud.Game.ClientLanguage)">
+            <summary>Starts one managed sheet read per client language and polls without blocking the framework.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.OnPluginUnload">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.ResetSheet">
+            <summary>Restores owned rows while their old language index is still available.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.ResolveTextNodeKey(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.IdentifyTitle(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*)">
+            <summary>Reconstructs a sheet key from a fresh row, including an owned translated title.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.ShouldReuseCompatiblePayloads">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.ShouldRestoreStaleTranslatedTextNodesOnPayloadChange">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.TryProjectUpdatedLivePayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowRuntimeState,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.ResolveTextNodeAddresses(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.AddLabels(System.Collections.Generic.List{System.IntPtr},FFXIVClientStructs.FFXIV.Component.GUI.AtkUldManager*,System.Int32,System.Int32,System.UInt32)">
+            <summary>Reads the probed level filter and craft selector sibling chains.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.Node(FFXIVClientStructs.FFXIV.Component.GUI.AtkUldManager*,System.Int32)">
+            <summary>Checks the ULD bounds before following a probe path.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.Component(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
+            <summary>Only component nodes have a nested ULD manager.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Quest.GuildLeveHandler.IsText(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*,System.UInt32)">
+            <summary>Rejects missing or repurposed cells.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Quest.JournalAcceptHandler">
             <summary>
@@ -32261,6 +32324,18 @@
             <param name="title">The title line.</param>
             <param name="body">The body text.</param>
             <returns>The combined tooltip text.</returns>
+        </member>
+        <member name="T:Echoglossian.NativeUI.Helpers.LeveLuminaResolver">
+            <summary>Indexes client-language Leve rows by the two fields visible in the browser.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.LeveLuminaResolver.Load(Dalamud.Plugin.Services.IDataManager,Dalamud.Game.ClientLanguage,System.Threading.CancellationToken)">
+            <summary>Builds the immutable lookup once, outside the addon callback.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.LeveLuminaResolver.Add(System.UInt32,System.String,System.Int32)">
+            <summary>Marks ambiguous names at the same level as unsuitable for canonical reuse.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.LeveLuminaResolver.TryResolve(System.String,System.String,System.UInt32@)">
+            <summary>Matches the complete title and one level, rejecting ranges and clipped titles.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.Helpers.MainCommandCanonicalTextResolver">
             <summary>
