@@ -7,6 +7,7 @@ using Echoglossian.Cache;
 using Echoglossian.DBHelpers;
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
+using Echoglossian.LocalizationPackages;
 using Echoglossian.Persistence;
 using Echoglossian.Translators;
 using Echoglossian.Translators.Helpers;
@@ -174,6 +175,21 @@ internal static class ReferenceTextPrefetchOperation
             var captured = ReferenceTextCanonicalPayload.Deserialize(payload.Serialize())!;
             var probe = createRow(scope.SourceLanguageCode, scope.TargetLanguageCode,
                 scope.TranslationEngine, gameVersion, captured, null);
+            var package = ReferenceTextCacheRegistry.ActivePackage;
+            var coverage = probe switch
+            {
+                MainCommandText => package?.Find(nameof(MainCommandText), probe.ReferenceId,
+                    scope, gameVersion, probe.SourceContentHash)?.Field,
+                MainCommandCategoryText => package?.Find(nameof(MainCommandCategoryText), probe.ReferenceId,
+                    scope, gameVersion, probe.SourceContentHash)?.Field,
+                _ => null,
+            };
+            if (coverage?.Name != null &&
+                (string.IsNullOrWhiteSpace(captured.Description) || coverage.Description != null))
+            {
+                return Task.FromResult(true);
+            }
+
             var cached = cache.TryFindCanonicalMatch(probe.ReferenceId, scope, gameVersion, probe.SourceContentHash!);
             if (IsComplete(captured, cached))
             {
@@ -190,7 +206,7 @@ internal static class ReferenceTextPrefetchOperation
             // continuation on the Framework thread. This is orchestration, not a queue.
             return read.ContinueWith(
                 _ => CompleteAsync(writer, broker, cache, setSelector, createRow, captured,
-                    gameVersion, source, scope, origin, translate, read, cancellationToken, priority, hasCachedFailure),
+                    gameVersion, source, scope, origin, translate, read, cancellationToken, priority, hasCachedFailure, coverage),
                 CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
         }
         catch (OperationCanceledException)
@@ -235,6 +251,7 @@ internal static class ReferenceTextPrefetchOperation
     /// <param name="cancellationToken">The generation cancellation token.</param>
     /// <param name="priority">The originating request's admission lane.</param>
     /// <param name="hasCachedFailure">Checks whether a missing field is already known to fail in this scope.</param>
+    /// <param name="coverage">Fields already supplied by the active package, excluded from local writes.</param>
     /// <returns>Whether the cursor may advance.</returns>
     private static async Task<bool> CompleteAsync<TRow>(
         ReferenceTextPersistenceWriter writer,
@@ -251,7 +268,8 @@ internal static class ReferenceTextPrefetchOperation
         Task<PersistenceReadResult<TRow?>> read,
         CancellationToken cancellationToken,
         PersistencePriority priority,
-        Func<string, bool>? hasCachedFailure)
+        Func<string, bool>? hasCachedFailure,
+        PackageField? coverage)
         where TRow : ReferenceTextRowBase
     {
         try
@@ -292,12 +310,12 @@ internal static class ReferenceTextPrefetchOperation
             payload.TranslatedNamePrepositional =
                 (result.Value as MapText)?.TranslatedNamePrepositional;
             var fields = new List<TranslationField>(3);
-            if (!string.IsNullOrWhiteSpace(payload.Name) && string.IsNullOrWhiteSpace(payload.TranslatedName))
+            if (coverage?.Name == null && !string.IsNullOrWhiteSpace(payload.Name) && string.IsNullOrWhiteSpace(payload.TranslatedName))
             {
                 fields.Add(new TranslationField("Name", payload.Name));
             }
 
-            if (!string.IsNullOrWhiteSpace(payload.Description) && string.IsNullOrWhiteSpace(payload.TranslatedDescription))
+            if (coverage?.Description == null && !string.IsNullOrWhiteSpace(payload.Description) && string.IsNullOrWhiteSpace(payload.TranslatedDescription))
             {
                 fields.Add(new TranslationField("Description", payload.Description));
             }

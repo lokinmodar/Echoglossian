@@ -57,12 +57,20 @@ public static class MainCommandCanonicalTextResolver
     {
         translatedValues = [];
         var translatedAny = false;
+        var package = ReferenceTextCacheRegistry.ActivePackage;
 
         foreach (var (payloadIndex, liveText) in sourceValues)
         {
             if (!TryMapCategoryId(payloadIndex, out var categoryId))
             {
                 translatedValues[payloadIndex] = liveText;
+                continue;
+            }
+
+            if (package?.Find(nameof(MainCommandCategoryText), categoryId, scope, gameVersion)?.Field.Name is { } title)
+            {
+                translatedValues[payloadIndex] = title;
+                translatedAny = true;
                 continue;
             }
 
@@ -115,12 +123,20 @@ public static class MainCommandCanonicalTextResolver
     {
         originalValues = [];
         var resolvedAny = false;
+        var package = ReferenceTextCacheRegistry.ActivePackage;
 
         foreach (var (payloadIndex, liveText) in sourceValues)
         {
             if (!TryMapCategoryId(payloadIndex, out var categoryId))
             {
                 originalValues[payloadIndex] = liveText;
+                continue;
+            }
+
+            if (package?.Find(nameof(MainCommandCategoryText), categoryId, scope, gameVersion) is { } category)
+            {
+                originalValues[payloadIndex] = category.Original.Name;
+                resolvedAny = true;
                 continue;
             }
 

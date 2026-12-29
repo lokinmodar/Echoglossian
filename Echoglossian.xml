@@ -34642,26 +34642,6 @@
             <param name="row">The persisted candidate.</param>
             <returns>Whether every nonempty source field has a persisted translation.</returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.CompleteAsync``1(Echoglossian.DBHelpers.ReferenceTextPersistenceWriter,Echoglossian.NativeUI.Helpers.QueuedTranslationBroker,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Func{System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.Translators.TranslationFieldBatchResult}},System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{``0}},System.Threading.CancellationToken,Echoglossian.Persistence.PersistencePriority,System.Func{System.String,System.Boolean})">
-            <summary>Finishes a captured operation off the Framework thread and observes every failure.</summary>
-            <typeparam name="TRow">The concrete canonical row type.</typeparam>
-            <param name="writer">The shared persistence adapter.</param>
-            <param name="broker">The captured shared broker.</param>
-            <param name="cache">The existing canonical cache.</param>
-            <param name="setSelector">Selects the canonical DbSet.</param>
-            <param name="createRow">Creates the complete row.</param>
-            <param name="payload">The detached source payload.</param>
-            <param name="gameVersion">The captured version.</param>
-            <param name="source">The captured provider source.</param>
-            <param name="scope">The captured reuse scope.</param>
-            <param name="origin">The diagnostic surface identity.</param>
-            <param name="translate">The batch translation resolver.</param>
-            <param name="read">The admitted coordinator read.</param>
-            <param name="cancellationToken">The generation cancellation token.</param>
-            <param name="priority">The originating request's admission lane.</param>
-            <param name="hasCachedFailure">Checks whether a missing field is already known to fail in this scope.</param>
-            <returns>Whether the cursor may advance.</returns>
-        </member>
         <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.CompleteTerminalFailure(System.String,System.String,System.Exception)">
             <summary>Logs one exhausted operation and releases its cursor without scheduling another attempt.</summary>
             <param name="origin">The captured diagnostic identity.</param>
@@ -50958,6 +50938,15 @@
             <param name="family">The selected game font family.</param>
             <returns>Whether a selection changed.</returns>
         </member>
+        <member name="P:Echoglossian.Cache.ReferenceTextCacheRegistry.ActivePackage">
+            <summary>Gets one committed projection without changing ordinary text-only lookup indexes.</summary>
+        </member>
+        <member name="M:Echoglossian.Cache.ReferenceTextCacheRegistry.PublishPackage(Echoglossian.LocalizationPackages.PackageProjection)">
+            <summary>Publishes the command and category fields as one revision after a successful commit.</summary>
+        </member>
+        <member name="M:Echoglossian.Cache.ReferenceTextCacheStore`1.NotifyPackageChanged">
+            <summary>Signals identity-based readers without adding package fields to text-only indexes.</summary>
+        </member>
         <member name="F:Echoglossian.Config.UseCustomLocalizationPackage">
             <summary>Use installed translations before the ordinary database and provider.</summary>
         </member>
@@ -51152,6 +51141,54 @@
             <param name="connection">The caller-owned connection.</param>
             <param name="cancellationToken">Cancels opening or initialization.</param>
             <returns>A task completed when the connection is ready.</returns>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageProjection">
+            <summary>Owns the current package's verified rows inside the reference-text cache registry.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageProjection.#ctor(Echoglossian.LocalizationPackages.InstalledPackage,Echoglossian.LocalizationPackages.PackageSource)">
+            <summary>Validates saved fields again against the current canonical game source.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageProjection.Package">
+            <summary>Gets the installed revision associated with this projection.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageProjection.Stale">
+            <summary>Gets the number of rows with missing or changed sources.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageProjection.Find(System.String,System.UInt32,Echoglossian.TranslationReuseScope,System.String,System.String)">
+            <summary>Returns a match only for the same sheet, languages, game and optional original content.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageProjection.Row">
+            <summary>Combines only the fields needed for presentation. The local row remains untouched.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageProjection.Row.#ctor(Echoglossian.LocalizationPackages.PackageField,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload)">
+            <summary>Combines only the fields needed for presentation. The local row remains untouched.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageProjection.Row.TryResolveCommand(Echoglossian.TranslationReuseScope,System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload@)">
+            <summary>Builds a detached command tooltip from package fields and any reusable local gaps.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload.WithTranslations(System.String,System.String)">
+            <summary>Copies the source and attaches presentation fields without modifying stored translations.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.Helpers.ReferenceTextPrefetchOperation.CompleteAsync``1(Echoglossian.DBHelpers.ReferenceTextPersistenceWriter,Echoglossian.NativeUI.Helpers.QueuedTranslationBroker,Echoglossian.Cache.ReferenceTextCacheStore{``0},System.Func{Echoglossian.EFCoreSqlite.EchoglossianDbContext,Microsoft.EntityFrameworkCore.DbSet{``0}},System.Func{System.String,System.String,System.Nullable{System.Int32},System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,System.String,Echoglossian.SourceClientLanguage,Echoglossian.TranslationReuseScope,System.String,System.Func{System.Collections.Generic.IReadOnlyList{Echoglossian.Translators.TranslationField},Echoglossian.SourceClientLanguage,System.String,System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{Echoglossian.Translators.TranslationFieldBatchResult}},System.Threading.Tasks.Task{Echoglossian.Persistence.PersistenceReadResult{``0}},System.Threading.CancellationToken,Echoglossian.Persistence.PersistencePriority,System.Func{System.String,System.Boolean},Echoglossian.LocalizationPackages.PackageField)">
+            <summary>Finishes a captured operation off the Framework thread and observes every failure.</summary>
+            <typeparam name="TRow">The concrete canonical row type.</typeparam>
+            <param name="writer">The shared persistence adapter.</param>
+            <param name="broker">The captured shared broker.</param>
+            <param name="cache">The existing canonical cache.</param>
+            <param name="setSelector">Selects the canonical DbSet.</param>
+            <param name="createRow">Creates the complete row.</param>
+            <param name="payload">The detached source payload.</param>
+            <param name="gameVersion">The captured version.</param>
+            <param name="source">The captured provider source.</param>
+            <param name="scope">The captured reuse scope.</param>
+            <param name="origin">The diagnostic surface identity.</param>
+            <param name="translate">The batch translation resolver.</param>
+            <param name="read">The admitted coordinator read.</param>
+            <param name="cancellationToken">The generation cancellation token.</param>
+            <param name="priority">The originating request's admission lane.</param>
+            <param name="hasCachedFailure">Checks whether a missing field is already known to fail in this scope.</param>
+            <param name="coverage">Fields already supplied by the active package, excluded from local writes.</param>
+            <returns>Whether the cursor may advance.</returns>
         </member>
         <member name="P:Echoglossian.Properties.Resources.CustomLocalizationPackage">
             <summary>Custom Localization Package</summary>

@@ -5,6 +5,7 @@
 
 using Echoglossian.Cache;
 using Echoglossian.EFCoreSqlite.Models;
+using Echoglossian.LocalizationPackages;
 using Echoglossian.NativeUI.Helpers;
 using System.Security.Cryptography;
 using System.Text;
@@ -30,6 +31,40 @@ public class MainCommandCanonicalTextResolverTests : IDisposable
     {
         ReferenceTextCacheRegistry.MainCommandTexts.Clear();
         ReferenceTextCacheRegistry.MainCommandCategoryTexts.Clear();
+    }
+
+    /// <summary>Reuses stable category IDs, keeps swap originals and restores the local choice on deactivation.</summary>
+    [Fact]
+    public void PackageCategory_ActivationAndRemoval_LeavesLocalRowIntact()
+    {
+        var source = GubalPackageImporterTests.CreateSource() with { TargetLanguage = TestTargetLanguage };
+        var original = source.Rows[(nameof(MainCommandCategoryText), 1)];
+        var field = new PackageField(nameof(MainCommandCategoryText), 1, original.ComputeSourceContentHash(), "Pacote", null);
+        var package = new InstalledPackage("test", "1", "Test", "en", TestTargetLanguage, source.GameVersion,
+            [field, new PackageField(nameof(MainCommandText), 12, new string('0', 64), "Stale", null)]);
+        var local = CreateCanonicalMainCommandCategoryTextRow(1, "Character", "Local");
+        local.GameVersion = source.GameVersion;
+        ReferenceTextCacheRegistry.MainCommandCategoryTexts.Update(local);
+        var revision = ReferenceTextCacheRegistry.MainCommandCategoryTexts.Revision;
+        var projection = new PackageProjection(package, source);
+        Assert.Equal(1, projection.Stale);
+        Assert.Null(projection.Find(nameof(MainCommandText), 12, CreateScope(), source.GameVersion));
+        Assert.Null(projection.Find(field.Family, 1, CreateScope() with { TargetLanguageCode = "es" }, source.GameVersion));
+        Assert.Null(projection.Find(field.Family, 1, CreateScope() with { SourceLanguageCode = "ja" }, source.GameVersion));
+        ReferenceTextCacheRegistry.PublishPackage(projection);
+        Assert.True(ReferenceTextCacheRegistry.MainCommandCategoryTexts.Revision > revision);
+        var live = new SortedDictionary<int, string> { [3] = "Visible", [4] = "Duty" };
+        Assert.True(MainCommandCanonicalTextResolver.TryResolveTranslatedCategoryIntMap(
+            live, CreateScope(), source.GameVersion, out var translated));
+        Assert.Equal("Pacote", translated[3]);
+        Assert.Equal("Duty", translated[4]);
+        Assert.True(MainCommandCanonicalTextResolver.TryResolveOriginalCategoryIntMap(
+            translated, CreateScope(), source.GameVersion, out var originals));
+        Assert.Equal("Character", originals[3]);
+        ReferenceTextCacheRegistry.PublishPackage(null);
+        Assert.True(MainCommandCanonicalTextResolver.TryResolveTranslatedCategoryIntMap(
+            live, CreateScope(), source.GameVersion, out var restored));
+        Assert.Equal("Local", restored[3]);
     }
 
     /// <summary>
@@ -468,6 +503,7 @@ public class MainCommandCanonicalTextResolverTests : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        ReferenceTextCacheRegistry.PublishPackage(null);
         ReferenceTextCacheRegistry.MainCommandTexts.Clear();
         ReferenceTextCacheRegistry.MainCommandCategoryTexts.Clear();
     }

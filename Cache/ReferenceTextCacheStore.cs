@@ -42,6 +42,9 @@ public sealed class ReferenceTextCacheStore<TRow>
     /// </summary>
     public long Revision => Interlocked.Read(ref this.revision);
 
+    /// <summary>Signals identity-based readers without adding package fields to text-only indexes.</summary>
+    internal void NotifyPackageChanged() => Interlocked.Increment(ref this.revision);
+
     /// <summary>
     ///     Loads all canonical reference-text rows into memory.
     /// </summary>

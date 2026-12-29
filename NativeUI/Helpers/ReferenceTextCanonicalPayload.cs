@@ -101,6 +101,15 @@ public sealed class ReferenceTextCanonicalPayload
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public string? TranslatedNamePrepositional { get; set; }
 
+    /// <summary>Copies the source and attaches presentation fields without modifying stored translations.</summary>
+    internal ReferenceTextCanonicalPayload WithTranslations(string? name, string? description)
+    {
+        var copy = (ReferenceTextCanonicalPayload)this.MemberwiseClone();
+        copy.TranslatedName = name;
+        copy.TranslatedDescription = description;
+        return copy;
+    }
+
     /// <summary>
     ///     Serializes the payload using a stable JSON shape.
     /// </summary>

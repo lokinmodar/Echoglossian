@@ -5,6 +5,7 @@
 
 using Echoglossian.EFCoreSqlite;
 using Echoglossian.EFCoreSqlite.Models;
+using Echoglossian.LocalizationPackages;
 
 using DetailKind = Dalamud.Game.Gui.DetailKind;
 
@@ -17,6 +18,21 @@ namespace Echoglossian.Cache;
 /// </summary>
 public static class ReferenceTextCacheRegistry
 {
+    private static PackageProjection? activePackage;
+
+    /// <summary>Gets one committed projection without changing ordinary text-only lookup indexes.</summary>
+    internal static PackageProjection? ActivePackage => Volatile.Read(ref activePackage);
+
+    /// <summary>Publishes the command and category fields as one revision after a successful commit.</summary>
+    internal static void PublishPackage(PackageProjection? package)
+    {
+        if (!ReferenceEquals(Interlocked.Exchange(ref activePackage, package), package))
+        {
+            MainCommandTexts.NotifyPackageChanged();
+            MainCommandCategoryTexts.NotifyPackageChanged();
+        }
+    }
+
     /// <summary>
     ///     Gets the combined reference-text cache revision used by aggregated
     ///     runtime lookup snapshots.
@@ -183,6 +199,7 @@ public static class ReferenceTextCacheRegistry
         AozActionTexts.Clear();
         PvPActionTexts.Clear();
         MountActionTexts.Clear();
+        PublishPackage(null);
         MainCommandTexts.Clear();
         MainCommandCategoryTexts.Clear();
         MapTexts.Clear();
@@ -492,6 +509,11 @@ public static class ReferenceTextCacheRegistry
         out ReferenceTextCanonicalPayload payload)
     {
         payload = new ReferenceTextCanonicalPayload();
+        if (actionKind is DetailKind.MainCommand or DetailKind.ExtraCommand &&
+            ActivePackage?.Find(nameof(MainCommandText), referenceId, scope, gameVersion) is { } command)
+        {
+            return command.TryResolveCommand(scope, gameVersion, out payload);
+        }
 
         return actionKind switch
         {
@@ -576,6 +598,12 @@ public static class ReferenceTextCacheRegistry
         out ReferenceTextCanonicalPayload payload)
     {
         payload = new ReferenceTextCanonicalPayload();
+        if (actionKind is DetailKind.MainCommand or DetailKind.ExtraCommand &&
+            ActivePackage?.Find(nameof(MainCommandText), originalPayload.ReferenceId, scope, gameVersion,
+                Echoglossian.ComputeMainCommandSourceContentHash(originalPayload)) is { } command)
+        {
+            return command.TryResolveCommand(scope, gameVersion, out payload);
+        }
 
         return actionKind switch
         {
