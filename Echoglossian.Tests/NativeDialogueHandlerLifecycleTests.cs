@@ -1591,6 +1591,45 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             : talk.TryQueueTranslation("Guard", "Go.", source, out _, out _));
     }
 
+    /// <summary>The recommended native Talk preset accepts a translated line with an unchanged proper name.</summary>
+    [Fact]
+    public async Task TalkHandler_RecommendedBrazilianPortuguese_PublishesAndStoresOneFreshPair()
+    {
+        const string Original = "Your presence is ever heartening.";
+        const string Translation = "Sua presença é sempre reconfortante.";
+        var config = new Config { Lang = 81 };
+        RecommendedTranslationSetup.Apply(config);
+        Assert.True(config.TranslateTalk);
+        Assert.Equal(JournalTranslationDisplayMode.NativeUiTranslation, config.TalkTranslationDisplayMode);
+        Assert.Equal((int)PluginEntry.TransEngines.Google, config.ChosenTransEngine);
+        Assert.Equal(2, config.GoogleTranslateVersion);
+
+        var translator = new ControlledTranslator();
+        translator.Complete("0|Tsubame|1|" + Translation);
+        var writes = new List<TalkMessage>();
+        using var talk = CreateTalkHandler(CreateTranslationService(translator), configuration: config,
+            insertTalkMessageAsync: message =>
+            {
+                writes.Add(message);
+                return Task.FromResult(string.Empty);
+            });
+        var source = new SourceClientLanguage("en", "en");
+        talk.InvalidateStateForSource(source);
+        Assert.True(talk.TryQueueTranslation("Tsubame", Original, source, out var id, out var operation));
+        await talk.ResolveTranslationAsync("Tsubame", Original, id, source, operation,
+            DialogueHistoryLimits.Default, operation.CancellationToken);
+
+        Assert.Equal("0|Tsubame|1|" + Original, Assert.Single(translator.Requests));
+        Assert.True(talk.TryGetCurrentResolvedTranslation(
+            source, out var name, out var body, out var nativeName, out var nativeBody));
+        Assert.Equal(("Tsubame", Translation), (name, body));
+        Assert.Equal(("Tsubame", Translation), (nativeName, nativeBody));
+        var row = Assert.Single(writes);
+        Assert.Equal("pt-BR", row.TranslationLang);
+        Assert.Equal(("Tsubame", Translation), (row.TranslatedSenderName, row.TranslatedTalkMessage));
+        Assert.False(talk.TryQueueTranslation("Tsubame", Original, source, out _, out _));
+    }
+
     /// <summary>Recovers a Brazilian Portuguese row saved while Google was translating a named line.</summary>
     /// <param name="battle">Whether the visible line belongs to BattleTalk.</param>
     [Theory]
