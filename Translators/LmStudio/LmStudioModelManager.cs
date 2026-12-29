@@ -44,16 +44,17 @@ public static class LmStudioModelManager
     {
         try
         {
-            var request = new HttpRequestMessage(
+            var endpoint = LlmCapabilityScope.RequireApiRoot(baseUrl);
+            using var request = new HttpRequestMessage(
                 HttpMethod.Get,
-                $"{baseUrl.TrimEnd('/')}/models");
+                $"{endpoint}/models");
             if (!string.IsNullOrWhiteSpace(apiKey))
             {
                 request.Headers.Authorization =
                     new AuthenticationHeaderValue("Bearer", apiKey);
             }
 
-            var response = await client.SendAsync(request, cancellationToken);
+            using var response = await client.SendAsync(request, cancellationToken);
             response.EnsureSuccessStatusCode();
 
             var json = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -93,7 +94,7 @@ public static class LmStudioModelManager
                 await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
                     Echoglossian.TransEngines.LmStudio,
                     "LmStudio",
-                    baseUrl,
+                    endpoint,
                     models.Select(static model => model.Id).ToArray(),
                     DateTime.UtcNow,
                     cancellationToken).ConfigureAwait(false);

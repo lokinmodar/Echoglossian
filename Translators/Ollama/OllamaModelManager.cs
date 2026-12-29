@@ -34,14 +34,14 @@ public static class OllamaModelManager
     internal static async Task RefreshAsync(string baseUrl, HttpClient client, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var endpoint = baseUrl.Trim().TrimEnd('/');
-        var previous = Volatile.Read(ref modelList);
-        var pending = previous?.Endpoint == endpoint
-            ? previous with { }
-            : new ModelList(endpoint, FallbackModels, null);
-        Volatile.Write(ref modelList, pending);
         try
         {
+            var endpoint = LlmCapabilityScope.RequireApiRoot(baseUrl);
+            var previous = Volatile.Read(ref modelList);
+            var pending = previous?.Endpoint == endpoint
+                ? previous with { }
+                : new ModelList(endpoint, FallbackModels, null);
+            Volatile.Write(ref modelList, pending);
             var url = endpoint + "/api/tags";
             var response = await client.GetStringAsync(url, cancellationToken);
             var root = JObject.Parse(response);
@@ -86,6 +86,11 @@ public static class OllamaModelManager
         }
         catch (Exception ex)
         {
+            if (ex is UriFormatException)
+            {
+                ResetToDefault();
+            }
+
             PluginRuntimeLog.Warning(
                 $"[OllamaModelManager] Failed to fetch model list ({ex.GetType().Name}).");
         }
@@ -97,13 +102,14 @@ public static class OllamaModelManager
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scope = LlmCapabilityPolicyService.CreateScope(Echoglossian.TransEngines.Ollama, "Ollama", baseUrl, model);
-        var pending = new ModelEfforts(scope, []);
-        Volatile.Write(ref selectedModel, pending);
         if (scope.ModelId.Length == 0 || !LlmCapabilityScope.IsValidEndpoint(scope.EndpointScope))
         {
+            Volatile.Write(ref selectedModel, null);
             return;
         }
 
+        var pending = new ModelEfforts(scope, []);
+        Volatile.Write(ref selectedModel, pending);
         try
         {
             using var content = new StringContent(

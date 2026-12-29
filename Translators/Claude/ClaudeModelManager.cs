@@ -48,14 +48,16 @@ public static class ClaudeModelManager
     {
         if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(baseUrl))
         {
+            ResetToDefault();
             return;
         }
 
         try
         {
+            var endpoint = LlmCapabilityScope.RequireApiRoot(baseUrl);
             using HttpRequestMessage request = new(
                 HttpMethod.Get,
-                $"{baseUrl.TrimEnd('/')}/v1/models");
+                $"{endpoint}/v1/models");
             request.Headers.Add("x-api-key", apiKey);
             request.Headers.Add("anthropic-version", AnthropicVersion);
             request.Headers.Accept.Add(
@@ -135,7 +137,7 @@ public static class ClaudeModelManager
             await LlmCapabilityRefreshPromoter.PromoteDiscoveredModelsAsync(
                 Echoglossian.TransEngines.Claude,
                 "Anthropic",
-                baseUrl,
+                endpoint,
                 ordered.Select(static model => model.Id).ToArray(),
                 DateTime.UtcNow,
                 cancellationToken).ConfigureAwait(false);

@@ -7,7 +7,10 @@ using System.Net;
 using Echoglossian.PluginUI.EngineConfigUI;
 using Echoglossian.Tests.TestDoubles;
 using Echoglossian.Translators;
+using Echoglossian.Translators.Claude;
+using Echoglossian.Translators.DeepSeek;
 using Echoglossian.Translators.LmStudio;
+using Echoglossian.Translators.Ollama;
 using Echoglossian.Translators.OpenAI;
 using Xunit;
 
@@ -58,6 +61,76 @@ public sealed class ModelDiscoveryDiagnosticsTests
         finally
         {
             OpenAIModelManager.ResetAllForTesting();
+        }
+    }
+
+    /// <summary>Rejects unsafe endpoints before appending a discovery route or sending credentials.</summary>
+    /// <param name="component">The component that makes the URL unsuitable as an API root.</param>
+    [Theory]
+    [InlineData("query")]
+    [InlineData("credentials")]
+    [InlineData("fragment")]
+    [InlineData("scheme")]
+    [InlineData("relative")]
+    public async Task Discovery_InvalidApiRoot_RejectsBeforeTransportAndRestoresDefaults(string component)
+    {
+        const string provider = "OpenAI-Compatible";
+        var endpoint = component switch
+        {
+            "query" => "https://example.invalid/v1?token=private",
+            "credentials" => "https://user:private@example.invalid/v1",
+            "fragment" => "https://example.invalid/v1#private",
+            "scheme" => "ftp://example.invalid/private",
+            "relative" => "private/v1",
+            _ => throw new ArgumentOutOfRangeException(nameof(component)),
+        };
+        var original = Echoglossian.PluginLog;
+        var log = new CapturingPluginLog();
+        Echoglossian.PluginLog = log;
+        OpenAIModelManager.ResetAllForTesting();
+        try
+        {
+            // The shared HTTP clients propagate cancellation if reached. A cancelled
+            // send also prevents network access if validation regresses.
+            var noNetwork = new CancellationToken(canceled: true);
+            Assert.False(await OpenAIModelManager.RefreshAsync("synthetic", endpoint, provider, noNetwork));
+            var snapshot = OpenAIModelManager.GetRefreshSnapshot(provider);
+            Assert.Equal("UriFormatException", snapshot.LastRefreshFailureDetail);
+            Assert.Null(snapshot.LastRefreshUrl);
+            Assert.Same(OpenAITextModelDefaults.PredefinedModels, OpenAIModelManager.GetCurrentModelList(provider));
+
+            await ClaudeModelManager.RefreshAsync("synthetic", endpoint, noNetwork);
+            Assert.Same(ClaudeTextModelDefaults.PredefinedModels, ClaudeModelManager.CurrentModelList);
+
+            Assert.Throws<UriFormatException>(() => DeepSeekModelManager.BuildModelsEndpoint(endpoint));
+            await DeepSeekModelManager.RefreshAsync("synthetic", endpoint, noNetwork);
+            Assert.Same(DeepSeekTextModelDefaults.PredefinedModels, DeepSeekModelManager.CurrentModelList);
+
+            await LmStudioModelManager.RefreshAsync(endpoint, "synthetic", noNetwork);
+            Assert.Same(LmStudioTextModelDefaults.PredefinedModels, LmStudioModelManager.CurrentModelList);
+            Assert.Contains("[LmStudioModelManager] Failed to fetch models: UriFormatException", log.WarningMessages);
+
+            using var handler = new OllamaTransportTests.RecordingHandler(
+                _ => OllamaTransportTests.Reply(200, """{"models":[{"name":"installed:7b"}]}"""));
+            using var transport = new HttpClient(handler);
+            await OllamaModelManager.RefreshAsync("http://localhost:11434/prefix/", transport, CancellationToken.None);
+            Assert.Equal("installed:7b", Assert.Single(OllamaModelManager.CurrentModelList).Id);
+            await OllamaModelManager.RefreshAsync(endpoint, transport, CancellationToken.None);
+            await OllamaModelManager.RefreshSelectedModelAsync(endpoint, "installed:7b", CancellationToken.None, transport);
+            Assert.Equal("/prefix/api/tags", Assert.Single(handler.Paths));
+            Assert.Same(OllamaTextModelDefaults.PredefinedModels, OllamaModelManager.CurrentModelList);
+            Assert.Null(OllamaModelManager.GetTooltips());
+            Assert.Contains("[OllamaModelManager] Failed to fetch model list (UriFormatException).", log.WarningMessages);
+            Assert.DoesNotContain(log.WarningMessages, message => message.Contains("private", StringComparison.Ordinal));
+        }
+        finally
+        {
+            OpenAIModelManager.ResetAllForTesting();
+            ClaudeModelManager.ResetToDefault();
+            DeepSeekModelManager.ResetToDefault();
+            LmStudioModelManager.ResetToDefault();
+            OllamaModelManager.ResetToDefault();
+            Echoglossian.PluginLog = original;
         }
     }
 

@@ -133,7 +133,7 @@ public static class OpenAIModelManager
   {
     var observedAtUtc = DateTime.UtcNow;
     var providerStateKey = ResolveProviderStateKey(providerName);
-    var normalizedBaseUrl = baseUrl.Trim().TrimEnd('/');
+    var normalizedBaseUrl = baseUrl?.Trim().TrimEnd('/') ?? string.Empty;
     if (string.IsNullOrWhiteSpace(apiKey))
     {
       ResetToDefault(providerStateKey);
@@ -162,6 +162,7 @@ public static class OpenAIModelManager
         return false;
       }
 
+      normalizedBaseUrl = LlmCapabilityScope.RequireApiRoot(normalizedBaseUrl);
       using var request = new HttpRequestMessage(
           HttpMethod.Get,
           $"{normalizedBaseUrl}/models");
