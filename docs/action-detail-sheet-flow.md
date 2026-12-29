@@ -54,6 +54,16 @@ Excel sheet rows
 - `ActionDetail` and `ItemDetail` runtime presentation is overlay-backed for
   translated detail text; they should not be treated as hover-tooltip-only
   surfaces in config or UX wording.
+- With tooltip translation enabled, hovering a Triple Triad card item adds
+  its card name and description to the ItemDetail overlay. The typed
+  `Item.AdditionalData` link supplies the `TripleTriadCard` row ID. Missing
+  fields show the original sheet text. Enabling tooltip translation also
+  enables background prefetch of the card sheet. Visible cards get interactive
+  priority. Both paths reuse `tripletriadcardtexts` by row and source hash
+  across game versions within the current translation scope. Item text,
+  numbers, icons and native nodes keep their existing behavior. This mapping
+  applies to inventory tooltips only. The Gold Saucer list has no verified
+  row ID mapping here.
 - Live runtime resolution is lifecycle-gated:
   `ActionDetail` and `ItemDetail` only run while their addons are active in
   `AddonLifecycle`, and the active payload is resolved from the current hover

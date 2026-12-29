@@ -498,6 +498,7 @@ public partial class Echoglossian
         payload = new ItemTooltipCanonicalPayload
         {
             ItemId = itemRow.RowId,
+            TripleTriadCardId = GetTripleTriadCardId(itemRow),
             IconId = (uint)itemRow.Icon,
             ItemActionId = SheetRowIdNormalizationHelper.NormalizeOrZero(
                 itemRow.ItemAction.RowId),

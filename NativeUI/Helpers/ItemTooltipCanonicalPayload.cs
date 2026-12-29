@@ -23,6 +23,10 @@ public sealed class ItemTooltipCanonicalPayload
     /// </summary>
     public uint ItemId { get; set; }
 
+    /// <summary>Gets the live card link, separate from the persisted item identity.</summary>
+    [JsonIgnore]
+    public uint TripleTriadCardId { get; init; }
+
     /// <summary>
     ///     Gets or sets the item icon identifier.
     /// </summary>

@@ -133,6 +133,10 @@ public static class ReferenceTextCacheRegistry
     public static ReferenceTextCacheStore<EurekaMagiaActionText> EurekaMagiaActionTexts { get; } =
         new("EurekaMagiaActionCacheManager");
 
+    /// <summary>Gets card translations by TripleTriadCard row and source hash.</summary>
+    public static ReferenceTextCacheStore<TripleTriadCardText> TripleTriadCardTexts { get; } =
+        new("TripleTriadCardCacheManager");
+
     /// <summary>
     ///     Gets the specific DeepDungeonItem cache.
     /// </summary>
@@ -165,6 +169,7 @@ public static class ReferenceTextCacheRegistry
         await MapTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
         await EurekaMagiaActionTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
         await DeepDungeonItemTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
+        await TripleTriadCardTexts.PreloadAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -189,6 +194,7 @@ public static class ReferenceTextCacheRegistry
         MapSheetCatalogRegistry.Clear();
         EurekaMagiaActionTexts.Clear();
         DeepDungeonItemTexts.Clear();
+        TripleTriadCardTexts.Clear();
     }
 
     /// <summary>

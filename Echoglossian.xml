@@ -1031,6 +1031,9 @@
                 Gets the specific EurekaMagiaAction cache.
             </summary>
         </member>
+        <member name="P:Echoglossian.Cache.ReferenceTextCacheRegistry.TripleTriadCardTexts">
+            <summary>Gets card translations by TripleTriadCard row and source hash.</summary>
+        </member>
         <member name="P:Echoglossian.Cache.ReferenceTextCacheRegistry.DeepDungeonItemTexts">
             <summary>
                 Gets the specific DeepDungeonItem cache.
@@ -8172,6 +8175,9 @@
                 Represents one reusable sheet-family registration.
             </summary>
         </member>
+        <member name="P:Echoglossian.Echoglossian.ReferenceTextPrefetchRegistration.GameVersion">
+            <summary>Gets the version filter. Card identity depends only on the row and canonical text within a language scope.</summary>
+        </member>
         <member name="P:Echoglossian.Echoglossian.ReferenceTextPrefetchRegistration.Key">
             <summary>
                 Gets or sets the unique registration key.
@@ -8612,6 +8618,36 @@
             </summary>
             <param name="toastMessage">The translated toast row to persist.</param>
             <returns>The persistence result message.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.GetTripleTriadCardId(Lumina.Excel.Sheets.Item)">
+            <summary>Resolves only typed card links, never an item ID or visible label.</summary>
+            <param name="item">The base item row.</param>
+            <returns>The card row ID or zero for unrelated items.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryCollectTripleTriadCardIds(System.Collections.Generic.List{System.UInt32}@)">
+            <summary>Collects sheet IDs without decoding text outside the bounded reconstruction pass.</summary>
+            <param name="ids">The candidate card IDs, excluding the empty row.</param>
+            <returns>Whether the sheet has any candidate cards.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.TryBuildTripleTriadCardPayload(System.UInt32,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload@)">
+            <summary>Captures only the two translatable card fields.</summary>
+            <param name="id">The linked card ID.</param>
+            <param name="payload">The original card text.</param>
+            <returns>Whether the sheet contains a named card.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.BuildTripleTriadCardText(Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.TranslationReuseScope,System.String@,System.Boolean@)">
+            <summary>Uses the current source for each missing translated field.</summary>
+            <param name="card">The current card.</param>
+            <param name="scope">The current language and engine policy.</param>
+            <param name="hash">The card source hash.</param>
+            <param name="complete">Whether all visible fields are translated.</param>
+            <returns>The overlay block for this card.</returns>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.ResolveTripleTriadCardText(System.UInt32,Echoglossian.SourceClientLanguage)">
+            <summary>Rechecks the active selection on publication or after the shared retry interval.</summary>
+            <param name="id">The current item link.</param>
+            <param name="source">The captured source language.</param>
+            <returns>The current card text, or null for an unrelated item.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.MountFontPaths">
             <summary>
@@ -10894,6 +10930,11 @@
                 Gets or sets the canonical MainCommandCategory sheet text rows.
             </summary>
         </member>
+        <member name="P:Echoglossian.EFCoreSqlite.EchoglossianDbContext.TripleTriadCardTexts">
+            <summary>
+                Gets or sets the canonical Triple Triad card text rows.
+            </summary>
+        </member>
         <member name="P:Echoglossian.EFCoreSqlite.EchoglossianDbContext.MapTexts">
             <summary>
                 Gets or sets canonical map-domain sheet text rows.
@@ -11386,6 +11427,18 @@
             <inheritdoc />
         </member>
         <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddMainCommandCategoryTexts.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="T:Echoglossian.EFCoreSqlite.Migrations.AddTripleTriadCardTexts">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddTripleTriadCardTexts.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddTripleTriadCardTexts.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.EFCoreSqlite.Migrations.AddTripleTriadCardTexts.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
             <inheritdoc />
         </member>
         <member name="T:Echoglossian.EFCoreSqlite.Models.ActionTooltip">
@@ -14290,6 +14343,11 @@
         </member>
         <member name="M:Echoglossian.EFCoreSqlite.Models.TranslationFailure.ToString">
             <inheritdoc />
+        </member>
+        <member name="T:Echoglossian.EFCoreSqlite.Models.TripleTriadCardText">
+            <summary>
+                Represents one canonical DB-first TripleTriadCard sheet payload.
+            </summary>
         </member>
         <member name="M:Echoglossian.AssetsManager.RequiresDownloadedAsset(System.String)">
             <summary>
@@ -32176,6 +32234,9 @@
             <summary>
                 Gets or sets the item row identifier.
             </summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.Helpers.ItemTooltipCanonicalPayload.TripleTriadCardId">
+            <summary>Gets the live card link, separate from the persisted item identity.</summary>
         </member>
         <member name="P:Echoglossian.NativeUI.Helpers.ItemTooltipCanonicalPayload.IconId">
             <summary>
