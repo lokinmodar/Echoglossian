@@ -18624,7 +18624,7 @@
                 a per-node key derived from node id and duplicate ordinal.
             </summary>
             <param name="addon">The live addon.</param>
-            <returns>The captured text-node map.</returns>
+            <returns>The captured text-node map before addon-specific selection.</returns>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.NormalizeCapturedTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
             <summary>Normalizes text while it is still associated with its live node.</summary>
@@ -18647,6 +18647,13 @@
             <param name="original">The original presentation with live values.</param>
             <param name="translated">The translated presentation with live values.</param>
             <returns>True when the previous translation can be applied directly.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.GetGameWindowTranslationSource(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <summary>
+            Supplies the same source for exact lookup, translation and persistence.
+            Handlers using sheet keys project the result back onto the live nodes
+            in <see cref="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.NormalizeResolvedTranslatedPayload(Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)"/>.
+            </summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.GetGameWindowPayloadIdentity(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.String)">
             <summary>Gets the identity used for translation work and retries.</summary>
@@ -18794,6 +18801,9 @@
             <param name="originalJson">The serialized original payload.</param>
             <param name="gameWindow">The resolved row, if any.</param>
             <returns>True when a row was found.</returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.FindCachedGameWindow(Echoglossian.TranslationReuseScope,System.String,System.String,System.Nullable{System.UInt32})">
+            <summary>Looks up a window within its language, engine, version and job scope.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.TryResolveExactPersistedGameWindowPayload(Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
             <summary>
@@ -19696,9 +19706,6 @@
             pre-draw pass; otherwise, <see langword="false"/>.
             </returns>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.CanApplyNativeTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
-            <inheritdoc/>
-        </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler">
             <summary>Translates only the selected Codex detail pair using the shared GameWindow store.</summary>
         </member>
@@ -19711,10 +19718,13 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.ReadCatalog(Dalamud.Plugin.Services.IDataManager,Dalamud.Game.ClientLanguage)">
             <summary>Indexes localized string references once, without treating a list label as an entry title.</summary>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.SelectEntry(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.SelectEntry(System.Collections.Generic.IReadOnlyDictionary{System.String,Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Entry},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
             <summary>Requires one unambiguous body and its matching title in the same draw.</summary>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.ShouldReuseCompatiblePayloads">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.FindCachedGameWindow(Echoglossian.TranslationReuseScope,System.String,System.String,System.Nullable{System.UInt32})">
             <inheritdoc/>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.ShouldRestoreStaleTranslatedTextNodesOnPayloadChange">
@@ -19735,13 +19745,31 @@
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.IsListItem(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
             <summary>Excludes recycled list rows even when the list and detail labels are identical.</summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.NormalizeCapturedTextNode(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.ReadSource(System.ReadOnlySpan{System.Byte},System.String)">
+            <summary>Decodes native line breaks using the same representation as AkatsukiNoteString.</summary>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.NormalizeCapturedTextNodes(System.Collections.Generic.SortedDictionary{System.String,System.String})">
             <inheritdoc/>
         </member>
-        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.SelectVisiblePair(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.Collections.Generic.SortedDictionary{System.String,System.String})">
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.SelectVisiblePair(System.Collections.Generic.IReadOnlyDictionary{System.String,Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Entry},System.Collections.Generic.SortedDictionary{System.String,System.String})">
             <summary>Retains only the matched source keys for translation and presentation.</summary>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.GetGameWindowTranslationSource(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.NormalizeResolvedTranslatedPayload(Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.ShouldAcceptResolvedTranslatedPayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <inheritdoc/>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.TryProjectUpdatedLivePayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowRuntimeState,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.CanApplyNativeTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
             <inheritdoc/>
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Fits(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String,System.Nullable{System.ValueTuple{Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Fit,System.Boolean}}@)">
@@ -19758,6 +19786,30 @@
         </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.DrawReader">
             <summary>Draws long entries in a movable, scrollable window independent of the list.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Entry">
+            <summary>The two AkatsukiNoteString references shared by equivalent unlock subrows.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Entry.#ctor(System.UInt32,System.UInt32,System.String)">
+            <summary>The two AkatsukiNoteString references shared by equivalent unlock subrows.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Selection">
+            <summary>Maps stable sheet text to the nodes of one verified live entry.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Selection.#ctor(Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Entry,System.String,System.String,System.String)">
+            <summary>Maps stable sheet text to the nodes of one verified live entry.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Selection.Matches(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <summary>Checks the live source before using the sheet references.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Selection.BuildSource">
+            <summary>Splits long entries before batching and leaves blank lines out of provider requests.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Selection.Project(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <summary>Reconstructs the body with its paragraph breaks only after all parts have arrived.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Selection.LineKey(System.Int32)">
+            <summary>Orders lines within the referenced sheet row independently of node IDs.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Reader">
             <summary>Managed reader content for the last verified page.</summary>

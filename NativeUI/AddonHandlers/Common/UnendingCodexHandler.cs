@@ -4,8 +4,11 @@
 // </copyright>
 
 using System.Threading.Tasks;
+using Echoglossian.Cache;
+using Echoglossian.EFCoreSqlite.Models;
 using Echoglossian.NativeUI.AddonHandlers.Toasts;
 using Lumina.Excel.Sheets;
+using Lumina.Text.ReadOnly;
 
 namespace Echoglossian.NativeUI.AddonHandlers.Common;
 
@@ -13,12 +16,11 @@ namespace Echoglossian.NativeUI.AddonHandlers.Common;
 internal sealed unsafe class UnendingCodexHandler : DbFirstGameWindowAddonHandler
 {
     internal const string Name = "AkatsukiNote";
-    private Task<Dictionary<string, string>>? catalog;
+    private Task<Dictionary<string, Entry>>? catalog;
     private ClientLanguage language;
     private long nextCheck;
     private long catalogRetryAt;
-    private string? bodyKey;
-    private string? titleKey;
+    private Selection? selection;
     private (Fit Input, bool Fits)? titleFit;
     private (Fit Input, bool Fits)? bodyFit;
     private string? drawnBody;
@@ -36,31 +38,31 @@ internal sealed unsafe class UnendingCodexHandler : DbFirstGameWindowAddonHandle
     internal string? ReaderBody => this.reader?.Body;
 
     /// <summary>Indexes localized string references once, without treating a list label as an entry title.</summary>
-    internal static Dictionary<string, string> ReadCatalog(IDataManager data, ClientLanguage language)
+    internal static Dictionary<string, Entry> ReadCatalog(IDataManager data, ClientLanguage language)
     {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var strings = data.GetExcelSheet<AkatsukiNoteString>(language);
+        var result = new Dictionary<string, Entry>(StringComparer.Ordinal);
         foreach (var row in data.GetSubrowExcelSheet<AkatsukiNote>(language))
         {
             foreach (var entry in row)
             {
-                if (entry.Text.RowId == 0 || entry.Title.RowId == 0)
+                if (entry.Text.RowId == 0 || entry.Title.RowId == 0 ||
+                    !strings.TryGetRow(entry.Text.RowId, out var bodyRow) ||
+                    !strings.TryGetRow(entry.Title.RowId, out var titleRow))
                 {
                     continue;
                 }
 
-                var body = entry.Text.Value.Text.ExtractText().ReplaceLineEndings("\n");
-                var title = entry.Title.Value.Text.ExtractText();
-                if (!string.IsNullOrWhiteSpace(body) && !string.IsNullOrWhiteSpace(title))
+                var body = bodyRow.Text.ExtractText().ReplaceLineEndings("\n");
+                var title = titleRow.Text.ExtractText();
+                if (string.IsNullOrWhiteSpace(body) || string.IsNullOrWhiteSpace(title))
                 {
-                    if (result.TryGetValue(body, out var previous) && previous != title)
-                    {
-                        result[body] = string.Empty;
-                    }
-                    else
-                    {
-                        result[body] = title;
-                    }
+                    continue;
                 }
+
+                // Different unlock quests can share both string rows. A conflicting pair is ambiguous.
+                var pair = new Entry(titleRow.RowId, bodyRow.RowId, title);
+                result[body] = result.TryGetValue(body, out var previous) && previous != pair ? default : pair;
             }
         }
 
@@ -68,44 +70,61 @@ internal sealed unsafe class UnendingCodexHandler : DbFirstGameWindowAddonHandle
     }
 
     /// <summary>Requires one unambiguous body and its matching title in the same draw.</summary>
-    internal static (string? Title, string? Body) SelectEntry(
-        IReadOnlyDictionary<string, string> catalog,
+    internal static Selection? SelectEntry(
+        IReadOnlyDictionary<string, Entry> catalog,
         IReadOnlyDictionary<string, string> nodes)
     {
-        string? body = null;
-        string? title = null;
+        Selection? result = null;
         foreach (var (key, value) in nodes)
         {
-            if (!catalog.TryGetValue(value.ReplaceLineEndings("\n"), out var expected))
+            if (!catalog.TryGetValue(value.ReplaceLineEndings("\n"), out var entry))
             {
                 continue;
             }
 
-            if (body != null || string.IsNullOrEmpty(expected))
+            if (result != null || entry.BodyId == 0)
             {
-                return default;
+                return null;
             }
 
-            body = key;
             foreach (var (candidate, text) in nodes)
             {
-                if (text == expected && candidate != key)
+                if (text == entry.Title && candidate != key)
                 {
-                    if (title != null)
+                    if (result != null)
                     {
-                        return default;
+                        return null;
                     }
 
-                    title = candidate;
+                    result = new Selection(entry, candidate, key, value);
                 }
+            }
+
+            if (result == null)
+            {
+                return null;
             }
         }
 
-        return title == null ? default : (title, body);
+        return result;
     }
 
     /// <inheritdoc/>
     protected override bool ShouldReuseCompatiblePayloads() => false;
+
+    /// <inheritdoc/>
+    internal override GameWindow? FindCachedGameWindow(
+        TranslationReuseScope scope,
+        string? gameVersion,
+        string originalJson,
+        uint? classJobId)
+    {
+        // A version bump alone does not invalidate identical sheet IDs and source paragraphs.
+        return base.FindCachedGameWindow(scope, gameVersion, originalJson, classJobId) ??
+            GameWindowCacheManager.GetCandidates(Name, scope, gameVersion, classJobId, includeHistoricalVersions: true)
+                .Where(row => row.OriginalWindowStrings == originalJson)
+                .MaxBy(row => row.Id);
+    }
 
     /// <inheritdoc/>
     protected override bool ShouldRestoreStaleTranslatedTextNodesOnPayloadChange() => true;
@@ -121,6 +140,7 @@ internal sealed unsafe class UnendingCodexHandler : DbFirstGameWindowAddonHandle
     /// <inheritdoc/>
     protected override void OnCleanupEvent(AddonEvent evt, AddonArgs args)
     {
+        this.selection = null;
         this.reader = null;
         this.drawnBody = null;
         this.titleFit = null;
@@ -203,7 +223,42 @@ internal sealed unsafe class UnendingCodexHandler : DbFirstGameWindowAddonHandle
     }
 
     /// <inheritdoc/>
+    private protected override string NormalizeCapturedTextNode(AtkTextNode* textNode, string visibleText)
+    {
+        return ReadSource(textNode->NodeText.AsSpan(), visibleText);
+    }
+
+    /// <summary>Decodes native line breaks using the same representation as AkatsukiNoteString.</summary>
+    internal static string ReadSource(ReadOnlySpan<byte> bytes, string plainText)
+    {
+        if (!bytes.Contains((byte)0x02))
+        {
+            return plainText;
+        }
+
+        var payload = new ReadOnlySeStringSpan(bytes);
+        // Validate() also rejects the game's zero-argument newline macro.
+        foreach (var part in payload)
+        {
+            if (part.Type == ReadOnlySePayloadType.Invalid)
+            {
+                return string.Empty;
+            }
+        }
+
+        return payload.ExtractText();
+    }
+
+    /// <inheritdoc/>
     protected override SortedDictionary<string, string> NormalizeCapturedTextNodes(
+        SortedDictionary<string, string> nodes)
+    {
+        return this.SelectVisiblePair(this.catalog!.Result, nodes);
+    }
+
+    /// <summary>Retains only the matched source keys for translation and presentation.</summary>
+    internal SortedDictionary<string, string> SelectVisiblePair(
+        IReadOnlyDictionary<string, Entry> entries,
         SortedDictionary<string, string> nodes)
     {
         if (this.CurrentRuntimeState is { } state)
@@ -218,25 +273,45 @@ internal sealed unsafe class UnendingCodexHandler : DbFirstGameWindowAddonHandle
             }
         }
 
-        return this.SelectVisiblePair(this.catalog!.Result, nodes);
-    }
-
-    /// <summary>Retains only the matched source keys for translation and presentation.</summary>
-    internal SortedDictionary<string, string> SelectVisiblePair(
-        IReadOnlyDictionary<string, string> entries,
-        SortedDictionary<string, string> nodes)
-    {
-        (this.titleKey, this.bodyKey) = SelectEntry(entries, nodes);
-        if (this.titleKey == null || this.bodyKey == null)
+        this.selection = SelectEntry(entries, nodes);
+        if (this.selection is not { } current)
         {
             return new(StringComparer.Ordinal);
         }
 
         return new(StringComparer.Ordinal)
         {
-            [this.titleKey] = nodes[this.titleKey],
-            [this.bodyKey] = nodes[this.bodyKey],
+            [current.TitleKey] = current.Entry.Title,
+            [current.BodyKey] = current.Body,
         };
+    }
+
+    /// <inheritdoc/>
+    private protected override DbFirstGameWindowPayload GetGameWindowTranslationSource(
+        DbFirstGameWindowPayload originalPayload)
+    {
+        return this.selection is { } current && current.Matches(originalPayload)
+            ? current.BuildSource()
+            : DbFirstGameWindowPayload.Empty;
+    }
+
+    /// <inheritdoc/>
+    private protected override DbFirstGameWindowPayload NormalizeResolvedTranslatedPayload(
+        SourceClientLanguage sourceLanguage,
+        DbFirstGameWindowPayload originalPayload,
+        DbFirstGameWindowPayload translatedPayload)
+    {
+        return this.selection is { } current && current.Matches(originalPayload)
+            ? current.Project(translatedPayload)
+            : DbFirstGameWindowPayload.Empty;
+    }
+
+    /// <inheritdoc/>
+    private protected override bool ShouldAcceptResolvedTranslatedPayload(
+        DbFirstGameWindowPayload originalPayload,
+        DbFirstGameWindowPayload translatedPayload)
+    {
+        return !translatedPayload.IsEmpty;
     }
 
     /// <inheritdoc/>
@@ -271,13 +346,16 @@ internal sealed unsafe class UnendingCodexHandler : DbFirstGameWindowAddonHandle
                 continue;
             }
 
-            if (!targetPayload.TextNodes.TryGetValue(key, out var replacement) || string.IsNullOrWhiteSpace(replacement))
+            // The shared plain-text writer cannot restore embedded SeString macros.
+            if (node->NodeText.AsSpan().Contains((byte)0x02) ||
+                !targetPayload.TextNodes.TryGetValue(key, out var replacement) ||
+                string.IsNullOrWhiteSpace(replacement))
             {
                 return false;
             }
 
             var live = this.ReadTextNode(node);
-            ref var fit = ref key == this.titleKey ? ref this.titleFit : ref this.bodyFit;
+            ref var fit = ref key == this.selection?.TitleKey ? ref this.titleFit : ref this.bodyFit;
             if ((live != replacement && live != original) || !Fits(node, replacement, ref fit))
             {
                 return false;
@@ -320,8 +398,8 @@ internal sealed unsafe class UnendingCodexHandler : DbFirstGameWindowAddonHandle
     {
         var showOriginal = TranslationDisplayModeHelper.ShowsOriginalTooltips(displayMode);
         var nodes = showOriginal ? originalPayload.TextNodes : translatedPayload.TextNodes;
-        if (this.titleKey != null && this.bodyKey != null &&
-            nodes.TryGetValue(this.titleKey, out var title) && nodes.TryGetValue(this.bodyKey, out var body) &&
+        if (this.selection is { } current && current.Matches(originalPayload) &&
+            nodes.TryGetValue(current.TitleKey, out var title) && nodes.TryGetValue(current.BodyKey, out var body) &&
             !string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(body))
         {
             this.reader = new(title, body, showOriginal);
@@ -383,6 +461,75 @@ internal sealed unsafe class UnendingCodexHandler : DbFirstGameWindowAddonHandle
         {
             ImGui.End();
         }
+    }
+
+    /// <summary>The two AkatsukiNoteString references shared by equivalent unlock subrows.</summary>
+    internal readonly record struct Entry(uint TitleId, uint BodyId, string Title);
+
+    /// <summary>Maps stable sheet text to the nodes of one verified live entry.</summary>
+    internal readonly record struct Selection(Entry Entry, string TitleKey, string BodyKey, string Body)
+    {
+        /// <summary>Checks the live source before using the sheet references.</summary>
+        internal bool Matches(DbFirstGameWindowPayload source)
+        {
+            return source.TextNodes.Count == 2 &&
+                source.TextNodes.TryGetValue(this.TitleKey, out var title) && title == this.Entry.Title &&
+                source.TextNodes.TryGetValue(this.BodyKey, out var body) && body == this.Body;
+        }
+
+        /// <summary>Splits long entries before batching and leaves blank lines out of provider requests.</summary>
+        internal DbFirstGameWindowPayload BuildSource()
+        {
+            var fields = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [$"s{this.Entry.TitleId}"] = this.Entry.Title,
+            };
+            var lines = this.Body.ReplaceLineEndings("\n").Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(lines[i]))
+                {
+                    fields[this.LineKey(i)] = lines[i];
+                }
+            }
+
+            return new(new(), new(), fields);
+        }
+
+        /// <summary>Reconstructs the body with its paragraph breaks only after all parts have arrived.</summary>
+        internal DbFirstGameWindowPayload Project(DbFirstGameWindowPayload translated)
+        {
+            if (!translated.TextNodes.TryGetValue($"s{this.Entry.TitleId}", out var title) ||
+                string.IsNullOrWhiteSpace(title))
+            {
+                return DbFirstGameWindowPayload.Empty;
+            }
+
+            var lines = this.Body.ReplaceLineEndings("\n").Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (string.IsNullOrWhiteSpace(lines[i]))
+                {
+                    continue;
+                }
+
+                if (!translated.TextNodes.TryGetValue(this.LineKey(i), out var line) || string.IsNullOrWhiteSpace(line))
+                {
+                    return DbFirstGameWindowPayload.Empty;
+                }
+
+                lines[i] = line;
+            }
+
+            return new(new(), new(), new(StringComparer.Ordinal)
+            {
+                [this.TitleKey] = title,
+                [this.BodyKey] = string.Join('\n', lines),
+            });
+        }
+
+        /// <summary>Orders lines within the referenced sheet row independently of node IDs.</summary>
+        private string LineKey(int index) => $"s{this.Entry.BodyId}:{index:D3}";
     }
 
     /// <summary>Managed reader content for the last verified page.</summary>
