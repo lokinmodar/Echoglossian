@@ -19,6 +19,7 @@ namespace Echoglossian.Tests;
 ///     Covers source ownership through real dialogue handler lifecycle and
 ///     asynchronous completion seams without a live native addon.
 /// </summary>
+[Collection(CapabilityRuntimeCollection.Name)]
 public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
 {
     private readonly int originalLanguageInt;
@@ -1019,6 +1020,338 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
         Assert.Equal("Entendido.", translatedText);
     }
 
+    /// <summary>A worker that starts after the next line arrives must skip the database lookup.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SupersededBeforeWorkerStarts_SkipsLookupAndLeavesNewRequestPending(bool battle)
+    {
+        var source = new SourceClientLanguage("en", "en");
+        var lookups = 0;
+        var service = CreateTranslationService(new ControlledTranslator());
+        using var talk = CreateTalkHandler(service, findTalkMessageAsync: (_, _) =>
+        {
+            lookups++;
+            return Task.FromResult<TalkMessage?>(CreateStoredTalkMessage("Guard", "Line A", "Linha A"));
+        });
+        using var battleTalk = CreateBattleTalkHandler(service, findBattleTalkMessageAsync: (_, _) =>
+        {
+            lookups++;
+            return Task.FromResult<BattleTalkMessage?>(CreateStoredBattleTalkMessage("Guard", "Line A", "Linha A"));
+        });
+        talk.InvalidateStateForSource(source);
+        battleTalk.InvalidateStateForSource(source);
+        Assert.True(battle
+            ? battleTalk.TryQueueTranslation("Guard", "Line A", source, out var id, out var operation)
+            : talk.TryQueueTranslation("Guard", "Line A", source, out id, out operation));
+        Assert.True(battle
+            ? battleTalk.TryQueueTranslation("Guard", "Line B", source, out _, out _)
+            : talk.TryQueueTranslation("Guard", "Line B", source, out _, out _));
+
+        await (battle
+            ? battleTalk.ResolveTranslationAsync("Guard", "Line A", id, source, operation,
+                DialogueHistoryLimits.Default, operation.CancellationToken)
+            : talk.ResolveTranslationAsync("Guard", "Line A", id, source, operation,
+                DialogueHistoryLimits.Default, operation.CancellationToken));
+
+        Assert.Equal(0, lookups);
+        Assert.True(battle ? battleTalk.IsTranslationInFlight : talk.IsTranslationInFlight);
+    }
+
+    /// <summary>Replays two cached lines on one framework, with each possible callback order.</summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    public async Task QueuedPublication_OnlyCurrentLineReachesOverlayAndNativeState(
+        bool battle, bool swap, bool newestFirst)
+    {
+        var mode = swap
+            ? JournalTranslationDisplayMode.NativeUiTranslationWithOriginalTooltips
+            : JournalTranslationDisplayMode.TooltipTranslation;
+        var config = new Config
+        {
+            Lang = 81,
+            TranslateTalk = true,
+            TranslateBattleTalk = true,
+            TalkTranslationDisplayMode = mode,
+            BattleTalkTranslationDisplayMode = mode,
+        };
+        var queued = System.Threading.Channels.Channel.CreateUnbounded<Action>();
+        var overlay = new List<string>();
+        var service = CreateTranslationService(new ControlledTranslator());
+        using var talk = CreateTalkHandler(service, configuration: config,
+            findTalkMessageAsync: (row, _) => Task.FromResult<TalkMessage?>(
+                CreateStoredTalkMessage("Guard", row.OriginalTalkMessage!, "PT " + row.OriginalTalkMessage)),
+            dispatchFramework: DispatchAsync,
+            publishOverlay: (_, text, _) => overlay.Add(text));
+        using var battleTalk = CreateBattleTalkHandler(service, configuration: config,
+            findBattleTalkMessageAsync: (row, _) => Task.FromResult<BattleTalkMessage?>(
+                CreateStoredBattleTalkMessage("Guard", row.OriginalBattleTalkMessage!, "PT " + row.OriginalBattleTalkMessage)),
+            dispatchFramework: DispatchAsync,
+            publishOverlay: (_, text, _) => overlay.Add(text));
+        var source = new SourceClientLanguage("en", "en");
+        talk.InvalidateStateForSource(source);
+        battleTalk.InvalidateStateForSource(source);
+
+        var resolutionA = ResolveAsync("Line A");
+        var publishA = await queued.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        var resolutionB = ResolveAsync("Line B");
+        var publishB = await queued.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Empty(overlay);
+        Assert.True(battle ? battleTalk.IsTranslationInFlight : talk.IsTranslationInFlight);
+        if (newestFirst)
+        {
+            publishB();
+            publishA();
+        }
+        else
+        {
+            publishA();
+            Assert.Empty(overlay);
+            Assert.True(battle ? battleTalk.IsTranslationInFlight : talk.IsTranslationInFlight);
+            publishB();
+        }
+
+        await Task.WhenAll(resolutionA, resolutionB).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(swap ? "Line B" : "PT Line B", Assert.Single(overlay));
+        Assert.True(battle
+            ? battleTalk.TryGetCurrentResolvedTranslation(source, out _, out _, out _, out var replacement)
+            : talk.TryGetCurrentResolvedTranslation(source, out _, out _, out _, out replacement));
+        Assert.Equal("PT Line B", replacement);
+
+        Task DispatchAsync(Action publish, CancellationToken token)
+        {
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            queued.Writer.TryWrite(() =>
+            {
+                publish();
+                done.SetResult();
+            });
+            return done.Task.WaitAsync(token);
+        }
+
+        Task ResolveAsync(string line)
+        {
+            Assert.True(battle
+                ? battleTalk.TryQueueTranslation("Guard", line, source, out var id, out var operation)
+                : talk.TryQueueTranslation("Guard", line, source, out id, out operation));
+            return battle
+                ? battleTalk.ResolveTranslationAsync("Guard", line, id, source, operation,
+                    DialogueHistoryLimits.Default, operation.CancellationToken)
+                : talk.ResolveTranslationAsync("Guard", line, id, source, operation,
+                    DialogueHistoryLimits.Default, operation.CancellationToken);
+        }
+    }
+
+    /// <summary>Reviews cached and fresh drafts once without replacing the Google row or the speaker.</summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    public async Task DialogueReview_DisplaysGlossaryTextAndKeepsPrimarySpeakerAndDraft(
+        bool battle, bool cached, bool clearBeforePublish)
+    {
+        const string original = "Stay close.";
+        const string draft = "Permaneça junto.";
+        var source = new SourceClientLanguage("en", "en");
+        var config = new Config
+        {
+            Lang = 81,
+            TranslateTalk = true,
+            TranslateBattleTalk = true,
+            TranslateTalkNpcNames = true,
+            TranslateBattleTalkNpcNames = true,
+            TalkTranslationDisplayMode = JournalTranslationDisplayMode.TooltipTranslation,
+            BattleTalkTranslationDisplayMode = JournalTranslationDisplayMode.TooltipTranslation,
+        };
+        var google = new GoogleDraftTranslator();
+        var reviewer = new ContextAwareRecordingTranslator();
+        var service = new TranslationService(static text => text, google,
+            translatorResolver: _ => new TranslationService.TranslatorResolution(
+                (int)PluginEntry.TransEngines.Google, google) { Reviewer = reviewer });
+        var storedTalk = CreateStoredTalkMessage("Guard", original, draft);
+        var storedBattleTalk = CreateStoredBattleTalkMessage("Guard", original, draft);
+        storedTalk.TranslatedSenderName = storedBattleTalk.TranslatedSenderName = "Vigia";
+        var inserts = new List<string?>();
+        var visible = new List<(string Name, string Text)>();
+        StructuredDialogueGlossaryStore.ResetForTests((_, _) => Task.FromResult(
+            new StructuredDialogueGlossaryLoadResult(true,
+                [new StructuredDialogueGlossaryEntry("close", "perto", null, "en", "pt-BR")], 0, null)));
+        try
+        {
+            Assert.True(await StructuredDialogueGlossaryStore.RefreshAsync("review.json", CancellationToken.None));
+            using var talk = CreateTalkHandler(service, configuration: config,
+                findTalkMessageAsync: (_, _) => Task.FromResult(cached ? storedTalk : null),
+                insertTalkMessageAsync: row =>
+                {
+                    inserts.Add(row.TranslatedTalkMessage);
+                    return Task.FromResult(string.Empty);
+                },
+                dispatchFramework: PublishAsync,
+                publishOverlay: (name, text, _) => visible.Add((name, text)));
+            using var battleTalk = CreateBattleTalkHandler(service, configuration: config,
+                findBattleTalkMessageAsync: (_, _) => Task.FromResult(cached ? storedBattleTalk : null),
+                insertBattleTalkMessageAsync: (row, _) =>
+                {
+                    inserts.Add(row.TranslatedBattleTalkMessage);
+                    return Task.FromResult(string.Empty);
+                },
+                dispatchFramework: PublishAsync,
+                publishOverlay: (name, text, _) => visible.Add((name, text)));
+            talk.InvalidateStateForSource(source);
+            battleTalk.InvalidateStateForSource(source);
+            Assert.True(battle
+                ? battleTalk.TryQueueTranslation("Guard", original, source, out var id, out var operation)
+                : talk.TryQueueTranslation("Guard", original, source, out id, out operation));
+
+            await (battle
+                ? battleTalk.ResolveTranslationAsync("Guard", original, id, source, operation,
+                    DialogueHistoryLimits.Default, operation.CancellationToken)
+                : talk.ResolveTranslationAsync("Guard", original, id, source, operation,
+                    DialogueHistoryLimits.Default, operation.CancellationToken));
+
+            var expectedText = clearBeforePublish ? draft : "Fique perto.";
+            Assert.Equal(("Vigia", expectedText), Assert.Single(visible));
+            Assert.True(battle
+                ? battleTalk.TryGetCurrentResolvedTranslation(source, out _, out _, out _, out var replacement)
+                : talk.TryGetCurrentResolvedTranslation(source, out _, out _, out _, out replacement));
+            Assert.Equal(expectedText, replacement);
+            Assert.False(battle
+                ? battleTalk.TryQueueTranslation("Guard", original, source)
+                : talk.TryQueueTranslation("Guard", original, source));
+            Assert.Equal(cached ? 0 : 1, google.Calls);
+            Assert.Equal(1, reviewer.Calls);
+            var review = await reviewer.WaitForDialogueContextAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(draft, review.Draft);
+            Assert.Equal(new StructuredDialogueGlossaryEntry("close", "perto", null, "en", "pt-BR"),
+                Assert.Single(review.Glossary!));
+            if (cached)
+            {
+                Assert.Empty(inserts);
+                Assert.Equal(draft, battle ? storedBattleTalk.TranslatedBattleTalkMessage : storedTalk.TranslatedTalkMessage);
+            }
+            else
+            {
+                Assert.Equal(draft, Assert.Single(inserts));
+            }
+        }
+        finally
+        {
+            StructuredDialogueGlossaryStore.ResetForTests();
+        }
+
+        Task PublishAsync(Action publish, CancellationToken token)
+        {
+            if (clearBeforePublish)
+            {
+                StructuredDialogueGlossaryStore.Clear();
+            }
+
+            return DispatchInlineAsync(publish, token);
+        }
+    }
+
+    /// <summary>Only Google drafts may be sent to the reviewer, including after a second database lookup.</summary>
+    [Theory]
+    [InlineData(false, false, null)]
+    [InlineData(false, true, (int)PluginEntry.TransEngines.Deepl)]
+    [InlineData(true, false, (int)PluginEntry.TransEngines.ChatGPT)]
+    public async Task DialogueReview_SkipsRowsOfOtherOrUnknownOrigin(bool battle, bool lateHit, int? engine)
+    {
+        const string original = "Stay close.";
+        const string stored = "Permaneça junto.";
+        var source = new SourceClientLanguage("en", "en");
+        var google = new GoogleDraftTranslator();
+        var reviewer = new ContextAwareRecordingTranslator();
+        var service = new TranslationService(static text => text, google,
+            translatorResolver: _ => new TranslationService.TranslatorResolution(
+                (int)PluginEntry.TransEngines.Google, google) { Reviewer = reviewer });
+        var row = CreateStoredTalkMessage("Guard", original, stored);
+        var battleRow = CreateStoredBattleTalkMessage("Guard", original, stored);
+        row.TranslationEngine = battleRow.TranslationEngine = engine;
+        var config = new Config { Lang = 81, TranslateTalk = true, TranslateBattleTalk = true };
+        var lookups = 0;
+        StructuredDialogueGlossaryStore.ResetForTests((_, _) => Task.FromResult(
+            new StructuredDialogueGlossaryLoadResult(true,
+                [new StructuredDialogueGlossaryEntry("close", "perto", null, "en", "pt-BR")], 0, null)));
+        try
+        {
+            Assert.True(await StructuredDialogueGlossaryStore.RefreshAsync("review.json", CancellationToken.None));
+            using var talk = CreateTalkHandler(service, configuration: config,
+                findTalkMessageAsync: (_, _) => Task.FromResult(lateHit && ++lookups == 1 ? null : row));
+            using var battleTalk = CreateBattleTalkHandler(service, configuration: config,
+                findBattleTalkMessageAsync: (_, _) => Task.FromResult<BattleTalkMessage?>(battleRow));
+            talk.InvalidateStateForSource(source);
+            battleTalk.InvalidateStateForSource(source);
+            Assert.True(battle
+                ? battleTalk.TryQueueTranslation("Guard", original, source, out var id, out var operation)
+                : talk.TryQueueTranslation("Guard", original, source, out id, out operation));
+            await (battle
+                ? battleTalk.ResolveTranslationAsync("Guard", original, id, source, operation,
+                    DialogueHistoryLimits.Default, operation.CancellationToken)
+                : talk.ResolveTranslationAsync("Guard", original, id, source, operation,
+                    DialogueHistoryLimits.Default, operation.CancellationToken));
+
+            Assert.True(battle
+                ? battleTalk.TryGetCurrentResolvedTranslation(source, out _, out var text, out _, out _)
+                : talk.TryGetCurrentResolvedTranslation(source, out _, out text, out _, out _));
+            Assert.Equal(stored, text);
+            Assert.Equal(lateHit ? 1 : 0, google.Calls);
+            Assert.Equal(0, reviewer.Calls);
+        }
+        finally
+        {
+            StructuredDialogueGlossaryStore.ResetForTests();
+        }
+    }
+
+    /// <summary>Failed or echoed dialogue must not reach storage, native layout or repeated frame requests.</summary>
+    [Theory]
+    [InlineData(false, GoogleTranslator.V2NoTranslationMarker)]
+    [InlineData(false, "Stay close.")]
+    [InlineData(true, GoogleTranslator.V2NoTranslationMarker)]
+    [InlineData(true, "Stay close.")]
+    public async Task DialogueRejection_KeepsOriginalAndSuppressesRepaint(bool battle, string response)
+    {
+        var translator = new ControlledTranslator();
+        translator.Complete(response);
+        var source = new SourceClientLanguage("en", "en");
+        var original = response == GoogleTranslator.V2NoTranslationMarker ? "Stay  close." : "Stay close.";
+        var service = new TranslationService(static text => text.Replace("  ", " "), translator);
+        var config = new Config { Lang = 81, TranslateTalk = true, TranslateBattleTalk = true };
+        var writes = 0;
+        using var talk = CreateTalkHandler(service, configuration: config,
+            insertTalkMessageAsync: _ => Task.FromResult((++writes).ToString()));
+        using var battleTalk = CreateBattleTalkHandler(service, configuration: config,
+            insertBattleTalkMessageAsync: (_, _) => Task.FromResult((++writes).ToString()));
+        talk.InvalidateStateForSource(source);
+        battleTalk.InvalidateStateForSource(source);
+        Assert.True(battle
+            ? battleTalk.TryQueueTranslation("Guard", original, source, out var id, out var operation)
+            : talk.TryQueueTranslation("Guard", original, source, out id, out operation));
+        await (battle
+            ? battleTalk.ResolveTranslationAsync("Guard", original, id, source, operation,
+                DialogueHistoryLimits.Default, operation.CancellationToken)
+            : talk.ResolveTranslationAsync("Guard", original, id, source, operation,
+                DialogueHistoryLimits.Default, operation.CancellationToken));
+
+        Assert.False(battle
+            ? battleTalk.TryGetCurrentResolvedTranslation(source, out _, out _, out _, out _)
+            : talk.TryGetCurrentResolvedTranslation(source, out _, out _, out _, out _));
+        Assert.Equal(0, writes);
+        Assert.False(battle
+            ? battleTalk.TryQueueTranslation("Guard", original, source, out _, out _)
+            : talk.TryQueueTranslation("Guard", original, source, out _, out _));
+        Assert.True(battle
+            ? battleTalk.TryQueueTranslation("Guard", "Go.", source, out _, out _)
+            : talk.TryQueueTranslation("Guard", "Go.", source, out _, out _));
+    }
+
     /// <summary>Checks both published fields and the provider call count for a fresh managed dialogue capture.</summary>
     [Theory]
     [InlineData(false, true)]
@@ -1123,12 +1456,22 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             captured.PriorTurns.Select(turn => turn.SourceText));
     }
 
+    /// <summary>Executes a publication immediately for tests that do not delay the host callback.</summary>
+    private static Task DispatchInlineAsync(Action publish, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        publish();
+        return Task.CompletedTask;
+    }
+
     /// <summary>
     ///     Creates a Talk handler with native-free publication delegates.
     /// </summary>
     /// <param name="translationService">The translation service.</param>
     /// <param name="updateOverlay">The overlay publication callback.</param>
     /// <param name="clearOverlay">The overlay clear callback.</param>
+    /// <param name="dispatchFramework">Controls when host callbacks run.</param>
+    /// <param name="publishOverlay">Receives the actual published dialogue fields.</param>
     /// <returns>The configured handler.</returns>
     private static TalkHandler CreateTalkHandler(
         TranslationService translationService,
@@ -1141,7 +1484,9 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
         Func<TalkMessage, CancellationToken, Task<TalkMessage?>>?
             findTalkMessageAsync = null,
         Func<string, string, SourceClientLanguage, CancellationToken,
-            Task<DialogueInterlocutorHints>>? resolveInterlocutorHintsAsync = null)
+            Task<DialogueInterlocutorHints>>? resolveInterlocutorHintsAsync = null,
+        Func<Action, CancellationToken, Task>? dispatchFramework = null,
+        Action<string, string, string>? publishOverlay = null)
     {
         return new TalkHandler(
             configuration ?? new Config
@@ -1157,11 +1502,12 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             insertTalkMessageWithCancellationAsync ??
             ((message, _) => insertTalkMessageAsync?.Invoke(message) ??
                              Task.FromResult(string.Empty)),
-            (_, _, _) => updateOverlay?.Invoke(),
+            publishOverlay ?? ((_, _, _) => updateOverlay?.Invoke()),
             clearOverlay ?? (static () => { }),
             static text => text,
             resolveInterlocutorHintsAsync ??
             (static (_, _, _, _) => Task.FromResult(default(DialogueInterlocutorHints))),
+            dispatchFramework ?? DispatchInlineAsync,
             restoreNativeMutation: static () => { });
     }
 
@@ -1199,6 +1545,8 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
     /// <param name="configuration">The optional handler configuration.</param>
     /// <param name="insertBattleTalkMessageAsync">The persistence callback.</param>
     /// <param name="findBattleTalkMessageAsync">The asynchronous lookup callback.</param>
+    /// <param name="dispatchFramework">Controls when host callbacks run.</param>
+    /// <param name="publishOverlay">Receives the actual published dialogue fields.</param>
     /// <returns>The configured handler.</returns>
     private static BattleTalkHandler CreateBattleTalkHandler(
         TranslationService translationService,
@@ -1209,7 +1557,9 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
         Func<BattleTalkMessage, CancellationToken, Task<BattleTalkMessage?>>?
             findBattleTalkMessageAsync = null,
         Func<string, string, SourceClientLanguage, CancellationToken,
-            Task<DialogueInterlocutorHints>>? resolveInterlocutorHintsAsync = null)
+            Task<DialogueInterlocutorHints>>? resolveInterlocutorHintsAsync = null,
+        Func<Action, CancellationToken, Task>? dispatchFramework = null,
+        Action<string, string, string>? publishOverlay = null)
     {
         return new BattleTalkHandler(
             configuration ?? new Config
@@ -1224,11 +1574,12 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             (static (_, _) => Task.FromResult<BattleTalkMessage?>(null)),
             insertBattleTalkMessageAsync ??
             (static (_, _) => Task.FromResult(string.Empty)),
-            (_, _, _) => updateOverlay?.Invoke(),
+            publishOverlay ?? ((_, _, _) => updateOverlay?.Invoke()),
             static () => { },
             static text => text,
             resolveInterlocutorHintsAsync ??
-            (static (_, _, _, _) => Task.FromResult(default(DialogueInterlocutorHints))));
+            (static (_, _, _, _) => Task.FromResult(default(DialogueInterlocutorHints))),
+            dispatchFramework ?? DispatchInlineAsync);
     }
 
     /// <summary>
@@ -1335,6 +1686,27 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
         }
     }
 
+    /// <summary>Emulates a non-LLM engine that preserves the field delimiters in its draft.</summary>
+    private sealed class GoogleDraftTranslator : ITranslator
+    {
+        /// <summary>Gets the number of provider requests.</summary>
+        public int Calls { get; private set; }
+
+        /// <inheritdoc />
+        public string? Translate(string text, string sourceLanguage, string targetLanguage)
+        {
+            this.Calls++;
+            return text.Replace("Guard", "Vigia", StringComparison.Ordinal)
+                .Replace("Stay close.", "Permaneça junto.", StringComparison.Ordinal);
+        }
+
+        /// <inheritdoc />
+        public Task<string?> TranslateAsync(string text, string sourceLanguage, string targetLanguage)
+        {
+            return Task.FromResult(this.Translate(text, sourceLanguage, targetLanguage));
+        }
+    }
+
     /// <summary>
     ///     Records the dialogue context passed to the context-aware translation
     ///     contract for a fresh line.
@@ -1386,7 +1758,8 @@ public sealed class NativeDialogueHandlerLifecycleTests : IDisposable
             string text,
             string sourceLanguage,
             string targetLanguage,
-            DialogueTranslationContext dialogueContext)
+            DialogueTranslationContext dialogueContext,
+            CancellationToken cancellationToken = default)
         {
             this.Calls++;
             this.context.TrySetResult(dialogueContext);

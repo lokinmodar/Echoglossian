@@ -24,7 +24,6 @@ public sealed class DialogueReviewTests : IDisposable
     private const string Revised = "Vá ao Disco de Ouro e depois ao Disco de Ouro de novo.";
     private const int Google = (int)Echoglossian.TransEngines.Google;
     private const int Ollama = (int)Echoglossian.TransEngines.Ollama;
-    private static readonly SourceClientLanguage Source = new("en", "en");
     private static readonly StructuredDialogueGlossaryEntry Term = new("Gold Saucer", "Disco de Ouro", "Location", "en", "pt-BR");
     private readonly ReviewTranslator translator = new();
 
@@ -40,6 +39,10 @@ public sealed class DialogueReviewTests : IDisposable
                     Term,
                     new("Gold Saucer", "Duplicado"),
                     new("Coerthas", "Coerthas"),
+                    new("スフェーン", "Sphene", null, "ja", "pt-BR"),
+                    new("スフェーン", "斯菲恩", null, "ja", "zh-Hans"),
+                    new("スフェーン", "스펜", null, "ja", "ko"),
+                    new("Sphene", "スフェーン", null, "en", "ja"),
                 ], 0, null)));
     }
 
@@ -133,6 +136,49 @@ public sealed class DialogueReviewTests : IDisposable
         Assert.Equal(Term.TargetText, Assert.Single(data.RootElement.GetProperty("glossary").EnumerateArray()).GetProperty("target_text").GetString());
     }
 
+    /// <summary>Only the requested language's exact term applies, including unspaced East Asian text.</summary>
+    [Theory]
+    [InlineData("ja", "pt-BR", "王女スフェーンは？", "Onde está a princesa Sphene?", "Sphene")]
+    [InlineData("ja", "zh-Hans", "スフェーンは？", "斯菲恩在哪里？", "斯菲恩")]
+    [InlineData("ja", "ko", "スフェーンは？", "스펜은 어디에?", "스펜")]
+    [InlineData("en", "ja", "Where is Sphene?", "王女スフェーンはどこ？", "スフェーン")]
+    public async Task ReviewDraft_MatchesTermsAcrossLanguages(
+        string source, string target, string original, string revision, string term)
+    {
+        await LoadGlossaryAsync();
+        this.translator.Answer = () => Task.FromResult<string?>(revision);
+
+        Assert.Equal(revision, await this.ReviewAsync(original, source: source, target: target));
+        Assert.Equal((original, source, target), this.translator.Input);
+        Assert.Equal(term, Assert.Single(Assert.Single(this.translator.Requests).Glossary!).TargetText);
+    }
+
+    /// <summary>Natural brackets and quoted dialogue survive validation without changing punctuation.</summary>
+    [Theory]
+    [InlineData("\"Disco de Ouro\"")]
+    [InlineData("[Disco de Ouro] Chegamos!")]
+    [InlineData("Ao Disco de Ouros? Não, ao “Disco de Ouro”.")]
+    public async Task ReviewDraft_PreservesNaturalQuotationAndBrackets(string revision)
+    {
+        await LoadGlossaryAsync();
+        this.translator.Answer = () => Task.FromResult<string?>(revision);
+        Assert.Equal(revision, await this.ReviewAsync());
+    }
+
+    /// <summary>A damaged ordinary translation cannot suppress a later valid marker-preserving completion.</summary>
+    [Fact]
+    public void DialogueCache_RejectsMissingDuplicatedAndForeignMarkers()
+    {
+        const string first = "[[EGLO_GLOSS_0_0000]]";
+        const string second = "[[EGLO_GLOSS_0_0001]]";
+        var context = new DialogueTranslationContext("Talk", "s", "Guide", []);
+        var line = first + " and " + second;
+        Assert.True(context.CanCache(line, second + " e " + first));
+        Assert.False(context.CanCache(line, first));
+        Assert.False(context.CanCache(line, first + second + first));
+        Assert.False(context.CanCache("Hello.", "Olá. " + first));
+    }
+
     /// <summary>Does not send a request without a valid draft and an applicable term.</summary>
     [Fact]
     public async Task ReviewDraft_NoTermOrUnusableDraftSkipsReviewer()
@@ -152,9 +198,17 @@ public sealed class DialogueReviewTests : IDisposable
     [InlineData("empty")]
     [InlineData("untranslated")]
     [InlineData("missing-term")]
+    [InlineData("term-suffix")]
+    [InlineData("term-prefix")]
     [InlineData("marker")]
     [InlineData("error")]
     [InlineData("json")]
+    [InlineData("json-array")]
+    [InlineData("annotated-json")]
+    [InlineData("annotated-fence")]
+    [InlineData("truncated-array")]
+    [InlineData("string-array")]
+    [InlineData("truncated-object")]
     [InlineData("timeout")]
     [InlineData("exception")]
     public async Task ReviewDraft_UnusableResponseRetainsDraftAndAllowsRetry(string scenario)
@@ -165,9 +219,17 @@ public sealed class DialogueReviewTests : IDisposable
             "empty" => Task.FromResult<string?>(null),
             "untranslated" => Task.FromResult<string?>(Original),
             "missing-term" => Task.FromResult<string?>("Vá ao pires."),
+            "term-suffix" => Task.FromResult<string?>("Vá ao Disco de Ouros."),
+            "term-prefix" => Task.FromResult<string?>("Vá ao SuperDisco de Ouro."),
             "marker" => Task.FromResult<string?>("Disco de Ouro [[EGLO_GLOSS_0_0000]]"),
             "error" => Task.FromResult<string?>("[Translation Error: Disco de Ouro]"),
             "json" => Task.FromResult<string?>("{\"text\":\"Disco de Ouro\"}"),
+            "json-array" => Task.FromResult<string?>("[{\"text_translated\":\"Disco de Ouro\"}]"),
+            "annotated-json" => Task.FromResult<string?>("Aqui está: {\"text_translated\":\"Disco de Ouro\"}"),
+            "annotated-fence" => Task.FromResult<string?>("Revisão:\n```json\n{\"text_translated\":\"Disco de Ouro\"}\n```"),
+            "truncated-array" => Task.FromResult<string?>("[ {\"text_translated\":\"Disco de Ouro\""),
+            "string-array" => Task.FromResult<string?>("[\"Disco de Ouro\"]"),
+            "truncated-object" => Task.FromResult<string?>("{\"text_translated\":\"Disco de Ouro\""),
             "timeout" => Task.FromException<string?>(new TimeoutException()),
             "exception" => throw new HttpRequestException("synthetic"),
             _ => throw new ArgumentOutOfRangeException(nameof(scenario)),
@@ -226,7 +288,8 @@ public sealed class DialogueReviewTests : IDisposable
         Assert.True(await StructuredDialogueGlossaryStore.RefreshAsync("review.json", CancellationToken.None));
 
     /// <summary>Reviews a draft on the captured synthetic Google route.</summary>
-    private Task<string> ReviewAsync(string original = Original, string draft = Draft, bool enabled = true, CancellationToken token = default)
+    private Task<string> ReviewAsync(string original = Original, string draft = Draft, bool enabled = true,
+        string source = "en", string target = "pt-BR", CancellationToken token = default)
     {
         var service = new TranslationService(static text => text, this.translator);
         var resolution = new TranslationService.TranslatorResolution(Google, this.translator)
@@ -234,7 +297,7 @@ public sealed class DialogueReviewTests : IDisposable
             Mode = StructuredDialogueMode.PlainText,
             Reviewer = enabled ? this.translator : null,
         };
-        return service.ReviewDialogueDraftAsync(original, draft, Source, "pt-BR", resolution, token);
+        return service.ReviewDialogueDraftAsync(original, draft, new SourceClientLanguage(source, source), target, Google, resolution, token);
     }
 
     /// <summary>Records review inputs while rejecting accidental requests on the primary path.</summary>

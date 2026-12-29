@@ -459,7 +459,11 @@ public class TranslationService
         text, sourceLanguage.ProviderCode, targetLanguage, dialogueContext, TranslationSurfaceGroup.Dialogue,
         sourceLanguage, originContext, nameof(this.TranslateDialogueLineAsync), string.Empty,
         cancellationToken, translatorResolution, requestedSpeaker).ConfigureAwait(false);
-    return new StructuredDialogueTranslationResponse(result.Speaker ?? string.Empty, result.Text);
+    // The generic display fallback can change whitespace. It is never a translated native body.
+    return result.Succeeded && TranslationPersistenceGuard.IsUsableDialogueTranslation(
+        text, result.Text, sourceLanguage.PersistenceCode, targetLanguage)
+        ? new StructuredDialogueTranslationResponse(result.Speaker ?? string.Empty, result.Text)
+        : new StructuredDialogueTranslationResponse(string.Empty, string.Empty);
   }
 
   /// <summary>Reviews a live Google draft for display while preserving the primary translation in storage.</summary>
@@ -468,11 +472,13 @@ public class TranslationService
       string translatedText,
       SourceClientLanguage sourceLanguage,
       string targetLanguage,
+      int? producingEngine,
       TranslatorResolution translatorResolution,
       CancellationToken cancellationToken)
   {
     cancellationToken.ThrowIfCancellationRequested();
     if (translatorResolution.Reviewer is not { } reviewer ||
+        producingEngine != (int)Echoglossian.TransEngines.Google ||
         translatorResolution.TranslationEngineId != (int)Echoglossian.TransEngines.Google ||
         string.IsNullOrWhiteSpace(originalText) ||
         string.IsNullOrWhiteSpace(sourceLanguage.ProviderCode) ||
@@ -504,9 +510,11 @@ public class TranslationService
 
     try
     {
+      using var review = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+      review.CancelAfter(DialogueReviewTimeout);
       var response = await reviewer.TranslateDialogueAsync(
-          originalText, sourceLanguage.ProviderCode, targetLanguage, context)
-          .WaitAsync(DialogueReviewTimeout, cancellationToken).ConfigureAwait(false);
+          originalText, sourceLanguage.ProviderCode, targetLanguage, context, review.Token).ConfigureAwait(false);
+      review.Token.ThrowIfCancellationRequested();
       cancellationToken.ThrowIfCancellationRequested();
       if (generation == StructuredDialogueGlossaryStore.Generation &&
           response is { } result &&
@@ -1705,8 +1713,9 @@ public class TranslationService
       if (useDialogueContext && resolvedTranslatorResolution.Translator is IDialogueContextAwareTranslator contextAwareTranslator)
       {
         var reply = await contextAwareTranslator.TranslateDialogueAsync(
-            providerInputText, resolvedSourceLanguage.ProviderCode, targetLanguage, dialogueContext!.Value)
-            .WaitAsync(cancellationToken).ConfigureAwait(false);
+            providerInputText, resolvedSourceLanguage.ProviderCode, targetLanguage, dialogueContext!.Value,
+            cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         finalDialogueText = reply?.TextTranslated;
         if (requestedSpeaker != null)
         {
@@ -2028,8 +2037,8 @@ public class TranslationService
       int translationEngineId,
       TranslationSurfaceGroup surfaceGroup)
   {
-    if (glossaryProtection.Occurrences.Count == 0 ||
-        string.IsNullOrWhiteSpace(translatedText))
+    if (string.IsNullOrWhiteSpace(translatedText) ||
+        (glossaryProtection.Occurrences.Count == 0 && surfaceGroup != TranslationSurfaceGroup.Dialogue))
     {
       return this.AcceptTranslatedResultOrFallback(
           translatedText,

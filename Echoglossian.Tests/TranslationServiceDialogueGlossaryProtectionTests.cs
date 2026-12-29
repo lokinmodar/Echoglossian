@@ -127,6 +127,30 @@ public class TranslationServiceDialogueGlossaryProtectionTests
         }
     }
 
+    /// <summary>A provider cannot introduce a private glossary marker when no term was protected.</summary>
+    [Fact]
+    public async Task TranslateDialogueLineAsync_RejectsInjectedMarkerWithoutAGlossaryMatch()
+    {
+        var translator = new EchoDialogueTranslator
+        {
+            ResponseFactory = _ => "Fique [[EGLO_GLOSS_0_0000]].",
+        };
+        var failures = new List<string>();
+        var service = new TranslationService(
+            static text => text, translator,
+            recordTransientFailedTranslation: (_, _, _, _, reason, _) => failures.Add(reason));
+
+        var line = await service.TranslateDialogueLineAsync(
+            "Stay here.", "Guard", true, new SourceClientLanguage("en", "en"), "pt-BR",
+            new DialogueTranslationContext("Talk", "guard", "Guard", []),
+            new TranslationService.TranslatorResolution((int)Echoglossian.TransEngines.ChatGPT, translator),
+            CancellationToken.None, "Talk/Text");
+
+        Assert.Equal("unexpected-marker", Assert.Single(failures));
+        Assert.Empty(line.TextTranslated);
+        Assert.Empty(line.SpeakerTranslated);
+    }
+
     /// <summary>
     ///     Writes one temporary structured dialogue glossary file for one test.
     /// </summary>

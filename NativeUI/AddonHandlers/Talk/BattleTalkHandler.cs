@@ -29,6 +29,7 @@ public sealed class BattleTalkHandler :
 
   private readonly Action clearOverlay;
   private readonly Config config;
+  private readonly Func<Action, CancellationToken, Task> dispatchFramework;
   private readonly Dictionary<AddonEvent, List<LocalAddonHandlerDelegate>> eventHandlers = new();
   private readonly Func<BattleTalkMessage, CancellationToken, Task<BattleTalkMessage?>>
       findBattleTalkMessageAsync;
@@ -41,6 +42,7 @@ public sealed class BattleTalkHandler :
           $"[{BattleTalkAddonName}] Unexpected BattleTalk background operation error: {exception}"));
   private readonly SourcePublicationLifecycle sourceLifecycle = new();
   private readonly object stateGate = new();
+  private readonly Action<Action>? trackFirstDraw;
   private readonly TranslationService translationService;
   private readonly Action<string, string, string> updateOverlay;
 
@@ -112,7 +114,8 @@ public sealed class BattleTalkHandler :
         updateOverlay,
         clearOverlay,
         normalizeReplacementText,
-        resolveInterlocutorHintsAsync)
+        resolveInterlocutorHintsAsync,
+        static (publish, _) => FrameworkInterface.RunOnFrameworkThread(publish))
   {
   }
 
@@ -130,6 +133,8 @@ public sealed class BattleTalkHandler :
   /// <param name="resolveInterlocutorHintsAsync">
   ///     The asynchronous current-line interlocutor hint resolver.
   /// </param>
+  /// <param name="dispatchFramework">Schedules publication on the host framework thread.</param>
+  /// <param name="trackFirstDraw">Registers an optional one-shot overlay draw observation.</param>
   internal BattleTalkHandler(
       Config config,
       TranslationService translationService,
@@ -140,9 +145,13 @@ public sealed class BattleTalkHandler :
       Action clearOverlay,
       Func<string, string> normalizeReplacementText,
       Func<string, string, SourceClientLanguage, CancellationToken,
-          Task<DialogueInterlocutorHints>> resolveInterlocutorHintsAsync)
+          Task<DialogueInterlocutorHints>> resolveInterlocutorHintsAsync,
+      Func<Action, CancellationToken, Task> dispatchFramework,
+      Action<Action>? trackFirstDraw = null)
   {
     this.config = config;
+    this.dispatchFramework = dispatchFramework;
+    this.trackFirstDraw = trackFirstDraw;
     this.translationService = translationService;
     this.findBattleTalkMessageAsync = findBattleTalkMessageAsync;
     this.insertBattleTalkMessageAsync = insertBattleTalkMessageAsync;
@@ -582,19 +591,22 @@ public sealed class BattleTalkHandler :
           HideResetDelayMilliseconds,
           operationToken).ConfigureAwait(false);
 
-      lock (this.stateGate)
+      await this.dispatchFramework(() =>
       {
-        if (scheduledGeneration != this.hideResetGeneration)
+        lock (this.stateGate)
         {
-          return;
+          if (scheduledGeneration != this.hideResetGeneration)
+          {
+            return;
+          }
+
+          this.ResetStateLocked();
         }
 
-        this.ResetStateLocked();
-      }
-
-      VisibleStorySurfaceDiagnosticsStore.Clear(
-          VisibleStorySurfaceKind.BattleTalk);
-      this.clearOverlay();
+        VisibleStorySurfaceDiagnosticsStore.Clear(
+            VisibleStorySurfaceKind.BattleTalk);
+        this.clearOverlay();
+      }, operationToken).ConfigureAwait(false);
     });
   }
 
@@ -1017,6 +1029,12 @@ public sealed class BattleTalkHandler :
     try
     {
       operationToken.ThrowIfCancellationRequested();
+      var timing = Volatile.Read(ref this.presentationTiming);
+      if (!this.IsCurrentRequest(requestId, sourceLanguage))
+      {
+        return;
+      }
+
       var operationScope = sourceOperation.Scope ??
                            this.CreateDialogueReuseScope(sourceLanguage);
       var translatorResolution = this.translationService
@@ -1028,6 +1046,7 @@ public sealed class BattleTalkHandler :
           originalText,
           sourceLanguage,
           operationScope);
+      timing?.Record(BattleTalkAddonName, requestId, "lookup-start");
       var foundBattleTalkMessage = await this.findBattleTalkMessageAsync(
           lookup,
           operationToken).ConfigureAwait(false);
@@ -1038,6 +1057,7 @@ public sealed class BattleTalkHandler :
         return;
       }
 
+      timing?.Record(BattleTalkAddonName, requestId, "lookup-complete");
       string translatedName;
       string translatedText;
       VisibleStorySurfaceProvenanceKind provenance;
@@ -1045,11 +1065,13 @@ public sealed class BattleTalkHandler :
       var dialogueTranslationEngine = operationScope.TranslationEngine
                                       .GetValueOrDefault();
 
+      int? producingEngine = dialogueTranslationEngine;
       if (this.IsStoredTranslationUsable(
               foundBattleTalkMessage,
               originalName,
               originalText))
       {
+        producingEngine = foundBattleTalkMessage.TranslationEngine;
         translatedName = this.ShouldTranslateBattleTalkNpcNames()
             ? foundBattleTalkMessage.TranslatedSenderName ?? string.Empty
             : string.Empty;
@@ -1089,6 +1111,7 @@ public sealed class BattleTalkHandler :
                 translatorResolution);
         usedRuntimeOnlyDialogueContext = usesRuntimeOnlyDialogueContext;
 
+        timing?.Record(BattleTalkAddonName, requestId, "translation-start");
         var translated = await this.translationService.TranslateDialogueLineAsync(
             originalText,
             originalName,
@@ -1108,7 +1131,13 @@ public sealed class BattleTalkHandler :
           return;
         }
 
-        if (!usesRuntimeOnlyDialogueContext &&
+        timing?.Record(BattleTalkAddonName, requestId, "translation-complete");
+
+        if (string.IsNullOrWhiteSpace(translatedText))
+        {
+          provenance = VisibleStorySurfaceProvenanceKind.FreshLiveTranslation;
+        }
+        else if (!usesRuntimeOnlyDialogueContext &&
             this.sourceLifecycle.IsCurrent(sourceOperation))
         {
           var translatedBattleTalkData = new BattleTalkMessage(
@@ -1148,8 +1177,33 @@ public sealed class BattleTalkHandler :
         return;
       }
 
-      DialoguePresentationTiming? publishedTiming = null;
-      this.sourceLifecycle.TryPublish(
+      timing?.Record(BattleTalkAddonName, requestId, "draft-ready");
+      var draftText = translatedText;
+      var reviewGeneration = translatorResolution.Reviewer == null
+          ? 0
+          : StructuredDialogueGlossaryStore.Generation;
+      translatedText = await this.translationService.ReviewDialogueDraftAsync(
+          originalText,
+          translatedText,
+          sourceLanguage,
+          operationScope.TargetLanguageCode,
+          producingEngine,
+          translatorResolution,
+          operationToken).ConfigureAwait(false);
+      operationToken.ThrowIfCancellationRequested();
+      if (!this.sourceLifecycle.IsCurrent(sourceOperation) ||
+          !this.IsCurrentRequest(requestId, sourceLanguage))
+      {
+        return;
+      }
+
+      var replacementName = this.NormalizeForReplacement(translatedName);
+      var replacementText = this.NormalizeForReplacement(translatedText);
+      timing?.Record(BattleTalkAddonName, requestId, "publish-queued");
+
+      // Capture, reset and publication must run on the same thread. A newer line
+      // can replace this request while the framework callback is still queued.
+      await this.dispatchFramework(() => this.sourceLifecycle.TryPublish(
           sourceOperation,
           () =>
           {
@@ -1163,11 +1217,17 @@ public sealed class BattleTalkHandler :
                 return;
               }
 
+              // A glossary reload can finish after review but before this framework tick.
+              if (!string.Equals(translatedText, draftText, StringComparison.Ordinal) &&
+                  reviewGeneration != StructuredDialogueGlossaryStore.Generation)
+              {
+                translatedText = draftText;
+                replacementText = this.NormalizeForReplacement(draftText);
+              }
+
               this.translationInFlight = false;
-              this.currentReplacementName =
-                  this.NormalizeForReplacement(translatedName);
-              this.currentReplacementText =
-                  this.NormalizeForReplacement(translatedText);
+              this.currentReplacementName = replacementName;
+              this.currentReplacementText = replacementText;
               this.currentTranslatedName = translatedName;
               this.currentTranslatedText = translatedText;
               if (string.IsNullOrWhiteSpace(translatedText))
@@ -1209,14 +1269,17 @@ public sealed class BattleTalkHandler :
                   originalText,
                   translatedName,
                   translatedText);
-              publishedTiming = Volatile.Read(ref this.presentationTiming);
+              timing?.Record(BattleTalkAddonName, requestId, "published");
+              if (timing != null && !this.ShouldApplyNativeBattleTalkText())
+              {
+                timing.TrackFirstDraw(this.trackFirstDraw, BattleTalkAddonName, original: false);
+              }
             }
             else
             {
               this.clearOverlay();
             }
-          });
-      publishedTiming?.Record(BattleTalkAddonName, requestId, firstNativeApply: false);
+          }), operationToken).ConfigureAwait(false);
     }
     catch (OperationCanceledException) when (operationToken.IsCancellationRequested)
     {
@@ -1291,7 +1354,7 @@ public sealed class BattleTalkHandler :
   ///     <see langword="false" />.
   /// </returns>
   private bool IsStoredTranslationUsable(
-      BattleTalkMessage? battleTalkMessage,
+      [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] BattleTalkMessage? battleTalkMessage,
       string originalName,
       string originalText)
   {
@@ -1481,6 +1544,13 @@ public sealed class BattleTalkHandler :
             out var sourceOperation))
     {
       return false;
+    }
+
+    // Swap already published the original before this request started.
+    var timing = Volatile.Read(ref this.presentationTiming);
+    if (timing != null && this.ShouldSwapTexts())
+    {
+      timing.TrackFirstDraw(this.trackFirstDraw, BattleTalkAddonName, original: true);
     }
 
     var historyLimits = this.config.GetDialogueHistoryLimits(
@@ -2175,7 +2245,7 @@ public sealed class BattleTalkHandler :
       this.nativeLayoutReplacementText = replacementText;
     }
 
-    timing?.Record(BattleTalkAddonName, Volatile.Read(ref this.activeRequestId), firstNativeApply: true);
+    timing?.Record(BattleTalkAddonName, Volatile.Read(ref this.activeRequestId), DialoguePresentationTiming.NativeApplied);
   }
 
   /// <summary>
