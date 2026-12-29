@@ -46042,14 +46042,6 @@
                 translation.
             </param>
         </member>
-        <member name="M:Echoglossian.Translators.TranslationService.#ctor(System.Func{System.String,System.String},Echoglossian.Translators.ITranslator,System.Int32,System.Func{System.String,System.String,System.String,System.Int32,System.Boolean},System.Action{System.String,System.String,System.String,System.Int32,System.String,System.String},System.Action{System.Int32,Echoglossian.Translators.TranslationRequestMetricOutcome,System.TimeSpan,System.String,System.Boolean},System.Action{System.String,System.String,System.String,System.Int32,System.String,System.TimeSpan},System.Action{System.Int32,Echoglossian.TranslationFailureClassification},System.Func{Echoglossian.Translators.TranslationSurfaceGroup,Echoglossian.Translators.TranslationService.TranslatorResolution},System.Func{System.String,System.Nullable{Echoglossian.SourceClientLanguage}},System.Action{System.String})">
-            <summary>
-                Initializes a new instance of the <see cref="T:Echoglossian.Translators.TranslationService" /> class
-                with test-friendly dependencies.
-            </summary>
-            <param name="sanitizeText">The sanitizer delegate to apply before translation.</param>
-            <param name="translator">The translator implementation to use.</param>
-        </member>
         <member name="M:Echoglossian.Translators.TranslationService.Translate(System.String,System.String,System.String,System.String,System.String,System.String)">
             <summary>
                 Translates the given text from the source language to the target language
@@ -50965,6 +50957,151 @@
             <param name="languageId">The language being edited.</param>
             <param name="family">The selected game font family.</param>
             <returns>Whether a selection changed.</returns>
+        </member>
+        <member name="F:Echoglossian.Config.UseCustomLocalizationPackage">
+            <summary>Use installed translations before the ordinary database and provider.</summary>
+        </member>
+        <member name="F:Echoglossian.Config.FillPackageGaps">
+            <summary>Allow the selected concrete engine to translate package and database misses.</summary>
+        </member>
+        <member name="M:Echoglossian.Config.AllowsTranslationProvider(System.Int32)">
+            <summary>Gets whether the captured provider may receive a new translation request.</summary>
+            <param name="engineId">The engine captured when work was admitted.</param>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.PackageField">
+            <summary>Contains the validated translations for one canonical source row.</summary>
+            <param name="Family">The owning sheet family.</param>
+            <param name="ReferenceId">The stable sheet row identifier.</param>
+            <param name="SourceHash">The canonical source content hash.</param>
+            <param name="Name">The translated name, when covered.</param>
+            <param name="Description">The translated description, when covered.</param>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.PackageField.#ctor(System.String,System.UInt32,System.String,System.String,System.String)">
+            <summary>Contains the validated translations for one canonical source row.</summary>
+            <param name="Family">The owning sheet family.</param>
+            <param name="ReferenceId">The stable sheet row identifier.</param>
+            <param name="SourceHash">The canonical source content hash.</param>
+            <param name="Name">The translated name, when covered.</param>
+            <param name="Description">The translated description, when covered.</param>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageField.Family">
+            <summary>The owning sheet family.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageField.ReferenceId">
+            <summary>The stable sheet row identifier.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageField.SourceHash">
+            <summary>The canonical source content hash.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageField.Name">
+            <summary>The translated name, when covered.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.PackageField.Description">
+            <summary>The translated description, when covered.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.InstalledPackage">
+            <summary>Represents one installed package independently of its activation state.</summary>
+            <param name="Id">The stable package identifier.</param>
+            <param name="Version">The installed revision.</param>
+            <param name="DisplayName">The package title.</param>
+            <param name="SourceLanguage">The language of the source rows.</param>
+            <param name="TargetLanguage">The language of the translations.</param>
+            <param name="GameVersion">The source game version at import.</param>
+            <param name="Fields">The package-owned sheet rows.</param>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.InstalledPackage.#ctor(System.String,System.String,System.String,System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{Echoglossian.LocalizationPackages.PackageField})">
+            <summary>Represents one installed package independently of its activation state.</summary>
+            <param name="Id">The stable package identifier.</param>
+            <param name="Version">The installed revision.</param>
+            <param name="DisplayName">The package title.</param>
+            <param name="SourceLanguage">The language of the source rows.</param>
+            <param name="TargetLanguage">The language of the translations.</param>
+            <param name="GameVersion">The source game version at import.</param>
+            <param name="Fields">The package-owned sheet rows.</param>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.Id">
+            <summary>The stable package identifier.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.Version">
+            <summary>The installed revision.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.DisplayName">
+            <summary>The package title.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.SourceLanguage">
+            <summary>The language of the source rows.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.TargetLanguage">
+            <summary>The language of the translations.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.GameVersion">
+            <summary>The source game version at import.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.InstalledPackage.Fields">
+            <summary>The package-owned sheet rows.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.LocalizationPackageStore">
+            <summary>Stores validated packages in a dedicated SQLite database on the import worker.</summary>
+            <param name="directory">The plugin configuration directory.</param>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.#ctor(System.String)">
+            <summary>Stores validated packages in a dedicated SQLite database on the import worker.</summary>
+            <param name="directory">The plugin configuration directory.</param>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.LoadAsync(System.Threading.CancellationToken)">
+            <summary>Reads all installed revisions and their fields in one consistent snapshot.</summary>
+            <param name="cancellationToken">Cancels loading before publication.</param>
+            <returns>The complete package list, empty before the first import.</returns>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.InstallAsync(Echoglossian.LocalizationPackages.InstalledPackage,System.Threading.CancellationToken)">
+            <summary>Installs a new revision atomically, leaving an identical ID and version untouched.</summary>
+            <param name="package">The validated package to install.</param>
+            <param name="cancellationToken">Cancels the installation before commit.</param>
+            <returns>A task completed after installation or an idempotent retry.</returns>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.RemoveAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Deletes only the specified package and its fields.</summary>
+            <param name="id">The package identifier to remove.</param>
+            <param name="cancellationToken">Cancels removal before commit.</param>
+            <returns>A task completed after deletion, including when the ID was absent.</returns>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.CreateConnection">
+            <summary>Creates a short-lived connection with package ownership enforced by SQLite.</summary>
+            <returns>An unopened connection to the package file.</returns>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageStore.OpenAsync(Microsoft.Data.Sqlite.SqliteConnection,System.Threading.CancellationToken)">
+            <summary>Opens the package database and initializes any missing tables.</summary>
+            <param name="connection">The caller-owned connection.</param>
+            <param name="cancellationToken">Cancels opening or initialization.</param>
+            <returns>A task completed when the connection is ready.</returns>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.CustomLocalizationPackage">
+            <summary>Custom Localization Package</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.FillPackageGaps">
+            <summary>Fill gaps with another engine</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageFallbackEngine">
+            <summary>Fallback engine</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageOfflineHint">
+            <summary>Use the package and saved translations only. Uncovered text stays in the original language.</summary>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.#ctor(System.Func{System.String,System.String},Echoglossian.Translators.ITranslator,System.Int32,System.Func{System.String,System.String,System.String,System.Int32,System.Boolean},System.Action{System.String,System.String,System.String,System.Int32,System.String,System.String},System.Action{System.Int32,Echoglossian.Translators.TranslationRequestMetricOutcome,System.TimeSpan,System.String,System.Boolean},System.Action{System.String,System.String,System.String,System.Int32,System.String,System.TimeSpan},System.Action{System.Int32,Echoglossian.TranslationFailureClassification},System.Func{Echoglossian.Translators.TranslationSurfaceGroup,Echoglossian.Translators.TranslationService.TranslatorResolution},System.Func{System.String,System.Nullable{Echoglossian.SourceClientLanguage}},System.Action{System.String},Echoglossian.Config)">
+            <summary>
+                Initializes a new instance of the <see cref="T:Echoglossian.Translators.TranslationService" /> class
+                with test-friendly dependencies.
+            </summary>
+            <param name="sanitizeText">The sanitizer delegate to apply before translation.</param>
+            <param name="translator">The translator implementation to use.</param>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.CanSendToProvider(Echoglossian.Translators.TranslationService.TranslatorResolution)">
+            <summary>Never dispatches work captured while offline, even if the fallback was later enabled.</summary>
+            <param name="resolution">The provider captured at admission.</param>
+        </member>
+        <member name="M:Echoglossian.Translators.TranslationService.CanSendToProvider(System.Int32)">
+            <summary>Applies the current package policy even to work captured before a settings change.</summary>
+            <param name="engineId">The captured provider identifier.</param>
         </member>
     </members>
 </doc>
