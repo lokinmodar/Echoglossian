@@ -50947,7 +50947,7 @@
         <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadReleaseFiles(System.IO.Stream)">
             <summary>Bounds the central directory before indexing and only expands known data files.</summary>
         </member>
-        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadPage(System.ReadOnlySpan{System.Byte},System.Boolean,System.Func{System.Byte[],System.String})">
+        <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.ReadPage(System.ReadOnlySpan{System.Byte},System.Boolean,System.Int32@,System.Func{System.Byte[],System.String})">
             <summary>Decodes EXDF v2. Only the plugin supplies a bounded SeString decoder for non-plain fields.</summary>
         </member>
         <member name="M:Echoglossian.LocalizationPackages.GubalMainCommandReader.Require(System.Boolean)">
@@ -51028,6 +51028,9 @@
         <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Failed">
             <summary>Gets whether the latest request was rejected or failed.</summary>
         </member>
+        <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.LastValidation">
+            <summary>Gets the last successful file validation counts for the settings panel.</summary>
+        </member>
         <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.VersionMismatch">
             <summary>Gets the required and installed versions until the user dismisses the warning.</summary>
         </member>
@@ -51077,7 +51080,7 @@
         <member name="T:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Completion">
             <summary>Publishes one worker result after all file handles have been released.</summary>
         </member>
-        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Completion.#ctor(System.Collections.Generic.IReadOnlyList{Echoglossian.LocalizationPackages.InstalledPackage},System.Exception)">
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Completion.#ctor(System.Collections.Generic.IReadOnlyList{Echoglossian.LocalizationPackages.InstalledPackage},System.Exception,System.Nullable{System.ValueTuple{System.Int32,System.Int32}})">
             <summary>Publishes one worker result after all file handles have been released.</summary>
         </member>
         <member name="T:Echoglossian.LocalizationPackages.PackageField">
@@ -51452,7 +51455,10 @@
             <summary>Select JSON folder</summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.PackageImportHint">
-            <summary>Install or update a local Gubal pack for main menu commands and categories. Select a ZIP or the folder containing pack.json. Requires the English game client and the same game version.</summary>
+            <summary>Explains Gubal inputs and the different source checks available for each one.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageValidationSummary">
+            <summary>Reports field counts for the selected input.</summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.PackageWorking">
             <summary>Checking local packages...</summary>

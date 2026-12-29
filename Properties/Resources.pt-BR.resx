@@ -840,28 +840,4 @@
   <data name="HideAdvancedTranslationSetup" xml:space="preserve">
     <value>Ocultar configuração avançada</value>
   </data>
-  <data name="CustomLocalizationPackage" xml:space="preserve">
-    <value>Pacote de localização personalizado</value>
-  </data>
-  <data name="FillPackageGaps" xml:space="preserve">
-    <value>Preencher lacunas com outra engine</value>
-  </data>
-  <data name="PackageFallbackEngine" xml:space="preserve">
-    <value>Engine de fallback</value>
-  </data>
-  <data name="PackageOfflineHint" xml:space="preserve">
-    <value>Usar apenas o pacote e as traduções salvas. Textos sem tradução permanecem no idioma original.</value>
-  </data>
-  <data name="PackageFallbackUnavailable" xml:space="preserve">
-    <value>Conclua a configuração da engine de fallback para preencher lacunas. O pacote e as traduções salvas continuam disponíveis.</value>
-  </data>
-  <data name="PackageVersionMismatch" xml:space="preserve">
-    <value>Este pacote exige o FFXIV {0}. A versão instalada é {1}. Escolha um pacote compatível com {1} ou atualize o jogo para {0}.</value>
-  </data>
-  <data name="PackageImportZip" xml:space="preserve">
-    <value>Selecionar ZIP da versão</value>
-  </data>
-  <data name="PackageImportFolder" xml:space="preserve">
-    <value>Selecionar pasta do JSON</value>
-  </data>
 </root>

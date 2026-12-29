@@ -33,8 +33,10 @@ public sealed class GubalPackageImporterTests : IDisposable
     public async Task ReadAsync_MatchingGame_BindsCommandAndCategoryToLocalSource(bool release)
     {
         var source = CreateSource();
-        var package = await GubalPackageImporter.ReadAsync(
+        var (package, accepted, skipped) = await GubalPackageImporter.ReadAsync(
             this.WriteInput(release), release, source, ReadOriginal, CancellationToken.None);
+        Assert.Equal(3, accepted);
+        Assert.Equal(0, skipped);
         Assert.Equal("pt-BR", package.TargetLanguage);
         Assert.Equal("en", package.SourceLanguage);
         Assert.Equal(Version, package.GameVersion);
@@ -59,6 +61,27 @@ public sealed class GubalPackageImporterTests : IDisposable
             });
     }
 
+    /// <summary>Counts unsupported formatting and unknown row identities without discarding valid fields.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReadAsync_UnusableField_ReportsSkippedCountAndKeepsCoveredRows(bool release)
+    {
+        var source = CreateSource();
+        var path = this.WriteInput(release, categoryLabel: ReadOnlySeString.FromMacroString("<switchplatform(1)>"));
+        var (package, accepted, skipped) = await GubalPackageImporter.ReadAsync(
+            path, release, source, ReadOriginal, CancellationToken.None);
+        Assert.Equal(2, accepted);
+        Assert.Equal(1, skipped);
+        Assert.Equal("MainCommandText", Assert.Single(package.Fields).Family);
+
+        var withoutCategory = source with { Rows = source.Rows.Where(pair => pair.Key.Id == 12).ToDictionary() };
+        var missing = await GubalPackageImporter.ReadAsync(
+            path, release, withoutCategory, ReadOriginal, CancellationToken.None);
+        Assert.Equal(1, missing.Skipped);
+        Assert.Equal(package.Fields, missing.Package.Fields);
+    }
+
     /// <summary>Retains category styling across import, restart, shape projection and adjacent plain-label normalization.</summary>
     [Theory]
     [InlineData(false)]
@@ -67,7 +90,7 @@ public sealed class GubalPackageImporterTests : IDisposable
     {
         var source = CreateSource();
         var label = new SeStringBuilder().PushColorType(44).AppendBold("Ação").PopColorType().ToReadOnlySeString();
-        var package = await GubalPackageImporter.ReadAsync(
+        var (package, _, _) = await GubalPackageImporter.ReadAsync(
             this.WriteInput(release, categoryLabel: label), release, source, ReadOriginal, CancellationToken.None);
         var store = new LocalizationPackageStore(this.directory.FullName);
         await store.InstallAsync(package, CancellationToken.None);
@@ -130,10 +153,12 @@ public sealed class GubalPackageImporterTests : IDisposable
     public async Task ReadAsync_ChangedCheckout_SkipsMacrosAndUpdatesRevision()
     {
         var folder = this.WriteInput(false);
-        var first = await GubalPackageImporter.ReadAsync(folder, false, CreateSource(), ReadOriginal, CancellationToken.None);
+        var (first, _, _) = await GubalPackageImporter.ReadAsync(folder, false, CreateSource(), ReadOriginal, CancellationToken.None);
         var file = Path.Combine(folder, "corpus", "flat", "MainCommand.json");
         File.WriteAllText(file, File.ReadAllText(file).Replace("Menu", "<switchplatform(1)>"));
-        var second = await GubalPackageImporter.ReadAsync(folder, false, CreateSource(), ReadOriginal, CancellationToken.None);
+        var (second, accepted, skipped) = await GubalPackageImporter.ReadAsync(folder, false, CreateSource(), ReadOriginal, CancellationToken.None);
+        Assert.Equal(2, accepted);
+        Assert.Equal(1, skipped);
         Assert.Equal(first.Id, second.Id);
         Assert.NotEqual(first.Version, second.Version);
         Assert.Null(second.Fields[0].Name);
@@ -159,6 +184,7 @@ public sealed class GubalPackageImporterTests : IDisposable
                 await runtime.PendingWork;
                 Assert.True(runtime.Tick(config, target));
                 runtime.Refresh(config, target);
+                Assert.Equal((3, 0), runtime.LastValidation);
                 Assert.Null(ReferenceTextCacheRegistry.ActivePackage);
                 var installed = Assert.Single(runtime.Installed);
                 runtime.Select(installed, target);
@@ -172,6 +198,7 @@ public sealed class GubalPackageImporterTests : IDisposable
                 Assert.False(runtime.Tick(config, target));
                 Assert.Equal(Previous, runtime.VersionMismatch?.Required);
                 Assert.Equal(Version, runtime.VersionMismatch?.Installed);
+                Assert.Null(runtime.LastValidation);
                 Assert.Same(active, ReferenceTextCacheRegistry.ActivePackage);
                 runtime.DismissVersionMismatch();
                 Assert.Null(runtime.VersionMismatch);
@@ -213,7 +240,7 @@ public sealed class GubalPackageImporterTests : IDisposable
     {
         var store = new LocalizationPackageStore(this.directory.FullName);
         var source = CreateSource();
-        var package = await GubalPackageImporter.ReadAsync(
+        var (package, _, _) = await GubalPackageImporter.ReadAsync(
             this.WriteInput(false), false, source, ReadOriginal, CancellationToken.None);
         await store.InstallAsync(package, CancellationToken.None);
         var config = new Config { UseCustomLocalizationPackage = true };

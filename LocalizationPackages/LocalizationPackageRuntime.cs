@@ -32,6 +32,9 @@ internal sealed class LocalizationPackageRuntime(
     /// <summary>Gets whether the latest request was rejected or failed.</summary>
     internal bool Failed { get; private set; }
 
+    /// <summary>Gets the last successful file validation counts for the settings panel.</summary>
+    internal (int Accepted, int Skipped)? LastValidation { get; private set; }
+
     /// <summary>Gets the required and installed versions until the user dismisses the warning.</summary>
     internal PackageVersionException? VersionMismatch { get; private set; }
 
@@ -119,6 +122,7 @@ internal sealed class LocalizationPackageRuntime(
         }
 
         this.Installed = result.Packages!;
+        this.LastValidation = result.Validation;
         if (change.RemoveId != null &&
             config.ActiveLocalizationPackages.GetValueOrDefault(change.Target) == change.RemoveId)
         {
@@ -208,19 +212,16 @@ internal sealed class LocalizationPackageRuntime(
     {
         try
         {
-            IReadOnlyList<InstalledPackage> packages;
             if (change.RemoveId != null)
             {
-                packages = await store.RemoveAsync(change.RemoveId, token).ConfigureAwait(false);
-            }
-            else
-            {
-                var package = await GubalPackageImporter.ReadAsync(
-                    change.Path!, change.Release, source!, readOriginal, token).ConfigureAwait(false);
-                packages = await store.InstallAsync(package, token).ConfigureAwait(false);
+                this.completion = new Completion(await store.RemoveAsync(change.RemoveId, token).ConfigureAwait(false), null);
+                return;
             }
 
-            this.completion = new Completion(packages, null);
+            var (package, accepted, skipped) = await GubalPackageImporter.ReadAsync(
+                change.Path!, change.Release, source!, readOriginal, token).ConfigureAwait(false);
+            var packages = await store.InstallAsync(package, token).ConfigureAwait(false);
+            this.completion = new Completion(packages, null, (accepted, skipped));
         }
         catch (Exception error)
         {
@@ -232,6 +233,7 @@ internal sealed class LocalizationPackageRuntime(
     private void Reject(Exception error)
     {
         this.Failed = true;
+        this.LastValidation = null;
         this.VersionMismatch = error as PackageVersionException;
         PluginRuntimeLog.Warning("LocalizationPackages", $"Package operation rejected ({error.GetType().Name}).");
     }
@@ -240,5 +242,6 @@ internal sealed class LocalizationPackageRuntime(
     private sealed record Change(string Target, string? Path, bool Release, string? RemoveId, InstalledPackage? Selection = null);
 
     /// <summary>Publishes one worker result after all file handles have been released.</summary>
-    private sealed record Completion(IReadOnlyList<InstalledPackage>? Packages, Exception? Error);
+    private sealed record Completion(
+        IReadOnlyList<InstalledPackage>? Packages, Exception? Error, (int Accepted, int Skipped)? Validation = null);
 }

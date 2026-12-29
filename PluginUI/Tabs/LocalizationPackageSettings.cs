@@ -90,6 +90,11 @@ internal sealed class LocalizationPackageSettings
         {
             ImGui.TextWrapped(Resources.PackageInvalid);
         }
+        else if (packages.LastValidation is { } summary)
+        {
+            ImGui.TextWrapped(string.Format(
+                CultureInfo.CurrentCulture, Resources.PackageValidationSummary, summary.Accepted, summary.Skipped));
+        }
 
         if (packages.Installed.Count == 0)
         {
@@ -99,9 +104,10 @@ internal sealed class LocalizationPackageSettings
 
         var active = ReferenceTextCacheRegistry.ActivePackage;
         bool confirm = false;
-        foreach (var package in packages.Installed)
+        for (var index = 0; index < packages.Installed.Count; index++)
         {
-            using var id = ImRaii.PushId(package.Id);
+            var package = packages.Installed[index];
+            using var id = ImRaii.PushId(index);
             var selected = package.Id == active?.Package.Id;
             ImGui.BeginDisabled(target != package.TargetLanguage);
             if (ImGui.Checkbox("##ActivePackage", ref selected))

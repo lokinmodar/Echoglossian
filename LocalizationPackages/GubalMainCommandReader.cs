@@ -90,7 +90,7 @@ public static class GubalMainCommandReader
     {
         var files = ReadReleaseFiles(input);
         Require(files.ContainsKey(Page));
-        return ReadPage(files[Page], false);
+        return ReadPage(files[Page], false, out _);
     }
 
     /// <summary>Bounds the central directory before indexing and only expands known data files.</summary>
@@ -141,8 +141,9 @@ public static class GubalMainCommandReader
 
     /// <summary>Decodes EXDF v2. Only the plugin supplies a bounded SeString decoder for non-plain fields.</summary>
     internal static Dictionary<(uint Id, int Field), string> ReadPage(
-        ReadOnlySpan<byte> data, bool categories, Func<byte[], string?>? decodeStructured = null)
+        ReadOnlySpan<byte> data, bool categories, out int candidateCount, Func<byte[], string?>? decodeStructured = null)
     {
+        candidateCount = 0;
         Require(data.Length >= 32 && data[..6].SequenceEqual("EXDF\0\x02"u8));
         int fixedBytes = categories ? 8 : 16;
         int index = BinaryPrimitives.ReadInt32BigEndian(data[8..]);
@@ -174,6 +175,7 @@ public static class GubalMainCommandReader
                     continue;
                 }
 
+                candidateCount++;
                 if (text[..end].ContainsAnyInRange((byte)0, (byte)31))
                 {
                     if (decodeStructured?.Invoke(text[..end].ToArray()) is { } structured)

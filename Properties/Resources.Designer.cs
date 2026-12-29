@@ -6235,8 +6235,11 @@ namespace Echoglossian.Properties
         /// <summary>Select JSON folder</summary>
         public static string PackageImportFolder => ResourceManager.GetString("PackageImportFolder", resourceCulture);
 
-        /// <summary>Install or update a local Gubal pack for main menu commands and categories. Select a ZIP or the folder containing pack.json. Requires the English game client and the same game version.</summary>
+        /// <summary>Explains Gubal inputs and the different source checks available for each one.</summary>
         public static string PackageImportHint => ResourceManager.GetString("PackageImportHint", resourceCulture);
+
+        /// <summary>Reports field counts for the selected input.</summary>
+        public static string PackageValidationSummary => ResourceManager.GetString("PackageValidationSummary", resourceCulture);
 
         /// <summary>Checking local packages...</summary>
         public static string PackageWorking => ResourceManager.GetString("PackageWorking", resourceCulture);

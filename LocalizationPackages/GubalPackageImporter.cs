@@ -55,7 +55,7 @@ internal static class GubalPackageImporter
     private static readonly JsonDocumentOptions Options = new() { AllowDuplicateProperties = false, MaxDepth = 16 };
 
     /// <summary>Checks one ZIP or checkout against a captured source before submitting any storage changes.</summary>
-    internal static async Task<InstalledPackage> ReadAsync(
+    internal static async Task<(InstalledPackage Package, int Accepted, int Skipped)> ReadAsync(
         string path,
         bool release,
         PackageSource source,
@@ -91,15 +91,26 @@ internal static class GubalPackageImporter
         }
 
         var fields = new List<PackageField>();
+        var candidateCount = 0;
+        var accepted = 0;
         foreach (var categories in new[] { false, true })
         {
             cancellationToken.ThrowIfCancellationRequested();
             string family = categories ? nameof(MainCommandCategoryText) : nameof(MainCommandText);
-            var candidates = release
-                ? GubalMainCommandReader.ReadPage(
+            Dictionary<(uint Id, int Field), string> candidates;
+            if (release)
+            {
+                candidates = GubalMainCommandReader.ReadPage(
                     files[categories ? GubalMainCommandReader.Categories : GubalMainCommandReader.Page],
-                    categories, PackageSeString.Decode)
-                : ReadSheet(files[categories ? "MainCommandCategory.json" : "MainCommand.json"], source, categories);
+                    categories, out var count, PackageSeString.Decode);
+                candidateCount += count;
+            }
+            else
+            {
+                candidates = ReadSheet(files[categories ? "MainCommandCategory.json" : "MainCommand.json"], source, categories);
+                candidateCount += candidates.Count;
+            }
+
             foreach (var id in candidates.Keys.Select(key => key.Id).Distinct())
             {
                 if (!source.Rows.TryGetValue((family, id), out var original))
@@ -111,6 +122,7 @@ internal static class GubalPackageImporter
                 var description = ReadTarget(6, original.Description);
                 if (title != null || description != null)
                 {
+                    accepted += title != null && description != null ? 2 : 1;
                     fields.Add(new PackageField(family, id, PackageSource.Hash(family, original), title, description));
                 }
 
@@ -130,7 +142,8 @@ internal static class GubalPackageImporter
 
         Require(fields.Count > 0);
         var idText = $"gubal:{source.TargetLanguage}:{name}";
-        return new InstalledPackage(idText, version, name, "en", source.TargetLanguage, source.GameVersion, fields.AsReadOnly());
+        var package = new InstalledPackage(idText, version, name, "en", source.TargetLanguage, source.GameVersion, fields.AsReadOnly());
+        return (package, accepted, candidateCount - accepted);
     }
 
     /// <summary>Checks each sheet's own version as a checkout may contain mixed revisions.</summary>

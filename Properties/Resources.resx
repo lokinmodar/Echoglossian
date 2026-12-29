@@ -1910,7 +1910,10 @@
     <value>Select JSON folder</value>
   </data>
   <data name="PackageImportHint" xml:space="preserve">
-    <value>Install or update a local Gubal pack for main menu commands and categories. Select a ZIP or the folder containing pack.json. Requires the English game client and the same game version.</value>
+    <value>Install a Gubal pack for main menu commands and categories. Select the same pack again to update it. The English client and a matching game version are required. A release ZIP includes checksums for the original files. For JSON, select the folder containing pack.json. Individual source hashes cannot be verified in this format.</value>
+  </data>
+  <data name="PackageValidationSummary" xml:space="preserve">
+    <value>Last validation accepted {0} fields and skipped {1}. Check a package to activate it.</value>
   </data>
   <data name="PackageWorking" xml:space="preserve">
     <value>Checking local packages...</value>
