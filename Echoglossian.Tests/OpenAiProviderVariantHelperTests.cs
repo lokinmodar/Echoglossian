@@ -14,6 +14,25 @@ namespace Echoglossian.Tests;
 /// </summary>
 public class OpenAiProviderVariantHelperTests
 {
+  /// <summary>Normalizes only the active identifier sent to the SDK without modifying saved profiles.</summary>
+  [Theory]
+  [InlineData(OpenAiProviderVariant.OfficialOpenAI, "gpt-6.2-sol")]
+  [InlineData(OpenAiProviderVariant.CustomOpenAICompatible, "Local/Tuned Model:Q4")]
+  public void ResolveActiveSettings_TrimsEffectiveModelWithoutChangingSavedIds(
+      OpenAiProviderVariant variant, string expected)
+  {
+    var config = new Config
+    {
+      OpenAiProviderVariant = variant,
+      OpenAILlmModel = "  gpt-6.2-sol ",
+      CustomOpenAiCompatibleModel = " Local/Tuned Model:Q4  ",
+    };
+
+    Assert.Equal(expected, OpenAiProviderVariantHelper.ResolveActiveSettings(config).Model);
+    Assert.Equal("  gpt-6.2-sol ", config.OpenAILlmModel);
+    Assert.Equal(" Local/Tuned Model:Q4  ", config.CustomOpenAiCompatibleModel);
+  }
+
   /// <summary>
   ///     Ensures the official OpenAI profile remains the default active
   ///     provider path.
