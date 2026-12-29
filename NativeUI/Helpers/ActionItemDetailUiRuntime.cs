@@ -1008,7 +1008,7 @@ public unsafe partial class Echoglossian
                     candidate.Key,
                     registrationKey,
                     StringComparison.Ordinal) &&
-                candidate.IsEnabled())
+                (candidate.IsEnabled() || CanRequestVisiblePackageCommand(this.configuration, registrationKey)))
             {
                 registration = candidate;
                 return true;
@@ -1017,6 +1017,10 @@ public unsafe partial class Echoglossian
 
         return false;
     }
+
+    /// <summary>Admits the visible command only, without enabling an entire background sheet or category sweep.</summary>
+    internal static bool CanRequestVisiblePackageCommand(Config config, string registrationKey) =>
+        config.UseCustomLocalizationPackage && config.TranslateTooltips && registrationKey == "MainCommandPrefetch";
 
     /// <summary>
     ///     Handles the shared structured-tooltip runtime transition from enabled

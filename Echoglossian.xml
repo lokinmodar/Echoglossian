@@ -1187,22 +1187,6 @@
                 otherwise <see langword="false" />.
             </returns>
         </member>
-        <member name="M:Echoglossian.Cache.ReferenceTextCacheRegistry.TryFindTranslatedCanonicalPayload``1(Echoglossian.Cache.ReferenceTextCacheStore{``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.TranslationReuseScope,System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload@)">
-            <summary>
-                Tries to resolve one translated payload by exact canonical source
-                content from a specific reference-text cache.
-            </summary>
-            <typeparam name="TRow">The specific persisted row type.</typeparam>
-            <param name="cacheStore">The cache store to query.</param>
-            <param name="originalPayload">The active canonical source payload.</param>
-            <param name="scope">The required translation reuse scope.</param>
-            <param name="gameVersion">The current game version.</param>
-            <param name="payload">The translated payload, if any.</param>
-            <returns>
-                <see langword="true" /> when a complete exact canonical payload was
-                found; otherwise <see langword="false" />.
-            </returns>
-        </member>
         <member name="T:Echoglossian.Cache.ReferenceTextCacheStore`1">
             <summary>
                 Manages one in-memory cache of canonical reference-text rows.
@@ -50897,6 +50881,23 @@
         <member name="M:Echoglossian.Cache.ReferenceTextCacheRegistry.PublishPackage(Echoglossian.LocalizationPackages.PackageProjection)">
             <summary>Publishes the command and category fields as one revision after a successful commit.</summary>
         </member>
+        <member name="M:Echoglossian.Cache.ReferenceTextCacheRegistry.TryFindTranslatedCanonicalPayload``1(Echoglossian.Cache.ReferenceTextCacheStore{``0},Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload,Echoglossian.TranslationReuseScope,System.String,Echoglossian.NativeUI.Helpers.ReferenceTextCanonicalPayload@,System.String)">
+            <summary>
+                Tries to resolve one translated payload by exact canonical source
+                content from a specific reference-text cache.
+            </summary>
+            <typeparam name="TRow">The specific persisted row type.</typeparam>
+            <param name="cacheStore">The cache store to query.</param>
+            <param name="originalPayload">The active canonical source payload.</param>
+            <param name="scope">The required translation reuse scope.</param>
+            <param name="gameVersion">The current game version.</param>
+            <param name="payload">The translated payload, if any.</param>
+            <param name="sourceHash">A family-specific source hash when its writer uses a specialized contract.</param>
+            <returns>
+                <see langword="true" /> when a complete exact canonical payload was
+                found; otherwise <see langword="false" />.
+            </returns>
+        </member>
         <member name="M:Echoglossian.Cache.ReferenceTextCacheStore`1.NotifyPackageChanged">
             <summary>Signals identity-based readers without adding package fields to text-only indexes.</summary>
         </member>
@@ -50918,6 +50919,9 @@
         </member>
         <member name="P:Echoglossian.Echoglossian.PackageManager">
             <summary>Gets the lifetime-owned local package manager shared by the settings and Framework callbacks.</summary>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CanRequestVisiblePackageCommand(Echoglossian.Config,System.String)">
+            <summary>Admits the visible command only, without enabling an entire background sheet or category sweep.</summary>
         </member>
         <member name="M:Echoglossian.Echoglossian.UpdateStructuredTooltipOverlay(System.String,Echoglossian.UIOverlays.TranslationOverlay.TranslationOverlay,FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,System.UInt32,System.UInt32,System.String,Echoglossian.UIOverlays.TextPresentation.RichOriginalTextPresentation)">
             <summary>

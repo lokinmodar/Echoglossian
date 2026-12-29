@@ -176,15 +176,19 @@ internal static class ReferenceTextPrefetchOperation
             var probe = createRow(scope.SourceLanguageCode, scope.TargetLanguageCode,
                 scope.TranslationEngine, gameVersion, captured, null);
             var package = ReferenceTextCacheRegistry.ActivePackage;
-            var coverage = probe switch
+            var match = probe switch
             {
                 MainCommandText => package?.Find(nameof(MainCommandText), probe.ReferenceId,
-                    scope, gameVersion, probe.SourceContentHash)?.Field,
+                    scope, gameVersion, probe.SourceContentHash),
                 MainCommandCategoryText => package?.Find(nameof(MainCommandCategoryText), probe.ReferenceId,
-                    scope, gameVersion, probe.SourceContentHash)?.Field,
+                    scope, gameVersion, probe.SourceContentHash),
                 _ => null,
             };
+            var coverage = match?.Field;
+            // A dynamic field may temporarily lack game context. Permit a local read,
+            // but keep it out of the provider batch along with the other package fields.
             if (coverage?.Name != null &&
+                match?.Name?.RequiresEvaluation != true && match?.Description?.RequiresEvaluation != true &&
                 (string.IsNullOrWhiteSpace(captured.Description) || coverage.Description != null))
             {
                 return Task.FromResult(true);

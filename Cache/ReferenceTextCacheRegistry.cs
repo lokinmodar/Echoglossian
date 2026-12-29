@@ -598,11 +598,16 @@ public static class ReferenceTextCacheRegistry
         out ReferenceTextCanonicalPayload payload)
     {
         payload = new ReferenceTextCanonicalPayload();
-        if (actionKind is DetailKind.MainCommand or DetailKind.ExtraCommand &&
-            ActivePackage?.Find(nameof(MainCommandText), originalPayload.ReferenceId, scope, gameVersion,
-                Echoglossian.ComputeMainCommandSourceContentHash(originalPayload)) is { } command)
+        if (actionKind is DetailKind.MainCommand or DetailKind.ExtraCommand)
         {
-            return command.TryResolveCommand(scope, gameVersion, out payload);
+            // The MainCommand writer hashes command metadata in addition to visible text.
+            var hash = Echoglossian.ComputeMainCommandSourceContentHash(originalPayload);
+            if (ActivePackage?.Find(nameof(MainCommandText), originalPayload.ReferenceId, scope, gameVersion, hash) is { } command)
+            {
+                return command.TryResolveCommand(scope, gameVersion, out payload);
+            }
+
+            return TryFindTranslatedCanonicalPayload(MainCommandTexts, originalPayload, scope, gameVersion, out payload, hash);
         }
 
         return actionKind switch
@@ -656,13 +661,6 @@ public static class ReferenceTextCacheRegistry
                 scope,
                 gameVersion,
                 out payload),
-            DetailKind.MainCommand or DetailKind.ExtraCommand =>
-                TryFindTranslatedCanonicalPayload(
-                    MainCommandTexts,
-                    originalPayload,
-                    scope,
-                    gameVersion,
-                    out payload),
             _ => false,
         };
     }
@@ -911,6 +909,7 @@ public static class ReferenceTextCacheRegistry
     /// <param name="scope">The required translation reuse scope.</param>
     /// <param name="gameVersion">The current game version.</param>
     /// <param name="payload">The translated payload, if any.</param>
+    /// <param name="sourceHash">A family-specific source hash when its writer uses a specialized contract.</param>
     /// <returns>
     ///     <see langword="true" /> when a complete exact canonical payload was
     ///     found; otherwise <see langword="false" />.
@@ -920,7 +919,8 @@ public static class ReferenceTextCacheRegistry
         ReferenceTextCanonicalPayload originalPayload,
         TranslationReuseScope scope,
         string? gameVersion,
-        out ReferenceTextCanonicalPayload payload)
+        out ReferenceTextCanonicalPayload payload,
+        string? sourceHash = null)
         where TRow : ReferenceTextRowBase
     {
         payload = new ReferenceTextCanonicalPayload();
@@ -929,7 +929,7 @@ public static class ReferenceTextCacheRegistry
             originalPayload.ReferenceId,
             scope,
             gameVersion,
-            originalPayload.ComputeSourceContentHash());
+            sourceHash ?? originalPayload.ComputeSourceContentHash());
         if (row == null)
         {
             return false;

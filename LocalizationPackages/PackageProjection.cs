@@ -108,19 +108,17 @@ internal sealed class PackageProjection
         {
             var name = this.Name?.Resolve();
             var description = this.Description?.Resolve();
-            if ((this.Name != null && name == null) || (this.Description != null && description == null))
-            {
-                payload = new ReferenceTextCanonicalPayload();
-                return false;
-            }
-
-            var local = this.Field.Name == null || this.Field.Description == null
+            // A temporarily unavailable evaluator leaves only that field uncovered.
+            // Never display or submit the stored macro notation as ordinary text.
+            var packageName = this.Name == null ? this.Field.Name : name?.Text;
+            var packageDescription = this.Description == null ? this.Field.Description : description?.Text;
+            var local = packageName == null || packageDescription == null
                 ? ReferenceTextCacheRegistry.MainCommandTexts.TryFindCanonicalMatch(
                     this.Field.ReferenceId, scope, gameVersion, this.Field.SourceHash)
                 : null;
             payload = this.Original.WithTranslations(
-                name?.Text ?? this.Field.Name ?? local?.TranslatedName,
-                description?.Text ?? this.Field.Description ?? local?.TranslatedDescription);
+                packageName ?? local?.TranslatedName,
+                packageDescription ?? local?.TranslatedDescription);
             if (name?.Original is { Length: > 0 } originalName)
             {
                 payload.Name = originalName;
