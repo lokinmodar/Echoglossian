@@ -25,6 +25,11 @@ public class DeepLTranslator : ITranslator
   private readonly IPluginLog pluginLog;
 
   private readonly Random? rndId;
+  private readonly TimeProvider clock;
+
+  // Concurrent translation workers share one keyless deadline. Only its reads and updates take the lock.
+  private readonly Lock cooldownLock = new();
+  private DateTimeOffset freeRetryAt;
 
   /// <summary>Creates the configured DeepL translation client.</summary>
   public DeepLTranslator(
@@ -36,8 +41,14 @@ public class DeepLTranslator : ITranslator
   }
 
   /// <summary>Creates the configured client with an optional caller-owned transport.</summary>
-  internal DeepLTranslator(IPluginLog pluginLog, bool isUsingAPIKey, string translatorKey, HttpClient? transport)
+  internal DeepLTranslator(
+      IPluginLog pluginLog,
+      bool isUsingAPIKey,
+      string translatorKey,
+      HttpClient? transport,
+      TimeProvider? clock = null)
   {
+    this.clock = clock ?? TimeProvider.System;
     this.pluginLog = pluginLog;
     this.isUsingAPIKey = isUsingAPIKey;
     if (isUsingAPIKey)
@@ -233,6 +244,14 @@ public class DeepLTranslator : ITranslator
       return null;
     }
 
+    lock (this.cooldownLock)
+    {
+      if (this.clock.GetUtcNow() < this.freeRetryAt)
+      {
+        return null;
+      }
+    }
+
     try
     {
       var timestamp = this.GetTimestamp(this.GetICount(text));
@@ -300,6 +319,29 @@ public class DeepLTranslator : ITranslator
               requestBodyText,
               Encoding.UTF8,
               "application/json")).ConfigureAwait(false);
+
+      if (response.StatusCode == HttpStatusCode.TooManyRequests)
+      {
+        var now = this.clock.GetUtcNow();
+        var retry = response.Headers.RetryAfter;
+        var retryAt = retry?.Date ?? now + (retry?.Delta ?? TimeSpan.Zero);
+        if (retryAt <= now)
+        {
+          retryAt = now.AddMinutes(1);
+        }
+
+        lock (this.cooldownLock)
+        {
+          // A late response from another in-flight request must not shorten the pause.
+          if (retryAt > this.freeRetryAt)
+          {
+            this.freeRetryAt = retryAt;
+          }
+        }
+
+        PluginRuntimeLog.Warning(this.pluginLog, $"DeepL keyless HTTP 429. Requests paused until at least {retryAt:O}.");
+        return null;
+      }
 
       if (response.IsSuccessStatusCode)
       {
