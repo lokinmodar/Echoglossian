@@ -125,6 +125,8 @@ public partial class Echoglossian
           this.configuration.TranslateAlreadyTranslatedTexts,
           this.configuration.AiTranslatorPrompt,
           this.configuration.UseDialogueLlmOverride,
+          this.configuration.ReviewGoogleDialogueWithLlm,
+          this.configuration.DialogueModeByEngine,
           this.configuration.DialogueLlmEngine,
           this.configuration.DialogueLlmEngineKey,
           DialogueHistory = this.configuration.GetDialogueHistoryLimits(

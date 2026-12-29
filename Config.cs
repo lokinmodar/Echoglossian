@@ -115,6 +115,9 @@ public class Config : IPluginConfiguration
   /// </summary>
   [DefaultValue(false)] public bool UseDialogueLlmOverride = false;
 
+  /// <summary>Review Google dialogue drafts containing glossary terms with the selected dialogue LLM.</summary>
+  [DefaultValue(false)] public bool ReviewGoogleDialogueWithLlm = false;
+
   /// <summary>
   ///     Selected LLM override engine for dialogue-family surfaces.
   /// </summary>
@@ -127,6 +130,31 @@ public class Config : IPluginConfiguration
   ///     changes.
   /// </summary>
   [DefaultValue("ChatGPT")] public string DialogueLlmEngineKey = "ChatGPT";
+
+  /// <summary>Gets explicit dialogue response formats by LLM engine.</summary>
+  [JsonProperty]
+  public ImmutableDictionary<int, StructuredDialogueMode> DialogueModeByEngine { get; private set; } =
+      ImmutableDictionary<int, StructuredDialogueMode>.Empty;
+
+  /// <summary>Resolves the response format, retaining automatic negotiation for legacy settings.</summary>
+  internal StructuredDialogueMode GetDialogueMode(int engineId)
+  {
+    return LlmSurfaceGroupRoutingPolicy.IsLlmEngine((Echoglossian.TransEngines)engineId) &&
+           this.DialogueModeByEngine?.TryGetValue(engineId, out var mode) == true &&
+           Enum.IsDefined(mode)
+        ? mode
+        : StructuredDialogueMode.Auto;
+  }
+
+  /// <summary>Changes the response format without modifying pending configuration snapshots.</summary>
+  internal void SetDialogueMode(int engineId, StructuredDialogueMode mode)
+  {
+    var settings = this.DialogueModeByEngine ?? ImmutableDictionary<int, StructuredDialogueMode>.Empty;
+    this.DialogueModeByEngine = mode is StructuredDialogueMode.Structured or StructuredDialogueMode.PlainText &&
+        LlmSurfaceGroupRoutingPolicy.IsLlmEngine((Echoglossian.TransEngines)engineId)
+        ? settings.SetItem(engineId, mode)
+        : settings.Remove(engineId);
+  }
 
   /// <summary>Gets explicit reasoning-effort choices by provider, endpoint and model.</summary>
   [JsonProperty]
