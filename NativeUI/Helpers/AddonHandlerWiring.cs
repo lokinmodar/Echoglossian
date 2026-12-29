@@ -399,6 +399,30 @@ public partial class Echoglossian
               Handler: new JournalResultHandler(questAddonDependencies)));
     }
 
+    if (this.configuration.TranslateReplayList)
+    {
+      this.registeredAddonHandlers.Add(
+          (ReplayWindowHandler.ListAddon,
+              new ReplayWindowHandler(
+                  ReplayWindowHandler.ListAddon,
+                  this.configuration,
+                  this.hoverTooltipManager,
+                  TranslationService,
+                  this.FindScopedQuestPlateAsync)));
+    }
+
+    if (this.configuration.TranslateReplayDetail)
+    {
+      this.registeredAddonHandlers.Add(
+          (ReplayWindowHandler.DetailAddon,
+              new ReplayWindowHandler(
+                  ReplayWindowHandler.DetailAddon,
+                  this.configuration,
+                  this.hoverTooltipManager,
+                  TranslationService,
+                  this.FindScopedQuestPlateAsync)));
+    }
+
     if (this.configuration.TranslateRecommendList)
     {
       this.registeredAddonHandlers.Add(

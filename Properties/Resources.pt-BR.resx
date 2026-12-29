@@ -840,4 +840,10 @@
   <data name="HideAdvancedTranslationSetup" xml:space="preserve">
     <value>Ocultar configuração avançada</value>
   </data>
+  <data name="TranslateReplayListToggle" xml:space="preserve">
+    <value>Traduzir The Unending Journey (lista)</value>
+  </data>
+  <data name="TranslateReplayDetailToggle" xml:space="preserve">
+    <value>Traduzir The Unending Journey (detalhes)</value>
+  </data>
 </root>

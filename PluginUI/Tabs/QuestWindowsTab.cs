@@ -40,6 +40,16 @@ public static class QuestWindowsTab
             ref config.TranslateRecommendList,
             ref config.RecommendListTranslationDisplayMode);
 
+        changed |= DrawQuestSurfaceSection(
+            config,
+            Resources.TranslateReplayListToggle,
+            ref config.TranslateReplayList,
+            ref config.ReplayListTranslationDisplayMode);
+        changed |= DrawQuestSurfaceSection(
+            config,
+            Resources.TranslateReplayDetailToggle,
+            ref config.TranslateReplayDetail,
+            ref config.ReplayDetailTranslationDisplayMode);
         if (changed)
         {
             FieldValidationHelper.MarkAllRequiredFieldsTouched(config);

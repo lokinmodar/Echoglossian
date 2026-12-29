@@ -1885,4 +1885,10 @@
   <data name="HideAdvancedTranslationSetup" xml:space="preserve">
     <value>Hide advanced setup</value>
   </data>
+  <data name="TranslateReplayListToggle" xml:space="preserve">
+    <value>Translate The Unending Journey (list)</value>
+  </data>
+  <data name="TranslateReplayDetailToggle" xml:space="preserve">
+    <value>Translate The Unending Journey (details)</value>
+  </data>
 </root>

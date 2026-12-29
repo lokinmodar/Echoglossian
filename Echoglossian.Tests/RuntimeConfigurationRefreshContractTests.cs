@@ -27,6 +27,8 @@ public sealed class RuntimeConfigurationRefreshContractTests
     [InlineData(nameof(Config.TranslateJournalDetail))]
     [InlineData(nameof(Config.TranslateJournalAccept))]
     [InlineData(nameof(Config.TranslateJournalResult))]
+    [InlineData(nameof(Config.TranslateReplayList))]
+    [InlineData(nameof(Config.TranslateReplayDetail))]
     [InlineData(nameof(Config.TranslateRecommendList))]
     [InlineData(nameof(Config.TranslateAreaMap))]
     [InlineData(nameof(Config.TranslateAethernetWindow))]

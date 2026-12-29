@@ -30,8 +30,16 @@ public partial class Echoglossian
   /// <summary>Awaits the committed QuestPlate lookup under the requested fallback policy.</summary>
   internal async Task<QuestPlate?> FindQuestPlateAsync(QuestPlate probe, bool byName = false)
   {
-    if (!this.TryPrepareQuestLookup(probe, out var scope) ||
-        this.questPlatePersistenceWriter is not { } writer)
+    return this.TryPrepareQuestLookup(probe, out var scope)
+        ? await this.FindScopedQuestPlateAsync(probe, scope, byName).ConfigureAwait(false)
+        : null;
+  }
+
+  /// <summary>Looks up an already scoped quest without rereading configuration on a worker.</summary>
+  private async Task<QuestPlate?> FindScopedQuestPlateAsync(
+      QuestPlate probe, TranslationReuseScope scope, bool byName)
+  {
+    if (this.questPlatePersistenceWriter is not { } writer)
     {
       return null;
     }

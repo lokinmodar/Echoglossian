@@ -215,6 +215,22 @@ public class Config : IPluginConfiguration
   public JournalTranslationDisplayMode JournalDetailTranslationDisplayMode =
       JournalTranslationDisplayMode.NativeUiTranslation;
 
+  /// <summary>Enables translation of The Unending Journey list.</summary>
+  [DefaultValue(false)] public bool TranslateReplayList = false;
+
+  /// <summary>Display mode for The Unending Journey list.</summary>
+  [DefaultValue(JournalTranslationDisplayMode.NativeUiTranslation)]
+  public JournalTranslationDisplayMode ReplayListTranslationDisplayMode =
+      JournalTranslationDisplayMode.NativeUiTranslation;
+
+  /// <summary>Enables translation of The Unending Journey details.</summary>
+  [DefaultValue(false)] public bool TranslateReplayDetail = false;
+
+  /// <summary>Display mode for The Unending Journey details.</summary>
+  [DefaultValue(JournalTranslationDisplayMode.NativeUiTranslation)]
+  public JournalTranslationDisplayMode ReplayDetailTranslationDisplayMode =
+      JournalTranslationDisplayMode.NativeUiTranslation;
+
   /// <summary>Display mode for JournalAccept quest entries.</summary>
   [DefaultValue(JournalTranslationDisplayMode.NativeUiTranslation)]
   public JournalTranslationDisplayMode JournalAcceptTranslationDisplayMode =
