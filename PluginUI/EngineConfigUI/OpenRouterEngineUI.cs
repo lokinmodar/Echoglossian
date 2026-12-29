@@ -48,12 +48,7 @@ public static class OpenRouterEngineUI
         config.OpenRouterApiKey = apiKey;
 
         var baseUrl = config.OpenRouterBaseUrl ?? string.Empty;
-        bool isBaseUrlInvalid;
-        changed |= FieldValidationHelper.ValidatedInputText(
-            Resources.ModelEndpoint,
-            ref baseUrl,
-            400,
-            out isBaseUrlInvalid);
+        changed |= LlmCapabilityUiHelper.DrawApiRoot(Resources.ModelEndpoint, ref baseUrl, 400);
         config.OpenRouterBaseUrl = baseUrl;
 
         var newToggle = config.UseLiveOpenRouterModelList;

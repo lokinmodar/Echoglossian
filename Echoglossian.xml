@@ -38590,6 +38590,9 @@
         <member name="M:Echoglossian.PluginUI.EngineConfigUI.LlmCapabilityUiHelper.RequestSavedEffortRefresh(Echoglossian.Config)">
             <summary>Restores live effort support on active routes without opening the settings panel.</summary>
         </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LlmCapabilityUiHelper.DrawApiRoot(System.String,System.String@,System.Int32)">
+            <summary>Warns about unsupported server addresses without displaying their contents in the warning.</summary>
+        </member>
         <member name="M:Echoglossian.PluginUI.EngineConfigUI.LlmCapabilityUiHelper.GetSnapshot(Echoglossian.Translators.Capabilities.LlmCapabilityScope)">
             <summary>Shares one capability lookup across controls until the model or published rules change.</summary>
         </member>
@@ -40520,6 +40523,11 @@
         <member name="P:Echoglossian.Properties.Resources.DialogueModeHelp">
             <summary>
                 Gets the localized text for Auto can retry in plain text if structured output fails. Structured requires a valid reply with named fields and skips the plain text retry. Plain text requests text directly.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.InvalidLlmApiRoot">
+            <summary>
+                Gets the localized warning for an invalid LLM API root.
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.GoogleDialogueOptions">
@@ -43504,8 +43512,11 @@
         <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityScope.WithCanonicalEndpoint">
             <summary>Uses one identity for both static lookup and new capability observations.</summary>
         </member>
+        <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityScope.RequireApiRoot(System.String)">
+            <summary>Validates the configured root before appending a provider route or sending any data.</summary>
+        </member>
         <member name="M:Echoglossian.Translators.Capabilities.LlmCapabilityScope.IsValidEndpoint(System.String)">
-            <summary>Requires a plain HTTP API root before using an endpoint in discovery or persisted capability data.</summary>
+            <summary>Requires a plain HTTP API root for translation, discovery and capability records.</summary>
         </member>
         <member name="T:Echoglossian.Translators.Capabilities.LlmCapabilitySnapshot">
             <summary>

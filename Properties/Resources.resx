@@ -487,6 +487,9 @@
   <data name="DialogueModeHelp" xml:space="preserve">
     <value>Auto can retry in plain text if structured output fails. Structured requires a valid reply with named fields and skips the plain text retry. Plain text requests text directly.</value>
   </data>
+  <data name="InvalidLlmApiRoot" xml:space="preserve">
+    <value>Enter an HTTP or HTTPS API base URL without credentials, query parameters or a fragment. Use the API key field when available.</value>
+  </data>
   <data name="GoogleDialogueOptions" xml:space="preserve">
     <value>Dialogue translation and review</value>
   </data>

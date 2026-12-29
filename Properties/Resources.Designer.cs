@@ -1297,6 +1297,17 @@ namespace Echoglossian.Properties
         }
 
         /// <summary>
+        ///     Gets the localized warning for an invalid LLM API root.
+        /// </summary>
+        public static string InvalidLlmApiRoot
+        {
+            get
+            {
+                return ResourceManager.GetString("InvalidLlmApiRoot", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///     Gets the localized text for Dialogue translation and review
         /// </summary>
         public static string GoogleDialogueOptions

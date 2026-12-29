@@ -47,6 +47,18 @@ public static class LlmCapabilityUiHelper
         }
     }
 
+    /// <summary>Warns about unsupported server addresses without displaying their contents in the warning.</summary>
+    internal static bool DrawApiRoot(string label, ref string value, int maxLength)
+    {
+        var changed = FieldValidationHelper.ValidatedInputText(label, ref value, maxLength, out var empty);
+        if (!empty && !LlmCapabilityScope.IsValidEndpoint(value))
+        {
+            ImGui.TextWrapped(Resources.InvalidLlmApiRoot);
+        }
+
+        return changed;
+    }
+
     /// <summary>Shares one capability lookup across controls until the model or published rules change.</summary>
     internal static LlmCapabilitySnapshot GetSnapshot(LlmCapabilityScope scope)
     {

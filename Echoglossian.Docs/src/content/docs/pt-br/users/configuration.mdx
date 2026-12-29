@@ -37,6 +37,13 @@ Role a aba para ativar ou desativar a tradução manualmente, mostrar o botão d
 
 ### Modelo e glossário de diálogo
 
+Informe o endereço HTTP ou HTTPS da API. Ele pode incluir o caminho de um
+proxy, como `http://localhost:1234/proxy/v1`. Deixe credenciais, parâmetros
+de consulta e fragmentos fora do endereço. Use o campo de chave da API
+quando disponível. Se todos os campos obrigatórios estiverem preenchidos e o
+endereço do mecanismo dedicado for inválido, o plugin bloqueia a solicitação
+e mantém a rota de diálogo escolhida.
+
 #### Limite o histórico de diálogo
 
 Quando um LLM traduz as falas diretamente, role até **Histórico de diálogo**,

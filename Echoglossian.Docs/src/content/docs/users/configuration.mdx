@@ -36,6 +36,12 @@ Scroll down to turn translation on or off manually and set options such as the t
 
 ### Dialogue model and glossary
 
+Enter the HTTP or HTTPS base URL for the API. You can include a proxy path,
+such as `http://localhost:1234/proxy/v1`. Leave credentials, query parameters
+and fragments out of the URL. Use the API key field when available.
+If all required fields are filled but the dedicated engine's URL is invalid,
+the plugin blocks the request and keeps the selected dialogue route.
+
 #### Limit dialogue history
 
 When an LLM translates dialogue directly, scroll below its settings to

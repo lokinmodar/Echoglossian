@@ -52,12 +52,7 @@ public static class ClaudeEngineUI
             400,
             out isApiKeyInvalid);
 
-        bool isBaseUrlInvalid;
-        changed |= FieldValidationHelper.ValidatedInputText(
-            Resources.ModelEndpoint,
-            ref config.ClaudeBaseUrl,
-            400,
-            out isBaseUrlInvalid);
+        changed |= LlmCapabilityUiHelper.DrawApiRoot(Resources.ModelEndpoint, ref config.ClaudeBaseUrl, 400);
 
         var previous = config.UseLiveClaudeModelList;
         if (ImGui.Checkbox(Resources.FetchLiveModels, ref config.UseLiveClaudeModelList))

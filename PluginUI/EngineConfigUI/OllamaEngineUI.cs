@@ -28,12 +28,7 @@ public static class OllamaEngineUI
         ImGui.TextWrapped(Resources.SettingsForOllamaText);
         ImGui.Spacing();
 
-        bool isEndpointInvalid;
-        changed |= FieldValidationHelper.ValidatedInputText(
-            Resources.APIEndpoint,
-            ref config.OllamaUrl,
-            300,
-            out isEndpointInvalid);
+        changed |= LlmCapabilityUiHelper.DrawApiRoot(Resources.APIEndpoint, ref config.OllamaUrl, 300);
 
         var previous = config.UseLiveOllamaModelList;
         if (ImGui.Checkbox(

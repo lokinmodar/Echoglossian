@@ -33,12 +33,7 @@ public static class LmStudioEngineUI
 
         ImGui.TextWrapped(Resources.SettingsForLmStudioText);
 
-        bool isEndpointInvalid;
-        changed |= FieldValidationHelper.ValidatedInputText(
-            Resources.APIEndpoint,
-            ref config.LmStudioBaseUrl,
-            300,
-            out isEndpointInvalid);
+        changed |= LlmCapabilityUiHelper.DrawApiRoot(Resources.APIEndpoint, ref config.LmStudioBaseUrl, 300);
 
         ImGui.Checkbox(Resources.UseAuthentication, ref config.UseLmStudioAuth);
 

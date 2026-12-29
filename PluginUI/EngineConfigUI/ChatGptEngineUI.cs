@@ -224,12 +224,7 @@ public static class ChatGPTEngineUI
             ? config.CustomOpenAiCompatibleBaseUrl
             : config.ChatGPTBaseUrl;
 
-        bool isInvalid;
-        changed |= FieldValidationHelper.ValidatedInputText(
-            Resources.ModelEndpoint,
-            ref value,
-            400,
-            out isInvalid);
+        changed |= LlmCapabilityUiHelper.DrawApiRoot(Resources.ModelEndpoint, ref value, 400);
 
         if (variant == OpenAiProviderVariant.CustomOpenAICompatible)
         {
