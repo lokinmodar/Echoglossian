@@ -574,7 +574,16 @@ public class PluginStartupSmokeTests
         config.ReviewGoogleDialogueWithLlm = true;
         global::Echoglossian.Echoglossian.SaveConfig(config);
         config.DefaultPluginCulture = "pt-BR";
+        var chatGpt = LlmCapabilityPolicyService.CreateScope(
+            global::Echoglossian.Echoglossian.TransEngines.ChatGPT, "OpenAI", config.ChatGPTBaseUrl, "gpt-6.2-sol");
+        var deepSeek = LlmCapabilityPolicyService.CreateScope(
+            global::Echoglossian.Echoglossian.TransEngines.DeepSeek, "DeepSeek", config.DeepSeekBaseUrl, "deepseek-v4-pro");
+        config.SetReasoningEffort(chatGpt, "low");
+        config.SetReasoningEffort(deepSeek, "high");
         global::Echoglossian.Echoglossian.SaveConfig(config);
+        // Edits after the last accepted snapshot must not reach disk during shutdown.
+        config.SetReasoningEffort(chatGpt, null);
+        config.SetReasoningEffort(deepSeek, "none");
         await started.Plugin.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(8));
 
         var configFile = global::Echoglossian.Echoglossian.PluginInterface.ConfigFile;
@@ -585,6 +594,8 @@ public class PluginStartupSmokeTests
         restored.GetDialogueHistoryLimits(engine).Should().Be(limits);
         restored.GetDialogueMode(engine).Should().Be(Translators.StructuredDialogueMode.PlainText);
         restored.ReviewGoogleDialogueWithLlm.Should().BeTrue();
+        restored.GetSavedReasoningEffort(chatGpt).Should().Be("low");
+        restored.GetSavedReasoningEffort(deepSeek).Should().Be("high");
     }
 
     /// <summary>Exercises editor read, edit and delete requests on the production coordinator.</summary>
