@@ -26,6 +26,7 @@ public partial class Echoglossian
       PushGeneralFont = () =>
           this.uiFontRuntime.Push(PluginUI.Runtime.UiFontKind.General),
       TranslationActivationCoordinator = this.translationActivationCoordinator,
+      Packages = this.PackageManager,
     };
 
     this.configWindowRenderer.Draw(context, ref this.config);

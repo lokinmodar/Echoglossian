@@ -1473,6 +1473,38 @@ public unsafe partial class Echoglossian
         return referenceIds.Count > 0;
     }
 
+    /// <summary>Captures only the supported English sheets before package I/O leaves the Framework.</summary>
+    private static LocalizationPackages.PackageSource CapturePackageSource(string targetLanguage)
+    {
+        if (!RuntimeLanguageHelper.TryResolveCurrentSourceLanguage(out var source) ||
+            source.PersistenceCode != "en" || string.IsNullOrWhiteSpace(targetLanguage) ||
+            GetGameVersion()?.Trim() is not { Length: > 0 } version ||
+            !TryCollectMainCommandIds(out var commands) ||
+            !TryCollectMainCommandCategoryIds(out var categories))
+        {
+            throw new InvalidDataException();
+        }
+
+        var rows = new Dictionary<(string, uint), ReferenceTextCanonicalPayload>();
+        foreach (var id in commands)
+        {
+            if (TryBuildMainCommandPayload(id, out var payload))
+            {
+                rows.Add((nameof(MainCommandText), id), payload);
+            }
+        }
+
+        foreach (var id in categories)
+        {
+            if (TryBuildMainCommandCategoryPayload(id, out var payload))
+            {
+                rows.Add((nameof(MainCommandCategoryText), id), payload);
+            }
+        }
+
+        return new LocalizationPackages.PackageSource(version, targetLanguage, rows);
+    }
+
     /// <summary>
     ///     Tries to collect MainCommand row identifiers.
     /// </summary>

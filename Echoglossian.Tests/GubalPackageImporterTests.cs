@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 
 using Echoglossian.LocalizationPackages;
+using Echoglossian.Cache;
 using Echoglossian.NativeUI.Helpers;
 using Xunit;
 
@@ -94,6 +95,96 @@ public sealed class GubalPackageImporterTests : IDisposable
         Assert.NotEqual(first.Version, second.Version);
         Assert.Null(second.Fields[0].Name);
         Assert.Equal("Aç", second.Fields[0].Description);
+    }
+
+    /// <summary>Runs installation, an explicit activation, failed replacement, restart and removal on one isolated store.</summary>
+    [Fact]
+    public async Task PackageRuntime_MismatchPreservesActiveRevisionAndRestartRequiresNoArchive()
+    {
+        var store = new LocalizationPackageStore(this.directory.FullName);
+        var config = new Config { UseCustomLocalizationPackage = true };
+        var source = CreateSource();
+        string target = source.TargetLanguage;
+        try
+        {
+            await using (var runtime = new LocalizationPackageRuntime(store, _ => source, ReadOriginal))
+            {
+                string release = this.WriteInput(true);
+                runtime.Install(release, true, target);
+                runtime.Remove(new InstalledPackage("ignored", "1", "Other", "en", target, Version, []));
+                Assert.False(runtime.Tick(config, target));
+                await runtime.PendingWork;
+                Assert.True(runtime.Tick(config, target));
+                runtime.Refresh(config, target);
+                Assert.Null(ReferenceTextCacheRegistry.ActivePackage);
+                var installed = Assert.Single(runtime.Installed);
+                runtime.Select(installed, target);
+                Assert.True(runtime.Tick(config, target));
+                var active = ReferenceTextCacheRegistry.ActivePackage;
+                Assert.Same(installed, active?.Package);
+                File.Delete(release);
+                runtime.Install(this.WriteInput(false, "coverage.json"), false, target);
+                Assert.False(runtime.Tick(config, target));
+                await runtime.PendingWork;
+                Assert.False(runtime.Tick(config, target));
+                Assert.Equal(Previous, runtime.VersionMismatch?.Required);
+                Assert.Equal(Version, runtime.VersionMismatch?.Installed);
+                Assert.Same(active, ReferenceTextCacheRegistry.ActivePackage);
+                runtime.DismissVersionMismatch();
+                Assert.Null(runtime.VersionMismatch);
+                Assert.Equal(installed.Version, Assert.Single(await store.LoadAsync(CancellationToken.None)).Version);
+            }
+
+            ReferenceTextCacheRegistry.PublishPackage(null);
+            var snapshot = config.CreatePersistenceSnapshot();
+            config.SelectLocalizationPackage(target, null);
+            var saved = Newtonsoft.Json.JsonConvert.DeserializeObject<Config>(
+                Newtonsoft.Json.JsonConvert.SerializeObject(snapshot))!;
+            await using var restarted = new LocalizationPackageRuntime(store, _ => source, ReadOriginal);
+            await restarted.LoadAsync(CancellationToken.None);
+            restarted.Refresh(saved, target);
+            var restored = Assert.Single(restarted.Installed);
+            Assert.Same(restored, ReferenceTextCacheRegistry.ActivePackage?.Package);
+            restarted.Refresh(saved, "de");
+            Assert.Null(ReferenceTextCacheRegistry.ActivePackage);
+            restarted.Refresh(saved, target);
+            Assert.Same(restored, ReferenceTextCacheRegistry.ActivePackage?.Package);
+            restarted.Remove(restored);
+            Assert.False(restarted.Tick(saved, target));
+            await restarted.PendingWork;
+            Assert.True(restarted.Tick(saved, target));
+            restarted.Refresh(saved, target);
+            Assert.Null(ReferenceTextCacheRegistry.ActivePackage);
+            Assert.Empty(saved.ActiveLocalizationPackages);
+            Assert.Empty(await store.LoadAsync(CancellationToken.None));
+        }
+        finally
+        {
+            ReferenceTextCacheRegistry.PublishPackage(null);
+        }
+    }
+
+    /// <summary>Reports a patch mismatch once, even if unrelated UI settings refresh repeatedly.</summary>
+    [Fact]
+    public async Task PackageRuntime_GameUpdated_ReportsSavedVersionOnceAndLeavesInstallationIntact()
+    {
+        var store = new LocalizationPackageStore(this.directory.FullName);
+        var source = CreateSource();
+        var package = await GubalPackageImporter.ReadAsync(
+            this.WriteInput(false), false, source, ReadOriginal, CancellationToken.None);
+        await store.InstallAsync(package, CancellationToken.None);
+        var config = new Config { UseCustomLocalizationPackage = true };
+        config.SelectLocalizationPackage(source.TargetLanguage, package.Id);
+        await using var runtime = new LocalizationPackageRuntime(store, _ => source with { GameVersion = Previous }, ReadOriginal);
+        await runtime.LoadAsync(CancellationToken.None);
+        runtime.Refresh(config, source.TargetLanguage);
+        Assert.Null(ReferenceTextCacheRegistry.ActivePackage);
+        Assert.Equal(Version, runtime.VersionMismatch?.Required);
+        Assert.Equal(Previous, runtime.VersionMismatch?.Installed);
+        runtime.DismissVersionMismatch();
+        runtime.Refresh(config, source.TargetLanguage);
+        Assert.Null(runtime.VersionMismatch);
+        Assert.Single(runtime.Installed);
     }
 
     /// <summary>Deletes only this test's generated data.</summary>

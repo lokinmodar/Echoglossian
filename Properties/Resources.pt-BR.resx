@@ -852,4 +852,13 @@
   <data name="PackageOfflineHint" xml:space="preserve">
     <value>Usar apenas o pacote e as traduções salvas. Textos sem tradução permanecem no idioma original.</value>
   </data>
+  <data name="PackageVersionMismatch" xml:space="preserve">
+    <value>Este pacote exige o FFXIV {0}. A versão instalada é {1}. Escolha um pacote compatível com {1} ou atualize o jogo para {0}.</value>
+  </data>
+  <data name="PackageImportZip" xml:space="preserve">
+    <value>Selecionar ZIP da versão</value>
+  </data>
+  <data name="PackageImportFolder" xml:space="preserve">
+    <value>Selecionar pasta do JSON</value>
+  </data>
 </root>

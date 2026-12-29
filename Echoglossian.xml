@@ -50953,9 +50953,18 @@
         <member name="F:Echoglossian.Config.FillPackageGaps">
             <summary>Allow the selected concrete engine to translate package and database misses.</summary>
         </member>
+        <member name="P:Echoglossian.Config.ActiveLocalizationPackages">
+            <summary>Gets the selected installation ID for each target. Saved snapshots own their selections.</summary>
+        </member>
+        <member name="M:Echoglossian.Config.SelectLocalizationPackage(System.String,System.String)">
+            <summary>Sets or clears the single installation used for a normalized target language.</summary>
+        </member>
         <member name="M:Echoglossian.Config.AllowsTranslationProvider(System.Int32)">
             <summary>Gets whether the captured provider may receive a new translation request.</summary>
             <param name="engineId">The engine captured when work was admitted.</param>
+        </member>
+        <member name="M:Echoglossian.Echoglossian.CapturePackageSource(System.String)">
+            <summary>Captures only the supported English sheets before package I/O leaves the Framework.</summary>
         </member>
         <member name="T:Echoglossian.LocalizationPackages.GubalMainCommandReader">
             <summary>
@@ -51034,6 +51043,82 @@
         </member>
         <member name="M:Echoglossian.LocalizationPackages.GubalPackageImporter.Require(System.Boolean)">
             <summary>Rejects an invalid document without publishing untrusted strings.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.LocalizationPackageRuntime">
+            <summary>
+            Owns one UI operation at a time. The Framework captures canonical sources and
+            publishes completed installations. File and SQLite operations run on a worker.
+            </summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.#ctor(Echoglossian.LocalizationPackages.LocalizationPackageStore,System.Func{System.String,Echoglossian.LocalizationPackages.PackageSource},System.Func{System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task{System.Byte[]}})">
+            <summary>
+            Owns one UI operation at a time. The Framework captures canonical sources and
+            publishes completed installations. File and SQLite operations run on a worker.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Installed">
+            <summary>Gets the last committed installations, including inactive languages.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.IsBusy">
+            <summary>Gets whether the settings panel must wait for the current operation.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.PendingWork">
+            <summary>Gets the current worker for shutdown and integration checks.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Failed">
+            <summary>Gets whether the latest request was rejected or failed.</summary>
+        </member>
+        <member name="P:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.VersionMismatch">
+            <summary>Gets the required and installed versions until the user dismisses the warning.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.DismissVersionMismatch">
+            <summary>Dismisses this specific warning without retrying the import.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.LoadAsync(System.Threading.CancellationToken)">
+            <summary>Loads installed data during startup without requiring the original ZIP or folder.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Install(System.String,System.Boolean,System.String)">
+            <summary>Accepts one selected local input for the captured target language.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Remove(Echoglossian.LocalizationPackages.InstalledPackage)">
+            <summary>Accepts removal after the settings panel has confirmed package ownership.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Select(Echoglossian.LocalizationPackages.InstalledPackage,System.String)">
+            <summary>Requests activation or deactivation on the next Framework tick.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Tick(Echoglossian.Config,System.String)">
+            <summary>Starts a worker or publishes its result on a later Framework tick.</summary>
+            <returns>True when a new installation snapshot reached the Framework.</returns>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.ApplySelection(Echoglossian.Config,Echoglossian.LocalizationPackages.InstalledPackage,System.String)">
+            <summary>Validates a selection before replacing an existing active installation.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Refresh(Echoglossian.Config,System.String)">
+            <summary>Restores the selected revision after startup, language changes or an atomic update.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.DisposeAsync">
+            <inheritdoc />
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Publish(Echoglossian.LocalizationPackages.InstalledPackage,System.String)">
+            <summary>Publishes both sheets only after verifying the entire selected revision.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.CommitAsync(Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Change,Echoglossian.LocalizationPackages.PackageSource,System.Threading.CancellationToken)">
+            <summary>Validates before opening a write transaction and returns only committed rows.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Reject(System.Exception)">
+            <summary>Reports an operation outcome without logging package text, paths or exception messages.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Change">
+            <summary>Stores the immutable UI choice until the next Framework tick.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Change.#ctor(System.String,System.String,System.Boolean,System.String,Echoglossian.LocalizationPackages.InstalledPackage)">
+            <summary>Stores the immutable UI choice until the next Framework tick.</summary>
+        </member>
+        <member name="T:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Completion">
+            <summary>Publishes one worker result after all file handles have been released.</summary>
+        </member>
+        <member name="M:Echoglossian.LocalizationPackages.LocalizationPackageRuntime.Completion.#ctor(System.Collections.Generic.IReadOnlyList{Echoglossian.LocalizationPackages.InstalledPackage},System.Exception)">
+            <summary>Publishes one worker result after all file handles have been released.</summary>
         </member>
         <member name="T:Echoglossian.LocalizationPackages.PackageField">
             <summary>Contains the validated translations for one canonical source row.</summary>
@@ -51189,6 +51274,51 @@
             <param name="hasCachedFailure">Checks whether a missing field is already known to fail in this scope.</param>
             <param name="coverage">Fields already supplied by the active package, excluded from local writes.</param>
             <returns>Whether the cursor may advance.</returns>
+        </member>
+        <member name="P:Echoglossian.PluginUI.PluginConfigWindowContext.Packages">
+            <summary>Gets the host-owned package operations when live game data is available.</summary>
+        </member>
+        <member name="T:Echoglossian.PluginUI.Tabs.LocalizationPackageSettings">
+            <summary>Renders local package controls. Selection dialogs never open or parse package content.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.LocalizationPackageSettings.DrawVersionMismatch(Echoglossian.LocalizationPackages.LocalizationPackageRuntime)">
+            <summary>Shows the exact required game revision even if the settings window is closed at startup.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.LocalizationPackageSettings.Draw(Echoglossian.PluginUI.PluginConfigWindowContext)">
+            <summary>Displays installed revisions and queues explicit changes for the current language.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.Tabs.LocalizationPackageSettings.DrawDialogs">
+            <summary>Renders file and folder pickers outside the scrolling tab.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageVersionMismatch">
+            <summary>This package requires FFXIV {0}. Your installed version is {1}. Choose a package built for {1} or update the game to {0}.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageImportZip">
+            <summary>Select release ZIP</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageImportFolder">
+            <summary>Select JSON folder</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageImportHint">
+            <summary>Install or update a local Gubal pack for main menu commands and categories. Select a ZIP or the folder containing pack.json. Requires the English game client and the same game version.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageWorking">
+            <summary>Checking local packages...</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageInvalid">
+            <summary>Could not apply this package. Check the selected language, folder structure and source files.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageEmpty">
+            <summary>No packages installed. After importing, check the package to activate it.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageCoverage">
+            <summary>{0} → {1} · FFXIV {2} · {3} rows · {4}</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageStale">
+            <summary>Skipped {0} rows with missing or changed source data.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageRemoveConfirmation">
+            <summary>Remove {0}? Only this package and its translations will be deleted. Your own translations will be kept.</summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.CustomLocalizationPackage">
             <summary>Custom Localization Package</summary>
