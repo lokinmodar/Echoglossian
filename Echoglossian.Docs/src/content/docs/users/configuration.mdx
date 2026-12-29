@@ -26,6 +26,19 @@ Scroll down to turn translation on or off manually and set options such as the t
 
 <ConfigScreenshot page="advanced" alt="Advanced setup with game font families, translation engine selection and the manual translation checkbox" />
 
+### Use a localization package
+
+With the English FFXIV client, choose the pack's target language on the first tab of `/eglo`. This version supports main menu category labels and the command names and descriptions shown in tooltips. The gap setting also applies to other enabled parts of the game.
+
+1. Open **Advanced setup** and choose **Custom Localization Package** as the translation engine.
+2. For a local Gubal release, click **Select release ZIP**. For a local checkout, click **Select JSON folder** and select the directory containing `pack.json`, `coverage.json` and `corpus`. The ZIP lets the plugin verify the original game files. For JSON, it checks the version and local rows but cannot verify each field's original hash.
+3. Review the accepted and skipped field counts, then check the package to activate it. Only one pack can be active per target language. If the versions differ, the popup shows the required and installed game versions. Select a compatible pack.
+4. Enable translation, the main menu and action and item details in their respective settings. Supported formatting follows the text into the category labels and the command overlay.
+
+**Fill gaps with another engine** starts off. The plugin checks the package first, then reusable saved translations. Anything still missing stays in the original language. To send missing text to a service, enable the option, choose a **Fallback engine** and complete its settings. Turning the option off stops new submissions. A request already sent to the service may finish.
+
+Select a new version of the same pack to update it. Failed validation keeps your previous installation available. Uncheck a pack to deactivate it or confirm deletion to remove only its data. The plugin stores packages in `LocalizationPackages.sqlite` in the configuration folder. You can move the original ZIP or folder after installation.
+
 ### Custom fonts
 
 Enable **Use custom fonts** for a language that supports native translation. On the row for a game font, such as Axis or Jupiter, pick **System fonts** or **Choose TTF/OTF file**. Choices are saved per target language and game font family, and apply while native translation is active. The plugin fills missing characters from its bundled fallback fonts and preserves game icons and special glyphs. A family without a custom selection uses the applicable game or automatic language font.

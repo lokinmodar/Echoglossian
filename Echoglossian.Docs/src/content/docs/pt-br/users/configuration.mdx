@@ -26,6 +26,19 @@ Role a aba para ativar ou desativar a tradução manualmente, mostrar o botão d
 
 <ConfigScreenshot page="advanced" alt="Configuração avançada com as famílias de fontes do jogo, o seletor de mecanismo e a opção de ativação manual" />
 
+### Usar um pacote de localização
+
+Com o cliente do FFXIV em inglês, escolha o idioma do pacote na primeira aba de `/eglo`. Esta versão usa os nomes das categorias do menu principal e os nomes e descrições dos comandos nas dicas. Os demais textos seguem as regras de preenchimento de lacunas.
+
+1. Abra **Configuração avançada** e selecione **Custom Localization Package** como mecanismo de tradução.
+2. Para um ZIP de lançamento do Gubal, clique em **Select release ZIP**. Para uma cópia local do repositório, clique em **Select JSON folder** e escolha a pasta que contém `pack.json`, `coverage.json` e `corpus`. O ZIP permite verificar os arquivos originais do jogo. No JSON, o plugin confere a versão e as linhas locais, mas não consegue verificar os hashes de origem de cada campo.
+3. Confira quantos campos foram aceitos e marque o pacote para ativá-lo. Só um pacote fica ativo por idioma. Se houver divergência, o aviso mostra a versão do jogo exigida e a instalada. Escolha um pacote compatível.
+4. Ative a tradução, o menu principal e os detalhes de ações e itens nas respectivas opções. A formatação compatível acompanha o texto nas categorias e no overlay dos comandos.
+
+**Fill gaps with another engine** começa desligado. O plugin consulta primeiro o pacote e depois as traduções locais reutilizáveis. Onde ainda faltar tradução, mantém o original. Para enviar apenas as lacunas a um serviço, marque a opção, escolha **Fallback engine** e configure o mecanismo. A escolha também vale para as demais superfícies habilitadas. Desligar a opção impede novos envios. Um pedido já entregue ao serviço pode terminar.
+
+Para atualizar, selecione outra versão do mesmo pacote. Se a validação falhar, a instalação anterior continua disponível. Desmarque o pacote para desativá-lo ou confirme a exclusão para remover apenas os dados dele. O plugin guarda os pacotes em `LocalizationPackages.sqlite` na pasta de configuração. Depois da instalação, você pode mover o ZIP ou a pasta original.
+
 ### Fontes personalizadas
 
 Marque **Usar fontes personalizadas** para um idioma compatível com tradução nativa. Na linha de uma família, como Axis ou Jupiter, clique em **Fontes do sistema** ou **Escolher arquivo TTF/OTF**. A escolha é salva por idioma de destino e família de fonte e vale enquanto a tradução nativa estiver ativa. O plugin completa os caracteres ausentes com as fontes incluídas no pacote e preserva os ícones e glifos especiais do jogo. Sem escolha manual, a família usa a fonte do jogo ou a fonte automática para o idioma, conforme o caso.
