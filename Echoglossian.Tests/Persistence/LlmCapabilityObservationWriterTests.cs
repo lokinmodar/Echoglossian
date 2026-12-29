@@ -27,6 +27,70 @@ namespace Echoglossian.Tests.Persistence;
 [Collection(global::Echoglossian.Tests.CapabilityRuntimeCollection.Name)]
 public sealed class LlmCapabilityObservationWriterTests
 {
+    /// <summary>An exact restriction survives discovery in the same batch, a later refresh and cache reload.</summary>
+    [Theory]
+    [InlineData("Observed400")]
+    [InlineData("ManualPromotion")]
+    public async Task PersistRulesAsync_DiscoveryPreservesExplicitEffortRestrictions(string source)
+    {
+        await this.WithWriterAsync(async (writer, factory, _) =>
+        {
+            await writer.PreloadAsync();
+            var scope = new LlmCapabilityScope(Echoglossian.TransEngines.ChatGPT, "OpenAI", "https://api.openai.com/v1", "gpt-6.2-sol");
+            var config = new Config();
+            config.SetReasoningEffort(scope, "low");
+            var refresh = CreateEffortRule("LiveRefresh", LlmCapabilitySupportState.Supported);
+            var restriction = CreateEffortRule(source, LlmCapabilitySupportState.Unsupported);
+
+            Assert.Equal(PersistenceCompletionStatus.Succeeded, (await writer.PersistRulesAsync([refresh])).Status);
+            Assert.Equal("low", config.GetReasoningEffort(scope));
+            Assert.Equal(PersistenceCompletionStatus.Succeeded, (await writer.PersistRulesAsync([restriction, refresh])).Status);
+            Assert.Null(config.GetReasoningEffort(scope));
+            Assert.Equal(PersistenceCompletionStatus.Unchanged, (await writer.PersistRulesAsync([refresh])).Status);
+
+            await using var context = await factory.CreateDbContextAsync();
+            var persisted = await context.LlmModelCapabilityRules.SingleAsync();
+            Assert.Equal(source, persisted.Source);
+            Assert.Equal(nameof(LlmCapabilitySupportState.Unsupported), persisted.SupportState);
+            LlmCapabilityCacheManager.Clear();
+            await writer.PreloadAsync();
+            Assert.Null(config.GetReasoningEffort(scope));
+            Assert.Equal("low", config.GetSavedReasoningEffort(scope));
+        });
+    }
+
+    /// <summary>A model-list refresh queued before the writer claims a rejection must not replace it.</summary>
+    [Fact]
+    public async Task PersistRulesAsync_PendingRejectionSurvivesDiscoveryOfTheSameModel()
+    {
+        var dequeued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await this.WithWriterAsync(async (writer, factory, _) =>
+        {
+            await writer.PreloadAsync();
+            var rejection = writer.PersistRulesAsync([CreateEffortRule("Observed400", LlmCapabilitySupportState.Unsupported)]);
+            Task<PersistenceWriteResult> refresh;
+            try
+            {
+                await dequeued.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                refresh = writer.PersistRulesAsync([CreateEffortRule("LiveRefresh", LlmCapabilitySupportState.Supported)]);
+            }
+            finally
+            {
+                release.TrySetResult();
+            }
+
+            await Task.WhenAll(rejection, refresh).WaitAsync(TimeSpan.FromSeconds(5));
+            await using var context = await factory.CreateDbContextAsync();
+            Assert.Equal("Observed400", (await context.LlmModelCapabilityRules.SingleAsync()).Source);
+            Assert.Equal(LlmCapabilitySupportState.Unsupported, Assert.Single(LlmCapabilityCacheManager.GetRuleDefinitions()).SupportState);
+        }, writeDequeuedBeforeClaimAsync: async () =>
+        {
+            dequeued.TrySetResult();
+            await release.Task;
+        });
+    }
+
     /// <summary>Ensures all seven identity fields are inserted as one row.</summary>
     [Fact]
     public async Task RecordAsync_NewIdentity_InsertsOneObservation()
@@ -465,6 +529,14 @@ public sealed class LlmCapabilityObservationWriterTests
 
     private static LlmModelCapabilityObservation CreateObservation() => new()
     { Engine = "ChatGPT", ProviderScope = "OpenAI", EndpointScope = "https://api.openai.com/v1", ModelId = "gpt-test", ParameterName = "Temperature", StatusCode = 400, ProviderErrorCode = "unsupported_parameter", MessageExcerpt = "unsupported temperature" };
+
+    /// <summary>Creates competing evidence for one model and one effort parameter.</summary>
+    private static LlmModelCapabilityRule CreateEffortRule(string source, LlmCapabilitySupportState state)
+    {
+        return LlmModelCapabilityRule.CreateExactModel(
+            "ChatGPT", "OpenAI", "https://api.openai.com/v1", "gpt-6.2-sol",
+            LlmCapabilityParameterName.ReasoningEffort, state, source: source);
+    }
 
     private static LlmModelCapabilityRule CreateRule(
         string modelId,

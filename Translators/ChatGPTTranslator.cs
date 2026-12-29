@@ -643,9 +643,10 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
 #pragma warning restore OPENAI001
         }
 
-        // Only the documented chat tool exception requires an explicit disable.
-        // A learned rejection means that sending even "none" may fail.
-        if (decision is { SupportState: LlmCapabilitySupportState.Unsupported, Source: "StaticDefault" } &&
+        // Discovery copies the official family rule into an exact-model overlay.
+        // An observed rejection or a default-only rule still prohibits sending even "none".
+        if (decision is { SupportState: LlmCapabilitySupportState.Unsupported, OmitWhenDefaultOnly: false, Source: "StaticDefault" or "LiveRefresh" } &&
+            this.capabilityScope is { ProviderScope: "OpenAI", EndpointScope: "https://api.openai.com/v1" } &&
             this.capabilityScope.ModelId.StartsWith("gpt-5.6-", StringComparison.Ordinal))
         {
 #pragma warning disable OPENAI001
