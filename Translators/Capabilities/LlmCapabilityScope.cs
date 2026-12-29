@@ -46,7 +46,19 @@ public readonly record struct LlmCapabilityScope(
     internal LlmCapabilityScope WithCanonicalEndpoint() =>
         this with { EndpointScope = this.GetEndpointIdentity(this.EndpointScope) };
 
-    /// <summary>Requires a plain HTTP API root before using an endpoint in discovery or persisted capability data.</summary>
+    /// <summary>Validates the configured root before appending a provider route or sending any data.</summary>
+    internal static string RequireApiRoot(string endpoint)
+    {
+        if (!IsValidEndpoint(endpoint))
+        {
+            // The URL itself can contain credentials and must not be copied to an exception or a log.
+            throw new UriFormatException();
+        }
+
+        return endpoint.Trim().TrimEnd('/');
+    }
+
+    /// <summary>Requires a plain HTTP API root for translation, discovery and capability records.</summary>
     internal static bool IsValidEndpoint(string? endpoint)
     {
         return Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" &&

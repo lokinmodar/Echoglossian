@@ -75,7 +75,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
             this.client = new AnthropicClient
             {
                 ApiKey = config.ClaudeApiKey,
-                BaseUrl = new Uri(baseUrl.TrimEnd('/') + "/").AbsoluteUri,
+                BaseUrl = new Uri(LlmCapabilityScope.RequireApiRoot(baseUrl) + "/").AbsoluteUri,
                 HttpClient = transport ?? new HttpClient(),
                 Timeout = TimeSpan.FromSeconds(100),
                 MaxRetries = 0,

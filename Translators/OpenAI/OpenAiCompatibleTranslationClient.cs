@@ -43,7 +43,7 @@ internal sealed class OpenAiCompatibleTranslationClient
     {
         var options = new OpenAIClientOptions
         {
-            Endpoint = new Uri(transport.BaseAddress!.AbsoluteUri.TrimEnd('/')),
+            Endpoint = new Uri(LlmCapabilityScope.RequireApiRoot(transport.BaseAddress!.OriginalString)),
             Transport = new HttpClientPipelineTransport(transport),
             RetryPolicy = new ClientRetryPolicy(0),
         };
@@ -170,8 +170,9 @@ internal sealed class OpenAiCompatibleTranslationClient
         }
 
         using var content = System.Net.Http.Json.JsonContent.Create(request);
+        // Resolve recovery against the same validated API root used by the SDK, including proxy prefixes.
         using var response = await this.transport.PostAsync(
-            this.scope.EndpointScope + "/chat/completions", content, cancellationToken).ConfigureAwait(false);
+            this.transport.BaseAddress!.AbsoluteUri.TrimEnd('/') + "/chat/completions", content, cancellationToken).ConfigureAwait(false);
         var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
         {

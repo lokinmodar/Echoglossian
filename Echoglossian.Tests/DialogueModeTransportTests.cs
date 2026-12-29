@@ -302,11 +302,50 @@ public sealed class DialogueModeTransportTests
         }
     }
 
+    /// <summary>Rejects private URL components before the SDK or a recovery request can send user data.</summary>
+    [Theory]
+    [InlineData(Echoglossian.TransEngines.ChatGPT)]
+    [InlineData(Echoglossian.TransEngines.DeepSeek)]
+    [InlineData(Echoglossian.TransEngines.OpenRouter)]
+    [InlineData(Echoglossian.TransEngines.LmStudio)]
+    [InlineData(Echoglossian.TransEngines.Ollama)]
+    [InlineData(Echoglossian.TransEngines.Claude)]
+    public async Task UnsafeApiRoot_PreventsProviderDispatch(Echoglossian.TransEngines engine)
+    {
+        foreach (var root in new[]
+                 {
+                     "https://example.invalid/v1?token=private-value",
+                     "https://example.invalid/v1#private-value",
+                     "https://private-value@example.invalid/v1",
+                 })
+        {
+            using var handler = new RejectingServer(engine);
+            using var transport = new HttpClient(handler);
+            var log = new CapturingPluginLog();
+            if (engine is Echoglossian.TransEngines.Ollama or Echoglossian.TransEngines.OpenRouter or Echoglossian.TransEngines.LmStudio)
+            {
+                var exception = Assert.Throws<UriFormatException>(() => CreateTranslator(engine, log, transport, apiRoot: root));
+                Assert.DoesNotContain("private-value", exception.Message);
+            }
+            else
+            {
+                var translator = CreateTranslator(engine, log, transport, apiRoot: root);
+                var result = await translator.TranslateAsync(
+                    "Stay close.", "en", "pt", new DialogueTranslationContext("Talk", "session", "Guide", []));
+                Assert.False(TranslationResultGuard.IsPersistableTranslation(result));
+            }
+
+            Assert.Equal(0, handler.Count);
+            Assert.All(log.DebugMessages.Concat(log.ErrorMessages).Concat(log.WarningMessages), message =>
+                Assert.DoesNotContain("private-value", message));
+        }
+    }
+
     /// <summary>Constructs each SDK with a local HTTP transport and synthetic model settings.</summary>
     private static IDialogueContextAwareTranslator CreateTranslator(
-        Echoglossian.TransEngines engine, CapturingPluginLog log, HttpClient transport, string? template = null)
+        Echoglossian.TransEngines engine, CapturingPluginLog log, HttpClient transport, string? template = null, string? apiRoot = null)
     {
-        const string endpoint = "https://example.invalid/v1";
+        var endpoint = apiRoot ?? "https://example.invalid/v1";
         var config = new Config
         {
             ChatGptApiKey = "synthetic",
@@ -320,12 +359,12 @@ public sealed class DialogueModeTransportTests
             OpenRouterModel = "test-model",
             LmStudioBaseUrl = endpoint,
             LmStudioModel = "test-model",
-            OllamaUrl = "http://ollama.example",
+            OllamaUrl = apiRoot ?? "http://ollama.example",
             OllamaModel = "test-model",
             GeminiTranslatorApiKey = "synthetic",
             GeminiModel = "test-model",
             ClaudeApiKey = "synthetic",
-            ClaudeBaseUrl = "https://claude.example",
+            ClaudeBaseUrl = apiRoot ?? "https://claude.example",
             ClaudeModel = "test-model",
         };
         if (template != null)

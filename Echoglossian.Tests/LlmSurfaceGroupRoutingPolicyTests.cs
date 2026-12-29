@@ -3,6 +3,10 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Dalamud.Game;
+using Dalamud.Game.Text.Sanitizer;
+
+using Echoglossian.Tests.TestDoubles;
 using Echoglossian.Translators;
 
 using Xunit;
@@ -118,6 +122,37 @@ public class LlmSurfaceGroupRoutingPolicyTests
         TranslationSurfaceGroup.Dialogue);
 
     Assert.Equal(Echoglossian.TransEngines.Ollama, resolved);
+  }
+
+  /// <summary>
+  ///     A rejected Ollama API root must leave dialogue unavailable locally
+  ///     without redirecting it to the primary Google translator.
+  /// </summary>
+  [Fact]
+  public void CaptureTranslatorResolution_InvalidOllamaRoot_KeepsDialogueOffGoogle()
+  {
+    var config = new Config
+    {
+      ChosenTransEngine = (int)Echoglossian.TransEngines.Google,
+      ChosenTransEngineKey = nameof(Echoglossian.TransEngines.Google),
+      UseDialogueLlmOverride = true,
+      DialogueLlmEngine = (int)Echoglossian.TransEngines.Ollama,
+      DialogueLlmEngineKey = nameof(Echoglossian.TransEngines.Ollama),
+      OllamaUrl = "http://localhost:11434/proxy?x=1",
+      OllamaModel = "llama3",
+    };
+    var service = new TranslationService(
+        config,
+        new NoOpPluginLog(),
+        new Sanitizer(ClientLanguage.English));
+
+    var engine = service.GetEffectiveTranslationEngineId(TranslationSurfaceGroup.Dialogue);
+    var resolution = service.CaptureTranslatorResolution(engine, TranslationSurfaceGroup.Dialogue);
+
+    Assert.Equal((int)Echoglossian.TransEngines.Google, service.GetEffectiveTranslationEngineId());
+    Assert.Equal((int)Echoglossian.TransEngines.Ollama, resolution.TranslationEngineId);
+    Assert.IsType<UnavailableTranslator>(resolution.Translator);
+    Assert.Null(resolution.Reviewer);
   }
 
   /// <summary>

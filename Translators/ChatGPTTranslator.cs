@@ -81,7 +81,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
 
                 var clientOptions = new OpenAIClientOptions
                 {
-                    Endpoint = new Uri(baseUrl),
+                    Endpoint = new Uri(LlmCapabilityScope.RequireApiRoot(baseUrl)),
                     RetryPolicy = new ClientRetryPolicy(0),
                 };
                 if (transport is not null)

@@ -39,8 +39,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
     internal OllamaTranslator(IPluginLog pluginLog, Config config, HttpClient httpClient)
     {
         this.pluginLog = pluginLog;
-        this.endpoint =
-            config.OllamaUrl?.TrimEnd('/') ?? "http://localhost:11434";
+        this.endpoint = LlmCapabilityScope.RequireApiRoot(config.OllamaUrl ?? "http://localhost:11434");
         this.model = config.OllamaModel ?? "llama3";
         this.capabilityScope = LlmCapabilityPolicyService.CreateScope(
             Echoglossian.TransEngines.Ollama,
