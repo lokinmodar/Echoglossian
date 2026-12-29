@@ -6223,6 +6223,18 @@ namespace Echoglossian.Properties
             }
         }
 
+        /// <summary>Custom Localization Package</summary>
+        public static string CustomLocalizationPackage => ResourceManager.GetString("CustomLocalizationPackage", resourceCulture);
+
+        /// <summary>Fill gaps with another engine</summary>
+        public static string FillPackageGaps => ResourceManager.GetString("FillPackageGaps", resourceCulture);
+
+        /// <summary>Fallback engine</summary>
+        public static string PackageFallbackEngine => ResourceManager.GetString("PackageFallbackEngine", resourceCulture);
+
+        /// <summary>Use the package and saved translations only. Uncovered text stays in the original language.</summary>
+        public static string PackageOfflineHint => ResourceManager.GetString("PackageOfflineHint", resourceCulture);
+
         public static string CustomFontsDescription
         {
             get

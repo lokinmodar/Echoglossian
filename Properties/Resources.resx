@@ -1885,4 +1885,16 @@
   <data name="HideAdvancedTranslationSetup" xml:space="preserve">
     <value>Hide advanced setup</value>
   </data>
+  <data name="CustomLocalizationPackage" xml:space="preserve">
+    <value>Custom Localization Package</value>
+  </data>
+  <data name="FillPackageGaps" xml:space="preserve">
+    <value>Fill gaps with another engine</value>
+  </data>
+  <data name="PackageFallbackEngine" xml:space="preserve">
+    <value>Fallback engine</value>
+  </data>
+  <data name="PackageOfflineHint" xml:space="preserve">
+    <value>Use the package and saved translations only. Uncovered text stays in the original language.</value>
+  </data>
 </root>

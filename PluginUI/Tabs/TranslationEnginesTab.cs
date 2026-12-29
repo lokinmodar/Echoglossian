@@ -65,12 +65,6 @@ public static class TranslationEnginesTab
                 GetDisplayName((Echoglossian.TransEngines)id)))
             .ToArray();
 
-        if (engineOptions.Length == 0)
-        {
-            ImGui.Text(Resources.NoSettingsForEngine);
-            return changed;
-        }
-
         if (TranslationEngineSelectionMigrationHelper.NormalizeAndSyncSelection(
                 config,
                 config.Version,
@@ -86,29 +80,58 @@ public static class TranslationEnginesTab
             changed = true;
         }
 
-        var selected = Array.FindIndex(
+        var providerIndex = Array.FindIndex(
             engineOptions,
             option => option.EngineId == config.ChosenTransEngine);
-        if (selected < 0 && engineOptions.Length > 0)
-        {
-            selected = 0;
-        }
-
+        var labels = engineOptions.Select(option => option.Label).ToArray();
+        var selected = config.UseCustomLocalizationPackage ? labels.Length : providerIndex;
         if (ImGui.Combo(
                 Resources.TranslationEngineChoose,
                 ref selected,
-                engineOptions.Select(option => option.Label).ToArray(),
-                engineOptions.Length))
+                [.. labels, Resources.CustomLocalizationPackage],
+                labels.Length + 1))
         {
-            TranslationEngineSelectionMigrationHelper.ApplyExplicitSelection(
-                config,
-                engineOptions[selected].EngineId);
-            TranslationEngineSelectionMigrationHelper.NormalizeAndSyncSelection(
-                config,
-                config.Version,
-                supportedEngines);
+            config.UseCustomLocalizationPackage = selected == labels.Length;
+            config.FillPackageGaps = false;
+            if (!config.UseCustomLocalizationPackage)
+            {
+                TranslationEngineSelectionMigrationHelper.ApplyExplicitSelection(
+                    config, engineOptions[selected].EngineId);
+            }
+
             rebuildTranslationService();
             changed = true;
+        }
+
+        if (config.UseCustomLocalizationPackage)
+        {
+            if (labels.Length == 0)
+            {
+                ImGui.TextWrapped(Resources.NoSettingsForEngine);
+                return changed;
+            }
+
+            if (ImGui.Checkbox(Resources.FillPackageGaps, ref config.FillPackageGaps))
+            {
+                rebuildTranslationService();
+                changed = true;
+            }
+
+            ImGui.BeginDisabled(!config.FillPackageGaps);
+            if (ImGui.Combo(Resources.PackageFallbackEngine, ref providerIndex, labels, labels.Length))
+            {
+                TranslationEngineSelectionMigrationHelper.ApplyExplicitSelection(
+                    config, engineOptions[providerIndex].EngineId);
+                rebuildTranslationService();
+                changed = true;
+            }
+
+            ImGui.EndDisabled();
+            if (!config.FillPackageGaps)
+            {
+                ImGui.TextWrapped(Resources.PackageOfflineHint);
+                return changed;
+            }
         }
 
         ImGui.Separator();
@@ -125,6 +148,11 @@ public static class TranslationEnginesTab
             runtimeActionsAvailable);
 
         ImGui.EndGroup();
+        if (config.UseCustomLocalizationPackage)
+        {
+            return changed;
+        }
+
         ImGui.Separator();
         ImGui.Spacing();
         changed |= DrawDialogueOverrideSection(

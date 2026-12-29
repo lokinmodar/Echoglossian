@@ -1076,7 +1076,8 @@ public unsafe partial class Echoglossian
                         translationService.TranslateFieldsAsync(
                             fields, capturedSource, target, resolution, origin, cancellationToken),
                     token, priority,
-                    text => translationService.HasCachedFieldFailure(text, scope));
+                    text => !translationService.CanSendToProvider(resolution) ||
+                            translationService.HasCachedFieldFailure(text, scope));
             },
         };
     }

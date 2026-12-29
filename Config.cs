@@ -108,6 +108,22 @@ public class Config : IPluginConfiguration
   /// </summary>
   [DefaultValue("Google")] public string ChosenTransEngineKey = "Google";
 
+  /// <summary>Use installed translations before the ordinary database and provider.</summary>
+  [DefaultValue(false)] public bool UseCustomLocalizationPackage;
+
+  /// <summary>Allow the selected concrete engine to translate package and database misses.</summary>
+  [DefaultValue(false)] public bool FillPackageGaps;
+
+  /// <summary>Gets whether the captured provider may receive a new translation request.</summary>
+  /// <param name="engineId">The engine captured when work was admitted.</param>
+  internal bool AllowsTranslationProvider(int engineId)
+  {
+    return !this.UseCustomLocalizationPackage ||
+           (this.FillPackageGaps && engineId == this.ChosenTransEngine &&
+            TranslationEngineSelectionMigrationHelper.IsConcreteEngineId(engineId) &&
+            TranslationEngineConfigurationHelper.IsConfigured(this, (TransEngines)engineId));
+  }
+
   /// <summary>
   ///     Enables the first-pass dialogue-family LLM override routing.
   /// </summary>

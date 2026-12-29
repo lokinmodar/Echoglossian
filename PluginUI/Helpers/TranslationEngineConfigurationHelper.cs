@@ -25,7 +25,8 @@ public static class TranslationEngineConfigurationHelper
   /// </returns>
   public static bool IsConfigured(Config config)
   {
-    return IsConfigured(config, (Echoglossian.TransEngines)config.ChosenTransEngine);
+    return (config.UseCustomLocalizationPackage && !config.FillPackageGaps) ||
+           IsConfigured(config, (Echoglossian.TransEngines)config.ChosenTransEngine);
   }
 
   /// <summary>

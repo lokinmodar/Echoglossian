@@ -214,6 +214,12 @@ internal static class TranslationEngineSelectionMigrationHelper
 
     if (config.ChosenTransEngine != resolvedEngineId)
     {
+      // Never silently authorize a replacement provider after a language or configuration change.
+      if (config.UseCustomLocalizationPackage)
+      {
+        config.FillPackageGaps = false;
+      }
+
       config.ChosenTransEngine = resolvedEngineId;
       changed = true;
     }

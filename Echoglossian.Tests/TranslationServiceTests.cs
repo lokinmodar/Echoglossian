@@ -1166,6 +1166,91 @@ public class TranslationServiceTests
         Assert.Equal(1, translator.AsyncCalls);
     }
 
+    /// <summary>Disabling the fallback also closes previously captured field and dialogue routes.</summary>
+    [Fact]
+    public async Task PackageMode_DisabledFallback_RejectsCapturedWorkWithoutRecordingFailures()
+    {
+        var config = new Config { UseCustomLocalizationPackage = true, FillPackageGaps = true };
+        var provider = new ContextAwareRecordingTranslator { AsyncResult = "Ações", SyncResult = "Ações" };
+        var failures = 0;
+        var service = new TranslationService(
+            text => text, provider, config: config,
+            recordFailedTranslation: (_, _, _, _, _, _) => failures++,
+            recordTransientFailedTranslation: (_, _, _, _, _, _) => failures++);
+        var source = new SourceClientLanguage("en", "en");
+        var captured = service.CaptureTranslatorResolution(config.ChosenTransEngine, TranslationSurfaceGroup.Dialogue);
+        config.FillPackageGaps = false;
+
+        Assert.Empty(service.Translate("Actions", "en", "pt"));
+        Assert.Empty(await service.TranslateAsync("Actions", source, "pt", TranslationSurfaceGroup.Dialogue, captured));
+        var rejected = await Assert.ThrowsAsync<TranslationFieldRejectedException>(() =>
+            service.TranslateFieldsAsync(
+                [new TranslationField("Name", "Actions"), new TranslationField("Description", "Open actions")],
+                source, "pt", captured));
+        Assert.Equal(TranslationService.PackageMissReason, rejected.FailureReason);
+        Assert.Equal(0, failures);
+        Assert.Equal(0, provider.SyncCalls + provider.AsyncCalls + provider.ContextAwareAsyncCalls);
+
+        var offline = service.CaptureTranslatorResolution(config.ChosenTransEngine, TranslationSurfaceGroup.Default);
+        config.FillPackageGaps = true;
+        Assert.Empty(await service.TranslateAsync("Actions", source, "pt", TranslationSurfaceGroup.Default, offline));
+        Assert.Equal("Ações", await service.TranslateAsync("Actions", source, "pt"));
+        Assert.Equal(1, provider.AsyncCalls);
+        TranslationEngineSelectionMigrationHelper.ApplyExplicitSelection(config, (int)Echoglossian.TransEngines.Deepl);
+        Assert.Empty(await service.TranslateAsync("Actions", source, "pt", TranslationSurfaceGroup.Dialogue, captured));
+        Assert.Equal(1, provider.AsyncCalls);
+    }
+
+    /// <summary>Without the explicit package mode, existing configurations retain their provider behavior.</summary>
+    [Fact]
+    public void PackageMode_LegacyAndSavedConfig_PreservesChoiceAndRequiresOptIn()
+    {
+        var config = Newtonsoft.Json.JsonConvert.DeserializeObject<Config>("{}")!;
+        Assert.False(config.UseCustomLocalizationPackage);
+        Assert.False(config.FillPackageGaps);
+        Assert.True(config.AllowsTranslationProvider(config.ChosenTransEngine));
+        config.UseCustomLocalizationPackage = true;
+        TranslationEngineSelectionMigrationHelper.ApplyExplicitSelection(config, (int)Echoglossian.TransEngines.Deepl);
+        Assert.False(config.AllowsTranslationProvider(config.ChosenTransEngine));
+        var snapshot = config.CreatePersistenceSnapshot();
+        config.FillPackageGaps = true;
+        var saved = Newtonsoft.Json.JsonConvert.DeserializeObject<Config>(
+            Newtonsoft.Json.JsonConvert.SerializeObject(snapshot))!;
+        Assert.True(saved.UseCustomLocalizationPackage);
+        Assert.False(saved.FillPackageGaps);
+        Assert.Equal((int)Echoglossian.TransEngines.Deepl, saved.ChosenTransEngine);
+
+        TranslationEngineSelectionMigrationHelper.NormalizeAndSyncSelection(
+            config, config.Version, [(int)Echoglossian.TransEngines.Google]);
+        Assert.False(config.FillPackageGaps);
+        Assert.False(config.AllowsTranslationProvider((int)Echoglossian.TransEngines.Google));
+    }
+
+    /// <summary>Offline mode needs no API key and paid dialogue overrides cannot bypass the choice.</summary>
+    [Fact]
+    public void PackageMode_ConfiguredDialogueOverride_UsesOnlyTheSelectedFallback()
+    {
+        var config = new Config
+        {
+            UseCustomLocalizationPackage = true,
+            ChosenTransEngine = (int)Echoglossian.TransEngines.Claude,
+            UseDialogueLlmOverride = true,
+            DialogueLlmEngine = (int)Echoglossian.TransEngines.Gemini,
+            DialogueLlmEngineKey = "Gemini",
+            GeminiTranslatorApiKey = "test",
+        };
+        Assert.True(PluginUI.Helpers.TranslationEngineConfigurationHelper.IsConfigured(config));
+        config.FillPackageGaps = true;
+        Assert.False(PluginUI.Helpers.TranslationEngineConfigurationHelper.IsConfigured(config));
+        Assert.False(config.AllowsTranslationProvider(config.ChosenTransEngine));
+        Assert.Equal(Echoglossian.TransEngines.Claude,
+            LlmSurfaceGroupRoutingPolicy.ResolveEngine(config, TranslationSurfaceGroup.Dialogue));
+        Assert.False(config.AllowsTranslationProvider((int)Echoglossian.TransEngines.Gemini));
+        config.UseCustomLocalizationPackage = false;
+        Assert.Equal(Echoglossian.TransEngines.Gemini,
+            LlmSurfaceGroupRoutingPolicy.ResolveEngine(config, TranslationSurfaceGroup.Dialogue));
+    }
+
     /// <summary>
     ///     Minimal fake translator for pipeline tests.
     /// </summary>

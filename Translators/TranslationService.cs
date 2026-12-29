@@ -20,6 +20,8 @@ namespace Echoglossian.Translators;
 public class TranslationService
 {
   internal const string KnownFailureCacheReason = "known-failure-cache";
+  internal const string PackageMissReason = "package-no-fallback";
+  private static readonly UnavailableTranslator OfflineTranslator = new();
   private const string EmptyResultFailureReason = "empty-result";
   private static readonly TimeSpan TransientFailureTtl = TimeSpan.FromSeconds(30);
   private readonly ConcurrentDictionary<int, byte> describedMetricEngines = new();
@@ -88,6 +90,8 @@ public class TranslationService
                 usedDialogueContext);
     this.reportTranslationFailure =
         Echoglossian.ReportRuntimeTranslationFailure;
+    this.runtimeConfig = config;
+    this.runtimePluginLog = pluginLog;
 
     if (chosenEngine == Echoglossian.TransEngines.All)
     {
@@ -97,17 +101,13 @@ public class TranslationService
       return;
     }
 
-    TranslatorMetricsCollector.DescribeEngine(
-        this.translationEngineId,
-        ResolveMetricsProviderName(chosenEngine, config),
-        ResolveMetricsModelName(chosenEngine, config));
-
-    this.runtimeConfig = config;
-    this.runtimePluginLog = pluginLog;
-    this.translatorsByEngine[this.translationEngineId] =
-        this.CreateTranslatorSafely(chosenEngine);
-    this.describedMetricEngines.TryAdd(this.translationEngineId, 0);
     this.translatorResolver = this.ResolveConfiguredTranslator;
+    if (config.AllowsTranslationProvider(this.translationEngineId))
+    {
+      this.DescribeMetricsEngineIfNeeded(chosenEngine);
+      this.translatorsByEngine[this.translationEngineId] =
+          this.CreateTranslatorSafely(chosenEngine);
+    }
   }
 
   /// <summary>
@@ -127,8 +127,10 @@ public class TranslationService
       Action<int, TranslationFailureClassification>? reportTranslationFailure = null,
       Func<TranslationSurfaceGroup, TranslatorResolution>? translatorResolver = null,
       Func<string, SourceClientLanguage?>? sourceLanguageResolver = null,
-      Action<string>? debugLog = null)
+      Action<string>? debugLog = null,
+      Config? config = null)
   {
+    this.runtimeConfig = config;
     this.debugLog = debugLog;
     this.sanitizeText = sanitizeText;
     this.translationEngineId = translationEngine;
@@ -301,6 +303,11 @@ public class TranslationService
       return new TranslationFieldBatchResult([], false);
     }
 
+    if (!this.CanSendToProvider(translatorResolution))
+    {
+      throw new TranslationFieldRejectedException(requestedFields[0].Name, PackageMissReason);
+    }
+
     if (!this.TryPrepareFieldBatch(
             requestedFields,
             sourceLanguage,
@@ -418,6 +425,11 @@ public class TranslationService
       string callerMemberName,
       string callerFilePath)
   {
+    if (this.runtimeConfig is { UseCustomLocalizationPackage: true, FillPackageGaps: false })
+    {
+      return string.Empty;
+    }
+
     var resolvedOriginContext = ResolveOriginContext(
         originContext,
         callerMemberName,
@@ -473,6 +485,11 @@ public class TranslationService
     var normalizedTargetLanguage =
         RuntimeLanguageHelper.NormalizeLanguage(targetLanguage);
     var translatorResolution = this.ResolveTranslator(surfaceGroup);
+    if (!this.CanSendToProvider(translatorResolution))
+    {
+      return string.Empty;
+    }
+
     if (this.IsKnownFailedTranslation(
             parsedText,
             normalizedSourceLanguage,
@@ -1444,6 +1461,11 @@ public class TranslationService
       TranslatorResolution? translatorResolution = null)
   {
     cancellationToken.ThrowIfCancellationRequested();
+    if (this.runtimeConfig is { UseCustomLocalizationPackage: true, FillPackageGaps: false })
+    {
+      return new TranslationAcceptanceResult(string.Empty, false, PackageMissReason);
+    }
+
     var resolvedOriginContext = ResolveOriginContext(
         originContext,
         callerMemberName,
@@ -1497,6 +1519,12 @@ public class TranslationService
         RuntimeLanguageHelper.NormalizeLanguage(targetLanguage);
     var resolvedTranslatorResolution = translatorResolution ??
                                        this.ResolveTranslator(surfaceGroup);
+    if (!this.CanSendToProvider(resolvedTranslatorResolution))
+    {
+      // An empty miss keeps the original visible and cannot become a reusable translation.
+      return new TranslationAcceptanceResult(string.Empty, false, PackageMissReason);
+    }
+
     if (this.IsKnownFailedTranslation(
             parsedText,
             normalizedSourceLanguage,
@@ -1712,7 +1740,12 @@ public class TranslationService
       int translationEngineId,
       TranslationSurfaceGroup surfaceGroup)
   {
-    if (this.runtimeConfig == null)
+    if (!this.CanSendToProvider(translationEngineId))
+    {
+      return new TranslatorResolution(translationEngineId, OfflineTranslator);
+    }
+
+    if (this.runtimePluginLog == null)
     {
       var testResolution = this.ResolveTranslator(surfaceGroup);
       return new TranslatorResolution(
@@ -2390,6 +2423,21 @@ public class TranslationService
       bool Succeeded,
       string? FailureReason);
 
+  /// <summary>Never dispatches work captured while offline, even if the fallback was later enabled.</summary>
+  /// <param name="resolution">The provider captured at admission.</param>
+  internal bool CanSendToProvider(TranslatorResolution resolution)
+  {
+    return !ReferenceEquals(resolution.Translator, OfflineTranslator) &&
+           this.CanSendToProvider(resolution.TranslationEngineId);
+  }
+
+  /// <summary>Applies the current package policy even to work captured before a settings change.</summary>
+  /// <param name="engineId">The captured provider identifier.</param>
+  private bool CanSendToProvider(int engineId)
+  {
+    return this.runtimeConfig?.AllowsTranslationProvider(engineId) ?? true;
+  }
+
   /// <summary>
   ///     Resolves the effective translator and engine id for one request.
   /// </summary>
@@ -2421,6 +2469,11 @@ public class TranslationService
             this.runtimeConfig,
             surfaceGroup);
     var resolvedEngineId = (int)resolvedEngine;
+    if (!this.CanSendToProvider(resolvedEngineId))
+    {
+      return new TranslatorResolution(resolvedEngineId, OfflineTranslator);
+    }
+
     this.DescribeMetricsEngineIfNeeded(resolvedEngine);
     var translator = this.translatorsByEngine.GetOrAdd(
         resolvedEngineId,

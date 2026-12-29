@@ -120,6 +120,8 @@ public partial class Echoglossian
         new
         {
           this.configuration.ChosenTransEngine,
+          this.configuration.UseCustomLocalizationPackage,
+          this.configuration.FillPackageGaps,
           this.configuration.Lang,
           this.configuration.Translate,
           this.configuration.TranslateAlreadyTranslatedTexts,
