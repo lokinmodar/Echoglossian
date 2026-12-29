@@ -34,6 +34,7 @@ internal static class TranslationResultGuard
     {
         return !string.IsNullOrWhiteSpace(text) &&
                !ContainsSyntheticTranslationError(text) &&
+               !TranslationFailureTextClassifier.IsDeepLUpdateNotice(text) &&
                !text.Contains(
                    GoogleTranslator.V2NoTranslationMarker,
                    StringComparison.Ordinal) &&

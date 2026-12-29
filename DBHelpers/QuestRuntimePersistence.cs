@@ -9,7 +9,7 @@ namespace Echoglossian;
 
 public partial class Echoglossian
 {
-  /// <summary>Hides provider failures in detached projections without discarding other fields or editing the stored row.</summary>
+  /// <summary>Filters provider failures from a detached read or pending quest write while preserving valid fields.</summary>
   internal static void RemoveFailedQuestTranslations(QuestPlate plate)
   {
     plate.TranslatedQuestName = UsableQuestField(plate.TranslatedQuestName);

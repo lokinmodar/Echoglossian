@@ -43,8 +43,30 @@ internal sealed record TranslationFailureClassification(
 /// </summary>
 internal static class TranslationFailureTextClassifier
 {
+  private const string DeepLUpdateNotice =
+      "You're using an older version of DeepL. To continue using the app, please update to the latest version.";
+
   private static readonly Lazy<HashSet<string>> KnownUnavailableMessages =
       new(BuildKnownUnavailableMessages);
+
+  /// <summary>Recognizes the complete first line of the multilingual notice returned as a successful keyless reply.</summary>
+  internal static bool IsDeepLUpdateNotice(string? text)
+  {
+    if (text == null || text.Length < DeepLUpdateNotice.Length)
+    {
+      return false;
+    }
+
+    var value = text.AsSpan().Trim();
+    if (value.StartsWith("...", StringComparison.Ordinal))
+    {
+      // Older stored translations can have their source ellipsis restored by TranslationService.
+      value = value[3..];
+    }
+
+    return value.StartsWith(DeepLUpdateNotice, StringComparison.Ordinal) &&
+           (value.Length == DeepLUpdateNotice.Length || value[DeepLUpdateNotice.Length] is '\r' or '\n');
+  }
 
   /// <summary>
   ///     Determines whether the specified text is one of the known localized
@@ -97,6 +119,16 @@ internal static class TranslationFailureTextClassifier
       classification = new TranslationFailureClassification(
           TranslationFailureKind.EmptyResult,
           "empty-result",
+          string.Empty,
+          false);
+      return true;
+    }
+
+    if (IsDeepLUpdateNotice(text))
+    {
+      classification = new TranslationFailureClassification(
+          TranslationFailureKind.ProviderFailure,
+          TranslationResultGuard.SyntheticErrorFailureReason,
           string.Empty,
           false);
       return true;

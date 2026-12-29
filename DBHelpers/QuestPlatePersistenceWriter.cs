@@ -199,6 +199,8 @@ internal sealed class QuestPlatePersistenceWriter
 
                     var previousUpdate = existing.UpdatedDate;
                     Echoglossian.MergeQuestPlateValues(existing, captured);
+                    // A partial update can inherit a provider notice from a stored canonical row.
+                    Echoglossian.RemoveFailedQuestTranslations(existing);
                     existing.UpdatedDate = previousUpdate;
                     existing.UpdateFieldsAsText();
                     persisted = existing;

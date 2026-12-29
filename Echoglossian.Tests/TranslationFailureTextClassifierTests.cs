@@ -17,6 +17,35 @@ namespace Echoglossian.Tests;
 /// </summary>
 public class TranslationFailureTextClassifierTests
 {
+  private const string UpdateNotice =
+      "You're using an older version of DeepL. To continue using the app, please update to the latest version.";
+
+  /// <summary>Rejects both the provider response and old fields with a restored source ellipsis.</summary>
+  [Fact]
+  public void TryClassify_DeepLUpdateNotice_RejectsTransientFailureWithoutEchoingIt()
+  {
+    foreach (var value in new[] { UpdateNotice, $" \t{UpdateNotice}\n\nOther languages", $"...{UpdateNotice}\r\nOther languages" })
+    {
+      Assert.False(TranslationResultGuard.IsPersistableTranslation(value));
+      Assert.True(TranslationFailureTextClassifier.TryClassify(value, out var failure));
+      Assert.Equal(TranslationFailureKind.ProviderFailure, failure!.Kind);
+      Assert.False(TranslationPersistenceGuard.IsPersistentFailureReason(failure.FailureReason));
+      Assert.False(failure.ShouldNotifyOperator);
+      Assert.Empty(failure.UserFacingMessage);
+    }
+  }
+
+  /// <summary>Only a complete first line identifies the old-client response.</summary>
+  [Fact]
+  public void TryClassify_OrdinaryVersionText_KeepsDialogueAndQuotations()
+  {
+    foreach (var value in new[] { "You're using an older version of DeepL.", $"The sign reads: {UpdateNotice}", $"{UpdateNotice} Or stay here." })
+    {
+      Assert.True(TranslationResultGuard.IsPersistableTranslation(value));
+      Assert.False(TranslationFailureTextClassifier.TryClassify(value, out _));
+    }
+  }
+
   /// <summary>Exercises neutral and partially translated locales that inherit the English error resources.</summary>
   [Theory]
   [InlineData("es")]

@@ -4113,7 +4113,7 @@
             <returns>The committed persistence status.</returns>
         </member>
         <member name="M:Echoglossian.Echoglossian.RemoveFailedQuestTranslations(Echoglossian.EFCoreSqlite.Models.Journal.QuestPlate)">
-            <summary>Hides provider failures in detached projections without discarding other fields or editing the stored row.</summary>
+            <summary>Filters provider failures from a detached read or pending quest write while preserving valid fields.</summary>
         </member>
         <member name="M:Echoglossian.Echoglossian.RemoveFailedQuestRows(System.Collections.Generic.Dictionary{System.String,System.String})">
             <summary>Removes failed values from a detached legacy section, preserving its source keys elsewhere.</summary>
@@ -15404,6 +15404,9 @@
                 translations and normalizes them into operator-meaningful failure
                 categories.
             </summary>
+        </member>
+        <member name="M:Echoglossian.TranslationFailureTextClassifier.IsDeepLUpdateNotice(System.String)">
+            <summary>Recognizes the complete first line of the multilingual notice returned as a successful keyless reply.</summary>
         </member>
         <member name="M:Echoglossian.TranslationFailureTextClassifier.IsKnownUnavailableTranslation(System.String)">
             <summary>

@@ -24,15 +24,21 @@ namespace Echoglossian.Tests.Persistence;
 public sealed class QuestPlatePersistenceWriterTests
 {
     /// <summary>Checks that the detached journal projection can recover individual fields without changing stored rows on read.</summary>
-    [Fact]
-    public async Task TryFind_LegacyProviderFailures_KeepValidRowsAndAllowRecovery()
+    /// <param name="deepLNotice">Whether the stored failure is the multiline DeepL upgrade notice.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TryFind_LegacyProviderFailures_KeepValidRowsAndAllowRecovery(bool deepLNotice)
     {
         var directory = Path.Combine(Path.GetTempPath(), "EchoglossianTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
             var factory = new EchoglossianDbContextRuntimeFactory(directory);
-            var unavailable = Resources.DeepSeekTranslationUnavailablePleaseCheckYourAPIKey;
+            var unavailable = deepLNotice
+                ? "You're using an older version of DeepL. To continue using the app, please update to the latest version.\r\n" +
+                  "Está a utilizar uma versão mais antiga do DeepL. Para continuar a utilizar a aplicação, atualize-a para a versão mais recente."
+                : Resources.DeepSeekTranslationUnavailablePleaseCheckYourAPIKey;
             var plate = CreatePlate();
             plate.TranslatedQuestName = unavailable;
             plate.CanonicalRows.Add(new QuestPlateCanonicalRow(
@@ -82,7 +88,9 @@ public sealed class QuestPlatePersistenceWriterTests
                 Assert.NotNull(projectedPopup);
                 Assert.Equal("Missão traduzida", projectedPopup.TranslatedTitle);
                 Assert.Null(projectedPopup.TranslatedBody);
-                Assert.Equal(unavailable, (await context.QuestPlate.SingleAsync()).TranslatedQuestName);
+                var stored = await context.QuestPlate.AsNoTracking().SingleAsync();
+                Assert.Equal(unavailable, stored.TranslatedQuestName);
+                Assert.Equal(unavailable, stored.TranslatedQuestMessage);
                 Assert.Equal(popup.TranslatedBody, (await context.QuestPopupTexts.SingleAsync()).TranslatedBody);
             }
 
@@ -93,6 +101,17 @@ public sealed class QuestPlatePersistenceWriterTests
             Assert.Equal("Título recuperado", repaired.TranslatedQuestName);
             Assert.True(string.IsNullOrEmpty(repaired.TranslatedQuestMessage));
             Assert.Equal("Fale com Krile.", repaired.TranslatedObjectiveRowsByKey["TODO_01"]);
+
+            // Inspect SQLite before the later body repair can hide a failed merge.
+            await using (var context = await factory.CreateDbContextAsync())
+            {
+                var stored = await context.QuestPlate.AsNoTracking().SingleAsync();
+                Assert.Equal("Título recuperado", stored.TranslatedQuestName);
+                Assert.True(string.IsNullOrEmpty(stored.TranslatedQuestMessage));
+                stored.UpdateFieldsFromText();
+                Assert.Null(Assert.Single(stored.CanonicalRows, row => row.RowKey == "SEQ_01").TranslatedText);
+                Assert.Equal("Fale com Krile.", stored.TranslatedObjectiveRowsByKey["TODO_01"]);
+            }
 
             var acceptance = CreatePlate();
             acceptance.TranslatedQuestName = repaired.TranslatedQuestName;
