@@ -31,13 +31,14 @@ public class GeminiDialogueTransportTests
         using var http = new HttpClient(handler);
         var translator = new GeminiTranslator(
             new NoOpPluginLog(),
-            new Config { GeminiTranslatorApiKey = "synthetic", GeminiModel = "test-model" },
+            new Config { GeminiTranslatorApiKey = "synthetic", GeminiModelId = "test-model" },
             new ClientOptions { HttpClientFactory = () => http });
         var context = new DialogueTranslationContext("Talk", "session", "NPC", []);
 
         var result = await translator.TranslateAsync("Stay close.", "English", "Portuguese", context);
 
         handler.Requests.Should().HaveCount(expectFallback ? 2 : 1);
+        handler.LastRequestPath.Should().EndWith("/models/test-model:generateContent");
         handler.Requests[0].Should().Contain("responseJsonSchema");
         if (expectFallback)
         {
@@ -57,9 +58,13 @@ public class GeminiDialogueTransportTests
         /// <summary>Gets the JSON bodies emitted by the real client.</summary>
         public List<string> Requests { get; } = [];
 
+        /// <summary>Gets the SDK request path without any authentication parameters.</summary>
+        public string? LastRequestPath { get; private set; }
+
         /// <inheritdoc />
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            this.LastRequestPath = request.RequestUri?.AbsolutePath;
             this.Requests.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
             if (this.Requests.Count == 1)
             {

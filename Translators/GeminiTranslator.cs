@@ -32,7 +32,7 @@ public class GeminiTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <summary>Creates a translator with optional SDK transport options.</summary>
     internal GeminiTranslator(IPluginLog pluginLog, Config config, ClientOptions? clientOptions)
     {
-        this.model = config.GeminiModel ?? "gemini-2.5-flash";
+        this.model = config.GeminiModelId;
         this.capabilityScope = LlmCapabilityPolicyService.CreateScope(
             Echoglossian.TransEngines.Gemini,
             "Gemini",

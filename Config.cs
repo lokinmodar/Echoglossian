@@ -438,15 +438,31 @@ public class Config : IPluginConfiguration
   /// <summary>Always show the BattleTalk overlay title bar.</summary>
   [DefaultValue(false)] public bool BattleTalkForceShowTitle = false;
 
-  /// <summary>Gemini model ID used for translations.</summary>
-  [DefaultValue("gemini-2.5-flash")]
-  public string? GeminiModel = "gemini-2.5-flash";
+  private const string DefaultGeminiModel = "gemini-2.5-flash";
+  private string? legacyGeminiModel;
+  private string? geminiModelId;
 
   /// <summary>
-  ///     Model identifier for Gemini translations.
+  ///     Gets the selected model for older clients and accepts their saved
+  ///     choice when the configuration has no explicit GeminiModelId.
   /// </summary>
-  [DefaultValue("gemini-2.5-flash")]
-  public string GeminiModelId = "gemini-2.5-flash";
+  [DefaultValue(DefaultGeminiModel)]
+  public string? GeminiModel
+  {
+    get => this.GeminiModelId;
+    set => this.legacyGeminiModel = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+  }
+
+  /// <summary>
+  ///     Gets or sets the model shared by the Gemini UI, SDK and metrics.
+  ///     Resolve the default only after checking both keys, in either JSON order.
+  /// </summary>
+  [DefaultValue(DefaultGeminiModel)]
+  public string GeminiModelId
+  {
+    get => this.geminiModelId ?? this.legacyGeminiModel ?? DefaultGeminiModel;
+    set => this.geminiModelId = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+  }
 
   /// <summary>Prompt passed to Gemini for translation context.</summary>
   [DefaultValue("")] public string? GeminiPrompt = string.Empty;
