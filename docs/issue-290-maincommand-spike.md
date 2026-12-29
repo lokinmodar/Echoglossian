@@ -22,19 +22,62 @@ ComputeMainCommandSourceContentHash covers schema version, ReferenceId, IconId,
 CategoryId, MainCommandCategoryId, Unknown0, SortId, name and description, in that
 order. This produces 64 uppercase hex characters. The generic reference payload
 hash covers different fields. A field hash cannot establish that the current
-row matches. A future adapter would need a verified field mapping, original
-source and metadata, rules for incomplete rows and permission to use the corpus.
-We found no explicit redistribution license in the PT-BR pack metadata or
-repository root. The library license alone does not resolve that question.
-Keep interoperability conceptual until those checks are complete.
+row matches.
 
-## Reproduce locally
+## Local Gubal inputs
+
+The requested **Custom Localization Package** control should accept a local
+release ZIP or the root of a local corpus checkout. The user supplies the data.
+Echoglossian will not distribute it or fetch updates. The control belongs with
+translation settings. Keep the fallback engine selection available. ITranslator
+only sees text and languages, so a package lookup needs the family's row identity
+before the existing translation service call. A missing or stale field must keep
+the current fallback available. Precedence over local edits is still open.
+
+To inspect either input today, use PowerShell running on .NET 10 or newer.
+Supply either argument alone for counts, or both to compare fields. Select the
+directory containing corpus, not the flat subdirectory.
+
+~~~powershell
+./scripts/inspect-gubal-maincommand.ps1 -ReleasePath C:\packs\pack.zip -CorpusRoot C:\packs\source
+~~~
+
+The diagnostic reads only exd/maincommand_0_en.exd from the ZIP and
+corpus/flat/MainCommand.json from the checkout. It does not extract files,
+open game data, write to SQLite or print translations. IdenticalFields counts
+ordinal matches by row ID and field. A blank value means no comparison ran.
+This is a format probe. It does not validate the entire package or establish
+that a translation is safe to apply.
+
+The [PT-BR release](https://github.com/ashdam/ffxiv-language-pack-pt-br/releases/tag/2026.11.25.0000.0000_2026.12.24.0048)
+contained 10705 ZIP members in 632863948 bytes. Its manifest reports
+12212449380 installed bytes. The probe caps the archive at 768 MiB, its
+central directory at 2 MiB and 16384 members, and each selected input at
+1 MiB. It supports the observed single-disk ZIP layout without comments,
+EXDF v2 with 16 fixed bytes per row, at most 256 rows and columns 5 and 6.
+Other layouts need separate verification.
+
+We read the release index and selected page by byte range. Repacking just
+that page in memory and comparing with the [matching corpus revision](https://github.com/ashdam/ffxiv-language-pack-pt-br/blob/f37bb53bd52ad75000157794d5578fb6d6948ea8/corpus/flat/MainCommand.json)
+yielded 194 identical plain fields out of 198. Four fields contained game
+control bytes and were skipped. Repeating with the original central directory
+and page at their original offsets in a zero-filled memory stream gave the same
+194 matches. Unrelated resources were never fetched. No complete ZIP was installed or
+tested end to end. The mapping is specific to this sample.
+
+Before activation, verify the selected language and source. The release
+compatibility metadata binds source resources to SHA-256 values, as shown in
+[Gubal's resource checks](https://github.com/ashdam/gubal-library/blob/main/src/Gubal.Core/PackResourceCompatibility.cs).
+The corpus uses different field hashes. Their source serialization has not
+been established. Neither input can supply a trusted current row hash by
+itself. Preserve structured strings until a tested mapping exists.
+## Reproduce the isolated tests
 
 From the repository root with restored test dependencies, run
 
 ~~~powershell
 dotnet build Echoglossian.Tests/Echoglossian.Tests.csproj -c Debug --no-restore -m:1
-dotnet test Echoglossian.Tests/Echoglossian.Tests.csproj -c Debug --no-build -m:1 --filter FullyQualifiedName~MainCommandPackageSpikeTests --logger "console;verbosity=detailed"
+dotnet test Echoglossian.Tests/Echoglossian.Tests.csproj -c Debug --no-build -m:1 --filter "FullyQualifiedName~MainCommandPackageSpikeTests|FullyQualifiedName~GubalMainCommandProbeTests" --logger "console;verbosity=detailed"
 ~~~
 
 The test generates a private version-zero English to Brazilian Portuguese sample
@@ -43,7 +86,7 @@ fixture from MainCommandTextPersistenceTests. The caller supplies the current
 source hashes. Unknown or mismatched IDs count as stale. A repeated ID rejects
 the whole sample, including repeats across files or with another hash.
 
-The reader accepts a seekable stream up to 64 KiB, a manifest up to 4 KiB and
+The separate version-zero reader accepts a seekable stream up to 64 KiB, a manifest up to 4 KiB and
 one to four flat JSONL parts up to 256 KiB each. Expanded data is therefore
 bounded by 1 MiB plus the manifest. It caps lines at 4096 bytes before parsing,
 JSON depth at four and total rows at 256. These experimental budgets leave room
