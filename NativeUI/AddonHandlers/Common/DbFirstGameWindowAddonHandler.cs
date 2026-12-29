@@ -1388,10 +1388,16 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             return;
         }
 
-        var originalJson = originalPayload.Serialize();
+        var translationSource = this.GetGameWindowTranslationSource(originalPayload);
+        if (translationSource.IsEmpty)
+        {
+            return;
+        }
+
+        var originalJson = translationSource.Serialize();
         var payloadKey = this.BuildPayloadKey(
             operationScope,
-            this.GetGameWindowPayloadIdentity(originalPayload, originalJson));
+            this.GetGameWindowPayloadIdentity(translationSource, originalJson));
 
         var translatedPayload = DbFirstGameWindowPayload.Empty;
         var prefersSupplementalPayload =
@@ -1400,12 +1406,12 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             !prefersSupplementalPayload &&
             this.TryFindGameWindow(
                 operationSourceLanguage,
-                originalPayload,
+                translationSource,
                 originalJson,
                 out var gameWindow) &&
             TryParseTranslatedPayload(
                 gameWindow?.TranslatedWindowStrings,
-                originalPayload,
+                translationSource,
                 out translatedPayload);
         if (hasExactTranslatedPayload)
         {
@@ -1546,7 +1552,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             this.QueueTranslationIfNeeded(
                 operationSourceLanguage,
                 operationScope,
-                originalPayload,
+                translationSource,
                 payloadKey,
                 sourceOperation);
             this.hoverTooltipManager.RemoveByPrefix(this.hoverTooltipKeyPrefix);
@@ -1771,7 +1777,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
 
         if (this.useTextNodes)
         {
-            textNodes = this.CaptureVisibleTextNodes(addon);
+            textNodes = this.NormalizeCapturedTextNodes(this.CaptureVisibleTextNodes(addon));
         }
 
         return new DbFirstGameWindowPayload(
@@ -1785,8 +1791,8 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     ///     a per-node key derived from node id and duplicate ordinal.
     /// </summary>
     /// <param name="addon">The live addon.</param>
-    /// <returns>The captured text-node map.</returns>
-    private SortedDictionary<string, string> CaptureVisibleTextNodes(
+    /// <returns>The captured text-node map before addon-specific selection.</returns>
+    internal SortedDictionary<string, string> CaptureVisibleTextNodes(
         AtkUnitBase* addon)
     {
         var capturedNodes = new SortedDictionary<string, string>(
@@ -1825,7 +1831,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             }
         }
 
-        return this.NormalizeCapturedTextNodes(capturedNodes);
+        return capturedNodes;
     }
 
     /// <summary>Normalizes text while it is still associated with its live node.</summary>
@@ -1927,6 +1933,17 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         original = DbFirstGameWindowPayload.Empty;
         translated = DbFirstGameWindowPayload.Empty;
         return false;
+    }
+
+    /// <summary>
+    /// Supplies the same source for exact lookup, translation and persistence.
+    /// Handlers using sheet keys project the result back onto the live nodes
+    /// in <see cref="NormalizeResolvedTranslatedPayload"/>.
+    /// </summary>
+    private protected virtual DbFirstGameWindowPayload GetGameWindowTranslationSource(
+        DbFirstGameWindowPayload originalPayload)
+    {
+        return originalPayload;
     }
 
     /// <summary>Gets the identity used for translation work and retries.</summary>
@@ -2412,12 +2429,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         var gameVersion = GetGameVersion();
         var classJobId = this.GetLookupGameWindowClassJobId(originalPayload);
 
-        gameWindow = GameWindowCacheManager.TryFindMatch(
-            this.addonName,
-            scope,
-            gameVersion,
-            originalJson,
-            classJobId);
+        gameWindow = this.FindCachedGameWindow(scope, gameVersion, originalJson, classJobId);
         if (MatchesPersistedSourceIdentity(
                 gameWindow?.OriginalWindowStringsLang,
                 sourceLanguage))
@@ -2428,6 +2440,16 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         gameWindow = null;
 
         return false;
+    }
+
+    /// <summary>Looks up a window within its language, engine, version and job scope.</summary>
+    internal virtual GameWindow? FindCachedGameWindow(
+        TranslationReuseScope scope,
+        string? gameVersion,
+        string originalJson,
+        uint? classJobId)
+    {
+        return GameWindowCacheManager.TryFindMatch(this.addonName, scope, gameVersion, originalJson, classJobId);
     }
 
     /// <summary>
@@ -2616,6 +2638,15 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         FailedPayloadRetryUtc.TryRemove(payloadKey, out _);
     }
 
+    /// <summary>Checks whether the native layout can present the complete replacement.</summary>
+    private protected virtual bool CanApplyNativeTextNodes(
+        AtkUnitBase* addon,
+        DbFirstGameWindowPayload sourcePayload,
+        DbFirstGameWindowPayload targetPayload)
+    {
+        return true;
+    }
+
     /// <summary>
     ///     Applies a translated payload to the live addon.
     /// </summary>
@@ -2624,7 +2655,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     /// <param name="originalPayload">The original payload.</param>
     /// <param name="translatedPayload">The translated payload.</param>
     /// <param name="payloadKey">The stable payload key.</param>
-    private void ApplyPayload(
+    internal void ApplyPayload(
         AtkUnitBase* addon,
         SourceClientLanguage sourceLanguage,
         DbFirstGameWindowPayload originalPayload,
@@ -2636,6 +2667,15 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             this.NormalizeTranslatedPayloadForDisplayMode(
                 translatedPayload,
                 displayMode);
+
+        if (this.useTextNodes &&
+            TranslationDisplayModeHelper.WritesNativeTranslation(displayMode) &&
+            !this.CanApplyNativeTextNodes(addon, originalPayload, translatedPayloadToApply))
+        {
+            this.RestoreOriginalPayloadIfNeeded();
+            displayMode = JournalTranslationDisplayMode.TooltipTranslation;
+            translatedPayloadToApply = translatedPayload;
+        }
 
         if (TranslationDisplayModeHelper.WritesNativeTranslation(displayMode) &&
             this.useAtkValues &&

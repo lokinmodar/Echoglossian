@@ -109,6 +109,7 @@ public partial class Echoglossian
         Native(config.TranslateContextMenu, config.ContextMenuTranslationDisplayMode) ||
         Native(config.TranslateAddonContextMenuTitle, config.AddonContextMenuTitleTranslationDisplayMode) ||
         Native(config.TranslateHudWindow, config.HudWindowTranslationDisplayMode) ||
+        Native(config.TranslateUnendingCodex, config.UnendingCodexTranslationDisplayMode) ||
         Native(config.TranslateOperationGuideWindow, config.OperationGuideTranslationDisplayMode) ||
         Native(config.TranslateCutSceneSelectString, config.CutSceneSelectStringTranslationDisplayMode) ||
         Native(config.TranslateSelectString, config.SelectStringTranslationDisplayMode) ||

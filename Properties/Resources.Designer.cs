@@ -4280,6 +4280,12 @@ namespace Echoglossian.Properties
         }
         
         /// <summary>
+        ///     Gets the Unending Codex translation setting label.
+        /// </summary>
+        public static string TranslateUnendingCodex =>
+            ResourceManager.GetString("TranslateUnendingCodex", resourceCulture);
+
+        /// <summary>
         ///     Pesquisa uma cadeia de caracteres localizada semelhante a Translate Operation Guide.
         /// </summary>
         public static string TranslateOperationGuideWindow

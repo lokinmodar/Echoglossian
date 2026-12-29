@@ -17,6 +17,7 @@ public partial class Echoglossian
   {
     PluginRuntimeLog.Debug("Echoglossian", "EgloAddonHandler called.");
 
+    this.codexHandler = null;
     this.registeredAddonHandlers =
         [
         ];
@@ -24,6 +25,12 @@ public partial class Echoglossian
     if (!this.configuration.Translate)
     {
       return;
+    }
+
+    if (this.configuration.TranslateUnendingCodex)
+    {
+      this.codexHandler = new UnendingCodexHandler(this.configuration, this.hoverTooltipManager, TranslationService);
+      this.registeredAddonHandlers.Add((UnendingCodexHandler.Name, this.codexHandler));
     }
 
     if (this.configuration.TranslateOperationGuideWindow)

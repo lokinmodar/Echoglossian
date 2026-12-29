@@ -62,6 +62,7 @@ internal static class RecommendedTranslationSetup
         ref config.ActionMenuWindowTranslationDisplayMode,
         mode);
     changed |= Enable(ref config.TranslateContextMenu, ref config.ContextMenuTranslationDisplayMode, mode);
+    changed |= Enable(ref config.TranslateUnendingCodex, ref config.UnendingCodexTranslationDisplayMode, mode);
     changed |= Enable(ref config.TranslateHudWindow, ref config.HudWindowTranslationDisplayMode, mode);
     changed |= Enable(
         ref config.TranslateOperationGuideWindow,
