@@ -3,7 +3,10 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Dalamud.Game.Gui;
+using Echoglossian.Cache;
 using Echoglossian.Mock.Hosting;
+using Echoglossian.NativeUI.Helpers;
 using Echoglossian.NativeUI.AddonHandlers.Quest;
 using Echoglossian.NativeUI.AddonHandlers.SelectionDialogs;
 using Echoglossian.NativeUI.AddonHandlers.Toasts;
@@ -27,6 +30,75 @@ namespace Echoglossian.Mock.Tests;
 /// </summary>
 public sealed class HostedPreviewPluginSessionTests
 {
+    /// <summary>Exercises Framework publication, real Lumina row IDs and a fresh startup without the input directory.</summary>
+    /// <returns>The two isolated hosted plugin lifetimes.</returns>
+    [Fact]
+    public async Task LocalPackage_FrameworkActivation_RestoresCommandAndCategoryFromSidecar()
+    {
+        using var fixture = PreviewOwnedHostedSessionFixture.Create(config: new Config
+        {
+            Lang = 81,
+            UseCustomLocalizationPackage = true,
+            Translate = false,
+        });
+        const string target = "pt-BR";
+        var folder = fixture.StateRoot.CreateSubdirectory("package");
+        string version;
+        await using (var session = await HostedPreviewPluginSessionFactory.StartAsync(fixture.Options))
+        {
+            var framework = Assert.IsType<MockFramework>(Echoglossian.FrameworkInterface);
+            var manager = Assert.IsType<LocalizationPackages.LocalizationPackageRuntime>(session.Plugin.PackageManager);
+            version = Assert.IsType<string>(Echoglossian.GetGameVersion());
+            var root = folder.FullName;
+            var flat = folder.CreateSubdirectory(Path.Combine("corpus", "flat")).FullName;
+            File.WriteAllText(Path.Combine(root, "pack.json"), """{"name":"Hosted","language":"pt-BR"}""");
+            File.WriteAllText(Path.Combine(root, "coverage.json"), JsonConvert.SerializeObject(new { gameVersion = version }));
+            File.WriteAllText(Path.Combine(flat, "MainCommand.json"), $$"""
+                {"gameVersion":"{{version}}","sheet":"MainCommand","entries":[
+                {"gameKey":"MainCommand#3.5","hash":"0000111122223333","target":"Nome de teste"},
+                {"gameKey":"MainCommand#3.6","hash":"4444555566667777","target":"Descrição de teste"}]}
+                """);
+            File.WriteAllText(Path.Combine(flat, "MainCommandCategory.json"), $$"""
+                {"gameVersion":"{{version}}","sheet":"MainCommandCategory","entries":[
+                {"gameKey":"MainCommandCategory#1","hash":"88889999AAAABBBB","target":"Categoria de teste"}]}
+                """);
+
+            manager.Install(root, false, target);
+            framework.FireUpdate();
+            await manager.PendingWork;
+            framework.FireUpdate();
+            Assert.False(manager.Failed);
+            Assert.Null(ReferenceTextCacheRegistry.ActivePackage);
+            var installed = Assert.Single(manager.Installed);
+            Assert.Equal(2, installed.Fields.Count);
+            manager.Select(installed, target);
+            framework.FireUpdate();
+            Assert.Equal(installed.Id, GetActiveConfiguration(session.Plugin).ActiveLocalizationPackages[target]);
+            Assert.True(File.Exists(Path.Combine(fixture.StateRoot.FullName, "Echoglossian", "LocalizationPackages.sqlite")));
+            AssertPackageText(GetActiveConfiguration(session.Plugin), version);
+        }
+
+        folder.Delete(recursive: true);
+        Assert.Null(ReferenceTextCacheRegistry.ActivePackage);
+        await using var restarted = await HostedPreviewPluginSessionFactory.StartAsync(fixture.Options);
+        AssertPackageText(GetActiveConfiguration(restarted.Plugin), version);
+    }
+
+    /// <summary>Checks the same two presentation lookups used for action tooltips and live menu categories.</summary>
+    private static void AssertPackageText(Config config, string version)
+    {
+        Assert.True(config.UseCustomLocalizationPackage);
+        Assert.False(config.FillPackageGaps);
+        Assert.True(TranslationReuseScope.TryCreate(config, out var scope));
+        Assert.True(ReferenceTextCacheRegistry.TryFindTranslatedActionIdentityPayload(
+            DetailKind.MainCommand, 3, scope, version, out var command));
+        Assert.Equal("Nome de teste", command.TranslatedName);
+        Assert.Equal("Descrição de teste", command.TranslatedDescription);
+        Assert.True(MainCommandCanonicalTextResolver.TryResolveTranslatedCategoryIntMap(
+            new() { [3] = "Original" }, scope, version, out var labels));
+        Assert.Equal("Categoria de teste", labels[3]);
+    }
+
     /// <summary>
     /// Verifies that hosted startup seeds the plugin config file DalaMock reads.
     /// </summary>
