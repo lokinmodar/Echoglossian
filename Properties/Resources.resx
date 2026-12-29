@@ -1897,6 +1897,9 @@
   <data name="PackageOfflineHint" xml:space="preserve">
     <value>Use the package and saved translations only. Uncovered text stays in the original language.</value>
   </data>
+  <data name="PackageFallbackUnavailable" xml:space="preserve">
+    <value>Finish setting up the fallback engine to fill gaps. Your package and saved translations remain available.</value>
+  </data>
   <data name="PackageVersionMismatch" xml:space="preserve">
     <value>This package requires FFXIV {0}. Your installed version is {1}. Choose a package built for {1} or update the game to {0}.</value>
   </data>

@@ -6226,6 +6226,9 @@ namespace Echoglossian.Properties
         /// <summary>This package requires FFXIV {0}. Your installed version is {1}. Choose a package built for {1} or update the game to {0}.</summary>
         public static string PackageVersionMismatch => ResourceManager.GetString("PackageVersionMismatch", resourceCulture);
 
+        /// <summary>Explains when the selected fallback is unavailable.</summary>
+        public static string PackageFallbackUnavailable => ResourceManager.GetString("PackageFallbackUnavailable", resourceCulture);
+
         /// <summary>Select release ZIP</summary>
         public static string PackageImportZip => ResourceManager.GetString("PackageImportZip", resourceCulture);
 

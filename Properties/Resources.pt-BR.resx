@@ -852,6 +852,9 @@
   <data name="PackageOfflineHint" xml:space="preserve">
     <value>Usar apenas o pacote e as traduções salvas. Textos sem tradução permanecem no idioma original.</value>
   </data>
+  <data name="PackageFallbackUnavailable" xml:space="preserve">
+    <value>Conclua a configuração da engine de fallback para preencher lacunas. O pacote e as traduções salvas continuam disponíveis.</value>
+  </data>
   <data name="PackageVersionMismatch" xml:space="preserve">
     <value>Este pacote exige o FFXIV {0}. A versão instalada é {1}. Escolha um pacote compatível com {1} ou atualize o jogo para {0}.</value>
   </data>

@@ -342,6 +342,12 @@ public class TranslationService
     var providerPayload = usePipeTransport
         ? TranslationFieldPipeCodec.Encode(preparedFields)
         : TranslationFieldEnvelopeCodec.Encode(preparedFields);
+    cancellationToken.ThrowIfCancellationRequested();
+    if (!this.CanSendToProvider(translatorResolution))
+    {
+      throw new TranslationFieldRejectedException(requestedFields[0].Name, PackageMissReason);
+    }
+
     string? translatedBatch = null;
     var stopwatch = Stopwatch.StartNew();
     try
@@ -503,6 +509,11 @@ public class TranslationService
           KnownFailureCacheReason,
           false);
       return sanitizedText;
+    }
+
+    if (!this.CanSendToProvider(translatorResolution))
+    {
+      return string.Empty;
     }
 
     var stopwatch = Stopwatch.StartNew();
@@ -1558,6 +1569,11 @@ public class TranslationService
         ? glossaryProtection.ProtectedText
         : parsedText;
     cancellationToken.ThrowIfCancellationRequested();
+    if (!this.CanSendToProvider(resolvedTranslatorResolution))
+    {
+      return new TranslationAcceptanceResult(string.Empty, false, PackageMissReason);
+    }
+
     var stopwatch = Stopwatch.StartNew();
     string? finalDialogueText;
     try

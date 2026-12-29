@@ -1201,6 +1201,40 @@ public class TranslationServiceTests
         Assert.Equal(1, provider.AsyncCalls);
     }
 
+    /// <summary>Changing policy while a lookup prepares work cannot start another provider request.</summary>
+    [Fact]
+    public async Task PackageMode_DisabledDuringPreparation_BlocksSyncAsyncAndBatchDispatch()
+    {
+        var config = new Config { UseCustomLocalizationPackage = true, FillPackageGaps = true };
+        var provider = new ContextAwareRecordingTranslator { AsyncResult = "Ações", SyncResult = "Ações" };
+        var failures = 0;
+        var service = new TranslationService(
+            text => text, provider, config: config,
+            isKnownFailedTranslation: (_, _, _, _) =>
+            {
+                config.FillPackageGaps = false;
+                return false;
+            },
+            recordFailedTranslation: (_, _, _, _, _, _) => failures++,
+            recordTransientFailedTranslation: (_, _, _, _, _, _) => failures++);
+        var source = new SourceClientLanguage("en", "en");
+        var captured = service.CaptureTranslatorResolution(config.ChosenTransEngine, TranslationSurfaceGroup.Default);
+        Assert.Empty(service.Translate("Actions", "en", "pt"));
+        Assert.False(config.FillPackageGaps);
+        config.FillPackageGaps = true;
+        Assert.Empty(await service.TranslateAsync("Actions", source, "pt", TranslationSurfaceGroup.Default, captured));
+        Assert.False(config.FillPackageGaps);
+        config.FillPackageGaps = true;
+        var rejected = await Assert.ThrowsAsync<TranslationFieldRejectedException>(() =>
+            service.TranslateFieldsAsync(
+                [new TranslationField("Name", "Actions"), new TranslationField("Description", "Open actions")],
+                source, "pt", captured));
+        Assert.Equal(TranslationService.PackageMissReason, rejected.FailureReason);
+        Assert.False(config.FillPackageGaps);
+        Assert.Equal(0, provider.SyncCalls + provider.AsyncCalls + provider.ContextAwareAsyncCalls);
+        Assert.Equal(0, failures);
+    }
+
     /// <summary>Without the explicit package mode, existing configurations retain their provider behavior.</summary>
     [Fact]
     public void PackageMode_LegacyAndSavedConfig_PreservesChoiceAndRequiresOptIn()

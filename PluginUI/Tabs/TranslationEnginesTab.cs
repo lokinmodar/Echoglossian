@@ -132,6 +132,11 @@ public static class TranslationEnginesTab
                 ImGui.TextWrapped(Resources.PackageOfflineHint);
                 return changed;
             }
+
+            if (!config.AllowsTranslationProvider(config.ChosenTransEngine))
+            {
+                ImGui.TextWrapped(Resources.PackageFallbackUnavailable);
+            }
         }
 
         ImGui.Separator();

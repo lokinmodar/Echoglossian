@@ -600,6 +600,11 @@ public partial class Echoglossian
         LangDict.TryGetValue(this.configuration.Lang, out var language)
             ? language.SupportedEngines
             : null);
+    if (this.configuration.UseCustomLocalizationPackage && !this.configuration.FillPackageGaps)
+    {
+      LiveModelRefreshCoordinator.CancelPendingRequests();
+    }
+
     TranslationService = this.CreateTranslationServiceSafely();
     ChosenTransEngine = this.configuration.ChosenTransEngine;
     transEngineName = ((TransEngines)ChosenTransEngine).ToString();

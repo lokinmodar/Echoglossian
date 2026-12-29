@@ -38249,14 +38249,6 @@
             </summary>
             <param name="scope">The stable scope key.</param>
         </member>
-        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.ResetCore(Echoglossian.NativeUI.Helpers.OwnedAsyncOperationSet)">
-            <summary>
-                Replaces the owned refresh-operation set and clears retained state.
-            </summary>
-            <param name="replacementOperations">
-                The replacement owned refresh-operation set.
-            </param>
-        </member>
         <member name="M:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.GetOrCreateState(System.String)">
             <summary>
                 Gets or creates the retained state for one stable refresh scope.
@@ -38271,13 +38263,6 @@
             <param name="scope">The stable scope key.</param>
             <param name="refreshAsync">The refresh work to execute.</param>
             <param name="operations">The owned operation set that starts the work.</param>
-        </member>
-        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.RunRefreshAsync(System.String,System.Func{System.Threading.CancellationToken,System.Threading.Tasks.Task},System.Threading.CancellationToken)">
-            <summary>
-                Runs refresh work while releasing the scope lock afterward.
-            </summary>
-            <param name="scope">The stable scope key.</param>
-            <param name="refreshAsync">The refresh work to execute.</param>
         </member>
         <member name="T:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.RefreshSuppressionScope">
             <summary>
@@ -51418,6 +51403,27 @@
             <param name="coverage">Fields already supplied by the active package, excluded from local writes.</param>
             <returns>Whether the cursor may advance.</returns>
         </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.CancelPendingRequests">
+            <summary>Retires active and queued model lookups without releasing existing UI suppression scopes.</summary>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.ResetCore(Echoglossian.NativeUI.Helpers.OwnedAsyncOperationSet,System.Boolean)">
+            <summary>
+                Replaces the owned refresh-operation set and clears retained state.
+            </summary>
+            <param name="replacementOperations">
+                The replacement owned refresh-operation set.
+            </param>
+            <param name="preserveSuppression">Keeps any preview or UI suppression scope active during a policy change.</param>
+        </member>
+        <member name="M:Echoglossian.PluginUI.EngineConfigUI.LiveModelRefreshCoordinator.RunRefreshAsync(System.String,System.Func{System.Threading.CancellationToken,System.Threading.Tasks.Task},Echoglossian.NativeUI.Helpers.OwnedAsyncOperationSet,System.Threading.CancellationToken)">
+            <summary>
+                Runs refresh work while releasing the scope lock afterward.
+            </summary>
+            <param name="scope">The stable scope key.</param>
+            <param name="refreshAsync">The refresh work to execute.</param>
+            <param name="operations">The owner captured before dispatch. Retired owners cannot mutate a newer scope.</param>
+            <param name="cancellationToken">The owning operation set's cancellation token.</param>
+        </member>
         <member name="P:Echoglossian.PluginUI.PluginConfigWindowContext.Packages">
             <summary>Gets the host-owned package operations when live game data is available.</summary>
         </member>
@@ -51435,6 +51441,9 @@
         </member>
         <member name="P:Echoglossian.Properties.Resources.PackageVersionMismatch">
             <summary>This package requires FFXIV {0}. Your installed version is {1}. Choose a package built for {1} or update the game to {0}.</summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.PackageFallbackUnavailable">
+            <summary>Explains when the selected fallback is unavailable.</summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.PackageImportZip">
             <summary>Select release ZIP</summary>
