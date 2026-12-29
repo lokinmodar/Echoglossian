@@ -126,36 +126,76 @@ public sealed class HostedPreviewPluginSessionTests
             framework.FireUpdate();
             Assert.Equal(installed.Id, GetActiveConfiguration(session.Plugin).ActiveLocalizationPackages[target]);
             Assert.True(File.Exists(Path.Combine(fixture.StateRoot.FullName, "Echoglossian", "LocalizationPackages.sqlite")));
-            AssertPackageText(GetActiveConfiguration(session.Plugin), version);
+            var config = GetActiveConfiguration(session.Plugin);
+            AssertPackageText(config, version, "de teste");
+            foreach (var sheet in new[] { "MainCommand.json", "MainCommandCategory.json" })
+            {
+                var file = Path.Combine(flat, sheet);
+                File.WriteAllText(file, File.ReadAllText(file).Replace("de teste", "v2", StringComparison.Ordinal));
+            }
+
+            manager.Install(root, false, target);
+            framework.FireUpdate();
+            await manager.PendingWork;
+            // The worker has committed. Only the next Framework tick can publish both sheets.
+            AssertPackageText(config, version, "de teste");
+            framework.FireUpdate();
+            Assert.False(manager.Failed);
+            Assert.Equal((3, 0), manager.LastValidation);
+            var updated = Assert.Single(manager.Installed);
+            Assert.Equal(installed.Id, updated.Id);
+            Assert.NotEqual(installed.Version, updated.Version);
+            AssertPackageText(config, version, "v2");
+
+            var damaged = Path.Combine(root, "damaged.zip");
+            File.WriteAllBytes(damaged, "PK"u8.ToArray());
+            manager.Install(damaged, true, target);
+            framework.FireUpdate();
+            await manager.PendingWork;
+            framework.FireUpdate();
+            Assert.True(manager.Failed);
+            Assert.Same(updated, Assert.Single(manager.Installed));
+            AssertPackageText(config, version, "v2");
         }
 
         folder.Delete(recursive: true);
         Assert.Null(ReferenceTextCacheRegistry.ActivePackage);
         await using var restarted = await HostedPreviewPluginSessionFactory.StartAsync(fixture.Options);
-        AssertPackageText(GetActiveConfiguration(restarted.Plugin), version);
+        var restored = GetActiveConfiguration(restarted.Plugin);
+        AssertPackageText(restored, version, "v2");
+        var packages = Assert.IsType<LocalizationPackages.LocalizationPackageRuntime>(restarted.Plugin.PackageManager);
+        var updates = Assert.IsType<MockFramework>(Echoglossian.FrameworkInterface);
+        packages.Remove(Assert.Single(packages.Installed));
+        updates.FireUpdate();
+        await packages.PendingWork;
+        updates.FireUpdate();
+        Assert.False(packages.Failed);
+        Assert.Empty(packages.Installed);
+        Assert.Empty(restored.ActiveLocalizationPackages);
+        Assert.Null(ReferenceTextCacheRegistry.ActivePackage);
     }
 
     /// <summary>Checks the same two presentation lookups used for action tooltips and live menu categories.</summary>
-    private static void AssertPackageText(Config config, string version)
+    private static void AssertPackageText(Config config, string version, string suffix)
     {
         Assert.True(config.UseCustomLocalizationPackage);
         Assert.False(config.FillPackageGaps);
         Assert.True(TranslationReuseScope.TryCreate(config, out var scope));
         Assert.True(ReferenceTextCacheRegistry.TryFindTranslatedActionIdentityPayload(
             DetailKind.MainCommand, 3, scope, version, out var command));
-        Assert.Equal("Nome de teste", command.TranslatedName);
-        Assert.Equal("Descrição de teste", command.TranslatedDescription);
+        Assert.Equal($"Nome {suffix}", command.TranslatedName);
+        Assert.Equal($"Descrição {suffix}", command.TranslatedDescription);
         var rich = Assert.IsType<UIOverlays.TextPresentation.RichOriginalTextPresentation>(command.PackageTooltip?.Presentation);
-        Assert.Equal("Nome de teste\n\nDescrição de teste", rich.PlainText);
+        Assert.Equal($"Nome {suffix}\n\nDescrição {suffix}", rich.PlainText);
         Assert.True(rich.TryGetSeStringPayload(out var bytes));
-        var expected = new Lumina.Text.SeStringBuilder().AppendBold("Nome de teste")
-            .AppendNewLine().AppendNewLine().AppendItalicized("Descrição de teste").ToReadOnlySeString();
+        var expected = new Lumina.Text.SeStringBuilder().AppendBold($"Nome {suffix}")
+            .AppendNewLine().AppendNewLine().AppendItalicized($"Descrição {suffix}").ToReadOnlySeString();
         Assert.Equal(expected.Data.ToArray(), bytes.ToArray());
         Assert.True(MainCommandCanonicalTextResolver.TryResolveTranslatedCategoryIntMap(
             new() { [3] = "Original" }, scope, version, out var labels, out var formatted));
-        Assert.Equal("Categoria de teste", labels[3]);
+        Assert.Equal($"Categoria {suffix}", labels[3]);
         Assert.NotNull(formatted);
-        Assert.Equal("<bold(1)>Categoria de teste<bold(0)>", formatted[3].ToMacroString());
+        Assert.Equal($"<bold(1)>Categoria {suffix}<bold(0)>", formatted[3].ToMacroString());
     }
 
     /// <summary>
