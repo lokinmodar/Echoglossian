@@ -35,6 +35,18 @@ Role a aba para ativar ou desativar a tradução manualmente, mostrar o botão d
 
 <ConfigScreenshot page="advanced" alt="Configuração avançada com as famílias de fontes do jogo, o seletor de mecanismo e a opção de ativação manual" />
 
+### DeepL
+
+Selecione **DeepL**, marque **Usar chave de API (recomendado)** e cole a chave
+completa em **Adicione sua chave API DeepL**. O [DeepL API Free](https://developers.deepl.com/docs/getting-started/auth)
+também exige chave. Mantenha o sufixo `:fx`. Para testar o DeepL em falas de
+NPCs, desative a LLM dedicada aos diálogos.
+
+Com a opção desmarcada, o DeepL pode devolver um aviso de atualização no
+lugar da tradução. O Echoglossian descarta o aviso e interrompe os envios
+desse cliente sem chave. Para retomar as traduções, use uma chave válida
+ou escolha outro mecanismo.
+
 ### Modelo e glossário de diálogo
 
 Informe o endereço HTTP ou HTTPS da API. Ele pode incluir o caminho de um

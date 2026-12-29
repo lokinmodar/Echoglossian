@@ -34,6 +34,17 @@ Scroll down to turn translation on or off manually and set options such as the t
 
 <ConfigScreenshot page="advanced" alt="Advanced setup with game font families, translation engine selection and the manual translation checkbox" />
 
+### DeepL
+
+Select **DeepL**, check **Use API Key (recommended)** and paste the full key in
+**Add your DeepL API Key**. [DeepL API Free](https://developers.deepl.com/docs/getting-started/auth)
+also requires a key. Keep the `:fx` suffix. To test DeepL on NPC dialogue, turn
+off the dedicated dialogue LLM.
+
+With the box unchecked, DeepL can return a client update notice in place of a
+translation. Echoglossian discards that notice and stops sending requests from
+that keyless client. Switch to a valid API key or another engine to resume.
+
 ### Dialogue model and glossary
 
 Enter the HTTP or HTTPS base URL for the API. You can include a proxy path,
