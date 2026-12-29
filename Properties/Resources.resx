@@ -514,6 +514,33 @@
   <data name="DialogueHistoryTurns" xml:space="preserve">
     <value>Previous dialogue turns</value>
   </data>
+  <data name="ReasoningEffortLabel" xml:space="preserve">
+    <value>Reasoning effort</value>
+  </data>
+  <data name="ReasoningEffortDefault" xml:space="preserve">
+    <value>Default</value>
+  </data>
+  <data name="ReasoningEffortNone" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="ReasoningEffortMinimal" xml:space="preserve">
+    <value>Minimal</value>
+  </data>
+  <data name="ReasoningEffortMax" xml:space="preserve">
+    <value>Maximum</value>
+  </data>
+  <data name="ReasoningEffortLow" xml:space="preserve">
+    <value>Low</value>
+  </data>
+  <data name="ReasoningEffortMedium" xml:space="preserve">
+    <value>Medium</value>
+  </data>
+  <data name="ReasoningEffortHigh" xml:space="preserve">
+    <value>High</value>
+  </data>
+  <data name="ReasoningEffortExtraHigh" xml:space="preserve">
+    <value>Extra high</value>
+  </data>
   <data name="DialogueLlmOverrideSectionLabel" xml:space="preserve">
     <value>Dialogue LLM override</value>
   </data>
@@ -1923,32 +1950,5 @@
   </data>
   <data name="HideAdvancedTranslationSetup" xml:space="preserve">
     <value>Hide advanced setup</value>
-  </data>
-  <data name="ReasoningEffortLabel" xml:space="preserve">
-    <value>Reasoning effort</value>
-  </data>
-  <data name="ReasoningEffortDefault" xml:space="preserve">
-    <value>Default</value>
-  </data>
-  <data name="ReasoningEffortNone" xml:space="preserve">
-    <value>None</value>
-  </data>
-  <data name="ReasoningEffortMinimal" xml:space="preserve">
-    <value>Minimal</value>
-  </data>
-  <data name="ReasoningEffortMax" xml:space="preserve">
-    <value>Maximum</value>
-  </data>
-  <data name="ReasoningEffortLow" xml:space="preserve">
-    <value>Low</value>
-  </data>
-  <data name="ReasoningEffortMedium" xml:space="preserve">
-    <value>Medium</value>
-  </data>
-  <data name="ReasoningEffortHigh" xml:space="preserve">
-    <value>High</value>
-  </data>
-  <data name="ReasoningEffortExtraHigh" xml:space="preserve">
-    <value>Extra high</value>
   </data>
 </root>

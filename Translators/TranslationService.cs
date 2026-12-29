@@ -242,6 +242,33 @@ public class TranslationService
         callerFilePath);
   }
 
+  /// <summary>Returns only accepted quest translations so a display fallback cannot become a stored quest field.</summary>
+  /// <param name="text">The original quest field.</param>
+  /// <param name="sourceLanguage">The captured client language.</param>
+  /// <param name="targetLanguage">The destination captured for the quest row.</param>
+  /// <param name="translationEngine">The primary engine captured for this operation.</param>
+  /// <param name="originContext">The quest surface or prefetch operation.</param>
+  /// <returns>The accepted text, or an empty string when no translation is available.</returns>
+  internal async Task<string> TranslateQuestTextAsync(
+      string text,
+      SourceClientLanguage sourceLanguage,
+      string targetLanguage,
+      int? translationEngine,
+      string originContext)
+  {
+    if (!translationEngine.HasValue)
+    {
+      return string.Empty;
+    }
+
+    var resolution = this.CaptureTranslatorResolution(translationEngine.Value, TranslationSurfaceGroup.Default);
+    var result = await this.TranslateAsyncAcceptedCore(
+        text, sourceLanguage.ProviderCode, targetLanguage, null, TranslationSurfaceGroup.Default,
+        sourceLanguage, originContext, nameof(this.TranslateQuestTextAsync), string.Empty,
+        CancellationToken.None, resolution).ConfigureAwait(false);
+    return result.Succeeded ? result.Text : string.Empty;
+  }
+
   /// <summary>
   ///     Translates a complete named field set through one engine-appropriate
   ///     request when the response preserves its field transport.
@@ -1551,33 +1578,6 @@ public class TranslationService
         capturedSourceLanguage, originContext, callerMemberName, callerFilePath,
         cancellationToken, translatorResolution).ConfigureAwait(false);
     return result.Text;
-  }
-
-  /// <summary>Returns only accepted quest translations so a display fallback cannot become a stored quest field.</summary>
-  /// <param name="text">The original quest field.</param>
-  /// <param name="sourceLanguage">The captured client language.</param>
-  /// <param name="targetLanguage">The destination captured for the quest row.</param>
-  /// <param name="translationEngine">The primary engine captured for this operation.</param>
-  /// <param name="originContext">The quest surface or prefetch operation.</param>
-  /// <returns>The accepted text, or an empty string when no translation is available.</returns>
-  internal async Task<string> TranslateQuestTextAsync(
-      string text,
-      SourceClientLanguage sourceLanguage,
-      string targetLanguage,
-      int? translationEngine,
-      string originContext)
-  {
-    if (!translationEngine.HasValue)
-    {
-      return string.Empty;
-    }
-
-    var resolution = this.CaptureTranslatorResolution(translationEngine.Value, TranslationSurfaceGroup.Default);
-    var result = await this.TranslateAsyncAcceptedCore(
-        text, sourceLanguage.ProviderCode, targetLanguage, null, TranslationSurfaceGroup.Default,
-        sourceLanguage, originContext, nameof(this.TranslateQuestTextAsync), string.Empty,
-        CancellationToken.None, resolution).ConfigureAwait(false);
-    return result.Succeeded ? result.Text : string.Empty;
   }
 
   /// <summary>Runs the normal async translation path while preserving its acceptance outcome for structured callers.</summary>
