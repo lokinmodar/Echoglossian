@@ -279,6 +279,7 @@ public partial class Echoglossian
     return JsonConvert.SerializeObject(
         new
         {
+          configuration.TranslateUnendingCodex,
           configuration.TranslateOperationGuideWindow,
           configuration.TranslateHudWindow,
           configuration.TranslateGameMainMenu,

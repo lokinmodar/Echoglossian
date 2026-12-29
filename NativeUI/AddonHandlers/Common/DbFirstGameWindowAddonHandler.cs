@@ -2616,6 +2616,15 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
         FailedPayloadRetryUtc.TryRemove(payloadKey, out _);
     }
 
+    /// <summary>Checks whether the native layout can present the complete replacement.</summary>
+    private protected virtual bool CanApplyNativeTextNodes(
+        AtkUnitBase* addon,
+        DbFirstGameWindowPayload sourcePayload,
+        DbFirstGameWindowPayload targetPayload)
+    {
+        return true;
+    }
+
     /// <summary>
     ///     Applies a translated payload to the live addon.
     /// </summary>
@@ -2624,7 +2633,7 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
     /// <param name="originalPayload">The original payload.</param>
     /// <param name="translatedPayload">The translated payload.</param>
     /// <param name="payloadKey">The stable payload key.</param>
-    private void ApplyPayload(
+    internal void ApplyPayload(
         AtkUnitBase* addon,
         SourceClientLanguage sourceLanguage,
         DbFirstGameWindowPayload originalPayload,
@@ -2636,6 +2645,15 @@ public abstract unsafe partial class DbFirstGameWindowAddonHandler
             this.NormalizeTranslatedPayloadForDisplayMode(
                 translatedPayload,
                 displayMode);
+
+        if (this.useTextNodes &&
+            TranslationDisplayModeHelper.WritesNativeTranslation(displayMode) &&
+            !this.CanApplyNativeTextNodes(addon, originalPayload, translatedPayloadToApply))
+        {
+            this.RestoreOriginalPayloadIfNeeded();
+            displayMode = JournalTranslationDisplayMode.TooltipTranslation;
+            translatedPayloadToApply = translatedPayload;
+        }
 
         if (TranslationDisplayModeHelper.WritesNativeTranslation(displayMode) &&
             this.useAtkValues &&

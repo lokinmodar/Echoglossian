@@ -1101,6 +1101,14 @@ public class Config : IPluginConfiguration
   public JournalTranslationDisplayMode HudWindowTranslationDisplayMode =
       JournalTranslationDisplayMode.NativeUiTranslation;
 
+  /// <summary>Translate selected entries in The Unending Codex.</summary>
+  [DefaultValue(false)] public bool TranslateUnendingCodex = false;
+
+  /// <summary>Display mode for The Unending Codex.</summary>
+  [DefaultValue(JournalTranslationDisplayMode.TooltipTranslation)]
+  public JournalTranslationDisplayMode UnendingCodexTranslationDisplayMode =
+      JournalTranslationDisplayMode.TooltipTranslation;
+
   /// <summary>Translate the operation guide window.</summary>
   [DefaultValue(false)] public bool TranslateOperationGuideWindow = false;
 

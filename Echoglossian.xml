@@ -2863,6 +2863,12 @@
         <member name="F:Echoglossian.Config.HudWindowTranslationDisplayMode">
             <summary>Display mode for HUD DB-first windows.</summary>
         </member>
+        <member name="F:Echoglossian.Config.TranslateUnendingCodex">
+            <summary>Translate selected entries in The Unending Codex.</summary>
+        </member>
+        <member name="F:Echoglossian.Config.UnendingCodexTranslationDisplayMode">
+            <summary>Display mode for The Unending Codex.</summary>
+        </member>
         <member name="F:Echoglossian.Config.TranslateOperationGuideWindow">
             <summary>Translate the operation guide window.</summary>
         </member>
@@ -18860,6 +18866,9 @@
             </summary>
             <param name="payloadKey">The stable payload key.</param>
         </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.CanApplyNativeTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <summary>Checks whether the native layout can present the complete replacement.</summary>
+        </member>
         <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowAddonHandler.ApplyPayload(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.SourceClientLanguage,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,System.String,Echoglossian.JournalTranslationDisplayMode)">
             <summary>
                 Applies a translated payload to the live addon.
@@ -19686,6 +19695,75 @@
             <see langword="true"/> when the handler may short-circuit the current
             pre-draw pass; otherwise, <see langword="false"/>.
             </returns>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.CanApplyNativeTextNodes(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload)">
+            <inheritdoc/>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler">
+            <summary>Translates only the selected Codex detail pair using the shared GameWindow store.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.#ctor(Echoglossian.Config,Echoglossian.NativeUI.Helpers.HoverTooltipManager,Echoglossian.Translators.TranslationService)">
+            <summary>Initializes a new instance of the <see cref="T:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler"/> class.</summary>
+        </member>
+        <member name="P:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.ReaderBody">
+            <summary>Gets the full managed text selected for the scrollable reader.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.ReadCatalog(Dalamud.Plugin.Services.IDataManager,Dalamud.Game.ClientLanguage)">
+            <summary>Indexes localized string references once, without treating a list label as an entry title.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.SelectEntry(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+            <summary>Requires one unambiguous body and its matching title in the same draw.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.ShouldReuseCompatiblePayloads">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.ShouldRestoreStaleTranslatedTextNodesOnPayloadChange">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.OnLifecycleEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.OnCleanupEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.OnPreDrawEvent(Dalamud.Game.Addon.Lifecycle.AddonEvent,Dalamud.Game.Addon.Lifecycle.AddonArgTypes.AddonArgs)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.ResolveTextNodeAddresses(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.IsListItem(FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode*)">
+            <summary>Excludes recycled list rows even when the list and detail labels are identical.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.NormalizeCapturedTextNodes(System.Collections.Generic.SortedDictionary{System.String,System.String})">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.SelectVisiblePair(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.Collections.Generic.SortedDictionary{System.String,System.String})">
+            <summary>Retains only the matched source keys for translation and presentation.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.TryProjectUpdatedLivePayload(Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowRuntimeState,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload@)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Fits(FFXIVClientStructs.FFXIV.Component.GUI.AtkTextNode*,System.String,System.Nullable{System.ValueTuple{Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Fit,System.Boolean}}@)">
+            <summary>Measures without changing the text, scroll range, or layout flags.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Fit">
+            <summary>Describes the last measured replacement for one live field.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Fit.#ctor(System.String,System.UInt16,System.UInt16,System.Byte,FFXIVClientStructs.FFXIV.Component.GUI.TextFlags)">
+            <summary>Describes the last measured replacement for one live field.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.TryRegisterCustomHoverTooltips(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.NativeUI.AddonHandlers.Common.DbFirstGameWindowPayload,Echoglossian.JournalTranslationDisplayMode)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.DrawReader">
+            <summary>Draws long entries in a movable, scrollable window independent of the list.</summary>
+        </member>
+        <member name="T:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Reader">
+            <summary>Managed reader content for the last verified page.</summary>
+        </member>
+        <member name="M:Echoglossian.NativeUI.AddonHandlers.Common.UnendingCodexHandler.Reader.#ctor(System.String,System.String,System.Boolean)">
+            <summary>Managed reader content for the last verified page.</summary>
         </member>
         <member name="T:Echoglossian.NativeUI.AddonHandlers.Common.TooltipHandler">
             <summary>
@@ -41681,6 +41759,11 @@
         <member name="P:Echoglossian.Properties.Resources.TranslateNpcNamesToggle">
             <summary>
                 Pesquisa uma cadeia de caracteres localizada semelhante a Translate NPCs names in dialogue boxes.
+            </summary>
+        </member>
+        <member name="P:Echoglossian.Properties.Resources.TranslateUnendingCodex">
+            <summary>
+                Gets the Unending Codex translation setting label.
             </summary>
         </member>
         <member name="P:Echoglossian.Properties.Resources.TranslateOperationGuideWindow">

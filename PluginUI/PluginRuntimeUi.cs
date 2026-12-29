@@ -3,10 +3,14 @@
 // Licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License license.
 // </copyright>
 
+using Echoglossian.NativeUI.AddonHandlers.Common;
+
 namespace Echoglossian;
 
 public partial class Echoglossian
 {
+  private UnendingCodexHandler? codexHandler;
+
   private readonly PluginConfigWindowRenderer configWindowRenderer = new();
 
   private readonly VisibleStorySurfaceRetranslationDispatcher
@@ -149,6 +153,7 @@ public partial class Echoglossian
 
     this.DrawMiniTalkBubbleOverlays();
     this.DrawStructuredTooltipOverlays();
+    this.codexHandler?.DrawReader();
     var shouldDrawHoverTooltips = this.ShouldDrawHoverTooltips;
 
     if (shouldDrawHoverTooltips)

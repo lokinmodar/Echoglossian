@@ -33,6 +33,12 @@ font selections. **Advanced setup** opens the engine, font, activation, and
 general settings. Individual surface controls remain available in the
 translation settings tab.
 
+Enable **Translate The Unending Codex** under **Game Windows** to read an
+unlocked entry in a scrollable window. Native mode replaces the title and
+body when both fit. Swap also opens the original in the reader. If either
+field would overflow, the game keeps both originals and the reader shows
+the translation. The entry list stays in the game language.
+
 For an up-to-date inventory of what can be translated, which mode family each
 surface uses, and which surfaces are temporarily hidden or disabled in the
 current release, see

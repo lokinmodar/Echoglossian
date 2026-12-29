@@ -1198,6 +1198,9 @@
   <data name="TranslateHudWindows" xml:space="preserve">
     <value>Translate HUD Windows</value>
   </data>
+  <data name="TranslateUnendingCodex" xml:space="preserve">
+    <value>Translate The Unending Codex</value>
+  </data>
   <data name="TranslateOperationGuideWindow" xml:space="preserve">
     <value>Translate Operation Guide</value>
   </data>

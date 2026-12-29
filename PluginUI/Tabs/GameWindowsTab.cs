@@ -43,6 +43,11 @@ public static class GameWindowsTab
             ref config.HudWindowTranslationDisplayMode);
         changed |= DrawWindowSection(
             config,
+            Resources.TranslateUnendingCodex,
+            ref config.TranslateUnendingCodex,
+            ref config.UnendingCodexTranslationDisplayMode);
+        changed |= DrawWindowSection(
+            config,
             Resources.TranslateOperationGuideWindow,
             ref config.TranslateOperationGuideWindow,
             ref config.OperationGuideTranslationDisplayMode);
