@@ -624,7 +624,7 @@ public partial class Echoglossian
     catch (Exception ex)
     {
       PluginRuntimeLog.Error(
-          $"Failed to initialize translation service for engine id {this.configuration.ChosenTransEngine}: {ex}");
+          $"Failed to initialize translation service for engine id {this.configuration.ChosenTransEngine}: {ex.GetType().Name}");
 
       PluginRuntimeLog.Warning(
           "Falling back to an unavailable translator to keep the plugin loaded.");

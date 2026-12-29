@@ -5,6 +5,7 @@
 
 using Echoglossian.Translators.OpenAI;
 using Echoglossian.Translators.Capabilities;
+using Echoglossian.Translators.Helpers;
 
 namespace Echoglossian.Translators.LmStudio;
 
@@ -106,7 +107,7 @@ public static class LmStudioModelManager
         catch (Exception ex)
         {
             PluginRuntimeLog.Warning(
-                $"[LmStudioModelManager] Failed to fetch models: {ex.Message}");
+                $"[LmStudioModelManager] Failed to fetch models: {LlmProviderFailure.Describe(ex)}");
             ResetToDefault();
         }
     }

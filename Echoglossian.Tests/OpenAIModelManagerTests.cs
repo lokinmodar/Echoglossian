@@ -108,6 +108,8 @@ public class OpenAIModelManagerTests
             .Select(model => model.Id)
             .Should()
             .Equal("llama-3.3-70b");
+        OpenAIModelManager.GetRefreshSnapshot("OpenAI").LastRefreshUrl.Should().Be("https://api.openai.com/v1");
+        OpenAIModelManager.GetRefreshSnapshot("OpenAI-Compatible").LastRefreshUrl.Should().BeNull();
     }
 
     /// <summary>

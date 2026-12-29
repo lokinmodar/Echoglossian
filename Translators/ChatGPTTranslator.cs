@@ -77,7 +77,7 @@ public class ChatGPTTranslator : ITranslator, IDialogueContextAwareTranslator
             {
                 PluginRuntimeLog.Debug(
                     this.pluginLog,
-                    $"ChatGPTTranslator: provider={providerSettings.ProviderName}, model={this.model}, temperature={this.temperature}");
+                    $"ChatGPTTranslator: provider={providerSettings.ProviderName}, temperature={this.temperature}");
 
                 var clientOptions = new OpenAIClientOptions
                 {

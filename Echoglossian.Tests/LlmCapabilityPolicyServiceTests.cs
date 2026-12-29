@@ -215,13 +215,18 @@ public sealed partial class LlmCapabilityPolicyServiceTests
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-start", StringComparison.Ordinal) &&
                 message.Contains("route=chat-completions", StringComparison.Ordinal) &&
-                message.Contains("endpointScope=https://openrouter.example/v1", StringComparison.Ordinal) &&
+                message.Contains("endpointScope=[redacted]", StringComparison.Ordinal) &&
                 message.Contains("glossaryApplied=false", StringComparison.Ordinal) &&
                 message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal));
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-success", StringComparison.Ordinal) &&
                 message.Contains("route=chat-completions", StringComparison.Ordinal) &&
                 message.Contains("translatedLength=12", StringComparison.Ordinal));
+        pluginLog.DebugMessages.Should().OnlyContain(message =>
+            !message.Contains("openrouter.example", StringComparison.Ordinal) &&
+            !message.Contains("Stay close.", StringComparison.Ordinal) &&
+            !message.Contains("RecentTurn", StringComparison.Ordinal) &&
+            !message.Contains("Fique perto.", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -257,11 +262,11 @@ public sealed partial class LlmCapabilityPolicyServiceTests
         pluginLog.DebugMessages.Should().ContainSingle(
             message => message.Contains("structured-fallback", StringComparison.Ordinal) &&
                 message.Contains("stage=validation", StringComparison.Ordinal) &&
-                message.Contains("endpointScope=https://openrouter.example/v1", StringComparison.Ordinal) &&
+                message.Contains("endpointScope=[redacted]", StringComparison.Ordinal) &&
                 message.Contains("route=chat-completions", StringComparison.Ordinal) &&
                 message.Contains("glossaryApplied=false", StringComparison.Ordinal) &&
                 message.Contains("capabilityDecisions=temperature=omitted(unknown)", StringComparison.Ordinal) &&
-                message.Contains("excerpt={}", StringComparison.Ordinal));
+                message.Contains("excerpt=[redacted]", StringComparison.Ordinal));
     }
 
     /// <summary>
