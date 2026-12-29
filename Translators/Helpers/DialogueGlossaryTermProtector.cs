@@ -30,7 +30,11 @@ public static class DialogueGlossaryTermProtector
         string OriginalText,
         string ProtectedText,
         string MarkerPrefix,
-        IReadOnlyList<ProtectedOccurrence> Occurrences);
+        IReadOnlyList<ProtectedOccurrence> Occurrences)
+    {
+        /// <summary>Gets the distinct glossary rows needed for the line and any requested speaker translation.</summary>
+        internal IReadOnlyList<StructuredDialogueGlossaryEntry> MatchedEntries { get; init; } = [];
+    }
 
     /// <summary>
     ///     Captures one protected glossary occurrence.
@@ -66,37 +70,59 @@ public static class DialogueGlossaryTermProtector
         string sourceText,
         IReadOnlyList<StructuredDialogueGlossaryEntry>? glossaryEntries)
     {
-        if (string.IsNullOrEmpty(sourceText) ||
-            glossaryEntries == null ||
-            glossaryEntries.Count == 0)
+        return Protect(sourceText, glossaryEntries, null);
+    }
+
+    /// <summary>Collects glossary rows in the same pass that assigns markers to the line, leaving the speaker visible.</summary>
+    internal static ProtectionResult Protect(
+        string sourceText,
+        IReadOnlyList<StructuredDialogueGlossaryEntry>? glossaryEntries,
+        string? speakerName)
+    {
+        sourceText ??= string.Empty;
+        if (glossaryEntries is not { Count: > 0 })
         {
-            return new ProtectionResult(
-                sourceText ?? string.Empty,
-                sourceText ?? string.Empty,
-                string.Empty,
-                []);
+            return new ProtectionResult(sourceText, sourceText, string.Empty, []);
+        }
+
+        var candidates = SelectCandidates(glossaryEntries, sourceText, speakerName);
+        if (candidates.Length == 0)
+        {
+            return new ProtectionResult(sourceText, sourceText, string.Empty, []);
         }
 
         var markerPrefix = ResolveMarkerPrefix(sourceText);
         var builder = new StringBuilder(sourceText.Length);
         var occurrences = new List<ProtectedOccurrence>();
+        var matchedEntries = new List<StructuredDialogueGlossaryEntry>();
         var cursor = 0;
-        foreach (var (offset, entry) in FindMatches(sourceText, glossaryEntries))
+        foreach (var (offset, entry) in FindCandidateMatches(sourceText, candidates))
         {
             builder.Append(sourceText, cursor, offset - cursor);
             var marker = BuildMarker(markerPrefix, occurrences.Count);
             builder.Append(marker);
             occurrences.Add(new ProtectedOccurrence(marker, entry.SourceText, entry.TargetText));
+            matchedEntries.Add(entry);
             cursor = offset + entry.SourceText.Length;
         }
 
         builder.Append(sourceText, cursor, sourceText.Length - cursor);
+        if (!string.IsNullOrWhiteSpace(speakerName))
+        {
+            foreach (var (_, entry) in FindCandidateMatches(speakerName, candidates))
+            {
+                matchedEntries.Add(entry);
+            }
+        }
 
         return new ProtectionResult(
             sourceText,
             builder.ToString(),
             markerPrefix,
-            occurrences);
+            occurrences)
+        {
+            MatchedEntries = matchedEntries.Distinct().ToArray(),
+        };
     }
 
     /// <summary>
@@ -211,10 +237,25 @@ public static class DialogueGlossaryTermProtector
         string sourceText,
         IReadOnlyList<StructuredDialogueGlossaryEntry> glossaryEntries)
     {
-        var candidates = glossaryEntries
-            .Where(static entry => !string.IsNullOrWhiteSpace(entry.SourceText) && !string.IsNullOrWhiteSpace(entry.TargetText))
+        return FindCandidateMatches(sourceText, SelectCandidates(glossaryEntries, sourceText, null));
+    }
+
+    /// <summary>Sorts only potential matches, sharing the filtered list across both fields.</summary>
+    private static StructuredDialogueGlossaryEntry[] SelectCandidates(
+        IReadOnlyList<StructuredDialogueGlossaryEntry> glossaryEntries, string sourceText, string? speakerName)
+    {
+        return glossaryEntries
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.SourceText) && !string.IsNullOrWhiteSpace(entry.TargetText) &&
+                (sourceText.Contains(entry.SourceText, StringComparison.Ordinal) ||
+                 speakerName?.Contains(entry.SourceText, StringComparison.Ordinal) == true))
             .OrderByDescending(static entry => entry.SourceText.Length)
             .ToArray();
+    }
+
+    /// <summary>Applies whole-term boundaries and resolves overlaps in a single field.</summary>
+    private static IEnumerable<(int Offset, StructuredDialogueGlossaryEntry Entry)> FindCandidateMatches(
+        string sourceText, StructuredDialogueGlossaryEntry[] candidates)
+    {
         if (candidates.Length == 0)
         {
             yield break;

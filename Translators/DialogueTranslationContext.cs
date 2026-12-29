@@ -45,6 +45,9 @@ public readonly record struct DialogueTranslationContext(
   /// <summary>Gets the glossary rows captured for this request, including an explicitly empty set.</summary>
   internal IReadOnlyList<StructuredDialogueGlossaryEntry>? Glossary { get; init; }
 
+  /// <summary>Gets the unmasked line for cache identity when distinct originals share a marker sequence.</summary>
+  internal string? GlossarySourceText { get; init; }
+
   /// <summary>Gets the version of the glossary captured before dispatch.</summary>
   internal long GlossaryGeneration { get; init; }
 

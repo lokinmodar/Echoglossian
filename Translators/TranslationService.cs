@@ -1686,24 +1686,27 @@ public class TranslationService
         resolvedTranslatorResolution.TranslationEngineId,
         surfaceGroup,
         resolvedOriginContext);
+    DialogueGlossaryTermProtector.ProtectionResult glossaryProtection;
     if (useDialogueContext && dialogueContext is { } capturedContext)
     {
       var entries = StructuredDialogueGlossaryStore.GetEntries(
           resolvedSourceLanguage.ProviderCode, targetLanguage, out var generation);
+      glossaryProtection = DialogueGlossaryTermProtector.Protect(parsedText, entries, requestedSpeaker);
       dialogueContext = capturedContext with
       {
         Mode = resolvedTranslatorResolution.Mode,
         TranslateSpeaker = requestedSpeaker != null,
-        Glossary = entries,
+        Glossary = glossaryProtection.MatchedEntries,
+        GlossarySourceText = glossaryProtection.Occurrences.Count > 0 ? parsedText : null,
         GlossaryGeneration = generation,
       };
     }
+    else
+    {
+      glossaryProtection = DialogueGlossaryTermProtector.Protect(parsedText, null);
+    }
 
-    var glossaryProtection = DialogueGlossaryTermProtector.Protect(
-        parsedText, useDialogueContext ? dialogueContext?.Glossary : null);
-    var providerInputText = glossaryProtection.Occurrences.Count > 0
-        ? glossaryProtection.ProtectedText
-        : parsedText;
+    var providerInputText = glossaryProtection.ProtectedText;
     cancellationToken.ThrowIfCancellationRequested();
     var stopwatch = Stopwatch.StartNew();
     string? finalDialogueText;
