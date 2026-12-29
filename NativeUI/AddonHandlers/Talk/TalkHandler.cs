@@ -247,6 +247,7 @@ public sealed class TalkHandler :
       requestId = this.request.Id;
     }
 
+    var persistenceSucceeded = false;
     try
     {
       var translated = await this.translationService.TranslateDialogueLineAsync(
@@ -305,24 +306,20 @@ public sealed class TalkHandler :
             false,
             surface,
             surfaceName,
-            VisibleStorySurfaceText.GetPersistedButVisibleChangedMessage(
-                surface));
+            VisibleStorySurfaceText.GetCanceledMessage());
       }
 
       var persistenceResult = await Echoglossian.UpsertTalkDataAsync(
           translatedTalkData,
           sourceOperation.CancellationToken).ConfigureAwait(false);
-      var persistenceSucceeded = !persistenceResult.StartsWith(
-          "ErrorSavingData:",
-          StringComparison.Ordinal) &&
-                                 !string.Equals(
-                                     persistenceResult,
-                                     "No data to save.",
-                                     StringComparison.Ordinal);
+      persistenceSucceeded = persistenceResult.StartsWith("Data persisted ", StringComparison.Ordinal) ||
+                             persistenceResult.StartsWith("Data unchanged ", StringComparison.Ordinal);
       var replacementName = this.NormalizeForReplacement(translatedName);
       var replacementText = this.NormalizeForReplacement(translatedText);
       var stateUpdated = false;
-      var publicationAccepted = this.sourceLifecycle.TryPublish(
+      // A later frame may replace the line while the explicit write is in progress.
+      await this.dispatchFramework(
+          () => this.sourceLifecycle.TryPublish(
           sourceOperation,
           () =>
           {
@@ -357,8 +354,7 @@ public sealed class TalkHandler :
                 originalText,
                 translatedName,
                 translatedText);
-          });
-      var sourceChangedBeforeApply = !publicationAccepted || !stateUpdated;
+          }), sourceOperation.CancellationToken).ConfigureAwait(false);
 
       if (!persistenceSucceeded)
       {
@@ -372,7 +368,7 @@ public sealed class TalkHandler :
                 persistenceResult));
       }
 
-      if (sourceChangedBeforeApply)
+      if (!stateUpdated)
       {
         return new VisibleDialogueRetranslationResult(
             true,
@@ -389,6 +385,18 @@ public sealed class TalkHandler :
           surface,
           surfaceName,
           VisibleStorySurfaceText.GetRetranslatedAndPersistedMessage(surface));
+    }
+    catch (OperationCanceledException) when (sourceOperation.CancellationToken.IsCancellationRequested)
+    {
+      // Cancellation of a queued framework callback cannot undo a completed write.
+      return new VisibleDialogueRetranslationResult(
+          true,
+          persistenceSucceeded,
+          surface,
+          surfaceName,
+          persistenceSucceeded
+              ? VisibleStorySurfaceText.GetPersistedButVisibleChangedMessage(surface)
+              : VisibleStorySurfaceText.GetCanceledMessage());
     }
     catch (Exception ex)
     {
