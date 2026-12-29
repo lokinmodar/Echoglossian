@@ -91,10 +91,12 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext dialogueContext)
+        DialogueTranslationContext dialogueContext,
+        CancellationToken cancellationToken = default)
     {
         return this.TranslateCachedAsync(text, sourceLanguage, targetLanguage,
-            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null);
+            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null,
+            cancellationToken);
     }
 
     /// <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
@@ -102,8 +104,10 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext? dialogueContext)
+        DialogueTranslationContext? dialogueContext,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var cacheKey = dialogueContext is { } context
             ? DialogueContextPromptHelper.BuildDialogueContextCacheKey(text, sourceLanguage, targetLanguage, context)
             : $"{text}_{sourceLanguage}_{targetLanguage}";
@@ -119,9 +123,11 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
             return cached;
         }
 
-        return await this.translationCache.GetOrAddAsync(cacheKey, async () =>
+        return await this.translationCache.GetOrAddAsync(cacheKey, async requestToken =>
         {
-            var response = await this.TranslateCoreAsync(text, sourceLanguage, targetLanguage, dialogueContext, effort).ConfigureAwait(false);
+            var response = await this.TranslateCoreAsync(
+                text, sourceLanguage, targetLanguage, dialogueContext, effort, requestToken).ConfigureAwait(false);
+            requestToken.ThrowIfCancellationRequested();
             if (response is { } result && (dialogueContext?.CanCache(text, result.TextTranslated) ??
                 TranslationResultGuard.IsPersistableTranslation(result.TextTranslated)))
             {
@@ -129,7 +135,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
             }
 
             return response;
-        }).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -140,13 +146,15 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="targetLanguage">The target language for the translation.</param>
     /// <param name="dialogueContext">The optional captured dialogue context.</param>
     /// <param name="effort">The selected level confirmed by the server for this request.</param>
+    /// <param name="cancellationToken">Cancels the request when no callers remain.</param>
     /// <returns>The translated fields or a text-only error placeholder.</returns>
     private async Task<StructuredDialogueTranslationResponse?> TranslateCoreAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
         DialogueTranslationContext? dialogueContext,
-        string? effort)
+        string? effort,
+        CancellationToken cancellationToken)
     {
         if (dialogueContext is { Mode: not StructuredDialogueMode.PlainText } context)
         {
@@ -155,7 +163,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                     text,
                     sourceLanguage,
                     targetLanguage,
-                    context, effort).ConfigureAwait(false);
+                    context, effort, cancellationToken).ConfigureAwait(false);
             if (structuredTranslation.HasValue || context.Mode == StructuredDialogueMode.Structured)
             {
                 return structuredTranslation;
@@ -167,6 +175,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var prompt = this.BuildPrompt(
             text,
             sourceLanguage,
@@ -177,12 +186,14 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
         {
             var reply = await this.SendRequestAsync(
                 prompt, false, this.GetTemperature(), effort,
-                allowTransportFallback: !dialogueContext.HasValue || dialogueContext.Value.Mode == StructuredDialogueMode.PlainText).ConfigureAwait(false);
-            var output = reply.Text?.Trim();
+                allowTransportFallback: !dialogueContext.HasValue || dialogueContext.Value.Mode == StructuredDialogueMode.PlainText,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var output = reply.Text;
 
             if (!string.IsNullOrWhiteSpace(output))
             {
-                return PlainDialogueResponseHelper.Parse(output.Trim('"'), dialogueContext, fixText: true);
+                return PlainDialogueResponseHelper.Parse(output, dialogueContext, fixText: true);
             }
 
             PluginRuntimeLog.Warning(this.pluginLog, "OllamaTranslator: No output returned.");
@@ -190,6 +201,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
         }
         catch (Exception ex)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             return LlmProviderFailure.Report(this.pluginLog, "Ollama", ex);
         }
     }
@@ -202,6 +214,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="targetLanguage">The target language.</param>
     /// <param name="dialogueContext">The runtime-only dialogue context.</param>
     /// <param name="effort">The level confirmed for the current model.</param>
+    /// <param name="cancellationToken">Cancels the request when no callers remain.</param>
     /// <returns>
     ///     The translated fields or a terminal error. Only Auto may retry
     ///     in plain text when this method returns <see langword="null" />.
@@ -211,7 +224,8 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
         string sourceLanguage,
         string targetLanguage,
         DialogueTranslationContext dialogueContext,
-        string? effort)
+        string? effort,
+        CancellationToken cancellationToken)
     {
         if (StructuredDialogueCapabilityHelper.GetPreferredCapability(
                 Echoglossian.TransEngines.Ollama) != StructuredDialogueProviderCapability.JsonSchema)
@@ -280,7 +294,8 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                         structuredPrompt,
                         normalizedText,
                         capabilityDecisionTokens));
-            }).ConfigureAwait(false);
+            }, cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             var rawStructuredPayload = reply.Text;
             var structuredValidation =
                 StructuredDialogueTranslationResponseValidator.ParseAndValidate(
@@ -359,6 +374,7 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
         }
         catch (Exception ex)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var failure = LlmProviderFailure.Describe(ex);
             TranslatorMetricsCollector.RecordStructuredAttempt(
                 (int)Echoglossian.TransEngines.Ollama,
@@ -430,7 +446,8 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
         float? temperature,
         string? effort,
         Action<string, int?>? onDispatch = null,
-        bool allowTransportFallback = true)
+        bool allowTransportFallback = true,
+        CancellationToken cancellationToken = default)
     {
         var usedFallback = false;
         if (!this.nativeOnly && !(structured && this.nativeForSchema))
@@ -451,17 +468,21 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
                     jsonSchemaIsStrict: true);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             onDispatch?.Invoke(ChatRoute, null);
             try
             {
                 ChatCompletion completion = await this.chatClient.CompleteChatAsync(
-                    [ChatMessage.CreateUserMessage(prompt)], options).ConfigureAwait(false);
+                    [ChatMessage.CreateUserMessage(prompt)], options, cancellationToken).ConfigureAwait(false);
                 return (completion.Content.FirstOrDefault()?.Text, false);
             }
             catch (ClientResultException exception)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var body = exception.GetRawResponse()?.Content?.ToString() ?? string.Empty;
-                await this.LearnParameterFailureAsync(exception.Status, body, temperature, effort).ConfigureAwait(false);
+                await this.LearnParameterFailureAsync(
+                    exception.Status, body, temperature, effort, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
 
                 if (!allowTransportFallback)
                 {
@@ -517,12 +538,16 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
 
         var json = request.ToString(Newtonsoft.Json.Formatting.None);
         using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        cancellationToken.ThrowIfCancellationRequested();
         onDispatch?.Invoke(NativeRoute, json.Length);
-        using var response = await this.httpClient.PostAsync(this.endpoint + NativeRoute, content).ConfigureAwait(false);
-        var responseText = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        using var response = await this.httpClient.PostAsync(
+            this.endpoint + NativeRoute, content, cancellationToken).ConfigureAwait(false);
+        var responseText = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         if (!response.IsSuccessStatusCode)
         {
-            await this.LearnParameterFailureAsync((int)response.StatusCode, responseText, temperature, effort).ConfigureAwait(false);
+            await this.LearnParameterFailureAsync(
+                (int)response.StatusCode, responseText, temperature, effort, cancellationToken).ConfigureAwait(false);
         }
 
         response.EnsureSuccessStatusCode();
@@ -530,7 +555,8 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
     }
 
     /// <summary>Records only options actually sent, leaving error contents out of diagnostics.</summary>
-    private async Task LearnParameterFailureAsync(int status, string responseText, float? temperature, string? effort)
+    private async Task LearnParameterFailureAsync(
+        int status, string responseText, float? temperature, string? effort, CancellationToken cancellationToken)
     {
         if (status != 400)
         {
@@ -540,13 +566,16 @@ public class OllamaTranslator : ITranslator, IDialogueContextAwareTranslator
         if (effort != null)
         {
             await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
-                this.capabilityScope, LlmCapabilityParameterName.ReasoningEffort, status, responseText).ConfigureAwait(false);
+                this.capabilityScope, LlmCapabilityParameterName.ReasoningEffort,
+                status, responseText, cancellationToken).ConfigureAwait(false);
         }
 
         if (temperature.HasValue)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var learning = await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
-                this.capabilityScope, LlmCapabilityParameterName.Temperature, status, responseText).ConfigureAwait(false);
+                this.capabilityScope, LlmCapabilityParameterName.Temperature,
+                status, responseText, cancellationToken).ConfigureAwait(false);
             PluginRuntimeLog.Debug(
                 this.pluginLog,
                 $"Capability learning: promoted={learning.RulePromoted}, kind={learning.FailureKind}");

@@ -5,6 +5,7 @@
 
 using System.ClientModel;
 using System.ClientModel.Primitives;
+using Echoglossian.PluginUI.Helpers;
 using Echoglossian.Translators.Capabilities;
 using Echoglossian.Translators.Helpers;
 using Newtonsoft.Json.Linq;
@@ -22,6 +23,7 @@ internal sealed class OpenAiCompatibleTranslationClient
     private readonly float temperature;
     private readonly string? reasoningEffort;
     private readonly IPluginLog log;
+    private readonly ConcurrentTranslationRequestCache<StructuredDialogueTranslationResponse?> translationCache = new();
     private volatile bool structuredFormatRejected;
 
     /// <summary>Creates a client for one resolved provider and model.</summary>
@@ -52,23 +54,104 @@ internal sealed class OpenAiCompatibleTranslationClient
 #pragma warning restore OPENAI001
     }
 
-    /// <summary>Requests a plain translation using the effective temperature policy.</summary>
-    internal async Task<string> TranslateAsync(string prompt)
+    /// <summary>Shares one completion for equivalent requests on this provider's selected endpoint and model.</summary>
+    internal Task<StructuredDialogueTranslationResponse?> TranslateCachedAsync(
+        string template,
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        DialogueTranslationContext? context,
+        CancellationToken cancellationToken)
     {
-        var options = this.CreateOptions(out _, out var effort);
-        var completion = await this.CompleteAsync(prompt, options, effort).ConfigureAwait(false);
-        return completion.Content.FirstOrDefault()?.Text?.Trim().Trim('"') ?? string.Empty;
+        cancellationToken.ThrowIfCancellationRequested();
+        var key = context is { } dialogue
+            ? DialogueContextPromptHelper.BuildDialogueContextCacheKey(text, sourceLanguage, targetLanguage, dialogue)
+            : $"{text}_{sourceLanguage}_{targetLanguage}";
+        var effort = this.GetActiveEffort();
+        if (effort != null)
+        {
+            // The live catalog can arrive after a successful translation with default effort.
+            key = $"effort={effort}\n{key}";
+        }
+
+        return this.translationCache.GetOrAddAsync(key, async sharedToken =>
+        {
+            try
+            {
+                var input = FixText(text);
+                StructuredDialogueTranslationResponse? translated = null;
+                if (context is { Mode: not StructuredDialogueMode.PlainText } captured)
+                {
+                    translated = await this.TryTranslateStructuredAsync(
+                        template, input, sourceLanguage, targetLanguage, captured, effort, sharedToken).ConfigureAwait(false);
+                }
+
+                if (translated == null && context?.Mode != StructuredDialogueMode.Structured)
+                {
+                    sharedToken.ThrowIfCancellationRequested();
+                    var prompt = PromptTemplateManager.RenderPrompt(template, input, sourceLanguage, targetLanguage);
+                    if (context.HasValue)
+                    {
+                        prompt = DialogueContextPromptHelper.AppendDialogueContext(prompt, context.Value, FixText);
+                    }
+
+                    var plain = context?.Mode == StructuredDialogueMode.Auto
+                        ? await this.TranslatePlainFallbackAsync(prompt, effort, sharedToken).ConfigureAwait(false)
+                        : await this.TranslatePlainAsync(prompt, effort, sharedToken).ConfigureAwait(false);
+                    translated = string.IsNullOrWhiteSpace(plain)
+                        ? null
+                        : PlainDialogueResponseHelper.Parse(plain, context, this.scope.Engine == Echoglossian.TransEngines.LmStudio);
+                }
+
+                sharedToken.ThrowIfCancellationRequested();
+                if (translated is { } result && (context?.CanCache(text, result.TextTranslated) ??
+                    TranslationResultGuard.IsPersistableTranslation(result.TextTranslated)))
+                {
+                    this.translationCache.Remember(key, translated);
+                }
+
+                return translated;
+            }
+            catch (Exception ex)
+            {
+                sharedToken.ThrowIfCancellationRequested();
+                var provider = this.scope.Engine == Echoglossian.TransEngines.LmStudio ? "LM Studio" : this.scope.ProviderScope;
+                return LlmProviderFailure.Report(this.log, provider, ex);
+            }
+        }, cancellationToken);
+    }
+
+    /// <summary>Gets the configured level only if the current model and capability rules allow it.</summary>
+    private string? GetActiveEffort()
+    {
+        return this.reasoningEffort != null &&
+            LlmCapabilityStaticCatalog.GetReasoningEffortLevels(this.scope).Contains(this.reasoningEffort)
+            ? this.reasoningEffort
+            : null;
+    }
+
+    /// <summary>Requests a plain translation using the effective temperature policy.</summary>
+    private async Task<string> TranslatePlainAsync(string prompt, string? effort, CancellationToken cancellationToken)
+    {
+        var options = this.CreateOptions(out _, effort);
+        var completion = await this.CompleteAsync(prompt, options, effort, cancellationToken).ConfigureAwait(false);
+        return completion.Content.FirstOrDefault()?.Text ?? string.Empty;
     }
 
     /// <summary>Recovers from an incompatible structured response using the provider's plain HTTP contract once.</summary>
-    internal async Task<string> TranslatePlainFallbackAsync(string prompt)
+    private async Task<string> TranslatePlainFallbackAsync(string prompt, string? effort, CancellationToken cancellationToken)
     {
         var request = new Dictionary<string, object>
         {
             ["model"] = this.scope.ModelId,
             ["messages"] = new[] { new { role = "user", content = prompt } },
         };
-        var options = this.CreateOptions(out _, out var effort);
+        if (effort != null)
+        {
+            effort = this.GetActiveEffort();
+        }
+
+        var options = this.CreateOptions(out _, effort);
         if (options.Temperature is { } temperature)
         {
             request["temperature"] = temperature;
@@ -88,8 +171,8 @@ internal sealed class OpenAiCompatibleTranslationClient
 
         using var content = System.Net.Http.Json.JsonContent.Create(request);
         using var response = await this.transport.PostAsync(
-            this.scope.EndpointScope + "/chat/completions", content).ConfigureAwait(false);
-        var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            this.scope.EndpointScope + "/chat/completions", content, cancellationToken).ConfigureAwait(false);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
         {
             await this.LearnBadRequestAsync(options, effort, json).ConfigureAwait(false);
@@ -97,12 +180,13 @@ internal sealed class OpenAiCompatibleTranslationClient
 
         response.EnsureSuccessStatusCode();
         var text = JObject.Parse(json)["choices"]?.First?["message"]?["content"];
-        return text?.Type == JTokenType.String ? text.ToString().Trim().Trim('"') : string.Empty;
+        return text?.Type == JTokenType.String ? text.ToString() : string.Empty;
     }
 
     /// <summary>Returns null when a plain text fallback can recover a rejected format or invalid translation.</summary>
-    internal async Task<StructuredDialogueTranslationResponse?> TryTranslateStructuredAsync(
-        string promptTemplate, string sourceText, string sourceLanguage, string targetLanguage, DialogueTranslationContext context)
+    private async Task<StructuredDialogueTranslationResponse?> TryTranslateStructuredAsync(
+        string promptTemplate, string sourceText, string sourceLanguage, string targetLanguage,
+        DialogueTranslationContext context, string? effort, CancellationToken cancellationToken)
     {
         if (context.Mode == StructuredDialogueMode.Auto && this.structuredFormatRejected)
         {
@@ -113,7 +197,7 @@ internal sealed class OpenAiCompatibleTranslationClient
         var request = StructuredDialogueTranslationRequestBuilder.Build(sourceText, sourceLanguage, targetLanguage,
             TranslationSurfaceGroup.Dialogue, context, glossary);
         var basePrompt = StructuredDialogueOpenAiToolHelper.RenderBasePrompt(promptTemplate, request);
-        var options = this.CreateOptions(out var decisions, out var effort);
+        var options = this.CreateOptions(out var decisions, effort);
         var schemaName = StructuredDialogueOpenAiToolHelper.ToolFunctionName;
         var schema = BinaryData.FromString(StructuredDialogueOpenAiToolHelper.BuildFunctionParametersSchemaJson());
         string prompt;
@@ -146,7 +230,8 @@ internal sealed class OpenAiCompatibleTranslationClient
         var routedProvider = this.scope.Engine == Echoglossian.TransEngines.OpenRouter;
         try
         {
-            var completion = await this.CompleteAsync(prompt, options, effort).ConfigureAwait(false);
+            var completion = await this.CompleteAsync(prompt, options, effort, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             raw = completion.ToolCalls.FirstOrDefault(call => call.FunctionName == schemaName)?.FunctionArguments?.ToString()
                 ?? completion.Content.FirstOrDefault()?.Text;
             var validated = StructuredDialogueTranslationResponseValidator.ParseAndValidate(raw);
@@ -174,6 +259,7 @@ internal sealed class OpenAiCompatibleTranslationClient
              ex.Message.Contains("no endpoints found that support tool use", StringComparison.OrdinalIgnoreCase)))
         {
             // OpenRouter can select a different upstream for the next request to this model.
+            cancellationToken.ThrowIfCancellationRequested();
             if (!routedProvider && context.Mode == StructuredDialogueMode.Auto)
             {
                 this.structuredFormatRejected = true;
@@ -212,26 +298,21 @@ internal sealed class OpenAiCompatibleTranslationClient
     }
 
     /// <summary>Resolves SDK and HTTP parameters against current policy, including observed rejections.</summary>
-    private ChatCompletionOptions CreateOptions(out string[] decisions, out string? effort)
+    private ChatCompletionOptions CreateOptions(out string[] decisions, string? effort)
     {
         var options = new ChatCompletionOptions();
         var send = LlmCapabilityPolicyService.TryResolveTemperature(this.scope, this.temperature, out var value, out var decision);
         string? effortDecision = null;
-        effort = null;
         var deepSeek = LlmCapabilityStaticCatalog.UsesDeepSeekReasoning(this.scope);
         if (deepSeek || (this.scope.Engine == Echoglossian.TransEngines.OpenRouter && this.reasoningEffort is not null))
         {
-            var snapshot = LlmCapabilityPolicyService.GetSnapshot(this.scope);
-            effort = this.reasoningEffort is not null &&
-                LlmCapabilityStaticCatalog.GetReasoningEffortLevels(this.scope, snapshot).Contains(this.reasoningEffort)
-                ? this.reasoningEffort : null;
             if (deepSeek)
             {
                 // DeepSeek enables thinking by default. Only explicit none enables temperature sampling.
                 send &= effort == "none";
                 effortDecision = FormatDecision(
                     LlmCapabilityParameterName.ReasoningEffort,
-                    snapshot.GetDecision(LlmCapabilityParameterName.ReasoningEffort),
+                    LlmCapabilityPolicyService.GetSnapshot(this.scope).GetDecision(LlmCapabilityParameterName.ReasoningEffort),
                     effort is not null);
             }
             else
@@ -262,7 +343,8 @@ internal sealed class OpenAiCompatibleTranslationClient
     }
 
     /// <summary>Dispatches once and records provider evidence when an optional parameter fails.</summary>
-    private async Task<ChatCompletion> CompleteAsync(string prompt, ChatCompletionOptions options, string? effort)
+    private async Task<ChatCompletion> CompleteAsync(
+        string prompt, ChatCompletionOptions options, string? effort, CancellationToken cancellationToken)
     {
         if (effort is not null)
         {
@@ -282,10 +364,13 @@ internal sealed class OpenAiCompatibleTranslationClient
 
         try
         {
-            return (await this.client.CompleteChatAsync([ChatMessage.CreateUserMessage(prompt)], options).ConfigureAwait(false)).Value;
+            cancellationToken.ThrowIfCancellationRequested();
+            return (await this.client.CompleteChatAsync(
+                [ChatMessage.CreateUserMessage(prompt)], options, cancellationToken).ConfigureAwait(false)).Value;
         }
         catch (ClientResultException ex) when (ex.Status == 400)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             await this.LearnBadRequestAsync(options, effort, ex.GetRawResponse()?.Content?.ToString() ?? ex.Message).ConfigureAwait(false);
             throw;
         }

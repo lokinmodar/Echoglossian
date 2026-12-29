@@ -114,7 +114,7 @@ public sealed class DialogueModeTransportTests
     [InlineData(Echoglossian.TransEngines.Claude)]
     public async Task NamedDialogue_UsesOneNumberedTextReplyPerMode(Echoglossian.TransEngines engine)
     {
-        using var handler = new DialogueServer(engine, answer: @"0|Guia|1|Fique \| perto.\nAgora!");
+        using var handler = new DialogueServer(engine, answer: @"0|Guia|1|Fique \| perto.\n""Agora!""");
         using var transport = new HttpClient(handler);
         var translator = CreateTranslator(engine, new CapturingPluginLog(), transport);
         var context = new DialogueTranslationContext("BattleTalk", "session", "Guide", [])
@@ -122,7 +122,7 @@ public sealed class DialogueModeTransportTests
             TranslateSpeaker = true,
             Mode = StructuredDialogueMode.PlainText,
         };
-        var expected = new StructuredDialogueTranslationResponse("Guia", "Fique | perto.\nAgora!");
+        var expected = new StructuredDialogueTranslationResponse("Guia", "Fique | perto.\n\"Agora!\"");
 
         Assert.Equal(expected, await translator.TranslateDialogueAsync("Stay close.", "en", "pt", context));
         Assert.Equal("plain", Assert.Single(handler.Formats));
@@ -139,11 +139,21 @@ public sealed class DialogueModeTransportTests
     /// <summary>Preserves the original speaker for a line-only reply and never publishes malformed transport data.</summary>
     [Theory]
     [InlineData("Fique perto.", "", "Fique perto.")]
+    [InlineData("\"Fique.\"", "", "\"Fique.\"")]
+    [InlineData("Disse \"Fique.\"", "", "Disse \"Fique.\"")]
+    [InlineData("[Fique perto.]", "", "[Fique perto.]")]
+    [InlineData("0|Guia|1|\"Fique.\"", "Guia", "\"Fique.\"")]
+    [InlineData("\"0|Guia|1|Fique.\"", "Guia", "Fique.")]
+    [InlineData("\"0|Guia|1|\"Fique.\"\"", "Guia", "\"Fique.\"")]
+    [InlineData("\"{\"text_translated\":\"Fique.\"}\"", "", "Fique.")]
     [InlineData("1|Fique perto.", "", "Fique perto.")]
     [InlineData("0||1|Fique perto.", "", "Fique perto.")]
     [InlineData("{\"speaker_translated\":\"Guia\",\"text_translated\":\"Venha.\"}", "Guia", "Venha.")]
     [InlineData("{\"text_translated\":\"Fique.\"}", "", "Fique.")]
     [InlineData("{}", null, null)]
+    [InlineData("Aqui está: {\"text_translated\":\"Fique.\"}", null, null)]
+    [InlineData("JSON: [{\"text_translated\":\"Fique.\"}]", null, null)]
+    [InlineData("0|Guia|1|Nota: {\"speaker_translated\" : \"Guia\"}", null, null)]
     [InlineData("0|Guia|1|", null, null)]
     public async Task NamedDialogue_HandlesPartialOrUnexpectedReplyWithoutRetry(string raw, string? speaker, string? line)
     {
@@ -160,6 +170,18 @@ public sealed class DialogueModeTransportTests
 
         Assert.Equal(speaker, response?.SpeakerTranslated);
         Assert.Equal(line, response?.TextTranslated);
+        Assert.Equal("plain", Assert.Single(handler.Formats));
+    }
+
+    /// <summary>Non-dialogue calls retain the previous cleanup of prompt quotation wrappers.</summary>
+    [Fact]
+    public async Task NonDialogue_KeepsLegacyQuoteNormalization()
+    {
+        using var handler = new DialogueServer(Echoglossian.TransEngines.ChatGPT, answer: "  \"Venha.\"  ");
+        using var transport = new HttpClient(handler);
+        var translator = (ITranslator)CreateTranslator(Echoglossian.TransEngines.ChatGPT, new CapturingPluginLog(), transport);
+
+        Assert.Equal("Venha.", await translator.TranslateAsync("Come.", "en", "pt"));
         Assert.Equal("plain", Assert.Single(handler.Formats));
     }
 

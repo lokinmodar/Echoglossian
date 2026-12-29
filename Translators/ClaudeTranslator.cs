@@ -117,10 +117,12 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext dialogueContext)
+        DialogueTranslationContext dialogueContext,
+        CancellationToken cancellationToken = default)
     {
         return this.TranslateCachedAsync(text, sourceLanguage, targetLanguage,
-            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null);
+            DialogueContextPromptHelper.HasUsableDialogueContext(dialogueContext) ? dialogueContext : null,
+            cancellationToken);
     }
 
     /// <summary>Shares the complete result for equivalent requests, including the translated speaker when available.</summary>
@@ -128,8 +130,10 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext? dialogueContext)
+        DialogueTranslationContext? dialogueContext,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (this.client is null)
         {
             return new StructuredDialogueTranslationResponse(string.Empty, Resources.ClaudeTranslationUnavailablePleaseCheckYourAPIKey);
@@ -143,9 +147,11 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
             return cached;
         }
 
-        return await this.translationCache.GetOrAddAsync(cacheKey, async () =>
+        return await this.translationCache.GetOrAddAsync(cacheKey, async requestToken =>
         {
-            var response = await this.TranslateCoreAsync(text, sourceLanguage, targetLanguage, dialogueContext).ConfigureAwait(false);
+            var response = await this.TranslateCoreAsync(
+                text, sourceLanguage, targetLanguage, dialogueContext, requestToken).ConfigureAwait(false);
+            requestToken.ThrowIfCancellationRequested();
             if (response is { } result && (dialogueContext?.CanCache(text, result.TextTranslated) ??
                 TranslationResultGuard.IsPersistableTranslation(result.TextTranslated)))
             {
@@ -153,7 +159,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
             }
 
             return response;
-        }).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -163,12 +169,14 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="sourceLanguage">The source language of the text.</param>
     /// <param name="targetLanguage">The target language for the translation.</param>
     /// <param name="dialogueContext">The optional captured dialogue context.</param>
+    /// <param name="cancellationToken">Cancels the request when no callers remain.</param>
     /// <returns>The translated fields or a text-only error placeholder.</returns>
     private async Task<StructuredDialogueTranslationResponse?> TranslateCoreAsync(
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext? dialogueContext = null)
+        DialogueTranslationContext? dialogueContext,
+        CancellationToken cancellationToken)
     {
         if (dialogueContext is { Mode: not StructuredDialogueMode.PlainText } context)
         {
@@ -177,7 +185,8 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                     text,
                     sourceLanguage,
                     targetLanguage,
-                    context).ConfigureAwait(false);
+                    context,
+                    cancellationToken).ConfigureAwait(false);
             if (structuredTranslation.HasValue || context.Mode == StructuredDialogueMode.Structured)
             {
                 return structuredTranslation;
@@ -193,12 +202,12 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         try
         {
             var request = this.BuildRequest(fullPrompt, structured: false);
-            var message = await this.SendMessageAsync(request).ConfigureAwait(false);
+            var message = await this.SendMessageAsync(request, cancellationToken).ConfigureAwait(false);
             string translatedText = string.Concat(message.Content
                 .Select(block => block.TryPickText(out var textBlock) ? textBlock.Text : null)
                 .Where(blockText => !string.IsNullOrWhiteSpace(blockText)));
 
-            translatedText = translatedText.Trim().Trim('"');
+            translatedText = translatedText.Trim();
             if (!string.IsNullOrWhiteSpace(translatedText))
             {
                 return PlainDialogueResponseHelper.Parse(translatedText, dialogueContext, fixText: true);
@@ -206,6 +215,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         }
         catch (Exception ex)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             return LlmProviderFailure.Report(this.pluginLog, "Claude", ex);
         }
 
@@ -219,6 +229,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
     /// <param name="sourceLanguage">The source language.</param>
     /// <param name="targetLanguage">The target language.</param>
     /// <param name="dialogueContext">The runtime-only dialogue context.</param>
+    /// <param name="cancellationToken">Cancels the request when no callers remain.</param>
     /// <returns>
     ///     The translated fields or a terminal error. Only Auto may retry
     ///     in plain text when this method returns <see langword="null" />.
@@ -227,7 +238,8 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         string text,
         string sourceLanguage,
         string targetLanguage,
-        DialogueTranslationContext dialogueContext)
+        DialogueTranslationContext dialogueContext,
+        CancellationToken cancellationToken)
     {
         if (StructuredDialogueCapabilityHelper.GetPreferredCapability(
                 Echoglossian.TransEngines.Claude) != StructuredDialogueProviderCapability.JsonSchema)
@@ -294,7 +306,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
                     normalizedText,
                     capabilityDecisionTokens));
 
-            var message = await this.SendMessageAsync(request).ConfigureAwait(false);
+            var message = await this.SendMessageAsync(request, cancellationToken).ConfigureAwait(false);
             string? rawStructuredPayload = null;
             foreach (var block in message.Content)
             {
@@ -382,6 +394,7 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
         }
         catch (Exception ex)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var apiError = ex as AnthropicApiException;
             var statusCode = (int?)apiError?.StatusCode;
             var canUsePlainText = statusCode is 400 or 422 &&
@@ -477,14 +490,18 @@ public class ClaudeTranslator : ITranslator, IDialogueContextAwareTranslator
     }
 
     /// <summary>Dispatches once and records feedback only for parameters sent to this model and endpoint.</summary>
-    private async Task<Message> SendMessageAsync(MessageCreateParams request)
+    private async Task<Message> SendMessageAsync(MessageCreateParams request, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            return await this.client!.Messages.Create(request).ConfigureAwait(false);
+            var message = await this.client!.Messages.Create(request, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return message;
         }
         catch (AnthropicApiException ex) when ((int?)ex.StatusCode == 400)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (request.OutputConfig?.Effort is not null)
             {
                 await LlmCapabilityPolicyService.LearnFromProviderFailureAsync(
